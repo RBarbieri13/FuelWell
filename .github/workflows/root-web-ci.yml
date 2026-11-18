@@ -6,6 +6,7 @@ on:
     paths:
       - "src/**"
       - "tests/**"
+      - "supabase/migrations/**"
       - "public/**"
       - "package.json"
       - "package-lock.json"
@@ -58,3 +59,34 @@ jobs:
 
       - name: Run bounded mobile regression suite
         run: npm run test:mobile:bounded
+
+  database:
+    name: Apply migrations and check account isolation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: fuelwell_test
+          POSTGRES_PASSWORD: local_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fuelwell_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replay migrations and test database policies
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGDATABASE: fuelwell_test
+          PGPASSWORD: local_fixture
+        run: |
+          set -eu
+          psql -X -v ON_ERROR_STOP=1 -f tests/database/supabase-fixture.sql
+          for migration in supabase/migrations/*.sql; do
+            psql -X -v ON_ERROR_STOP=1 -f "$migration"
+          done
+          psql -X -v ON_ERROR_STOP=1 -f tests/database/account-isolation.sql

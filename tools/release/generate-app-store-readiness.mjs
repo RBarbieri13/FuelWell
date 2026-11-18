@@ -589,13 +589,14 @@ function validatePublicListingSurfaces(results) {
   );
 }
 
-function parsePlistJson(filePath) {
-  const json = execFileSync("plutil", ["-convert", "json", "-o", "-", filePath], {
-    cwd: root,
-    encoding: "utf8"
-  });
-
-  return JSON.parse(json);
+export function parsePlistJson(filePath) {
+  const output = process.platform === "darwin"
+    ? execFileSync("plutil", ["-convert", "json", "-o", "-", filePath], { encoding: "utf8" })
+    : execFileSync("python3", [
+        "-c",
+        "import json, plistlib, sys; print(json.dumps(plistlib.loads(sys.stdin.buffer.read())))",
+      ], { input: readFileSync(filePath), encoding: "utf8" });
+  return JSON.parse(output);
 }
 
 function validateSubmissionMetadata(results) {

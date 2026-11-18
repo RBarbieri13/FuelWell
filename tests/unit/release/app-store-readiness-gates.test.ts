@@ -1,9 +1,9 @@
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   deriveAgeRating,
+  parsePlistJson,
   validatePrivacyInventoryDocument,
   validateSubmissionMetadataDocument,
 } from "../../../tools/release/generate-app-store-readiness.mjs";
@@ -15,19 +15,7 @@ function readJson(relativePath: string) {
 }
 
 function readPrivacyManifest() {
-  return JSON.parse(
-    execFileSync(
-      "plutil",
-      [
-        "-convert",
-        "json",
-        "-o",
-        "-",
-        path.join(root, "ios/FuelWellApp/Resources/PrivacyInfo.xcprivacy"),
-      ],
-      { encoding: "utf8" },
-    ),
-  );
+  return parsePlistJson(path.join(root, "ios/FuelWellApp/Resources/PrivacyInfo.xcprivacy"));
 }
 
 describe("App Store readiness repository gates", () => {
