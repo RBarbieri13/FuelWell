@@ -6,6 +6,7 @@ import { makeSnapshot } from "./helpers";
 
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
+  getClaims: vi.fn(),
   currentUser: { id: "user-1" } as { id: string } | null,
   getTool: vi.fn(),
   persistCoachMutations: vi.fn(),
@@ -79,9 +80,10 @@ vi.mock("@/lib/coach/server-snapshot", () => ({
 
 beforeEach(() => {
   mocks.currentUser = { id: "user-1" };
+  mocks.getClaims.mockReset().mockResolvedValue({ data: { claims: { sub: "user-1", session_id: "session-first" } }, error: null });
   mocks.createClient.mockReset();
   mocks.createClient.mockResolvedValue({
-    auth: { getUser: vi.fn(async () => ({ data: { user: mocks.currentUser } })) },
+    auth: { getUser: vi.fn(async () => ({ data: { user: mocks.currentUser } })), getClaims: mocks.getClaims },
     from: vi.fn((table: string) => {
       if (table !== "coach_confirmation_uses") {
         throw new Error(`Unexpected table: ${table}`);
@@ -170,6 +172,7 @@ describe("coach turn confirmation integrity", () => {
       run,
     });
     const token = issueCoachConfirmationToken({
+      sessionId: "session-first",
       userId: "fuelwell-preview-user",
       conversationId: null,
       toolName: "delete_meal",
@@ -212,6 +215,7 @@ describe("coach turn confirmation integrity", () => {
     });
 
     const token = issueCoachConfirmationToken({
+      sessionId: "session-first",
       userId: "user-1",
       conversationId: "conversation-1",
       toolName: "delete_meal",
@@ -293,6 +297,44 @@ describe("signed-in Coach turns", () => {
     mocks.loadCoachDaySnapshot.mockRejectedValueOnce(new Error("storage unavailable"));
     expect((await POST(submit())).status).toBe(503);
     expect(mocks.getTool).not.toHaveBeenCalled();
+  });
+
+  it("rejects an earlier login's approval after the same owner signs back in", async () => {
+    const run = vi.fn();
+    mocks.getTool.mockReturnValue({
+      name: "edit_meal", destructive: true, schema: z.object({}),
+      confirmationTarget: () => ({ state: "lunch", label: "Edit lunch?" }), run,
+    });
+    const { POST } = await import("@/app/api/coach/turn/route");
+    const action = { name: "edit_meal", input: {} };
+    const proposal = await (await POST(submit({ ...action, mode: "propose" }))).text();
+    const token = JSON.parse(proposal.split("\n")[0].slice("data: ".length)).token;
+    expect(token).toBeTruthy();
+    mocks.currentUser = null;
+    expect((await POST(submit({ ...action, token }))).status).toBe(401);
+    mocks.currentUser = { id: "user-1" };
+    mocks.getClaims.mockResolvedValue({ data: { claims: { sub: "user-1", session_id: "session-next" } }, error: null });
+    for (const mode of [undefined, "cancel"]) {
+      expect(await (await POST(submit({ ...action, token, mode }))).text()).toContain("fresh card");
+    }
+    expect(run).not.toHaveBeenCalled();
+    expect(mocks.consumedConfirmationNonces.size).toBe(0);
+  });
+
+  it.each([
+    { data: { claims: { sub: "other-owner", session_id: "session-first" } }, error: null },
+    { data: { claims: { sub: "user-1" } }, error: null },
+    { data: null, error: { message: "claims unavailable" } },
+  ])("refuses to issue a card without verified claims matching the owner", async (claims) => {
+    mocks.getClaims.mockResolvedValue(claims);
+    mocks.getTool.mockReturnValue({
+      name: "edit_meal", destructive: true, schema: z.object({}),
+      confirmationTarget: () => ({ state: "lunch", label: "Edit lunch?" }), run: vi.fn(),
+    });
+    const { POST } = await import("@/app/api/coach/turn/route");
+    const body = await (await POST(submit({ name: "edit_meal", input: {}, mode: "propose" }))).text();
+    expect(body).not.toContain("confirm_required");
+    expect(mocks.persistCoachMutations).not.toHaveBeenCalled();
   });
 
   it("binds proposals to the current target and durably consumes cancellations", async () => {

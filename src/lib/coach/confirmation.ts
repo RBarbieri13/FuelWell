@@ -4,7 +4,8 @@ const CONFIRMATION_WINDOW_MS = 10 * 60_000;
 const DEV_FALLBACK_SECRET = randomBytes(32).toString("hex");
 
 type ConfirmationPayload = {
-  v: 2;
+  v: 3;
+  sessionBinding: string;
   targetHash: string;
   sub: string;
   conv: string;
@@ -78,8 +79,14 @@ export function hashCoachConfirmationNonce(nonce: string): string {
     .digest("hex");
 }
 
+function sessionBinding(secret: string, sessionId: string): string {
+  // The signed card can be stored by clients without disclosing the login's session ID.
+  return createHmac("sha256", secret).update("coach-session:").update(sessionId).digest("base64url");
+}
+
 export function issueCoachConfirmationToken(params: {
   userId: string;
+  sessionId: string | null;
   conversationId?: string | null;
   toolName: string;
   input: unknown;
@@ -88,10 +95,11 @@ export function issueCoachConfirmationToken(params: {
   env?: Record<string, string | undefined>;
 }): string | null {
   const secret = resolveCoachConfirmationSecret(params.env);
-  if (!secret) return null;
+  if (!secret || !params.sessionId?.trim()) return null;
 
   const payload: ConfirmationPayload = {
-    v: 2,
+    v: 3,
+    sessionBinding: sessionBinding(secret, params.sessionId),
     targetHash: hashCoachConfirmationInput(params.target),
     sub: params.userId,
     conv: conversationScope(params.conversationId),
@@ -109,6 +117,7 @@ export function verifyCoachConfirmationToken(params: {
   token?: string | null;
   cancel?: boolean;
   userId: string;
+  sessionId: string | null;
   conversationId?: string | null;
   toolName: string;
   input: unknown;
@@ -119,6 +128,7 @@ export function verifyCoachConfirmationToken(params: {
   | { ok: true; nonce: string; expiresAt: number }
   | { ok: false; reason: string } {
   if (!params.token) return { ok: false, reason: "missing_token" };
+  if (!params.sessionId?.trim()) return { ok: false, reason: "missing_session" };
 
   const secret = resolveCoachConfirmationSecret(params.env);
   if (!secret) return { ok: false, reason: "missing_secret" };
@@ -144,9 +154,10 @@ export function verifyCoachConfirmationToken(params: {
     return { ok: false, reason: "invalid_payload" };
   }
 
-  if (payload.v !== 2) return { ok: false, reason: "unsupported_version" };
+  if (payload?.v !== 3) return { ok: false, reason: "unsupported_version" };
   if (payload.exp <= (params.now ?? Date.now())) return { ok: false, reason: "expired_token" };
   if (payload.sub !== params.userId) return { ok: false, reason: "wrong_user" };
+  if (payload.sessionBinding !== sessionBinding(secret, params.sessionId)) return { ok: false, reason: "wrong_session" };
   if (payload.conv !== conversationScope(params.conversationId)) {
     return { ok: false, reason: "wrong_conversation" };
   }

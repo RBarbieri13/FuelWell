@@ -371,6 +371,19 @@ export async function POST(request: Request) {
   // exist when this client was created from valid runtime configuration.
   const storageClient = supabase!;
   const userId = user?.id ?? SAMPLE_USER.id;
+  // Ordinary chat and preview do not need an approval session. For a destructive
+  // action, derive it from the signed JWT on this request, for the authenticated owner.
+  async function verifiedConfirmationSession(): Promise<string | null> {
+    if (!user || !supabase) return null;
+    try {
+      const { data, error } = await supabase.auth.getClaims();
+      const claims = data?.claims;
+      if (error || claims?.sub !== user.id || typeof claims.session_id !== "string") return null;
+      return claims.session_id.trim() || null;
+    } catch {
+      return null;
+    }
+  }
   const providerAccess = evaluatePaidProviderAccess({
     authenticated: Boolean(user),
     anonymousPreview: isPreview,
@@ -583,6 +596,7 @@ export async function POST(request: Request) {
         const target = def.confirmationTarget?.(input, { ...toolCtx, snapshot: current, savedUndo });
         if (!target) return false;
         const token = issueCoachConfirmationToken({
+          sessionId: await verifiedConfirmationSession(),
           userId, conversationId, toolName: def.name, input,
           target: { date: current.date, state: target.state, revision },
         });
@@ -668,6 +682,7 @@ export async function POST(request: Request) {
                 const target = def.confirmationTarget?.(input, toolCtx);
                 const cancel = body.confirmedTool.mode === "cancel";
                 const confirmation = verifyCoachConfirmationToken({
+                  sessionId: await verifiedConfirmationSession(),
                   token: body.confirmedTool.token,
                   userId, conversationId, toolName: def.name, input,
                   target: { date: snapshot.date, state: target?.state, revision: actionRevision },
