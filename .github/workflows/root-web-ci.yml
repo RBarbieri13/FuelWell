@@ -81,3 +81,4 @@ jobs:
             psql -X -v ON_ERROR_STOP=1 -f "$migration"
           done
           psql -X -v ON_ERROR_STOP=1 -f tests/database/account-isolation.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/database/marketing-signup.sql

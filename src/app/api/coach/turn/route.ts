@@ -392,7 +392,7 @@ export async function POST(request: Request) {
     if (!conversationId) return Response.json({ error: "Coach history is unavailable." }, { status: 503 });
     try {
       const [currentDay, history] = await Promise.all([
-        loadCoachDaySnapshot(storageClient, userId, day),
+        loadCoachDaySnapshot(storageClient, userId, new Date().toISOString().slice(0, 10)),
         loadRecentMessages(storageClient, userId, { conversationId, limit: 20 }),
       ]);
       snapshot = currentDay;
