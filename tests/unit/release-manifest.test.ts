@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/.well-known/fuelwell-release/route";
 import {
   createReleaseManifest,
@@ -12,6 +12,10 @@ const deployment = {
   VERCEL_URL: "fuelwell-a1b2c3.vercel.app",
   VERCEL_ENV: "preview",
 };
+
+beforeEach(() => {
+  vi.stubEnv("FUELWELL_COMPILED_GIT_SHA", deployment.VERCEL_GIT_COMMIT_SHA);
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -51,14 +55,34 @@ describe("createReleaseManifest", () => {
     },
   );
 
-  it("fails closed without system or explicit Git provenance", () => {
-    expect(() =>
-      createReleaseManifest({
-        ...deployment,
-        VERCEL_GIT_COMMIT_SHA: "",
-        FUELWELL_RELEASE_GIT_SHA: "",
-      }),
-    ).toThrow(/VERCEL_GIT_COMMIT_SHA or FUELWELL_RELEASE_GIT_SHA/);
+  it("requires build evidence even if runtime reports a valid SHA", () => {
+    expect(() => createReleaseManifest(deployment, "")).toThrow(/verified build provenance/);
+  });
+
+  it("can use build evidence alone for a CLI candidate", () => {
+    expect(createReleaseManifest({ ...deployment, VERCEL_GIT_COMMIT_SHA: "" }).gitSha)
+      .toBe(deployment.VERCEL_GIT_COMMIT_SHA);
+  });
+
+  const fly = {
+    FLY_APP_NAME: "fuelwell-website",
+    FLY_IMAGE_REF: "registry.fly.io/fuelwell-website:deployment-01H9RK9EYO9PGNBYAKGXSHV0PH",
+  };
+  it("returns Fly image and app identities with a separate schema", () => {
+    expect(createReleaseManifest(fly)).toEqual({
+      schemaVersion: 2, provider: "fly", gitSha: deployment.VERCEL_GIT_COMMIT_SHA,
+      packageVersion: packageMetadata.version, flyAppName: fly.FLY_APP_NAME,
+      flyImageRef: fly.FLY_IMAGE_REF, appUrl: "https://fuelwell-website.fly.dev",
+    });
+    expect(createReleaseManifest({ ...fly, FLY_IMAGE_REF: `registry.fly.io/fuelwell-website@sha256:${"a".repeat(64)}` }).schemaVersion).toBe(2);
+  });
+  it.each([
+    { ...fly, FLY_IMAGE_REF: "registry.fly.io/fuelwell-website:latest" },
+    { ...fly, FLY_IMAGE_REF: "registry.fly.io/other@sha256:" + "a".repeat(64) },
+    { ...fly, FLY_IMAGE_REF: "" },
+    { ...fly, ...deployment },
+  ])("rejects unverifiable Fly image provenance", (env) => {
+    expect(() => createReleaseManifest(env)).toThrow();
   });
 
   it.each([

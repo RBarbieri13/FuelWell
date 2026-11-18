@@ -35,8 +35,12 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 
-## iOS candidate provenance
+## Web release provenance
 
-The iOS shell binds to a specific Vercel deployment. The Fly service has a separate web release workflow. For an approved candidate, use a clean checkout of the reviewed full Git SHA. A Vercel Git deployment supplies `VERCEL_GIT_COMMIT_SHA`. For a CLI deployment without Git metadata, pass the SHA of that exact checkout as the deployment-scoped **runtime** variable `FUELWELL_RELEASE_GIT_SHA`. Avoid project-wide defaults, which can survive a change of source.
+The public endpoint `/.well-known/fuelwell-release` returns the Git SHA embedded at build time. Local builds without a release binding return 503. A conflicting runtime SHA also returns 503. All responses use `Cache-Control: no-store`.
 
-At the generated deployment URL, verify that `/.well-known/fuelwell-release` returns HTTP 200 and schema version 1. Compare its Git SHA with the reviewed checkout, its package version with that checkout's package.json, and its deployment ID, URL and environment with Vercel's deployment record. Supply those verified values to the existing iOS candidate workflow. A missing or conflicting value returns HTTP 503. The manifest uses `Cache-Control: no-store` so an alias can follow a promotion without retaining the previous candidate's binding.
+**Fly** uses schema 2. Its main-branch workflow checks that the successful CI commit matches a clean checkout, creates a Git archive of that commit, and passes the archive digest and commit to Docker. The image verifies both before building. The manifest reports the app URL and Fly's deployment image reference. The app URL can move between images.
+
+**Vercel and iOS** use schema 1. For a Git-integrated build, the checkout must match `VERCEL_GIT_COMMIT_SHA`. For an approved CLI candidate without provider Git metadata, build in a clean checkout of the reviewed full SHA using `FUELWELL_RELEASE_GIT_SHA="$(git rev-parse HEAD)" vercel build`, then deploy that prebuilt output to the matching target. Configure preview or production consistently for both commands. For a remote builder without a Git directory, use an archive of the reviewed commit and supply the full SHA at build time. Git expands `tools/release/source-commit.txt` when creating the archive.
+
+At the generated Vercel deployment URL, compare the manifest SHA and package version with the checkout and the deployment ID, URL and environment with Vercel's record. Supply those verified values to the iOS candidate workflow.

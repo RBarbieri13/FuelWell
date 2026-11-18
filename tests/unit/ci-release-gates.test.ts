@@ -55,6 +55,12 @@ describe("release CI workflow contracts", () => {
     const workflow = readRepoFile(".github/workflows/deploy.yml");
 
     expect(workflow).toContain("workflow_run:");
+    expect(workflow).toContain('git rev-parse HEAD');
+    expect(workflow).toContain('git status --porcelain');
+    expect(workflow).toContain('git archive --format=tar');
+    expect(workflow).toContain('--build-arg FUELWELL_ARCHIVE_SHA256=');
+    expect(workflow).toContain('--build-arg FUELWELL_RELEASE_GIT_SHA=');
+    expect(readRepoFile("Dockerfile")).toContain('sha256sum -c -');
     expect(workflow).toContain("github.event.workflow_run.event == 'push'");
     expect(workflow).toContain("github.event.workflow_run.head_repository.full_name == github.repository");
     expect(workflow).toContain("github.ref == 'refs/heads/main'");

@@ -73,10 +73,28 @@ jobs:
         with:
           ref: ${{ steps.target.outputs.sha }}
 
+      - name: Prepare verified Fly build context
+        id: source
+        env:
+          TARGET_SHA: ${{ steps.target.outputs.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$(git rev-parse HEAD)" == "$TARGET_SHA" ]]
+          [[ -z "$(git status --porcelain)" ]]
+          context="$(mktemp -d)"
+          git archive --format=tar --output="$context/fuelwell-source.tar" "$TARGET_SHA" -- . ':(exclude)ios' ':(exclude)docs' ':(exclude)surf-runs' ':(exclude).github'
+          cp Dockerfile fly.toml "$context/"
+          digest="$(sha256sum "$context/fuelwell-source.tar" | cut -d' ' -f1)"
+          echo "context=$context" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
       - uses: superfly/flyctl-actions/setup-flyctl@master
 
       - run: >-
-          flyctl deploy --remote-only
+          flyctl deploy "${{ steps.source.outputs.context }}" --remote-only
+          --build-arg FUELWELL_RELEASE_GIT_SHA=${{ steps.target.outputs.sha }}
+          --build-arg FUELWELL_ARCHIVE_SHA256=${{ steps.source.outputs.digest }}
           --build-arg NEXT_PUBLIC_SUPABASE_URL=${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
         env:
