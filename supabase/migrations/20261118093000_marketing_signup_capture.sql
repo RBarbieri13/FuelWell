@@ -63,3 +63,46 @@ language sql stable security definer set search_path = ''
 as $$ select count(*) from public.founders_100 $$;
 revoke all on function public.founders_claimed_count() from public;
 grant execute on function public.founders_claimed_count() to anon, authenticated;
+
+-- Keep the optional Phase 7 native RPC's return shape and ledger writes, binding
+-- email to the signed account before any marketing or reservation row is linked.
+do $install$
+begin
+  if to_regprocedure('public.link_marketing_signup_to_user(uuid,text)') is not null then
+    execute $create$
+      create or replace function public.link_marketing_signup_to_user(target_user_id uuid, target_email text)
+      returns table (user_id uuid, email text, source text, linked_at timestamptz, founding100_position integer)
+      language plpgsql security definer set search_path = '' as $body$
+      declare
+        account_email text := nullif(lower(btrim(auth.jwt() ->> 'email')), '');
+      begin
+        if auth.uid() is null or auth.uid() is distinct from target_user_id or account_email is null
+           or account_email is distinct from lower(btrim(target_email)) then
+          raise exception 'The signed-in account must own the signup email' using errcode = '42501';
+        end if;
+
+        insert into public.marketing_signups (email, source, auth_user_id, linked_at, metadata)
+        values (account_email, 'ios_account', target_user_id, now(), jsonb_build_object('link_source', 'ios_account'))
+        on conflict (normalized_email) do update
+          set auth_user_id = excluded.auth_user_id, linked_at = excluded.linked_at, updated_at = now();
+
+        update public.founders_100 as f
+          set auth_user_id = target_user_id, linked_at = now(), updated_at = now()
+          where f.normalized_email = account_email;
+        update public.founding100_reservations as r set email = account_email
+          where r.user_id = target_user_id;
+
+        return query
+          select target_user_id, account_email, coalesce(ms.source, 'ios_account'), ms.linked_at, r.position
+          from public.marketing_signups as ms
+          left join public.founding100_reservations as r on r.user_id = target_user_id
+          where ms.normalized_email = account_email
+          limit 1;
+      end
+      $body$
+    $create$;
+    revoke all on function public.link_marketing_signup_to_user(uuid,text) from public, anon;
+    grant execute on function public.link_marketing_signup_to_user(uuid,text) to authenticated;
+  end if;
+end
+$install$;
