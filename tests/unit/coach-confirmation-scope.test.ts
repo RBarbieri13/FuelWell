@@ -1,3 +1,6 @@
+import "@/lib/coach/tools";
+import { getTool } from "@/lib/coach/registry";
+import { makeCtx } from "./helpers";
 import { describe, expect, it } from "vitest";
 import { issueCoachConfirmationToken, verifyCoachConfirmationToken } from "@/lib/coach/confirmation";
 
@@ -25,4 +28,15 @@ describe("Coach approval scope", () => {
   ] as const)("requires a fresh approval when its scope changes", (change, reason) => {
     expect(verifyCoachConfirmationToken({ ...proposal, token, ...change })).toEqual({ ok: false, reason });
   });
+});
+
+
+it("offers a saved undo on a fresh worker and returns the server-held display inverse", async () => {
+  const { ctx } = makeCtx();
+  const original = ctx.snapshot.meals[0];
+  ctx.savedUndo = { id: "receipt", label: "deleting lunch", inverse: { kind: "add_meal", meal: original } };
+  const undo = getTool("undo_last_action")!;
+  expect(undo.confirmationTarget?.({}, ctx)).toEqual({ state: "receipt", label: "Undo deleting lunch?" });
+  const result = await undo.run({}, ctx);
+  expect(result.mutations).toEqual([ctx.savedUndo.inverse]);
 });

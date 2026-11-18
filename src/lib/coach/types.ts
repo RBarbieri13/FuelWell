@@ -114,7 +114,10 @@ export type ToolRunResult = {
   persisted: boolean;
 };
 
+export type SavedCoachUndo = { id: string; label: string; inverse: CoachMutation };
+
 export type ToolContext = {
+  savedUndo?: SavedCoachUndo | null;
   snapshot: CoachDaySnapshot;
   userId: string;
   isPreview: boolean;

@@ -85,7 +85,7 @@ function mapItem(row: GroceryItemRow): RichGroceryItem {
   };
 }
 
-function quantityParts(value: string) {
+export function quantityParts(value: string) {
   const cleaned = value.trim();
   const match = cleaned.match(/^(\d+(?:\.\d+)?)\s*(.*)$/);
   if (!match) {

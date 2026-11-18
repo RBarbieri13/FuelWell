@@ -128,6 +128,7 @@ registerTools([
     name: "undo_last_action",
     destructive: true,
     confirmationTarget: (_input, ctx) => {
+      if (ctx.savedUndo) return { state: ctx.savedUndo.id, label: `Undo ${ctx.savedUndo.label}?` };
       const action = peekLastAction(ctx.userId);
       if (!action || action.inverse.length !== 1) return null;
       const kind = action.inverse[0].kind;
@@ -139,7 +140,8 @@ registerTools([
       "Undo the coach's most recent write (meal, workout, grocery, etc.) within the last 5 minutes. Use when the user says undo, revert, or that the last action was a mistake.",
     schema: z.object({}),
     run: (_input, ctx) => {
-      const last = peekLastAction(ctx.userId);
+      const cached = peekLastAction(ctx.userId);
+      const last = ctx.savedUndo ? { label: ctx.savedUndo.label, inverse: [ctx.savedUndo.inverse] } : cached;
       if (!last) {
         return {
           persisted: false,
@@ -147,7 +149,7 @@ registerTools([
         };
       }
       const consume = () => {
-        if (peekLastAction(ctx.userId) === last) popLastAction(ctx.userId);
+        if (peekLastAction(ctx.userId) === cached) popLastAction(ctx.userId);
       };
       if (ctx.onSave) ctx.onSave(consume);
       else consume();

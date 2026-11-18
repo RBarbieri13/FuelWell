@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/coach/atomic-confirmation", () => ({
   readCoachActionRevision: vi.fn(async () => "revision-1"),
+  saveCoachGroceryChange: vi.fn(async (...args) => mocks.persistCoachMutations(...args)),
+  readCoachUndo: vi.fn(async () => null),
   checkCoachConfirmationUnused: vi.fn(async (action) => {
     if (mocks.consumedConfirmationNonces.has(action.nonceHash)) throw new Error("That confirmation was already used.");
   }),

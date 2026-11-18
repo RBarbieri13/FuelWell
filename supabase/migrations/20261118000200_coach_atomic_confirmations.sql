@@ -11,6 +11,17 @@ CREATE POLICY "Read own Coach action revision" ON public.coach_action_revisions
   FOR SELECT TO authenticated USING (user_id = auth.uid());
 GRANT SELECT, UPDATE ON public.coach_action_revisions TO service_role;
 
+CREATE FUNCTION public.discard_stale_coach_undo() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+  DELETE FROM public.coach_undo_receipts WHERE user_id=NEW.user_id AND revision<>NEW.revision;
+  RETURN NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.discard_stale_coach_undo() FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER discard_stale_coach_undo AFTER UPDATE ON public.coach_action_revisions
+  FOR EACH ROW EXECUTE FUNCTION public.discard_stale_coach_undo();
+
 CREATE FUNCTION public.initialize_coach_action_revision() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
@@ -74,6 +85,7 @@ DECLARE
   target_id uuid;
   workout_key text;
   affected integer;
+  original_rows jsonb;
 BEGIN
   SELECT revision INTO STRICT current_revision FROM public.coach_action_revisions
     WHERE user_id = p_owner FOR UPDATE;
@@ -98,9 +110,15 @@ BEGIN
     WHEN 'update_preferences' THEN kind = 'set_preferences'
     WHEN 'update_goal_plan' THEN kind = 'set_goal_plan'
     WHEN 'undo_last_action' THEN kind IN ('remove_meal','update_meal','remove_workout','set_preferences')
+      OR (p_mutation ? 'receiptId' AND kind IN ('add_meal','add_workout','set_grocery'))
     ELSE false END, false) THEN RAISE EXCEPTION 'Unsupported Coach action'; END IF;
 
-  IF kind IN ('remove_meal', 'update_meal') THEN
+  IF p_tool IN ('delete_meal','delete_workout','clear_grocery_list') AND p_mutation ? 'inverse' THEN
+    original_rows := public.coach_original_rows(p_owner,p_day,p_mutation);
+  END IF;
+  IF p_tool='undo_last_action' AND p_mutation ? 'receiptId' THEN
+    PERFORM public.restore_coach_undo(p_owner,p_conversation,p_day,p_revision,p_mutation);
+  ELSIF kind IN ('remove_meal', 'update_meal') THEN
     target_id := (p_mutation->>'mealId')::uuid;
     IF kind = 'remove_meal' THEN
       DELETE FROM public.meals WHERE user_id = p_owner AND id = target_id AND logged_at::date = p_day;
@@ -180,6 +198,11 @@ BEGIN
       targets_jsonb=excluded.targets_jsonb, totals_jsonb=excluded.totals_jsonb, remaining_jsonb=excluded.remaining_jsonb,
       data_sources=excluded.data_sources,guidance_jsonb=excluded.guidance_jsonb,updated_at=now();
   END IF;
+  IF original_rows IS NOT NULL THEN
+    SELECT revision INTO STRICT current_revision FROM public.coach_action_revisions WHERE user_id=p_owner;
+    PERFORM public.remember_coach_undo(p_owner,p_conversation,p_day,current_revision,p_mutation->>'label',
+      p_mutation->'inverse',original_rows);
+  END IF;
   INSERT INTO public.coach_audit(user_id, tool, result_summary) VALUES (p_owner,p_tool,'mutation-saved');
   RETURN 'saved';
 END;
@@ -188,3 +211,50 @@ REVOKE ALL ON FUNCTION public.commit_coach_confirmation(uuid,uuid,text,text,time
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.commit_coach_confirmation(uuid,uuid,text,text,timestamptz,date,uuid,jsonb,jsonb,boolean)
   TO service_role;
+
+-- Ordinary grocery card actions are additive/toggles. Capture the pre-change
+-- list with the save, so undo can restore even metadata absent from chat.
+CREATE FUNCTION public.save_coach_grocery_change(p_owner uuid,p_conversation uuid,p_day date,p_revision uuid,
+  p_tool text,p_items jsonb,p_inverse jsonb,p_label text)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET timezone='UTC' AS $$
+DECLARE
+  revision_before uuid;
+  before_rows jsonb;
+  list_id uuid;
+  item jsonb;
+  ordinal integer := 0;
+BEGIN
+  IF p_tool NOT IN ('add_grocery_item','check_grocery_item','add_recipe_to_grocery_list')
+    OR p_day<>current_date OR p_inverse->>'kind'<>'set_grocery' THEN RAISE EXCEPTION 'Invalid grocery change'; END IF;
+  SELECT revision INTO STRICT revision_before FROM public.coach_action_revisions WHERE user_id=p_owner FOR UPDATE;
+  IF revision_before IS DISTINCT FROM p_revision THEN RAISE EXCEPTION 'Grocery list changed'; END IF;
+  PERFORM 1 FROM public.coach_conversations WHERE id=p_conversation AND user_id=p_owner AND archived_at IS NULL FOR SHARE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Conversation changed'; END IF;
+  before_rows := public.coach_original_rows(p_owner,p_day,'{"kind":"set_grocery"}');
+  SELECT id INTO list_id FROM public.grocery_lists WHERE user_id=p_owner AND list_date=p_day AND name='Grocery list';
+  IF list_id IS NULL THEN
+    INSERT INTO public.grocery_lists(user_id,list_date,name,source,idempotency_key)
+      VALUES(p_owner,p_day,'Grocery list','app','grocery-list:'||p_day) RETURNING id INTO list_id;
+  END IF;
+  FOR item IN SELECT value FROM jsonb_array_elements(p_items) LOOP
+    INSERT INTO public.grocery_items(id,user_id,grocery_list_id,idempotency_key,name,quantity,unit,quantity_text,
+      category,checked,checked_at,position,notes)
+    VALUES((item->>'id')::uuid,p_owner,list_id,item->>'id',item->>'name',(item->>'quantity')::numeric,
+      item->>'unit',item->>'quantity_text','Other',(item->>'checked')::boolean,
+      CASE WHEN (item->>'checked')::boolean THEN now() END,ordinal,'{"source":"Coach"}')
+    ON CONFLICT(id) DO UPDATE SET name=excluded.name,quantity=excluded.quantity,unit=excluded.unit,
+      quantity_text=excluded.quantity_text,checked=excluded.checked,
+      checked_at=CASE WHEN excluded.checked=grocery_items.checked THEN grocery_items.checked_at ELSE excluded.checked_at END,
+      position=excluded.position WHERE grocery_items.user_id=p_owner AND grocery_items.grocery_list_id=list_id;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Grocery item unavailable'; END IF;
+    ordinal := ordinal+1;
+  END LOOP;
+  DELETE FROM public.grocery_items i WHERE i.user_id=p_owner AND i.grocery_list_id=list_id
+    AND NOT EXISTS (SELECT FROM jsonb_array_elements(p_items) AS incoming(value) WHERE (incoming.value->>'id')::uuid=i.id);
+  SELECT revision INTO STRICT revision_before FROM public.coach_action_revisions WHERE user_id=p_owner;
+  PERFORM public.remember_coach_undo(p_owner,p_conversation,p_day,revision_before,p_label,p_inverse,before_rows);
+  INSERT INTO public.coach_audit(user_id,tool,result_summary) VALUES(p_owner,p_tool,'mutation-saved');
+END;
+$$;
+REVOKE ALL ON FUNCTION public.save_coach_grocery_change(uuid,uuid,date,uuid,text,jsonb,jsonb,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.save_coach_grocery_change(uuid,uuid,date,uuid,text,jsonb,jsonb,text) TO service_role;

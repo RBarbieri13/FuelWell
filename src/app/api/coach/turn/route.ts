@@ -5,7 +5,7 @@ import { z } from "zod";
 import { headers } from "next/headers";
 import { hasSupabaseConfig, isPreviewHost, SAMPLE_USER } from "@/lib/preview-session";
 import { createClient } from "@/lib/supabase/server";
-import { readCoachActionRevision, checkCoachConfirmationUnused, commitCoachConfirmation, type VerifiedCoachAction } from "@/lib/coach/atomic-confirmation";
+import { readCoachActionRevision, readCoachUndo, saveCoachGroceryChange, checkCoachConfirmationUnused, commitCoachConfirmation, type VerifiedCoachAction } from "@/lib/coach/atomic-confirmation";
 import { loadCoachDaySnapshot } from "@/lib/coach/server-snapshot";
 import { buildSystemPrompt } from "@/lib/coach/system-prompt";
 import {
@@ -528,24 +528,30 @@ export async function POST(request: Request) {
       };
 
       const executeTool = async (def: CoachToolDef, input: unknown, source: string, approval?: VerifiedCoachAction) => {
-        const working = structuredClone(snapshot);
+        // Grocery card actions replace a list. Read the exact owner version and
+        // current list before deriving this specific edit and its undo record.
+        const groceryWrite = user && conversationId && !approval &&
+          ["add_grocery_item", "check_grocery_item", "add_recipe_to_grocery_list"].includes(def.name);
+        const groceryRevision = groceryWrite ? await readCoachActionRevision(storageClient, userId) : null;
+        const before = groceryWrite ? await loadCoachDaySnapshot(storageClient, userId, day) : snapshot;
+        const working = structuredClone(before);
         const savedEffects: Array<() => void> = [];
         const context: ToolContext = {
           ...toolCtx, snapshot: working, onSave: (publish) => savedEffects.push(publish), applyMutation: (mutation) => applySnapshotMutation(working, mutation),
         };
         const result = await def.run(input, context);
         const mutations = result.mutations ?? [];
-        const draft = structuredClone(snapshot);
+        const draft = structuredClone(before);
         if (approval && mutations.length !== 1) throw new Error("Changed action target.");
         if (mutations.length) {
           if (!approval) await audit(def.name, { source }, "mutation-requested");
           for (const mutation of mutations) applySnapshotMutation(draft, mutation);
           if (approval) {
             const mutation = mutations[0];
-            const workout = mutation.kind === "remove_workout"
-              ? snapshot.workouts.find((entry) => entry.id === mutation.workoutId)
-              : undefined;
-            await commitCoachConfirmation(approval, mutation, draft, workout?.source);
+            await commitCoachConfirmation(approval, mutation, draft, before, context.savedUndo);
+          } else if (groceryRevision && conversationId) {
+            if (mutations.length !== 1 || mutations[0].kind !== "set_grocery") throw new Error("Invalid grocery action.");
+            await saveCoachGroceryChange(userId, conversationId, groceryRevision, def.name, before, mutations[0].items);
           } else if (user) {
             for (const mutation of mutations) {
               if (mutation.kind === "set_preferences") {
@@ -555,7 +561,7 @@ export async function POST(request: Request) {
             await persistCoachMutations(storageClient, userId, mutations, draft.goalContext);
           }
         }
-        if (!approval) await audit(def.name, { source }, mutations.length ? "mutation-saved" : "tool-completed");
+        if (!approval && !(groceryRevision && mutations.length)) await audit(def.name, { source }, mutations.length ? "mutation-saved" : "tool-completed");
         savedEffects.forEach((publish) => publish());
         Object.assign(snapshot, draft);
         turnToolCalls.push({ name: def.name, input });
@@ -573,7 +579,8 @@ export async function POST(request: Request) {
         // tools in this same turn may already have saved changes.
         const revision = await readCoachActionRevision(storageClient, userId);
         const current = await loadCoachDaySnapshot(storageClient, userId, day);
-        const target = def.confirmationTarget?.(input, { ...toolCtx, snapshot: current });
+        const savedUndo = def.name === "undo_last_action" ? await readCoachUndo(userId, conversationId, revision) : null;
+        const target = def.confirmationTarget?.(input, { ...toolCtx, snapshot: current, savedUndo });
         if (!target) return false;
         const token = issueCoachConfirmationToken({
           userId, conversationId, toolName: def.name, input,
@@ -655,6 +662,9 @@ export async function POST(request: Request) {
                   emit({ type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "deterministic-tool-action" }, conversationId: conversationId ?? undefined });
                   return;
                 }
+                if (def.name === "undo_last_action" && conversationId && actionRevision) {
+                  toolCtx.savedUndo = await readCoachUndo(userId, conversationId, actionRevision);
+                }
                 const target = def.confirmationTarget?.(input, toolCtx);
                 const cancel = body.confirmedTool.mode === "cancel";
                 const confirmation = verifyCoachConfirmationToken({
@@ -676,7 +686,7 @@ export async function POST(request: Request) {
                 };
                 await checkCoachConfirmationUnused(approval);
                 if (cancel) {
-                  await commitCoachConfirmation(approval, null, snapshot);
+                  await commitCoachConfirmation(approval, null, snapshot, snapshot);
                   emit({ type: "text_delta", text: "Cancelled. Your saved data is unchanged." });
                   emit({ type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "deterministic-tool-action" }, conversationId: conversationId ?? undefined });
                   return;
