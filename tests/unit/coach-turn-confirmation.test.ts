@@ -15,6 +15,18 @@ const mocks = vi.hoisted(() => ({
   consumedConfirmationNonces: new Set<string>(),
 }));
 
+vi.mock("@/lib/coach/atomic-confirmation", () => ({
+  readCoachActionRevision: vi.fn(async () => "revision-1"),
+  checkCoachConfirmationUnused: vi.fn(async (action) => {
+    if (mocks.consumedConfirmationNonces.has(action.nonceHash)) throw new Error("That confirmation was already used.");
+  }),
+  commitCoachConfirmation: vi.fn(async (action, mutation, snapshot) => {
+    if (mocks.consumedConfirmationNonces.has(action.nonceHash)) throw new Error("That confirmation was already used.");
+    mocks.consumedConfirmationNonces.add(action.nonceHash);
+    if (mutation) mocks.persistCoachMutations(null, action.userId, [mutation], snapshot.goalContext);
+  }),
+}));
+
 vi.mock("next/headers", () => ({
   headers: vi.fn(async () => new Headers({ host: "fuelwell.test" })),
 }));
@@ -160,7 +172,7 @@ describe("coach turn confirmation integrity", () => {
       conversationId: null,
       toolName: "delete_meal",
       input: { mealId: "meal-1" },
-      target: { date: new Date().toISOString().slice(0, 10), state: "meal-1" },
+      target: { date: new Date().toISOString().slice(0, 10), state: "meal-1", revision: "revision-1" },
       env: { ANTHROPIC_API_KEY: "test-confirm-secret" },
     });
 
@@ -202,7 +214,7 @@ describe("coach turn confirmation integrity", () => {
       conversationId: "conversation-1",
       toolName: "delete_meal",
       input: { mealId: "meal-1" },
-      target: { date: new Date().toISOString().slice(0, 10), state: "meal-1" },
+      target: { date: new Date().toISOString().slice(0, 10), state: "meal-1", revision: "revision-1" },
       env: { ANTHROPIC_API_KEY: "test-confirm-secret" },
     });
 

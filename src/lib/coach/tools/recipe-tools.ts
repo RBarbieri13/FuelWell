@@ -183,7 +183,7 @@ registerTools([
         ],
       };
       ctx.applyMutation({ kind: "add_meal", meal });
-      recordAction(ctx.userId, `Logged ${recipe.title}`, [
+      recordAction(ctx, `Logged ${recipe.title}`, [
         { kind: "remove_meal", mealId: meal.id },
       ]);
       const { targets } = ctx.snapshot;
@@ -248,7 +248,7 @@ registerTools([
       }
       const newList = [...oldList, ...added];
       ctx.applyMutation({ kind: "set_grocery", items: newList });
-      recordAction(ctx.userId, `Added ${recipe.title} ingredients to grocery list`, [
+      recordAction(ctx, `Added ${recipe.title} ingredients to grocery list`, [
         { kind: "set_grocery", items: oldList },
       ]);
       return {

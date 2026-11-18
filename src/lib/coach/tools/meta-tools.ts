@@ -129,7 +129,9 @@ registerTools([
     destructive: true,
     confirmationTarget: (_input, ctx) => {
       const action = peekLastAction(ctx.userId);
-      if (!action) return null;
+      if (!action || action.inverse.length !== 1) return null;
+      const kind = action.inverse[0].kind;
+      if (!["remove_meal", "remove_workout", "update_meal", "set_preferences"].includes(kind)) return null;
       const { meals, workouts, grocery, preferences, bodyLog } = ctx.snapshot;
       return { state: { action, meals, workouts, grocery, preferences, bodyLog }, label: `Undo “${action.label}”?` };
     },
@@ -137,13 +139,18 @@ registerTools([
       "Undo the coach's most recent write (meal, workout, grocery, etc.) within the last 5 minutes. Use when the user says undo, revert, or that the last action was a mistake.",
     schema: z.object({}),
     run: (_input, ctx) => {
-      const last = popLastAction(ctx.userId);
+      const last = peekLastAction(ctx.userId);
       if (!last) {
         return {
           persisted: false,
           modelResult: { undone: false, reason: "nothing to undo in the last 5 minutes" },
         };
       }
+      const consume = () => {
+        if (peekLastAction(ctx.userId) === last) popLastAction(ctx.userId);
+      };
+      if (ctx.onSave) ctx.onSave(consume);
+      else consume();
       for (const m of last.inverse) ctx.applyMutation(m);
       return {
         persisted: true,

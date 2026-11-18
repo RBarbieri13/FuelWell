@@ -23,6 +23,10 @@ vi.mock("@anthropic-ai/sdk", () => ({
 vi.mock("@/lib/coach/service-client", () => ({ createCoachServiceClient: () => ({ rpc: mocks.rpc }) }));
 
 vi.mock("@/lib/coach/server-snapshot", () => ({ loadCoachDaySnapshot: vi.fn(async () => makeSnapshot()) }));
+vi.mock("@/lib/coach/atomic-confirmation", () => ({
+  readCoachActionRevision: vi.fn(async () => "revision-1"),
+  commitCoachConfirmation: vi.fn(),
+}));
 
 vi.mock("next/headers", () => ({
   headers: vi.fn(async () => new Headers({ host: "localhost:3000" })),

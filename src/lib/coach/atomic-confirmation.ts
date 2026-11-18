@@ -1,0 +1,45 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { CoachDaySnapshot, CoachMutation } from "./types";
+import { createCoachServiceClient } from "./service-client";
+
+export async function readCoachActionRevision(db: SupabaseClient, userId: string): Promise<string> {
+  const { data, error } = await db.from("coach_action_revisions")
+    .select("revision").eq("user_id", userId).single();
+  if (error || !data?.revision) throw new Error("Unable to read Coach action revision.");
+  return data.revision;
+}
+
+export type VerifiedCoachAction = {
+  userId: string;
+  conversationId: string;
+  toolName: string;
+  nonceHash: string;
+  expiresAt: number;
+  day: string;
+  revision: string;
+};
+
+export async function checkCoachConfirmationUnused(action: VerifiedCoachAction) {
+  const { data, error } = await createCoachServiceClient().from("coach_confirmation_uses")
+    .select("nonce_hash").eq("user_id", action.userId).eq("nonce_hash", action.nonceHash).maybeSingle();
+  if (error) throw new Error("Unable to check this action.");
+  if (data) throw new Error("That confirmation was already used.");
+}
+
+export async function commitCoachConfirmation(
+  action: VerifiedCoachAction,
+  mutation: CoachMutation | null,
+  snapshot: CoachDaySnapshot,
+  workoutSource?: string,
+) {
+  const { data, error } = await createCoachServiceClient().rpc("commit_coach_confirmation", {
+    p_owner: action.userId, p_conversation: action.conversationId, p_tool: action.toolName,
+    p_nonce: action.nonceHash, p_expires: new Date(action.expiresAt).toISOString(), p_day: action.day,
+    p_revision: action.revision, p_cancel: mutation === null,
+    p_mutation: mutation?.kind === "remove_workout" ? { ...mutation, source: workoutSource } : mutation,
+    p_context: mutation ? snapshot.goalContext ?? null : null,
+  });
+  if (error) throw new Error("Could not commit this change. Refresh Coach and check the saved data.");
+  if (data === "used") throw new Error("That confirmation was already used.");
+  if (data !== (mutation ? "saved" : "cancelled")) throw new Error("The action changed or expired. Request a fresh card.");
+}

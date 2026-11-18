@@ -238,7 +238,7 @@ registerTools([
       };
       const mutation = { kind: "add_workout" as const, workout };
       ctx.applyMutation(mutation);
-      recordAction(ctx.userId, `Logged workout "${workout.name}"`, [
+      recordAction(ctx, `Logged workout "${workout.name}"`, [
         { kind: "remove_workout", workoutId: workout.id },
       ]);
       const libraryLink = library
@@ -288,7 +288,7 @@ registerTools([
           modelResult: { error: `No logged workout matching "${input.workout_id}".` },
         };
       }
-      recordAction(ctx.userId, `Deleted workout "${original.name}"`, [
+      recordAction(ctx, `Deleted workout "${original.name}"`, [
         { kind: "add_workout", workout: original },
       ]);
       return {
@@ -488,7 +488,7 @@ registerTools([
       };
       const mutation = { kind: "add_workout" as const, workout };
       ctx.applyMutation(mutation);
-      recordAction(ctx.userId, `Logged workout "${workout.name}"`, [
+      recordAction(ctx, `Logged workout "${workout.name}"`, [
         { kind: "remove_workout", workoutId: workout.id },
       ]);
       return {

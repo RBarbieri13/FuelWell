@@ -121,6 +121,7 @@ export type ToolContext = {
   /** In-turn draft: later tools in the same turn see earlier tools' writes. */
   applyMutation: (m: CoachMutation) => void;
   newArtifactId: () => string;
+  onSave?: (publish: () => void) => void;
 };
 
 export type CoachToolDef<S extends z.ZodTypeAny = z.ZodTypeAny> = {

@@ -245,7 +245,7 @@ registerTools([
           },
         ],
       };
-      recordAction(ctx.userId, `Logged ${food.name}`, [
+      recordAction(ctx, `Logged ${food.name}`, [
         { kind: "remove_meal", mealId: meal.id },
       ]);
       return {
@@ -284,7 +284,7 @@ registerTools([
           },
         ],
       };
-      recordAction(ctx.userId, `Logged ${input.name}`, [
+      recordAction(ctx, `Logged ${input.name}`, [
         { kind: "remove_meal", mealId: meal.id },
       ]);
       return {
@@ -346,7 +346,7 @@ registerTools([
         mealType: (p.meal_slot ?? original.mealType) as MealType,
         items,
       };
-      recordAction(ctx.userId, `Edited ${original.name}`, [
+      recordAction(ctx, `Edited ${original.name}`, [
         { kind: "update_meal", mealId: original.id, meal: original },
       ]);
       const originalMacros = sumMealItems(original.items);
@@ -394,7 +394,7 @@ registerTools([
           modelResult: { error: `No logged meal matching "${input.meal_id}".` },
         };
       }
-      recordAction(ctx.userId, `Deleted ${original.name}`, [
+      recordAction(ctx, `Deleted ${original.name}`, [
         { kind: "add_meal", meal: original },
       ]);
       return {

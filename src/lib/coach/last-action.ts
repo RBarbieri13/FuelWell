@@ -1,4 +1,4 @@
-import type { CoachMutation } from "./types";
+import type { CoachMutation, ToolContext } from "./types";
 
 /**
  * Undo support: every write tool records the inverse mutations of what it
@@ -13,8 +13,10 @@ type LastAction = { label: string; inverse: CoachMutation[]; at: number };
 
 const lastByUser = new Map<string, LastAction>();
 
-export function recordAction(userId: string, label: string, inverse: CoachMutation[]) {
-  lastByUser.set(userId, { label, inverse, at: Date.now() });
+export function recordAction(ctx: ToolContext, label: string, inverse: CoachMutation[]) {
+  const publish = () => { lastByUser.set(ctx.userId, { label, inverse, at: Date.now() }); };
+  if (ctx.onSave) ctx.onSave(publish);
+  else publish();
 }
 
 export function peekLastAction(userId: string): LastAction | null {

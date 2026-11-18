@@ -5,6 +5,7 @@ import { z } from "zod";
 import { headers } from "next/headers";
 import { hasSupabaseConfig, isPreviewHost, SAMPLE_USER } from "@/lib/preview-session";
 import { createClient } from "@/lib/supabase/server";
+import { readCoachActionRevision, checkCoachConfirmationUnused, commitCoachConfirmation, type VerifiedCoachAction } from "@/lib/coach/atomic-confirmation";
 import { loadCoachDaySnapshot } from "@/lib/coach/server-snapshot";
 import { buildSystemPrompt } from "@/lib/coach/system-prompt";
 import {
@@ -388,9 +389,13 @@ export async function POST(request: Request) {
     ? await ensureConversation(storageClient, userId, body.conversationId)
     : null;
   let snapshot: CoachDaySnapshot;
+  let actionRevision: string | null = null;
   if (user) {
     if (!conversationId) return Response.json({ error: "Coach history is unavailable." }, { status: 503 });
     try {
+      if (body.confirmedTool && body.confirmedTool.mode !== "propose") {
+        actionRevision = await readCoachActionRevision(storageClient, userId);
+      }
       const [currentDay, history] = await Promise.all([
         loadCoachDaySnapshot(storageClient, userId, new Date().toISOString().slice(0, 10)),
         loadRecentMessages(storageClient, userId, { conversationId, limit: 20 }),
@@ -521,18 +526,26 @@ export async function POST(request: Request) {
         newArtifactId: () => `art-${Date.now().toString(36)}-${++artifactCounter}`,
       };
 
-      const executeTool = async (def: CoachToolDef, input: unknown, source: string) => {
+      const executeTool = async (def: CoachToolDef, input: unknown, source: string, approval?: VerifiedCoachAction) => {
         const working = structuredClone(snapshot);
+        const savedEffects: Array<() => void> = [];
         const context: ToolContext = {
-          ...toolCtx, snapshot: working, applyMutation: (mutation) => applySnapshotMutation(working, mutation),
+          ...toolCtx, snapshot: working, onSave: (publish) => savedEffects.push(publish), applyMutation: (mutation) => applySnapshotMutation(working, mutation),
         };
         const result = await def.run(input, context);
         const mutations = result.mutations ?? [];
         const draft = structuredClone(snapshot);
+        if (approval && mutations.length !== 1) throw new Error("Changed action target.");
         if (mutations.length) {
-          await audit(def.name, { source }, "mutation-requested");
+          if (!approval) await audit(def.name, { source }, "mutation-requested");
           for (const mutation of mutations) applySnapshotMutation(draft, mutation);
-          if (user) {
+          if (approval) {
+            const mutation = mutations[0];
+            const workout = mutation.kind === "remove_workout"
+              ? snapshot.workouts.find((entry) => entry.id === mutation.workoutId)
+              : undefined;
+            await commitCoachConfirmation(approval, mutation, draft, workout?.source);
+          } else if (user) {
             for (const mutation of mutations) {
               if (mutation.kind === "set_preferences") {
                 await mergeProfilePreferences(storageClient, userId, mutation.patch);
@@ -541,7 +554,8 @@ export async function POST(request: Request) {
             await persistCoachMutations(storageClient, userId, mutations, draft.goalContext);
           }
         }
-        await audit(def.name, { source }, mutations.length ? "mutation-saved" : "tool-completed");
+        if (!approval) await audit(def.name, { source }, mutations.length ? "mutation-saved" : "tool-completed");
+        savedEffects.forEach((publish) => publish());
         Object.assign(snapshot, draft);
         turnToolCalls.push({ name: def.name, input });
         if (result.artifact) {
@@ -552,13 +566,17 @@ export async function POST(request: Request) {
         return result;
       };
 
-      const proposeAction = (def: CoachToolDef, input: unknown) => {
+      const proposeAction = async (def: CoachToolDef, input: unknown) => {
         if (!user || !conversationId) return false;
-        const target = def.confirmationTarget?.(input, toolCtx);
+        // Capture a fresh version before loading the displayed target. Earlier
+        // tools in this same turn may already have saved changes.
+        const revision = await readCoachActionRevision(storageClient, userId);
+        const current = await loadCoachDaySnapshot(storageClient, userId, day);
+        const target = def.confirmationTarget?.(input, { ...toolCtx, snapshot: current });
         if (!target) return false;
         const token = issueCoachConfirmationToken({
           userId, conversationId, toolName: def.name, input,
-          target: { date: snapshot.date, state: target.state },
+          target: { date: current.date, state: target.state, revision },
         });
         if (!token) return false;
         emit({ type: "confirm_required", toolName: def.name, input, prompt: target.label, token });
@@ -621,6 +639,7 @@ export async function POST(request: Request) {
           } else {
             try {
               const input = def.schema.parse(body.confirmedTool.input);
+              let approval: VerifiedCoachAction | undefined;
               if (def.destructive) {
                 if (!user) {
                   assistantText =
@@ -630,7 +649,7 @@ export async function POST(request: Request) {
                   throw new Error("preview destructive action rejected");
                 }
                 if (body.confirmedTool.mode === "propose") {
-                  const proposed = proposeAction(def, input);
+                  const proposed = await proposeAction(def, input);
                   if (!proposed) emit({ type: "text_delta", text: "That action is no longer available." });
                   emit({ type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "deterministic-tool-action" }, conversationId: conversationId ?? undefined });
                   return;
@@ -640,7 +659,7 @@ export async function POST(request: Request) {
                 const confirmation = verifyCoachConfirmationToken({
                   token: body.confirmedTool.token,
                   userId, conversationId, toolName: def.name, input,
-                  target: { date: snapshot.date, state: target?.state },
+                  target: { date: snapshot.date, state: target?.state, revision: actionRevision },
                   cancel,
                 });
                 if (!confirmation.ok || (!cancel && !target)) {
@@ -649,21 +668,14 @@ export async function POST(request: Request) {
                   await audit(def.name, { reason: confirmation.ok ? "missing_target" : confirmation.reason }, "rejected-confirmed-tool");
                   throw new Error("confirmation rejected");
                 }
-                const { error: consumeError } = await storageClient.from("coach_confirmation_uses").insert({
-                  nonce_hash: hashCoachConfirmationNonce(confirmation.nonce),
-                  user_id: userId,
-                  conversation_id: conversationId,
-                  tool: def.name,
-                  expires_at: new Date(confirmation.expiresAt).toISOString(),
-                });
-                if (consumeError) {
-                  assistantText = "That confirmation was already used or is no longer available. Ask me again for a fresh card.";
-                  emit({ type: "text_delta", text: assistantText });
-                  await audit(def.name, {}, "rejected-replayed-confirmation");
-                  throw new Error("confirmation replay rejected");
-                }
+                if (!conversationId || !actionRevision) throw new Error("Action context unavailable.");
+                approval = {
+                  userId, conversationId, toolName: def.name, nonceHash: hashCoachConfirmationNonce(confirmation.nonce),
+                  expiresAt: confirmation.expiresAt, day: snapshot.date, revision: actionRevision,
+                };
+                await checkCoachConfirmationUnused(approval);
                 if (cancel) {
-                  await audit(def.name, {}, "cancelled-confirmation");
+                  await commitCoachConfirmation(approval, null, snapshot);
                   emit({ type: "text_delta", text: "Cancelled. Your saved data is unchanged." });
                   emit({ type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "deterministic-tool-action" }, conversationId: conversationId ?? undefined });
                   return;
@@ -671,14 +683,16 @@ export async function POST(request: Request) {
               } else if (body.confirmedTool.mode === "cancel") {
                 throw new Error("This action does not have a pending confirmation.");
               }
-              const result = await executeTool(def, input, "confirmed-tool");
+              const result = await executeTool(def, input, "confirmed-tool", approval);
               assistantText = asRecord(result.modelResult).error
                 ? "I couldn't apply that action to your current data."
                 : summarizeConfirmedTool(def.name, result.modelResult, input);
               emit({ type: "text_delta", text: assistantText });
-            } catch {
+            } catch (error) {
               if (assistantText.length === 0) {
-                assistantText = "I couldn't apply that action. Refresh your data and try again.";
+                assistantText = error instanceof Error && error.message === "That confirmation was already used."
+                  ? error.message
+                  : "I couldn't apply that action. Refresh your data and try again.";
                 emit({ type: "text_delta", text: assistantText });
               }
             }
@@ -861,7 +875,7 @@ export async function POST(request: Request) {
                 });
                 continue;
               }
-              if (!proposeAction(def, parsedInput)) {
+              if (!(await proposeAction(def, parsedInput))) {
                 toolResults.push({
                   type: "tool_result", tool_use_id: tu.id,
                   content: "This action has no available target or could not be confirmed.", is_error: true,
