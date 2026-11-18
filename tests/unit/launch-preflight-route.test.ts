@@ -44,71 +44,37 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+const url = "https://fuelwell.test/api/launch-preflight";
+
 describe("launch-preflight route", () => {
-  it("keeps the safe preflight JSON public when live mode is not requested", async () => {
+  it("keeps GET read-only, with no public configuration report", async () => {
     const { GET } = await import("@/app/api/launch-preflight/route");
-    const response = await GET(new Request("https://fuelwell.test/api/launch-preflight"));
-
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ previewReady: true, productionReady: false, checks: [] });
+    const result = await GET(new Request(url));
+    expect(await result.json()).toEqual({ previewReady: true, productionReady: null });
+    expect((await GET(new Request(url + "?live=1"))).status).toBe(405);
     expect(mocks.getLiveLaunchPreflight).not.toHaveBeenCalled();
   });
 
-  it("rejects unauthenticated live probes without an internal secret", async () => {
-    const { GET } = await import("@/app/api/launch-preflight/route");
-    const response = await GET(new Request("https://fuelwell.test/api/launch-preflight?live=1"));
-
-    expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({
-      error: "Live launch preflight requires authentication or an internal release secret.",
-    });
+  it("rejects missing credentials and ordinary signed-in accounts", async () => {
+    vi.stubEnv("LAUNCH_PREFLIGHT_BILLING_USER_ID", "operator");
+    mocks.currentUser = { id: "ordinary-member" };
+    const { POST } = await import("@/app/api/launch-preflight/route");
+    expect((await POST(new Request(url, { method: "POST" }))).status).toBe(403);
+    expect((await POST(new Request(url, { method: "POST", headers: { Authorization: "Bearer member" } }))).status).toBe(403);
     expect(mocks.getLiveLaunchPreflight).not.toHaveBeenCalled();
   });
 
-  it("allows live probes with the internal release secret", async () => {
-    vi.stubEnv("LAUNCH_PREFLIGHT_LIVE_SECRET", "top-secret");
-    vi.stubEnv("LAUNCH_PREFLIGHT_BILLING_USER_ID", "release-account");
-    const { GET } = await import("@/app/api/launch-preflight/route");
-    const response = await GET(new Request("https://fuelwell.test/api/launch-preflight?live=1", {
-      headers: { "x-launch-preflight-secret": "top-secret" },
-    }));
-
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({
-      previewReady: true,
-      productionReady: false,
-      checks: [],
-      liveReady: true,
-      liveChecks: [],
-    });
-    expect(mocks.getLiveLaunchPreflight).toHaveBeenCalledWith({ billingUserId: "release-account" });
-  });
-
-  it("allows live probes with a verified Supabase bearer session", async () => {
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://project.supabase.co");
-    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-key");
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ id: "user-1" }), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    }));
-    vi.stubGlobal("fetch", fetchMock);
-
-    const { GET } = await import("@/app/api/launch-preflight/route");
-    const response = await GET(new Request("https://fuelwell.test/api/launch-preflight?live=1", {
-      headers: { Authorization: "Bearer verified-access-token" },
-    }));
-
-    expect(response.status).toBe(200);
-    expect(fetchMock).toHaveBeenCalledWith(
-      "https://project.supabase.co/auth/v1/user",
-      expect.objectContaining({
-        headers: expect.objectContaining({
-          apikey: "anon-key",
-          Authorization: "Bearer verified-access-token",
-        }),
-      }),
-    );
-    expect(mocks.createClient).not.toHaveBeenCalled();
-    expect(mocks.getLiveLaunchPreflight).toHaveBeenCalledWith({ billingUserId: "user-1" });
+  it.each(["secret", "bearer"])("bills the configured operator with %s authentication", async (mode) => {
+    vi.stubEnv("LAUNCH_PREFLIGHT_LIVE_SECRET", "test-release-secret");
+    vi.stubEnv("LAUNCH_PREFLIGHT_BILLING_USER_ID", "operator");
+    mocks.currentUser = { id: "operator" };
+    const headers = new Headers();
+    if (mode === "secret") headers.set("x-launch-preflight-secret", "test-release-secret");
+    else headers.set("Authorization", "Bearer test-operator-token");
+    const { POST } = await import("@/app/api/launch-preflight/route");
+    const result = await POST(new Request(url, { method: "POST", headers }));
+    expect(result.status).toBe(200);
+    expect(mocks.getLiveLaunchPreflight).toHaveBeenCalledWith({ billingUserId: "operator" });
+    expect((await result.json()).productionReady).toBe(false);
   });
 });

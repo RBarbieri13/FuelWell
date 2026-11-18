@@ -92,7 +92,7 @@ for public_path in /privacy /support; do
     fail "candidate public page ${public_path} returned HTTP ${public_status}"
 done
 
-preflight_url="${candidate_origin}/api/launch-preflight?live=1"
+preflight_url="${candidate_origin}/api/launch-preflight"
 
 [[ "${FUELWELL_UI_TEST_ALLOW_ANONYMOUS:-0}" != "1" ]] || \
   fail "anonymous candidates cannot be uploaded to TestFlight"
@@ -161,7 +161,7 @@ done
 echo "Proving two-account Supabase isolation"
 node "${repo_root}/tools/release/verify-supabase-account-isolation.mjs"
 
-preflight="$(curl --fail --silent --show-error --max-time 20 \
+preflight="$(curl --request POST --fail --silent --show-error --max-time 20 \
   -H 'Accept: application/json' \
   -H "Authorization: Bearer ${access_token}" \
   "${preflight_url}")" || fail "authenticated candidate launch preflight is unavailable"
