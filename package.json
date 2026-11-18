@@ -13,7 +13,8 @@
     "test:smoke": "playwright test --project=chromium",
     "test:mobile:bounded": "FUELWELL_PLAYWRIGHT_MOBILE_WEBKIT=1 FUELWELL_PLAYWRIGHT_SERVER_COMMAND='npm run start:test' FUELWELL_PLAYWRIGHT_PORT=3107 FUELWELL_PLAYWRIGHT_REUSE_SERVER=0 playwright test tests/mobile-component-clipping.spec.ts --project=chromium --project=mobile-webkit",
     "verify:coach": "node scripts/verify-coach-engine.mjs",
-    "verify:coach:smoke": "node scripts/verify-coach-engine.mjs --smoke"
+    "verify:coach:smoke": "node scripts/verify-coach-engine.mjs --smoke",
+    "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.104.1",

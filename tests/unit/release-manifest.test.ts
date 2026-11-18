@@ -45,9 +45,9 @@ describe("createReleaseManifest", () => {
   it.each(["VERCEL_DEPLOYMENT_ID", "VERCEL_URL", "VERCEL_ENV"])(
     "fails closed when %s is absent",
     (key) => {
-    expect(() =>
-      createReleaseManifest({ ...deployment, [key]: "" }),
-    ).toThrow(key);
+      expect(() =>
+        createReleaseManifest({ ...deployment, [key]: "" }),
+      ).toThrow(key);
     },
   );
 
@@ -61,6 +61,18 @@ describe("createReleaseManifest", () => {
     ).toThrow(/VERCEL_GIT_COMMIT_SHA or FUELWELL_RELEASE_GIT_SHA/);
   });
 
+  it.each([
+    ["VERCEL_GIT_COMMIT_SHA", "abc1234"],
+    ["FUELWELL_RELEASE_GIT_SHA", "1".repeat(40)],
+    ["VERCEL_DEPLOYMENT_ID", "latest"],
+    ["VERCEL_URL", "https://fuelwell.example/path"],
+    ["VERCEL_URL", "https://user@candidate.vercel.app"],
+    ["VERCEL_URL", "candidate.vercel.app?alias=staging"],
+    ["VERCEL_ENV", "development"],
+  ])("rejects malformed or conflicting %s", (key, value) => {
+    expect(() => createReleaseManifest({ ...deployment, [key]: value })).toThrow();
+  });
+
   it("rejects non-HTTPS deployment URLs", () => {
     expect(() =>
       createReleaseManifest({ ...deployment, VERCEL_URL: "http://example.test" }),
@@ -69,7 +81,7 @@ describe("createReleaseManifest", () => {
 });
 
 describe("GET /.well-known/fuelwell-release", () => {
-  it("returns the immutable release manifest", async () => {
+  it("returns current provenance without caching across alias promotion", async () => {
     for (const [key, value] of Object.entries(deployment)) {
       vi.stubEnv(key, value);
     }
@@ -77,9 +89,7 @@ describe("GET /.well-known/fuelwell-release", () => {
     const response = GET();
 
     expect(response.status).toBe(200);
-    expect(response.headers.get("Cache-Control")).toBe(
-      "public, max-age=31536000, immutable",
-    );
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(await response.json()).toEqual(createReleaseManifest(deployment));
   });
 

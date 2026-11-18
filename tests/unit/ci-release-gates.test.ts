@@ -30,23 +30,18 @@ describe("release CI workflow contracts", () => {
   it("runs root web quality gates for source, test, and config changes", () => {
     const workflow = readRepoFile(".github/workflows/root-web-ci.yml");
 
-    for (const path of [
-      '"src/**"',
-      '"tests/**"',
-      '"public/**"',
-      '"package.json"',
-      '"package-lock.json"',
-      '"next.config.ts"',
-      '"playwright.config.ts"',
-      '"postcss.config.mjs"',
-      '"vitest.config.ts"',
-    ]) {
-      expect(workflow).toContain(path);
+    expect(workflow).toContain("pull_request:");
+    expect(workflow).not.toContain("paths:");
+    for (const name of ["web-build", "web-lint", "web-typecheck", "web-unit", "web-account-isolation", "web-security"]) {
+      expect(workflow).toContain(`name: ${name}`);
     }
 
     for (const command of [
       "npm ci",
       "npm run lint",
+      "npm run typecheck",
+      "npm audit --audit-level=high",
+      "tests/unit/account-switch-isolation.test.ts",
       "npm run build",
       "npm run test:unit",
       "npx playwright install --with-deps chromium webkit",
@@ -60,6 +55,9 @@ describe("release CI workflow contracts", () => {
     const workflow = readRepoFile(".github/workflows/deploy.yml");
 
     expect(workflow).toContain("workflow_run:");
+    expect(workflow).toContain("github.event.workflow_run.event == 'push'");
+    expect(workflow).toContain("github.event.workflow_run.head_repository.full_name == github.repository");
+    expect(workflow).toContain("github.ref == 'refs/heads/main'");
     expect(workflow).toContain("- Root Web CI");
     expect(workflow).toContain("- main");
     expect(workflow).toContain("github.event.workflow_run.conclusion == 'success'");
