@@ -9,6 +9,7 @@ import { loadCoachDaySnapshot } from "@/lib/coach/server-snapshot";
 import { buildSystemPrompt } from "@/lib/coach/system-prompt";
 import {
   buildCoachKnowledgeBase,
+  type CoachKnowledgeBase,
   formatKnowledgeForPrompt,
   mergeCoachKnowledge,
   retrieveCoachKnowledge,
@@ -410,13 +411,13 @@ export async function POST(request: Request) {
     .slice()
     .reverse()
     .find((message) => message.role === "user")?.content ?? "";
-  const existingKnowledge = user ? await loadCoachKnowledge(storageClient, userId) : null;
-  let coachKnowledge = mergeCoachKnowledge(
-    existingKnowledge,
-    buildCoachKnowledgeBase(userId, snapshot),
-  );
-  if (user) {
-    await persistCoachKnowledge(coachKnowledge);
+  let coachKnowledge: CoachKnowledgeBase;
+  try {
+    const existingKnowledge = user ? await loadCoachKnowledge(storageClient, userId) : null;
+    coachKnowledge = mergeCoachKnowledge(existingKnowledge, buildCoachKnowledgeBase(userId, snapshot));
+    if (user) await persistCoachKnowledge(coachKnowledge);
+  } catch {
+    return Response.json({ error: "Coach memory is temporarily unavailable." }, { status: 503 });
   }
   const retrievedKnowledge = formatKnowledgeForPrompt(
     retrieveCoachKnowledge(coachKnowledge, lastUserText),

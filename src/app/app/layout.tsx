@@ -6,7 +6,6 @@ import { IdentityStoreBoundary } from "@/components/auth/identity-store-boundary
 import type { UserMenuSession } from "@/components/layout/user-menu";
 import { GoalContextSync } from "@/lib/goal-context-sync";
 import { PreferencesSync } from "@/lib/preferences-sync";
-import { ensureCoachKnowledgeForUser } from "@/lib/coach/persistence";
 import { createClient } from "@/lib/supabase/server";
 import { hasSupabaseConfig, isPreviewHost } from "@/lib/preview-session";
 
@@ -36,7 +35,6 @@ async function resolveIdentity(): Promise<ResolvedIdentity> {
   } = await supabase.auth.getUser();
 
   if (user) {
-    await ensureCoachKnowledgeForUser(supabase, user.id);
     return {
       session: "authenticated",
       userId: user.id,

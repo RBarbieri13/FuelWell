@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  ensureCoachKnowledgeForUser,
   loadCoachKnowledge,
   loadRecentMessages,
   mergeProfilePreferences,
@@ -159,23 +158,12 @@ describe("coach knowledge persistence", () => {
       calls,
     );
 
-    service.mockReturnValue(supabase);
-    await ensureCoachKnowledgeForUser(supabase, "user-login");
-
-    expect(calls).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ table: "profiles", op: "eq", args: ["id", "user-login"] }),
-      ]),
-    );
-    const upsert = calls.find((call) => call.op === "upsert");
-    expect(upsert).toBeDefined();
-    expect((upsert!.args as unknown[])[0]).toMatchObject({
-      user_id: "user-login",
-      knowledge_jsonb: expect.objectContaining({
-        userId: "user-login",
-        profileFacts: expect.arrayContaining(["User name is Maya.", "Primary goal is lose."]),
-        preferenceFacts: expect.arrayContaining(["Allergies: Shellfish."]),
-      }),
+    const knowledge = await loadCoachKnowledge(supabase, "user-login");
+    expect(calls).toContainEqual(expect.objectContaining({ table: "profiles", op: "eq", args: ["id", "user-login"] }));
+    expect(knowledge).toMatchObject({
+      userId: "user-login",
+      profileFacts: expect.arrayContaining(["User name is Maya.", "Primary goal is lose."]),
+      preferenceFacts: expect.arrayContaining(["Allergies: Shellfish."]),
     });
   });
 
@@ -189,7 +177,7 @@ describe("coach knowledge persistence", () => {
       calls,
     );
 
-    await ensureCoachKnowledgeForUser(supabase, "user-existing");
+    await loadCoachKnowledge(supabase, "user-existing");
 
     expect(calls.some((call) => call.table === "profiles")).toBe(false);
     expect(calls.some((call) => call.op === "upsert")).toBe(false);

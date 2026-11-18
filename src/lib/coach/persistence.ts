@@ -251,7 +251,22 @@ export async function loadCoachKnowledge(
   if (error) {
     throw new Error(`Unable to load Coach knowledge: ${error.message}`);
   }
-  return (data?.knowledge_jsonb as CoachKnowledgeBase | null) ?? null;
+  const existing = data?.knowledge_jsonb as CoachKnowledgeBase | null;
+  if (existing?.userId === userId) return existing;
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select(
+      "display_name, goal, activity_level, dietary_preference, weight_kg, height_cm, allergies, meals_per_day, experience_level, preferences_jsonb"
+    )
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (profileError) {
+    throw new Error(`Unable to load the profile for Coach: ${profileError.message}`);
+  }
+
+  return profile ? buildCoachKnowledgeFromProfile(userId, profile as CoachProfileKnowledgeInput) : null;
 }
 
 export async function persistCoachKnowledge(
@@ -267,31 +282,6 @@ export async function persistCoachKnowledge(
     { onConflict: "user_id" },
   );
   if (error) throw new Error(`Unable to save Coach knowledge: ${error.message}`);
-}
-
-export async function ensureCoachKnowledgeForUser(
-  supabase: SupabaseClient,
-  userId: string,
-): Promise<void> {
-  const existing = await loadCoachKnowledge(supabase, userId);
-  if (existing) return;
-
-  const { data: profile, error } = await supabase
-    .from("profiles")
-    .select(
-      "display_name, goal, activity_level, dietary_preference, weight_kg, height_cm, allergies, meals_per_day, experience_level, preferences_jsonb"
-    )
-    .eq("id", userId)
-    .maybeSingle();
-
-  if (error) {
-    throw new Error(`Unable to load the profile for Coach: ${error.message}`);
-  }
-
-  if (!profile) return;
-  await persistCoachKnowledge(
-    buildCoachKnowledgeFromProfile(userId, profile as CoachProfileKnowledgeInput),
-  );
 }
 
 /**
