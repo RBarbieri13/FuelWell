@@ -85,7 +85,7 @@ export function OAuthButtons({ next }: { next: string }) {
             // justify-start + a fixed glyph slot keeps all three labels on the
             // same optical baseline instead of re-centring per icon width.
             className={cn(
-              "w-full justify-start gap-4 px-5 text-[0.9375rem]",
+              "w-full justify-start gap-3 px-4 min-[360px]:gap-4 min-[360px]:px-5 text-[0.9375rem]",
               // The button that is actually working must not look as inert as
               // the two it just switched off — it keeps full opacity and gains
               // the selected ring; only its peers recede.

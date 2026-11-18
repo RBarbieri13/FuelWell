@@ -98,8 +98,8 @@ export function AuthShell({
 
         {/* The notch owns the top-left corner in landscape, and the home
             indicator the bottom edge; the card must clear both. */}
-        <section className="flex min-h-dvh items-center justify-center pb-[max(env(safe-area-inset-bottom),2rem)] pl-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)] pt-[max(env(safe-area-inset-top),2rem)] sm:pl-8 sm:pr-8 lg:py-12">
-          <div className={cn("w-full max-w-md", className)}>
+        <section className="flex min-h-dvh min-w-0 items-center justify-center pb-[max(env(safe-area-inset-bottom),2rem)] pl-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)] pt-[max(env(safe-area-inset-top),2rem)] sm:pl-8 sm:pr-8 lg:py-12">
+          <div className={cn("w-full min-w-0 max-w-md", className)}>
             <div className="mb-6 flex items-center justify-between gap-4 lg:hidden">
               <div className="flex min-w-0 items-center gap-3">
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[1.15rem] bg-gradient-to-br from-primary-500 to-teal-600 text-white shadow-e2">
