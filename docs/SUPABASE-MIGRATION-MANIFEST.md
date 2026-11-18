@@ -1,8 +1,8 @@
 # Supabase Migration Manifest
 
-Generated: 2026-08-10T17:10:29.282Z
+Generated: 2026-11-18T16:09:15.420Z
 Source: `supabase/migrations`
-Migration count: 16
+Migration count: 19
 
 This manifest is the review artifact for the W2 schema apply path. It records migration order and SHA-256 checksums without containing credentials or live database data.
 
@@ -26,6 +26,9 @@ This manifest is the review artifact for the W2 schema apply path. It records mi
 | 14 | `20260810014631` | `user_weekly_meal_plans` | `78fff108b5a71a5c5ab75d8c3c50217f2262c72f2195e6c0042398598b7b6ca2` | missing tracking insert; review idempotency; destructive statement present; alters table |
 | 15 | `20260810040034` | `server_authoritative_user_app_state` | `d043d58620005b85b4e605f1718ed2a2a581f39b3fbb3c540dcb87ff47bc68c8` | missing tracking insert; review idempotency; destructive statement present; alters table |
 | 16 | `20260810172000` | `release_security_hardening` | `a7aab17a6c0f6a7e315717f898aa58db107b58b21a7f92de983b8ebfafd86d4f` | missing tracking insert; idempotency signals; standard schema migration |
+| 17 | `20261118000000` | `coach_knowledge_authority` | `342c0f2870e291668bb16f01799af4b03a5560d6f6a0817ed5728b008a96ba8c` | missing tracking insert; review idempotency; destructive statement present; alters table |
+| 18 | `20261118090000` | `coach_paid_usage` | `a140733f6897230654b9470b134add458d26d1e04260c9dc6021cfb55d9340ec` | missing tracking insert; idempotency signals; destructive statement present; alters table |
+| 19 | `20261118093000` | `marketing_signup_capture` | `26f62b6089b927559ea8884eb26d848bf6ec0860daff0cd4d693284ffc8af4fd` | missing tracking insert; idempotency signals; touches founders_100; destructive statement present; alters table; security definer function |
 
 ## Apply Guardrails
 

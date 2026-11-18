@@ -623,6 +623,8 @@ export function SettingsClient({
     setExportError(null);
 
     setExportMessage("Your export is opening. On iPhone, choose where to save or share it.");
+    // WKWebView intercepts this attachment navigation to open the native share sheet.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign("/api/account/export");
     window.setTimeout(() => setExportingData(false), 800);
   }

@@ -115,10 +115,10 @@ export default async function LaunchPreflightPage() {
           <Card className="rounded-[1.5rem] px-6 py-6 shadow-[0_12px_30px_rgba(20,90,75,0.07)]">
             <ShieldCheck className="h-5 w-5 text-primary-600" />
             <p className="mt-3 text-2xl font-black text-[#16302a] md:text-3xl">
-              {preflight.productionReady ? "Ready" : "Blocked"}
+              {preflight.productionReady ? "Configured" : "Incomplete"}
             </p>
             <p className="mt-1 text-sm font-black uppercase tracking-[0.12em] text-muted-foreground">
-              Production status
+              Production configuration
             </p>
           </Card>
           <Card className="rounded-[1.5rem] px-6 py-6 shadow-[0_12px_30px_rgba(20,90,75,0.07)]">
@@ -137,7 +137,7 @@ export default async function LaunchPreflightPage() {
             <div className="flex gap-3">
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-lemon-700" />
               <div>
-                <h2 className="text-lg font-black text-lemon-800">Production launch is intentionally blocked</h2>
+                <h2 className="text-lg font-black text-lemon-800">Production configuration needs attention</h2>
                 <p className="mt-1 text-sm font-semibold leading-6 text-lemon-800/80">
                   {productionFailures.length} production gate{productionFailures.length === 1 ? " still needs" : "s still need"} proof or setup. Preview review can continue if preview gates are green.
                 </p>

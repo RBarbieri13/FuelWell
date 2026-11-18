@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-08-10T17:10:29.282Z",
+  "generatedAt": "2026-11-18T16:09:15.420Z",
   "source": "supabase/migrations",
-  "migrationCount": 16,
+  "migrationCount": 19,
   "duplicateVersions": [],
   "migrations": [
     {
@@ -220,6 +220,50 @@
       "hasIdempotencySignals": true,
       "riskNotes": [
         "standard schema migration"
+      ]
+    },
+    {
+      "order": 17,
+      "file": "20261118000000_coach_knowledge_authority.sql",
+      "version": "20261118000000",
+      "name": "coach_knowledge_authority",
+      "sha256": "342c0f2870e291668bb16f01799af4b03a5560d6f6a0817ed5728b008a96ba8c",
+      "bytes": 679,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": false,
+      "riskNotes": [
+        "destructive statement present",
+        "alters table"
+      ]
+    },
+    {
+      "order": 18,
+      "file": "20261118090000_coach_paid_usage.sql",
+      "version": "20261118090000",
+      "name": "coach_paid_usage",
+      "sha256": "a140733f6897230654b9470b134add458d26d1e04260c9dc6021cfb55d9340ec",
+      "bytes": 10161,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": true,
+      "riskNotes": [
+        "destructive statement present",
+        "alters table"
+      ]
+    },
+    {
+      "order": 19,
+      "file": "20261118093000_marketing_signup_capture.sql",
+      "version": "20261118093000",
+      "name": "marketing_signup_capture",
+      "sha256": "26f62b6089b927559ea8884eb26d848bf6ec0860daff0cd4d693284ffc8af4fd",
+      "bytes": 3289,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": true,
+      "riskNotes": [
+        "touches founders_100",
+        "destructive statement present",
+        "alters table",
+        "security definer function"
       ]
     }
   ]

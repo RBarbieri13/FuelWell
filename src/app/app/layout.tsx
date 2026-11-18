@@ -1,3 +1,4 @@
+import { hasSupabaseConfig } from "@/lib/preview-session";
 import { resolveAppIdentity } from "@/lib/app-identity";
 import { Sidebar } from "@/components/layout/sidebar";
 import { MobileNav } from "@/components/layout/mobile-nav";
