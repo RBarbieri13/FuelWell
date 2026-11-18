@@ -755,14 +755,14 @@ export async function POST(request: Request) {
               if (disconnected) return;
               let candidateText = "";
               try {
-                const result = await meteredProviderCall(userId, "chat", candidate, 1500, offerWebSearch ? 3 : 0, async () => {
+                const result = await meteredProviderCall(userId, "chat", candidate, 1500, offerWebSearch ? 3 : 0, async (requestOptions) => {
                   const msgStream = anthropic.messages.stream({
                     model: candidate,
                     max_tokens: 1500,
                     system: buildSystemPrompt(snapshot, retrievedKnowledge),
                     tools: toCoachAnthropicTools(offerWebSearch),
                     messages: apiMessages,
-                  });
+                  }, requestOptions);
 
                   msgStream.on("text", (delta) => {
                     candidateText += delta;

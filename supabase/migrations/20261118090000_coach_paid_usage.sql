@@ -15,9 +15,9 @@ CREATE TABLE public.coach_provider_rates (
   model text PRIMARY KEY,
   -- Use upper-tier/input-cache rates where pricing varies by context or token type.
   max_billable_input_tokens integer NOT NULL CHECK (max_billable_input_tokens > 0),
-  input_cents_per_million numeric(12,4) NOT NULL CHECK (input_cents_per_million > 0),
-  output_cents_per_million numeric(12,4) NOT NULL CHECK (output_cents_per_million > 0),
-  web_search_cents numeric(12,4) CHECK (web_search_cents > 0)
+  input_cents_per_million numeric(12,4) NOT NULL CHECK (input_cents_per_million > 0 AND input_cents_per_million < 'Infinity'::numeric),
+  output_cents_per_million numeric(12,4) NOT NULL CHECK (output_cents_per_million > 0 AND output_cents_per_million < 'Infinity'::numeric),
+  web_search_cents numeric(12,4) CHECK (web_search_cents > 0 AND web_search_cents < 'Infinity'::numeric)
 );
 CREATE TABLE public.coach_usage_reservations (
   id uuid PRIMARY KEY,
@@ -42,7 +42,7 @@ DROP POLICY IF EXISTS "Users manage own coach usage" ON public.coach_usage;
 DROP POLICY IF EXISTS "Users manage own coach audit" ON public.coach_audit;
 CREATE POLICY "Readers see their own Coach usage" ON public.coach_usage FOR SELECT TO authenticated USING (user_id = auth.uid());
 CREATE POLICY "Readers see their own Coach audit" ON public.coach_audit FOR SELECT TO authenticated USING (user_id = auth.uid());
-REVOKE ALL ON public.coach_usage, public.coach_audit FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.coach_usage, public.coach_audit FROM PUBLIC, anon, authenticated, service_role;
 -- Anonymous release probes request limit=0 against these tables. RLS grants no
 -- rows to anon, while authenticated owners retain their export/read access.
 GRANT SELECT ON public.coach_usage, public.coach_audit TO anon, authenticated;
@@ -56,6 +56,7 @@ REVOKE ALL ON public.coach_billing_plans, public.coach_billing_members, public.c
   public.coach_usage_reservations FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.coach_billing_plans, public.coach_billing_members,
   public.coach_provider_rates TO service_role;
+REVOKE ALL ON public.coach_usage_reservations FROM service_role;
 GRANT SELECT, INSERT ON public.coach_usage_reservations TO service_role;
 
 CREATE FUNCTION public.coach_reserve_usage(p_id uuid, p_user uuid, p_operation text, p_model text,
@@ -127,7 +128,12 @@ BEGIN
   PERFORM 1 FROM public.coach_billing_plans WHERE id = hold.plan_id FOR UPDATE;
   cents := ceil((p_input::numeric * hold.input_rate + p_output::numeric * hold.output_rate)/1000000
     + p_search * hold.search_rate);
-  IF cents > hold.reserved_cents OR (p_search > 0 AND hold.search_rate = 0) THEN
+  IF p_search > 0 AND hold.search_rate = 0 THEN
+    -- Cannot price an unexpected billable tool. Preserve the hold for reconciliation.
+    UPDATE public.coach_billing_plans SET enabled = false WHERE id = hold.plan_id;
+    RETURN NULL;
+  END IF;
+  IF cents > hold.reserved_cents THEN
     UPDATE public.coach_billing_plans SET enabled = false WHERE id = hold.plan_id;
   END IF;
   INSERT INTO public.coach_usage(user_id, day, input_tokens, output_tokens, model, cost_usd_cents, reservation_id, web_search_requests)
@@ -142,3 +148,6 @@ REVOKE ALL ON FUNCTION public.coach_reserve_usage(uuid,uuid,text,text,integer,in
   public.coach_settle_usage(uuid,uuid,integer,integer,integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.coach_reserve_usage(uuid,uuid,text,text,integer,integer,integer),
   public.coach_settle_usage(uuid,uuid,integer,integer,integer) TO service_role;
+
+COMMENT ON TABLE public.coach_usage_reservations IS
+  'Each dispatched attempt has one immutable hold. The hold UUID is sent as X-Client-Request-Id. An attempt without a matching coach_usage.reservation_id remains fully reserved until it leaves the rolling 24-hour window. Its record remains available for reconciliation. After independently verifying actual provider usage, settle with coach_settle_usage using the original owner and measured token/search counts.';

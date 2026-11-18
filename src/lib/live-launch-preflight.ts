@@ -49,13 +49,13 @@ async function defaultProviderProbe(env: Record<string, string | undefined>, use
 
   const client = createCoachProviderClient(config);
   const model = providerModelId(config, "claude-haiku-4-5");
-  await meteredProviderCall(userId, "preflight", model, 16, 0, () => client.messages.create(
+  await meteredProviderCall(userId, "preflight", model, 16, 0, (requestOptions) => client.messages.create(
     {
       model,
       max_tokens: 16,
       messages: [{ role: "user", content: "Reply OK" }],
     },
-    { timeout: 15_000 },
+    { ...requestOptions, timeout: 15_000 },
   ));
 }
 

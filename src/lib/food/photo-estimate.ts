@@ -106,7 +106,7 @@ export async function estimateFromImage(input: {
   let message: Awaited<ReturnType<typeof anthropic.messages.create>> | null = null;
   for (const model of models) {
     try {
-      const result = await meteredProviderCall(userId, "photo", model, 500, 0, () => anthropic.messages.create({
+      const result = await meteredProviderCall(userId, "photo", model, 500, 0, (requestOptions) => anthropic.messages.create({
         model,
         max_tokens: 500,
         system:
@@ -128,7 +128,7 @@ export async function estimateFromImage(input: {
             ],
           },
         ],
-      }));
+      }, requestOptions));
       message = result.message;
       break;
     } catch (error) {

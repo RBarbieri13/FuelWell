@@ -23,11 +23,13 @@ describe("paid provider attempts", () => {
 
   it("accounts for cached tokens and server tools under the same reservation", async () => {
     rpc.mockResolvedValueOnce({ data: "reserved" }).mockResolvedValueOnce({ data: 3 });
-    const result = await meteredProviderCall("A", "chat", "model", 50, 3, async () => ({ usage: {
+    const call = vi.fn(async () => ({ usage: {
       input_tokens: 5, cache_read_input_tokens: 10, cache_creation_input_tokens: 15,
       output_tokens: 6, server_tool_use: { web_search_requests: 2 },
     }}));
+    const result = await meteredProviderCall("A", "chat", "model", 50, 3, call);
     const id = rpc.mock.calls[0][1].p_id;
+    expect(call).toHaveBeenCalledWith({ headers: { "X-Client-Request-Id": id } });
     expect(rpc).toHaveBeenNthCalledWith(2, "coach_settle_usage", { p_id: id, p_user: "A", p_input: 30, p_output: 6, p_search: 2 });
     expect(result.costUsdCents).toBe(3);
   });

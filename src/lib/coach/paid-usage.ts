@@ -29,7 +29,7 @@ export async function meteredProviderCall<T extends { usage: TokenUsage }>(
   model: string,
   maxOutput: number,
   maxSearches: number,
-  call: () => Promise<T>,
+  call: (requestOptions: { headers: Record<string, string> }) => Promise<T>,
 ) {
   const memberCap = Math.floor(HARD_CAP_USD * 100);
   if (!userId || !Number.isSafeInteger(memberCap) || memberCap <= 0 || memberCap > 2147483647) {
@@ -50,7 +50,7 @@ export async function meteredProviderCall<T extends { usage: TokenUsage }>(
 
   // Once dispatched, failure or disconnect leaves the full durable hold in place.
   // Settlement uses the tariff captured by the reservation, even if prices change.
-  const message = await call();
+  const message = await call({ headers: { "X-Client-Request-Id": id } });
   const usage = message.usage;
   const counts = [usage?.input_tokens, usage?.output_tokens, usage?.cache_creation_input_tokens ?? 0,
     usage?.cache_read_input_tokens ?? 0, usage?.server_tool_use?.web_search_requests ?? 0];
