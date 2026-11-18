@@ -58,14 +58,7 @@ export function buildFoundersWelcomeEmail(): {
                 </p>
 
                 <p style="margin:0 0 14px 0;">
-                  We&rsquo;re currently kicking off a small pilot group in early May to test, break, and improve
-                  everything before opening things up more broadly. That group is helping us make sure what
-                  we&rsquo;re building actually works the way it&rsquo;s supposed to.
-                </p>
-
-                <p style="margin:0 0 14px 0;">
-                  The plan is to open up the Founders 100 shortly after, with a target launch of
-                  <strong>June 30th.</strong>
+                  We&rsquo;ll email you when Founders 100 access opens.
                 </p>
 
                 <p style="margin:0 0 8px 0;">When that opens up, you&rsquo;ll be one of the first to:</p>
@@ -123,9 +116,7 @@ export function buildFoundersWelcomeEmail(): {
 
 Thank you for joining FuelWell! We really appreciate you signing up for the FuelWell Founders 100. It means a lot to have you involved this early.
 
-We're currently kicking off a small pilot group in early May to test, break, and improve everything before opening things up more broadly. That group is helping us make sure what we're building actually works the way it's supposed to.
-
-The plan is to open up the Founders 100 shortly after, with a target launch of June 30th.
+We’ll email you when Founders 100 access opens.
 
 When that opens up, you'll be one of the first to:
 - get full access to the app

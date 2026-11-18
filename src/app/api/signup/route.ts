@@ -67,7 +67,12 @@ export async function POST(request: NextRequest) {
         billing_period: "monthly",
       });
 
-    if (foundersError && foundersError.code !== "23505") {
+    // Only the request that claimed this email should send the welcome message.
+    if (foundersError?.code === "23505") {
+      return NextResponse.json({ success: true });
+    }
+
+    if (foundersError) {
       console.error("Supabase founders_100 upsert error:", foundersError);
       return NextResponse.json(
         { error: "Something went wrong. Please try again." },
