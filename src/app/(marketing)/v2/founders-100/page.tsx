@@ -192,7 +192,7 @@ export default function V2Founders100Page() {
               />
               <div className="text-left">
                 <p className="text-sm text-[#6c7a71] font-medium">
-                  spots claimed
+                  spots claimed (sample)
                 </p>
                 <div className="h-px bg-[#e7e8e8] my-2" />
                 <p className="text-2xl font-bold text-[#006c49]">
@@ -289,18 +289,18 @@ export default function V2Founders100Page() {
                 <div className="mb-6 p-4 rounded-2xl bg-[#006c49]/5 border border-[#006c49]/15">
                   <div className="flex items-baseline gap-1">
                     <span className="text-4xl font-bold text-[#191c1d]">
-                      $10.99
+                      $6.49
                     </span>
                     <span className="text-[#6c7a71]">/month for life</span>
                   </div>
                   <p className="text-sm text-[#6c7a71] mt-1">
                     or{" "}
                     <span className="text-[#191c1d] font-semibold">
-                      $99/year
+                      $59.50/year
                     </span>{" "}
                     for life —{" "}
                     <span className="text-[#006c49] font-semibold">
-                      save 26%
+                      save 50%
                     </span>
                   </p>
                 </div>
@@ -351,18 +351,18 @@ export default function V2Founders100Page() {
                 <div className="mb-6 p-4 rounded-2xl bg-[#006c49]/5 border border-[#006c49]/15">
                   <div className="flex items-baseline gap-1">
                     <span className="text-4xl font-bold text-[#191c1d]">
-                      $16.99
+                      $9.49
                     </span>
                     <span className="text-[#6c7a71]">/month for life</span>
                   </div>
                   <p className="text-sm text-[#6c7a71] mt-1">
                     or{" "}
                     <span className="text-[#191c1d] font-semibold">
-                      $159/year
+                      $89.50/year
                     </span>{" "}
                     for life —{" "}
                     <span className="text-[#006c49] font-semibold">
-                      save 27%
+                      save 50%
                     </span>
                   </p>
                 </div>
@@ -417,7 +417,7 @@ export default function V2Founders100Page() {
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
                 <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-white" />
               </span>
-              Limited availability — {v2PreviewSpotsRemaining} spots remaining
+              Limited to {founders100TotalSpots} founding members
             </div>
             <h2 className="text-3xl md:text-4xl font-bold text-white">
               Secure Your Spot
