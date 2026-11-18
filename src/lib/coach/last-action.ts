@@ -17,13 +17,18 @@ export function recordAction(userId: string, label: string, inverse: CoachMutati
   lastByUser.set(userId, { label, inverse, at: Date.now() });
 }
 
-export function popLastAction(userId: string): LastAction | null {
+export function peekLastAction(userId: string): LastAction | null {
   const entry = lastByUser.get(userId);
   if (!entry) return null;
   if (Date.now() - entry.at > WINDOW_MS) {
     lastByUser.delete(userId);
     return null;
   }
+  return entry;
+}
+
+export function popLastAction(userId: string): LastAction | null {
+  const entry = peekLastAction(userId);
   lastByUser.delete(userId);
   return entry;
 }

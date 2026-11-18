@@ -5,7 +5,7 @@ import { z } from "zod";
 import { headers } from "next/headers";
 import { hasSupabaseConfig, isPreviewHost, SAMPLE_USER } from "@/lib/preview-session";
 import { createClient } from "@/lib/supabase/server";
-import { loadServerDailyGoalContext } from "@/lib/server-goal-context";
+import { loadCoachDaySnapshot } from "@/lib/coach/server-snapshot";
 import { buildSystemPrompt } from "@/lib/coach/system-prompt";
 import {
   buildCoachKnowledgeBase,
@@ -38,6 +38,7 @@ import type {
   CoachAttachment,
   CoachDaySnapshot,
   CoachMutation,
+  CoachToolDef,
   CoachSseEvent,
   CoachTurnMessage,
   CoachTurnRequest,
@@ -58,6 +59,7 @@ import {
   ensureConversation,
   insertSupabaseAudit,
   loadCoachKnowledge,
+  loadRecentMessages,
   mergeProfilePreferences,
   persistCoachKnowledge,
   persistCoachMutations,
@@ -240,9 +242,9 @@ const requestSchema = z.object({
     )
     .min(1)
     .max(60),
-  snapshot: z.record(z.string(), z.unknown()),
+  snapshot: z.record(z.string(), z.unknown()).optional(),
   confirmedTool: z
-    .object({ name: z.string(), input: z.unknown(), token: z.string().optional() })
+    .object({ name: z.string(), input: z.unknown(), token: z.string().max(4096).optional(), mode: z.enum(["propose", "cancel"]).optional() })
     .optional(),
 });
 
@@ -352,6 +354,17 @@ export async function POST(request: Request) {
   if (!user && !isPreview) {
     return Response.json({ error: "Sign in to use Coach." }, { status: 401 });
   }
+  const expectedOwner = request.headers.get("x-fuelwell-expected-owner");
+  if (user && expectedOwner !== user.id) {
+    return Response.json({ error: "Your account changed. Reload Coach and try again." }, { status: 409 });
+  }
+  if (!user && (expectedOwner || !body.snapshot)) {
+    return Response.json({ error: "Sign in again to continue this conversation." }, { status: 401 });
+  }
+  const submission = body.messages.at(-1);
+  if (submission?.role !== "user") {
+    return Response.json({ error: "A new user message is required." }, { status: 400 });
+  }
   // Every call below is additionally guarded by `user`. A real user can only
   // exist when this client was created from valid runtime configuration.
   const storageClient = supabase!;
@@ -373,35 +386,25 @@ export async function POST(request: Request) {
   const conversationId = user
     ? await ensureConversation(storageClient, userId, body.conversationId)
     : null;
-  const turnAttachments = body.messages
-    .flatMap((message) => (message.role === "user" ? message.attachments ?? [] : []))
-    .filter((attachment) => attachment.data || attachment.text);
-  if (user && conversationId && turnAttachments.length > 0) {
-    await saveCoachUploadedArtifacts(storageClient, {
-      userId,
-      conversationId,
-      attachments: turnAttachments,
-    });
-  }
-
-  const snapshot = body.snapshot as CoachDaySnapshot;
+  let snapshot: CoachDaySnapshot;
   if (user) {
+    if (!conversationId) return Response.json({ error: "Coach history is unavailable." }, { status: 503 });
     try {
-      const goalContext = await loadServerDailyGoalContext(storageClient, {
-        userId,
-        date: snapshot.date,
-        meals: snapshot.meals,
-        totals: snapshot.totals,
-        targets: snapshot.targets,
-        profile: { goal: snapshot.profile.goal ?? null },
-      });
-      snapshot.goalPlan = goalContext.goalPlan;
-      snapshot.integration = goalContext.integration;
-      snapshot.goalContext = goalContext;
-      snapshot.targets = goalContext.targets;
+      const [currentDay, history] = await Promise.all([
+        loadCoachDaySnapshot(storageClient, userId, day),
+        loadRecentMessages(storageClient, userId, { conversationId, limit: 20 }),
+      ]);
+      snapshot = currentDay;
+      body.messages = [...history.messages.map(({ role, content }) => ({ role, content })), submission];
     } catch {
-      // Preserve the client snapshot if the server goal context cannot be loaded.
+      return Response.json({ error: "Could not load your Coach context. Please try again." }, { status: 503 });
     }
+    const attachments = submission.attachments?.filter((item) => item.data || item.text) ?? [];
+    if (attachments.length) {
+      await saveCoachUploadedArtifacts(storageClient, { userId, conversationId, attachments });
+    }
+  } else {
+    snapshot = body.snapshot!;
   }
   const lastUserText = body.messages
     .slice()
@@ -413,7 +416,7 @@ export async function POST(request: Request) {
     buildCoachKnowledgeBase(userId, snapshot),
   );
   if (user) {
-    await persistCoachKnowledge(storageClient, coachKnowledge);
+    await persistCoachKnowledge(coachKnowledge);
   }
   const retrievedKnowledge = formatKnowledgeForPrompt(
     retrieveCoachKnowledge(coachKnowledge, lastUserText),
@@ -444,16 +447,6 @@ export async function POST(request: Request) {
       let assistantText = "";
       const turnToolCalls: Array<{ name: string; input: unknown }> = [];
       const turnArtifacts: ArtifactSpec[] = [];
-      const turnMutations: CoachMutation[] = [];
-      // set_preferences patches accumulated across the turn; persisted to
-      // profiles.preferences_jsonb for signed-in users after the stream.
-      const turnPrefPatch: Record<string, unknown> = {};
-      const collectPrefPatch = (mutations: CoachMutation[] | undefined) => {
-        for (const m of mutations ?? []) {
-          if (m.kind === "set_preferences") Object.assign(turnPrefPatch, m.patch);
-        }
-      };
-
       const completeWithProviderFallback = async (
         failureClass?: ProviderFailureClass,
         statusCode?: number,
@@ -527,6 +520,50 @@ export async function POST(request: Request) {
         newArtifactId: () => `art-${Date.now().toString(36)}-${++artifactCounter}`,
       };
 
+      const executeTool = async (def: CoachToolDef, input: unknown, source: string) => {
+        const working = structuredClone(snapshot);
+        const context: ToolContext = {
+          ...toolCtx, snapshot: working, applyMutation: (mutation) => applySnapshotMutation(working, mutation),
+        };
+        const result = await def.run(input, context);
+        const mutations = result.mutations ?? [];
+        const draft = structuredClone(snapshot);
+        if (mutations.length) {
+          await audit(def.name, { source }, "mutation-requested");
+          for (const mutation of mutations) applySnapshotMutation(draft, mutation);
+          if (user) {
+            for (const mutation of mutations) {
+              if (mutation.kind === "set_preferences") {
+                await mergeProfilePreferences(storageClient, userId, mutation.patch);
+              }
+            }
+            await persistCoachMutations(storageClient, userId, mutations, draft.goalContext);
+          }
+        }
+        await audit(def.name, { source }, mutations.length ? "mutation-saved" : "tool-completed");
+        Object.assign(snapshot, draft);
+        turnToolCalls.push({ name: def.name, input });
+        if (result.artifact) {
+          turnArtifacts.push(result.artifact);
+          emit({ type: "artifact", artifact: result.artifact, toolName: def.name });
+        }
+        if (mutations.length) emit({ type: "mutation", mutations });
+        return result;
+      };
+
+      const proposeAction = (def: CoachToolDef, input: unknown) => {
+        if (!user || !conversationId) return false;
+        const target = def.confirmationTarget?.(input, toolCtx);
+        if (!target) return false;
+        const token = issueCoachConfirmationToken({
+          userId, conversationId, toolName: def.name, input,
+          target: { date: snapshot.date, state: target.state },
+        });
+        if (!token) return false;
+        emit({ type: "confirm_required", toolName: def.name, input, prompt: target.label, token });
+        return true;
+      };
+
 	      try {
 	        const directMealLog = body.confirmedTool ? null : parseDirectMealLog(lastUserText);
 	        const directWorkoutLog =
@@ -538,27 +575,15 @@ export async function POST(request: Request) {
 	          const def = getTool(directLog.tool);
 	          if (!def) throw new Error("Direct logging tool is unavailable.");
 	          const input = def.schema.parse(directLog.input);
-	          const result = await def.run(input, toolCtx);
-	          result.mutations?.forEach(toolCtx.applyMutation);
-	          turnMutations.push(...(result.mutations ?? []));
-	          collectPrefPatch(result.mutations);
+	          await executeTool(def, input, directAudit);
 	          assistantText = directLog.reply;
 	          emit({ type: "text_delta", text: assistantText });
-	          if (result.artifact) {
-	            turnArtifacts.push(result.artifact);
-	            emit({ type: "artifact", artifact: result.artifact, toolName: def.name });
-	          }
-	          if (result.mutations?.length) emit({ type: "mutation", mutations: result.mutations });
-	          turnToolCalls.push({ name: def.name, input });
-	          await audit(def.name, input, directAudit);
-
 	          if (user) {
-	            await persistCoachMutations(storageClient, userId, turnMutations, snapshot.goalContext);
 	            coachKnowledge = mergeCoachKnowledge(
 	              coachKnowledge,
 	              buildCoachKnowledgeBase(userId, snapshot),
 	            );
-	            await persistCoachKnowledge(storageClient, coachKnowledge);
+	            await persistCoachKnowledge(coachKnowledge);
 	            if (conversationId) {
 	              await saveMessages(storageClient, conversationId, [
 	                { role: "user" as const, content: lastUserText },
@@ -600,73 +625,70 @@ export async function POST(request: Request) {
                   assistantText =
                     "Sign in to confirm changes that delete or replace saved FuelWell data.";
                   emit({ type: "text_delta", text: assistantText });
-                  await audit(def.name, { input }, "rejected-preview-destructive-tool");
+                  await audit(def.name, {}, "rejected-preview-destructive-tool");
                   throw new Error("preview destructive action rejected");
                 }
+                if (body.confirmedTool.mode === "propose") {
+                  const proposed = proposeAction(def, input);
+                  if (!proposed) emit({ type: "text_delta", text: "That action is no longer available." });
+                  emit({ type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "deterministic-tool-action" }, conversationId: conversationId ?? undefined });
+                  return;
+                }
+                const target = def.confirmationTarget?.(input, toolCtx);
+                const cancel = body.confirmedTool.mode === "cancel";
                 const confirmation = verifyCoachConfirmationToken({
                   token: body.confirmedTool.token,
-                  userId,
-                  conversationId: conversationId ?? body.conversationId,
-                  toolName: def.name,
-                  input,
+                  userId, conversationId, toolName: def.name, input,
+                  target: { date: snapshot.date, state: target?.state },
+                  cancel,
                 });
-                if (!confirmation.ok) {
-                  assistantText =
-                    "I couldn't verify that confirmation. Ask me to do it again so I can issue a fresh confirmation card.";
+                if (!confirmation.ok || (!cancel && !target)) {
+                  assistantText = "I couldn't verify that confirmation. Ask me to do it again for a fresh card.";
                   emit({ type: "text_delta", text: assistantText });
-                  await audit(def.name, { input, reason: confirmation.reason }, "rejected-confirmed-tool");
+                  await audit(def.name, { reason: confirmation.ok ? "missing_target" : confirmation.reason }, "rejected-confirmed-tool");
                   throw new Error("confirmation rejected");
                 }
-                const consumed = !(
-                  await storageClient.from("coach_confirmation_uses").insert({
-                    nonce_hash: hashCoachConfirmationNonce(confirmation.nonce),
-                    user_id: userId,
-                    conversation_id: conversationId ?? body.conversationId ?? null,
-                    tool: def.name,
-                    expires_at: new Date(confirmation.expiresAt).toISOString(),
-                  })
-                ).error;
-                if (!consumed) {
-                  assistantText =
-                    "That confirmation was already used or is no longer available. Ask me to do it again for a fresh confirmation card.";
+                const { error: consumeError } = await storageClient.from("coach_confirmation_uses").insert({
+                  nonce_hash: hashCoachConfirmationNonce(confirmation.nonce),
+                  user_id: userId,
+                  conversation_id: conversationId,
+                  tool: def.name,
+                  expires_at: new Date(confirmation.expiresAt).toISOString(),
+                });
+                if (consumeError) {
+                  assistantText = "That confirmation was already used or is no longer available. Ask me again for a fresh card.";
                   emit({ type: "text_delta", text: assistantText });
-                  await audit(def.name, { input }, "rejected-replayed-confirmation");
+                  await audit(def.name, {}, "rejected-replayed-confirmation");
                   throw new Error("confirmation replay rejected");
                 }
+                if (cancel) {
+                  await audit(def.name, {}, "cancelled-confirmation");
+                  emit({ type: "text_delta", text: "Cancelled. Your saved data is unchanged." });
+                  emit({ type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "deterministic-tool-action" }, conversationId: conversationId ?? undefined });
+                  return;
+                }
+              } else if (body.confirmedTool.mode === "cancel") {
+                throw new Error("This action does not have a pending confirmation.");
               }
-              const result = await def.run(input, toolCtx);
-              result.mutations?.forEach(toolCtx.applyMutation);
-              turnMutations.push(...(result.mutations ?? []));
-              collectPrefPatch(result.mutations);
-              assistantText = summarizeConfirmedTool(def.name, result.modelResult, input);
+              const result = await executeTool(def, input, "confirmed-tool");
+              assistantText = asRecord(result.modelResult).error
+                ? "I couldn't apply that action to your current data."
+                : summarizeConfirmedTool(def.name, result.modelResult, input);
               emit({ type: "text_delta", text: assistantText });
-              if (result.artifact) {
-                turnArtifacts.push(result.artifact);
-                emit({ type: "artifact", artifact: result.artifact, toolName: def.name });
-              }
-              if (result.mutations?.length) emit({ type: "mutation", mutations: result.mutations });
-              turnToolCalls.push({ name: def.name, input });
-              await audit(def.name, input, "confirmed-tool");
-            } catch (err) {
+            } catch {
               if (assistantText.length === 0) {
-                assistantText = `I couldn't apply that action: ${
-                  err instanceof Error ? err.message.slice(0, 220) : "invalid input"
-                }.`;
+                assistantText = "I couldn't apply that action. Refresh your data and try again.";
                 emit({ type: "text_delta", text: assistantText });
               }
             }
           }
 
-          if (user) {
-            if (Object.keys(turnPrefPatch).length > 0) {
-              await mergeProfilePreferences(storageClient, userId, turnPrefPatch);
-            }
-            await persistCoachMutations(storageClient, userId, turnMutations, snapshot.goalContext);
+          if (user && turnToolCalls.length > 0) {
             coachKnowledge = mergeCoachKnowledge(
               coachKnowledge,
               buildCoachKnowledgeBase(userId, snapshot),
             );
-            await persistCoachKnowledge(storageClient, coachKnowledge);
+            await persistCoachKnowledge(coachKnowledge);
             if (conversationId) {
               const lastUser = body.messages[body.messages.length - 1];
               await saveMessages(storageClient, conversationId, [
@@ -838,28 +860,13 @@ export async function POST(request: Request) {
                 });
                 continue;
               }
-              const token = issueCoachConfirmationToken({
-                userId,
-                conversationId: conversationId ?? body.conversationId,
-                toolName: tu.name,
-                input: parsedInput,
-              });
-              if (!token) {
+              if (!proposeAction(def, parsedInput)) {
                 toolResults.push({
-                  type: "tool_result",
-                  tool_use_id: tu.id,
-                  content: "Confirmation is temporarily unavailable for this action.",
-                  is_error: true,
+                  type: "tool_result", tool_use_id: tu.id,
+                  content: "This action has no available target or could not be confirmed.", is_error: true,
                 });
                 continue;
               }
-              emit({
-                type: "confirm_required",
-                toolName: tu.name,
-                input: parsedInput,
-                prompt: `Confirm: ${tu.name.replaceAll("_", " ")}?`,
-                token,
-              });
               toolResults.push({
                 type: "tool_result",
                 tool_use_id: tu.id,
@@ -871,19 +878,7 @@ export async function POST(request: Request) {
 
             try {
               const input = def.schema.parse(tu.input);
-              const result = await def.run(input, toolCtx);
-              result.mutations?.forEach(toolCtx.applyMutation);
-              turnMutations.push(...(result.mutations ?? []));
-              collectPrefPatch(result.mutations);
-              if (result.artifact) {
-                turnArtifacts.push(result.artifact);
-                emit({ type: "artifact", artifact: result.artifact, toolName: tu.name });
-              }
-              if (result.mutations?.length) {
-                emit({ type: "mutation", mutations: result.mutations });
-              }
-              turnToolCalls.push({ name: tu.name, input });
-              await audit(tu.name, input, JSON.stringify(result.modelResult).slice(0, 200));
+              const result = await executeTool(def, input, "provider-tool");
               toolResults.push({
                 type: "tool_result",
                 tool_use_id: tu.id,
@@ -904,15 +899,11 @@ export async function POST(request: Request) {
 
 
         if (user) {
-          if (Object.keys(turnPrefPatch).length > 0) {
-            await mergeProfilePreferences(storageClient, userId, turnPrefPatch);
-          }
-          await persistCoachMutations(storageClient, userId, turnMutations, snapshot.goalContext);
           coachKnowledge = mergeCoachKnowledge(
             coachKnowledge,
             buildCoachKnowledgeBase(userId, snapshot),
           );
-          await persistCoachKnowledge(storageClient, coachKnowledge);
+          await persistCoachKnowledge(coachKnowledge);
           if (conversationId) {
             const lastUser = body.messages[body.messages.length - 1];
             await saveMessages(storageClient, conversationId, [

@@ -63,6 +63,12 @@ registerTools([
   }),
   tool({
     name: "update_goal_plan",
+    destructive: true,
+    confirmationTarget: (_input, ctx) => {
+      const goal = activeGoal(ctx);
+      const state = goal.id.startsWith("goal-default") ? { ...goal, updatedAt: undefined } : goal;
+      return { state, label: "Apply these changes to your active goal plan?" };
+    },
     description:
       "Update the active goal plan after the user explicitly asks to change their goal. Use conservative bounds; do not change targets as a hidden side effect.",
     schema: z.object({

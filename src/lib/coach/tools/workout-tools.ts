@@ -266,6 +266,10 @@ registerTools([
   }),
   tool({
     name: "delete_workout",
+    confirmationTarget: (input, ctx) => {
+      const workout = resolveLoggedWorkout(ctx.snapshot.workouts, input.workout_id);
+      return workout ? { state: workout, label: `Delete ${workout.name}?` } : null;
+    },
     description:
       "Delete a logged workout from today's log. Destructive — the user must confirm before this runs.",
     destructive: true,

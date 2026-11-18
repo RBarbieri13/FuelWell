@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   persistCoachMutations: vi.fn(),
   insertSupabaseAudit: vi.fn(),
   writeAudit: vi.fn(),
-  loadServerDailyGoalContext: vi.fn(),
+  loadCoachDaySnapshot: vi.fn(),
   consumedConfirmationNonces: new Set<string>(),
 }));
 
@@ -44,6 +44,7 @@ vi.mock("@/lib/coach/audit", () => ({
 vi.mock("@/lib/coach/persistence", () => ({
   ensureConversation: vi.fn(async () => "conversation-1"),
   getSupabaseDayCents: vi.fn(async () => 0),
+  loadRecentMessages: vi.fn(async () => ({ messages: [] })),
   insertSupabaseAudit: vi.fn(async (_supabase, row) => {
     mocks.insertSupabaseAudit(row);
   }),
@@ -52,14 +53,14 @@ vi.mock("@/lib/coach/persistence", () => ({
   mergeProfilePreferences: vi.fn(async () => undefined),
   persistCoachKnowledge: vi.fn(async () => undefined),
   persistCoachMutations: vi.fn(async (...args) => {
-    mocks.persistCoachMutations(...args);
+    return mocks.persistCoachMutations(...args);
   }),
   saveCoachUploadedArtifacts: vi.fn(async () => undefined),
   saveMessages: vi.fn(async () => undefined),
 }));
 
-vi.mock("@/lib/server-goal-context", () => ({
-  loadServerDailyGoalContext: vi.fn(async (...args) => mocks.loadServerDailyGoalContext(...args)),
+vi.mock("@/lib/coach/server-snapshot", () => ({
+  loadCoachDaySnapshot: vi.fn(async (...args) => mocks.loadCoachDaySnapshot(...args)),
 }));
 
 beforeEach(() => {
@@ -86,21 +87,13 @@ beforeEach(() => {
   mocks.persistCoachMutations.mockReset();
   mocks.insertSupabaseAudit.mockReset();
   mocks.writeAudit.mockReset();
-  mocks.loadServerDailyGoalContext.mockReset();
+  mocks.loadCoachDaySnapshot.mockReset();
   mocks.consumedConfirmationNonces.clear();
-  mocks.loadServerDailyGoalContext.mockImplementation(async (_supabase, input) => {
-    const serverPlan = {
-      ...buildDefaultGoalPlan({ goal: "gain" }),
-      id: "server-goal-plan",
-    };
-    return buildDailyGoalContext({
-      date: input.date,
-      meals: input.meals,
-      totals: input.totals,
-      targets: input.targets,
-      profile: input.profile,
-      goalPlan: serverPlan,
-    });
+  mocks.loadCoachDaySnapshot.mockImplementation(async () => {
+    const snapshot = makeSnapshot({ profile: { displayName: "Server profile" } });
+    snapshot.goalPlan = { ...buildDefaultGoalPlan({ goal: "gain" }), id: "server-goal-plan" };
+    snapshot.goalContext = buildDailyGoalContext({ ...snapshot, goalPlan: snapshot.goalPlan });
+    return snapshot;
   });
   process.env.ANTHROPIC_API_KEY = "test-confirm-secret";
   process.env.NEXT_PUBLIC_SUPABASE_URL = "https://fuelwell.test";
@@ -123,6 +116,7 @@ describe("coach turn confirmation integrity", () => {
     mocks.getTool.mockReturnValue({
       name: "delete_meal",
       destructive: true,
+      confirmationTarget: () => ({ state: "meal-1", label: "Delete lunch?" }),
       schema: z.object({ mealId: z.string() }),
       run,
     });
@@ -131,7 +125,7 @@ describe("coach turn confirmation integrity", () => {
     const response = await POST(
       new Request("https://fuelwell.test/api/coach/turn", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-fuelwell-expected-owner": "user-1" },
         body: JSON.stringify({
           conversationId: "conversation-1",
           messages: [{ role: "user", content: "Yes, delete it." }],
@@ -157,6 +151,7 @@ describe("coach turn confirmation integrity", () => {
     mocks.getTool.mockReturnValue({
       name: "delete_meal",
       destructive: true,
+      confirmationTarget: () => ({ state: "meal-1", label: "Delete lunch?" }),
       schema: z.object({ mealId: z.string() }),
       run,
     });
@@ -165,6 +160,7 @@ describe("coach turn confirmation integrity", () => {
       conversationId: null,
       toolName: "delete_meal",
       input: { mealId: "meal-1" },
+      target: { date: new Date().toISOString().slice(0, 10), state: "meal-1" },
       env: { ANTHROPIC_API_KEY: "test-confirm-secret" },
     });
 
@@ -196,6 +192,7 @@ describe("coach turn confirmation integrity", () => {
     mocks.getTool.mockReturnValue({
       name: "delete_meal",
       destructive: true,
+      confirmationTarget: () => ({ state: "meal-1", label: "Delete lunch?" }),
       schema: z.object({ mealId: z.string() }),
       run,
     });
@@ -205,6 +202,7 @@ describe("coach turn confirmation integrity", () => {
       conversationId: "conversation-1",
       toolName: "delete_meal",
       input: { mealId: "meal-1" },
+      target: { date: new Date().toISOString().slice(0, 10), state: "meal-1" },
       env: { ANTHROPIC_API_KEY: "test-confirm-secret" },
     });
 
@@ -212,7 +210,7 @@ describe("coach turn confirmation integrity", () => {
     const response = await POST(
       new Request("https://fuelwell.test/api/coach/turn", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-fuelwell-expected-owner": "user-1" },
         body: JSON.stringify({
           conversationId: "conversation-1",
           messages: [{ role: "user", content: "Yes, delete it." }],
@@ -231,6 +229,9 @@ describe("coach turn confirmation integrity", () => {
     const body = await response.text();
     expect(response.status).toBe(200);
     expect(body).toContain("Done. I deleted Lunch");
+    expect(run).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      snapshot: expect.objectContaining({ profile: { displayName: "Server profile" } }),
+    }));
     expect(run).toHaveBeenCalledOnce();
     expect(mocks.persistCoachMutations).toHaveBeenCalled();
     expect(mocks.persistCoachMutations.mock.calls[0][3]).toMatchObject({
@@ -240,7 +241,7 @@ describe("coach turn confirmation integrity", () => {
     const replay = await POST(
       new Request("https://fuelwell.test/api/coach/turn", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-fuelwell-expected-owner": "user-1" },
         body: JSON.stringify({
           conversationId: "conversation-1",
           messages: [{ role: "user", content: "Yes, delete it again." }],
@@ -255,5 +256,67 @@ describe("coach turn confirmation integrity", () => {
     );
     expect(await replay.text()).toContain("confirmation was already used");
     expect(run).toHaveBeenCalledOnce();
+  });
+});
+
+describe("signed-in Coach turns", () => {
+  function submit(confirmedTool?: Record<string, unknown>, owner = "user-1") {
+    return new Request("https://fuelwell.test/api/coach/turn", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-fuelwell-expected-owner": owner },
+      body: JSON.stringify({
+        conversationId: "conversation-1",
+        messages: [{ role: "user", content: "Review this action." }],
+        confirmedTool,
+      }),
+    });
+  }
+
+  it("stops on an account transition or failed context read", async () => {
+    const { POST } = await import("@/app/api/coach/turn/route");
+    expect((await POST(submit(undefined, "previous-account"))).status).toBe(409);
+    expect(mocks.loadCoachDaySnapshot).not.toHaveBeenCalled();
+    mocks.loadCoachDaySnapshot.mockRejectedValueOnce(new Error("storage unavailable"));
+    expect((await POST(submit())).status).toBe(503);
+    expect(mocks.getTool).not.toHaveBeenCalled();
+  });
+
+  it("binds proposals to the current target and durably consumes cancellations", async () => {
+    let target = "first version";
+    const run = vi.fn();
+    mocks.getTool.mockReturnValue({
+      name: "edit_meal", destructive: true, schema: z.object({}),
+      confirmationTarget: () => ({ state: target, label: "Edit lunch?" }), run,
+    });
+    const { POST } = await import("@/app/api/coach/turn/route");
+    const action = { name: "edit_meal", input: {} };
+    const proposal = await (await POST(submit({ ...action, mode: "propose" }))).text();
+    const token = JSON.parse(proposal.split("\n")[0].slice("data: ".length)).token;
+    expect(token).toBeTruthy();
+    target = "updated lunch";
+    expect(await (await POST(submit({ ...action, token }))).text()).toContain("fresh card");
+    expect(await (await POST(submit({ ...action, token, mode: "cancel" }))).text()).toContain("Cancelled");
+    target = "first version";
+    expect(await (await POST(submit({ ...action, token }))).text()).toContain("already used");
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("emits no save receipt or mutation when persistence fails", async () => {
+    mocks.getTool.mockReturnValue({
+      name: "add_grocery_item", schema: z.object({}),
+      run: async () => ({
+        modelResult: { name: "Oats" }, persisted: true,
+        mutations: [{ kind: "set_grocery", items: [] }],
+      }),
+    });
+    mocks.persistCoachMutations.mockRejectedValueOnce(new Error("write failed"));
+    const { POST } = await import("@/app/api/coach/turn/route");
+    const response = await POST(submit({ name: "add_grocery_item", input: {} }));
+    const events = await response.text();
+    expect(events).toContain("couldn't apply");
+    expect(events).not.toContain('"type":"mutation"');
+    expect(events).not.toContain("I added");
+    expect(mocks.insertSupabaseAudit).toHaveBeenCalledWith(expect.objectContaining({ resultSummary: "mutation-requested" }));
+    expect(mocks.insertSupabaseAudit).not.toHaveBeenCalledWith(expect.objectContaining({ resultSummary: "mutation-saved" }));
   });
 });

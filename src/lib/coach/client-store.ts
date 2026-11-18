@@ -39,6 +39,7 @@ import type {
   ArtifactSpec,
   CoachAttachment,
   CoachDaySnapshot,
+  CoachCardToolRequest,
   CoachMutation,
   CoachSseEvent,
   CoachTurnMessage,
@@ -369,7 +370,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
   const queuedTurnRef = useRef<{
     userText: string;
     attachments?: CoachAttachment[];
-    confirmedTool?: { name: string; input: unknown; token?: string };
+    confirmedTool?: CoachCardToolRequest;
     identity: CoachTurnIdentity;
   } | null>(null);
   // The most recent turn request plus the transcript items it created, so a
@@ -377,7 +378,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
   const lastTurnRef = useRef<{
     userText: string;
     attachments?: CoachAttachment[];
-    confirmedTool?: { name: string; input: unknown; token?: string };
+    confirmedTool?: CoachCardToolRequest;
     userItemId: string;
     assistantItemId: string;
   } | null>(null);
@@ -569,7 +570,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
     async (
       userText: string,
       attachments?: CoachAttachment[],
-      confirmedTool?: { name: string; input: unknown; token?: string },
+      confirmedTool?: CoachCardToolRequest,
       replaceIds?: string[]
     ): Promise<void> => {
       const turnIdentity = identityGuardRef.current.capture();
@@ -662,12 +663,16 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
         armIdleTimeout();
         const res = await fetch("/api/coach/turn", {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: {
+            "content-type": "application/json",
+            ...(turnIdentity.scope === PREVIEW_COACH_CHAT_SCOPE ? {} : { "x-fuelwell-expected-owner": turnIdentity.scope }),
+          },
           signal: controller.signal,
           body: JSON.stringify({
             conversationId: conversationIdRef.current,
-            messages: history,
-            snapshot: buildSnapshot(),
+            ...(turnIdentity.scope === PREVIEW_COACH_CHAT_SCOPE
+              ? { messages: history, snapshot: buildSnapshot() }
+              : { messages: history.slice(-1) }),
             confirmedTool,
           }),
         });
@@ -887,7 +892,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
               text,
               undefined,
               action.kind === "invoke_tool"
-                ? { name: action.name, input: action.input }
+                ? { name: action.name, input: action.input, mode: "propose" }
                 : undefined
             );
           }
@@ -901,7 +906,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
           });
           break;
         case "cancel_confirm":
-          void runTurn("No, cancel that.");
+          void runTurn("No, cancel that.", undefined, { name: action.name, input: action.input, token: action.token, mode: "cancel" });
           break;
         case "open_route":
           window.location.href = action.route;

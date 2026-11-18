@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { registerTools } from "../registry";
-import { popLastAction } from "../last-action";
+import { peekLastAction, popLastAction } from "../last-action";
 import {
   buildScoreContributors,
   calculateHealthScore,
@@ -126,6 +126,13 @@ registerTools([
   },
   {
     name: "undo_last_action",
+    destructive: true,
+    confirmationTarget: (_input, ctx) => {
+      const action = peekLastAction(ctx.userId);
+      if (!action) return null;
+      const { meals, workouts, grocery, preferences, bodyLog } = ctx.snapshot;
+      return { state: { action, meals, workouts, grocery, preferences, bodyLog }, label: `Undo “${action.label}”?` };
+    },
     description:
       "Undo the coach's most recent write (meal, workout, grocery, etc.) within the last 5 minutes. Use when the user says undo, revert, or that the last action was a mistake.",
     schema: z.object({}),

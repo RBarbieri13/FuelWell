@@ -13,12 +13,8 @@ import type {
 /**
  * Coach agentic core types.
  *
- * Tools run SERVER-SIDE inside /api/coach/turn against a snapshot of the
- * client's day state (sent with every request). Tools that write return a
- * `mutation` the client applies to the shared useDayLog/localStorage store —
- * the same store the Log page writes — so chat actions and the rest of the
- * app never disagree (D-gate). Signed-in users additionally dual-write to
- * Supabase via the client store.
+ * Signed-in turns load the account’s day from server repositories. Preview
+ * turns use a sample day from the browser. Tools return explicit mutations.
  */
 
 // ---------------------------------------------------------------------------
@@ -136,6 +132,8 @@ export type CoachToolDef<S extends z.ZodTypeAny = z.ZodTypeAny> = {
    * "yes" turn before firing — enforced in the route, not by the model.
    */
   destructive?: boolean;
+  /** The persisted record(s) whose state the user is approving. */
+  confirmationTarget?: (input: z.infer<S>, ctx: ToolContext) => { state: unknown; label: string } | null;
   run: (input: z.infer<S>, ctx: ToolContext) => Promise<ToolRunResult> | ToolRunResult;
 };
 
@@ -174,10 +172,12 @@ export type CoachAttachment = {
   text?: string;
 };
 
+export type CoachCardToolRequest = { name: string; input: unknown; token?: string; mode?: "propose" | "cancel" };
+
 export type CoachTurnRequest = {
   conversationId?: string;
   messages: CoachTurnMessage[];
-  snapshot: CoachDaySnapshot;
+  snapshot?: CoachDaySnapshot;
   /** Set when the user explicitly confirmed a pending destructive action. */
-  confirmedTool?: { name: string; input: unknown; token?: string };
+  confirmedTool?: CoachCardToolRequest;
 };

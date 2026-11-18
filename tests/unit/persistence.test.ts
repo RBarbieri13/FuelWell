@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   ensureCoachKnowledgeForUser,
@@ -45,6 +45,9 @@ function makeSupabase(responses: Record<string, Resp[]>, calls: Array<{ table: s
     },
   } as unknown as SupabaseClient;
 }
+
+const service = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/coach/service-client", () => ({ createCoachServiceClient: service }));
 
 describe("mergeProfilePreferences", () => {
   it("uses the atomic current-user preference merge RPC", async () => {
@@ -95,6 +98,7 @@ describe("coach knowledge persistence", () => {
     expect(calls).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ table: "coach_knowledge_bases", op: "eq", args: ["user_id", "user-1"] }),
+        expect.objectContaining({ table: "coach_knowledge_bases", op: "eq", args: ["source_version", 1] }),
       ]),
     );
   });
@@ -107,7 +111,8 @@ describe("coach knowledge persistence", () => {
       calls,
     );
 
-    await persistCoachKnowledge(supabase, knowledge);
+    service.mockReturnValue(supabase);
+    await persistCoachKnowledge(knowledge);
 
     const upsert = calls.find((call) => call.op === "upsert");
     expect(upsert).toBeDefined();
@@ -154,6 +159,7 @@ describe("coach knowledge persistence", () => {
       calls,
     );
 
+    service.mockReturnValue(supabase);
     await ensureCoachKnowledgeForUser(supabase, "user-login");
 
     expect(calls).toEqual(

@@ -295,6 +295,11 @@ registerTools([
   }),
   tool({
     name: "edit_meal",
+    destructive: true,
+    confirmationTarget: (input, ctx) => {
+      const meal = resolveLoggedMeal(ctx.snapshot.meals, input.meal_id);
+      return meal ? { state: meal, label: `Edit ${meal.name}?` } : null;
+    },
     description:
       "Edit an already-logged meal: rename it, move it to another slot, or correct its macros. Only provide the fields that change.",
     schema: z.object({
@@ -367,6 +372,10 @@ registerTools([
   }),
   tool({
     name: "delete_meal",
+    confirmationTarget: (input, ctx) => {
+      const meal = resolveLoggedMeal(ctx.snapshot.meals, input.meal_id);
+      return meal ? { state: meal, label: `Delete ${meal.name}?` } : null;
+    },
     description:
       "Delete a logged meal from today's plate. Destructive — the user must confirm before this runs.",
     destructive: true,

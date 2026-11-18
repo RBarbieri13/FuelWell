@@ -201,6 +201,10 @@ registerTools([
   }),
   tool({
     name: "clear_grocery_list",
+    confirmationTarget: (_input, ctx) => ({
+      state: ctx.snapshot.grocery,
+      label: `Clear all ${ctx.snapshot.grocery.length} items from your grocery list?`,
+    }),
     description:
       "Remove every item from the grocery list. Destructive — only call after the user explicitly confirms.",
     schema: z.object({}),
@@ -219,6 +223,8 @@ registerTools([
   }),
   tool({
     name: "update_preferences",
+    destructive: true,
+    confirmationTarget: (_input, ctx) => ({ state: ctx.snapshot.preferences, label: "Replace these saved preferences?" }),
     description:
       "Update the user's dietary preferences: diet (e.g. 'vegetarian', 'keto'), allergies list, and/or display units (metric or imperial). Only pass the fields the user wants changed.",
     schema: z.object({

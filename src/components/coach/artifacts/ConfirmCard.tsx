@@ -12,23 +12,15 @@ export type ConfirmCardProps = {
   onAction: (action: CoachCardAction) => void;
 };
 
-/**
- * Reads the tool arguments back to the user so the consequence is legible
- * before they commit. Only primitives are surfaced — a nested object would
- * turn the gate into a debug dump.
- */
+/** Show the complete validated change, including meal edits and allergy lists. */
 function summarizeInput(input: unknown): Array<{ key: string; value: string }> {
   if (!input || typeof input !== "object" || Array.isArray(input)) return [];
-  return Object.entries(input as Record<string, unknown>)
-    .filter(([, value]) => {
-      if (typeof value === "string") return value.trim().length > 0;
-      return typeof value === "number" || typeof value === "boolean";
-    })
-    .slice(0, 4)
-    .map(([key, value]) => ({
-      key: key.replaceAll("_", " "),
-      value: typeof value === "boolean" ? (value ? "yes" : "no") : String(value),
-    }));
+  return Object.entries(input).flatMap(([key, value]) => {
+    if (value === undefined || value === null) return [];
+    if (Array.isArray(value)) return [{ key, value: value.join(", ") || "(empty list)" }];
+    if (typeof value === "object") return summarizeInput(value);
+    return [{ key: key.replaceAll("_", " "), value: String(value) }];
+  });
 }
 
 /**
@@ -101,7 +93,7 @@ export function ConfirmCard({ toolName, input, prompt, token, onAction }: Confir
             type="button"
             variant="secondary"
             aria-label="Cancel this action"
-            onClick={() => onAction({ kind: "cancel_confirm" })}
+            onClick={() => onAction({ kind: "cancel_confirm", name: toolName, input, token })}
             className="w-full sm:w-auto"
           >
             Cancel

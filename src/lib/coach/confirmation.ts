@@ -4,7 +4,8 @@ const CONFIRMATION_WINDOW_MS = 10 * 60_000;
 const DEV_FALLBACK_SECRET = randomBytes(32).toString("hex");
 
 type ConfirmationPayload = {
-  v: 1;
+  v: 2;
+  targetHash: string;
   sub: string;
   conv: string;
   tool: string;
@@ -82,6 +83,7 @@ export function issueCoachConfirmationToken(params: {
   conversationId?: string | null;
   toolName: string;
   input: unknown;
+  target: unknown;
   now?: number;
   env?: Record<string, string | undefined>;
 }): string | null {
@@ -89,7 +91,8 @@ export function issueCoachConfirmationToken(params: {
   if (!secret) return null;
 
   const payload: ConfirmationPayload = {
-    v: 1,
+    v: 2,
+    targetHash: hashCoachConfirmationInput(params.target),
     sub: params.userId,
     conv: conversationScope(params.conversationId),
     tool: params.toolName,
@@ -104,10 +107,12 @@ export function issueCoachConfirmationToken(params: {
 
 export function verifyCoachConfirmationToken(params: {
   token?: string | null;
+  cancel?: boolean;
   userId: string;
   conversationId?: string | null;
   toolName: string;
   input: unknown;
+  target: unknown;
   now?: number;
   env?: Record<string, string | undefined>;
 }):
@@ -139,13 +144,16 @@ export function verifyCoachConfirmationToken(params: {
     return { ok: false, reason: "invalid_payload" };
   }
 
-  if (payload.v !== 1) return { ok: false, reason: "unsupported_version" };
+  if (payload.v !== 2) return { ok: false, reason: "unsupported_version" };
   if (payload.exp <= (params.now ?? Date.now())) return { ok: false, reason: "expired_token" };
   if (payload.sub !== params.userId) return { ok: false, reason: "wrong_user" };
   if (payload.conv !== conversationScope(params.conversationId)) {
     return { ok: false, reason: "wrong_conversation" };
   }
   if (payload.tool !== params.toolName) return { ok: false, reason: "wrong_tool" };
+  if (!params.cancel && payload.targetHash !== hashCoachConfirmationInput(params.target)) {
+    return { ok: false, reason: "changed_target" };
+  }
   if (payload.inputHash !== hashCoachConfirmationInput(params.input)) {
     return { ok: false, reason: "wrong_input" };
   }

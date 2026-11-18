@@ -33,9 +33,10 @@ export async function ensureConversation(
       .select("id")
       .eq("id", conversationId)
       .eq("user_id", userId)
+      .is("archived_at", null)
       .maybeSingle();
     if (error) throw new Error(`Unable to verify Coach conversation: ${error.message}`);
-    if (data) return data.id;
+    return data?.id ?? null;
   }
   const { data, error } = await supabase
     .from("coach_conversations")
@@ -79,7 +80,7 @@ export async function saveMessages(
 export async function loadRecentMessages(
   supabase: SupabaseClient,
   userId: string,
-  options?: { limit?: number; before?: string }
+  options?: { limit?: number; before?: string; conversationId?: string }
 ): Promise<{
   conversationId: string | null;
   messages: Array<{ role: "user" | "assistant"; content: string; artifacts: ArtifactSpec[] }>;
@@ -87,11 +88,13 @@ export async function loadRecentMessages(
   nextBefore: string | null;
 }> {
   const limit = Math.min(Math.max(Math.trunc(options?.limit ?? 30), 1), 100);
-  const { data: convo, error: conversationError } = await supabase
+  let conversationQuery = supabase
     .from("coach_conversations")
     .select("id")
     .eq("user_id", userId)
-    .is("archived_at", null)
+    .is("archived_at", null);
+  if (options?.conversationId) conversationQuery = conversationQuery.eq("id", options.conversationId);
+  const { data: convo, error: conversationError } = await conversationQuery
     .order("started_at", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -242,6 +245,7 @@ export async function loadCoachKnowledge(
   const { data, error } = await supabase
     .from("coach_knowledge_bases")
     .select("knowledge_jsonb")
+    .eq("source_version", 1)
     .eq("user_id", userId)
     .maybeSingle();
   if (error) {
@@ -251,13 +255,13 @@ export async function loadCoachKnowledge(
 }
 
 export async function persistCoachKnowledge(
-  supabase: SupabaseClient,
   knowledge: CoachKnowledgeBase,
 ): Promise<void> {
-  const { error } = await supabase.from("coach_knowledge_bases").upsert(
+  const { error } = await createCoachServiceClient().from("coach_knowledge_bases").upsert(
     {
       user_id: knowledge.userId,
       knowledge_jsonb: knowledge,
+      source_version: 1,
       updated_at: knowledge.updatedAt,
     },
     { onConflict: "user_id" },
@@ -286,7 +290,6 @@ export async function ensureCoachKnowledgeForUser(
 
   if (!profile) return;
   await persistCoachKnowledge(
-    supabase,
     buildCoachKnowledgeFromProfile(userId, profile as CoachProfileKnowledgeInput),
   );
 }
