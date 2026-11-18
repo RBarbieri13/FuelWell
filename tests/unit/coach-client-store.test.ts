@@ -52,3 +52,12 @@ describe("coach client-store hydration", () => {
     expect(getCoachChatScope()).toBe("user-b");
   });
 });
+
+it("keeps mismatched history out of the active account", () => {
+  const result = resolveCoachHistoryHydration({
+    signedIn: true, userId: "a", conversationId: "old-thread",
+    messages: [{ role: "user", content: "private test message", artifacts: [] }],
+  }, null, "b");
+  expect(result).toMatchObject({ source: "error", scope: "b", conversationId: undefined });
+  expect(result.items.map(item => item.text)).not.toContain("private test message");
+});

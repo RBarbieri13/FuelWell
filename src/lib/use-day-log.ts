@@ -1,5 +1,7 @@
 "use client";
 
+import { EXPECTED_OWNER_HEADER } from "@/lib/request-owner";
+
 import { useEffect, useSyncExternalStore } from "react";
 import {
   SAMPLE_MEALS,
@@ -66,7 +68,7 @@ let initializePromise: Promise<boolean> | null = null;
 let initializePromiseKey: string | null = null;
 let mutationQueue: Promise<unknown> = Promise.resolve();
 let snapshot: DayLogSnapshot = {
-  meals: SAMPLE_MEALS,
+  meals: [],
   persistence: { mode: "unknown", status: "idle", userId: null, date, error: null },
 };
 const serverSnapshot: DayLogSnapshot = snapshot;
@@ -119,6 +121,7 @@ function setMeals(
 export function resetDayLogForIdentity(identity: IdentityScope) {
   if (identityKey(activeIdentity) === identityKey(identity)) return;
   activeIdentity = identity;
+  pendingSeed = SAMPLE_MEALS;
   identityGeneration += 1;
   initializedIdentityKey = null;
   initializePromise = null;
@@ -348,7 +351,7 @@ async function mutate<T>(
 function jsonRequest(method: "POST" | "PATCH" | "DELETE", body: unknown) {
   return fetch("/api/day-log", {
     method,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", [EXPECTED_OWNER_HEADER]: snapshot.persistence.userId ?? "signed-out" },
     body: JSON.stringify(body),
   });
 }

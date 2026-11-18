@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import { ProgressClient } from "./progress-client";
-import { createClient } from "@/lib/supabase/server";
+import { resolveAppIdentity } from "@/lib/app-identity";
 import {
   DEFAULT_TARGETS,
   formatMealType,
@@ -11,7 +10,7 @@ import {
   type MealRecord,
   type MealType,
 } from "@/lib/fuelwell-data";
-import { getSampleDay, isPreviewHost } from "@/lib/preview-session";
+import { getSampleDay } from "@/lib/preview-session";
 import { loadServerDailyGoalContext } from "@/lib/server-goal-context";
 
 type SupabaseMealItem = {
@@ -67,16 +66,13 @@ export const metadata: Metadata = {
  * client store then keeps the page live as meals are logged.
  */
 export default async function ProgressPage() {
-  const host = (await headers()).get("host");
-  if (isPreviewHost(host)) {
+  const identity = await resolveAppIdentity();
+  if (identity.mode === "preview") {
     const sample = getSampleDay();
     return <ProgressClient meals={sample.meals} targets={sample.targets} />;
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = identity;
 
   const today = todayIsoDate();
   const start = `${today}T00:00:00.000Z`;
@@ -86,12 +82,12 @@ export default async function ProgressPage() {
     supabase
       .from("profiles")
       .select("calorie_target, protein_target, carbs_target, fat_target, goal")
-      .eq("id", user!.id)
+      .eq("id", user.id)
       .single(),
     supabase
       .from("meals")
       .select("id, meal_type, name, logged_at, meal_items(id, custom_name, servings, calories, protein, carbs, fat)")
-      .eq("user_id", user!.id)
+      .eq("user_id", user.id)
       .gte("logged_at", start)
       .lte("logged_at", end)
       .order("logged_at", { ascending: true }),
@@ -105,7 +101,7 @@ export default async function ProgressPage() {
   };
   const meals = ((mealsResult.data || []) as SupabaseMeal[]).map(mapMeal);
   const goalContext = await loadServerDailyGoalContext(supabase, {
-    userId: user!.id,
+    userId: user.id,
     date: today,
     meals,
     totals: sumMeals(meals),

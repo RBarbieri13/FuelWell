@@ -13,6 +13,8 @@
  * model-mediated path for every action.
  */
 
+import { EXPECTED_OWNER_HEADER } from "@/lib/request-owner";
+import { usePreviewIdentity } from "@/components/auth/preview-identity";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   useDayLog,
@@ -54,7 +56,7 @@ import {
   setCoachChatScope,
 } from "@/lib/coach/chat-storage";
 import { createClient } from "@/lib/supabase/client";
-import { hasSupabaseConfig, isPreviewHost } from "@/lib/preview-session";
+import { hasSupabaseConfig } from "@/lib/preview-session";
 import { subscribeAuthenticatedUserIds } from "@/lib/preferences-sync";
 import { resolveStorageAuthorityMode } from "@/lib/authenticated-storage-types";
 
@@ -141,7 +143,7 @@ export function resolveCoachHistoryHydration(
   nextBefore: string | null;
   source: "server" | "local" | "empty" | "error";
 } {
-  if (history?.signedIn && history.userId) {
+  if (history?.signedIn && history.userId && (!authenticatedUserId || history.userId === authenticatedUserId)) {
     return {
       scope: history.userId,
       items: history.messages.map((message) => ({
@@ -347,6 +349,7 @@ export function formatActionAsMessage(action: CoachCardAction): string | null {
 }
 
 export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], initialConversationId?: string) {
+  const preview = usePreviewIdentity();
   const { targets } = useDayLog();
   const prefs = usePreferences();
   useWorkoutLog();
@@ -429,9 +432,9 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
         if (
           cancelled ||
           generation !== authGeneration ||
-          !guard.isCurrent(identity) ||
-          history.userId !== userId
+          !guard.isCurrent(identity)
         ) return;
+        if (!history.signedIn || history.userId !== userId) throw new Error("Coach history owner mismatch");
         const hydration = resolveCoachHistoryHydration(history, null, userId);
         setItems(hydration.items);
         conversationIdRef.current = hydration.conversationId;
@@ -450,14 +453,13 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
       if (!cancelled && generation === authGeneration && guard.isCurrent(identity)) setHydrated(true);
     }
 
-    const preview = typeof window !== "undefined" && isPreviewHost(window.location?.host);
     const authorityMode = resolveStorageAuthorityMode(preview, hasSupabaseConfig());
     if (authorityMode === "preview") {
       void Promise.resolve().then(() => {
         if (cancelled) return;
         resetForIdentity(PREVIEW_COACH_CHAT_SCOPE);
-        const hydration = resolveCoachHistoryHydration(null, loadStoredChat(), null);
         setCoachChatScope(PREVIEW_COACH_CHAT_SCOPE);
+        const hydration = resolveCoachHistoryHydration(null, loadStoredChat(), null);
         setItems(hydration.items);
         conversationIdRef.current = hydration.conversationId;
         setHydrated(true);
@@ -506,7 +508,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
       mutationAckBuffer.discard();
       queuedTurnRef.current = null;
     };
-  }, []);
+  }, [preview]);
 
   // Only preview replay is browser persisted. Signed-in conversation history
   // is server-authoritative and never written to localStorage.
@@ -574,6 +576,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
       replaceIds?: string[]
     ): Promise<void> => {
       const turnIdentity = identityGuardRef.current.capture();
+      if (!hydrated || turnIdentity.scope === "signed-out") return;
       // The snapshot must never carry the pre-hydration sample seed, so wait
       // for every store to finish its initial load (idempotent, usually
       // already resolved by the time a human can type).
@@ -810,7 +813,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
       busyRef.current = false;
       setBusy(false);
     },
-    [items, buildSnapshot]
+    [items, buildSnapshot, hydrated]
   );
 
   /**
@@ -921,7 +924,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
     const scope = getCoachChatScope();
     if (scope !== PREVIEW_COACH_CHAT_SCOPE) {
       try {
-        const response = await fetch("/api/coach/history", { method: "DELETE" });
+        const response = await fetch("/api/coach/history", { method: "DELETE", headers: { [EXPECTED_OWNER_HEADER]: scope } });
         if (!response.ok) {
           const body = await response.json().catch(() => ({}));
           throw new Error(body.error ?? "Unable to archive this conversation.");

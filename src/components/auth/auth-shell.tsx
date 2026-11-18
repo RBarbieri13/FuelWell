@@ -1,10 +1,9 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { usePreviewIdentity } from "@/components/auth/preview-identity";
 import Link from "next/link";
 import { ArrowRight, BadgeCheck, Leaf, Sparkles, type LucideIcon } from "lucide-react";
 import { Logo } from "@/components/ui/logo";
-import { isPreviewHost } from "@/lib/preview-session";
 import { cn } from "@/lib/utils/cn";
 
 interface AuthShellProps {
@@ -28,15 +27,7 @@ export function AuthShell({
   footer,
   className,
 }: AuthShellProps) {
-  // Preview jargon stays off the production front door: the card only renders
-  // once the client confirms a genuine preview context (same isPreviewHost
-  // signal the app shell uses — localhost or FUELWELL_PREVIEW_MODE deploys).
-  // Server snapshot is false so production HTML never contains the card.
-  const showPreviewCard = useSyncExternalStore(
-    subscribeNever,
-    () => isPreviewHost(window.location.host),
-    () => false
-  );
+  const showPreviewCard = usePreviewIdentity();
 
   return (
     // dvh, not vh: on iOS Safari a 100vh column is taller than the visible
@@ -151,11 +142,6 @@ export function AuthShell({
       </div>
     </main>
   );
-}
-
-// The preview-host signal never changes within a page lifetime.
-function subscribeNever() {
-  return () => {};
 }
 
 /**

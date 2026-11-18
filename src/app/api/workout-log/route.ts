@@ -1,3 +1,4 @@
+import { rejectChangedOwner } from "@/lib/request-owner";
 import { z } from "zod";
 import type { WorkoutEntry } from "@/lib/coach/types";
 import { todayIsoDate } from "@/lib/fuelwell-data";
@@ -67,6 +68,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const auth = await authenticatedClient();
   if (!auth) return Response.json({ error: "Authentication required." }, { status: 401 });
+  const conflict = rejectChangedOwner(request, auth.userId);
+  if (conflict) return conflict;
   const parsed = z.object({ date: dateSchema, workout: workoutSchema }).safeParse(
     await request.json(),
   );
@@ -93,6 +96,8 @@ export async function POST(request: Request) {
 export async function DELETE(request: Request) {
   const auth = await authenticatedClient();
   if (!auth) return Response.json({ error: "Authentication required." }, { status: 401 });
+  const conflict = rejectChangedOwner(request, auth.userId);
+  if (conflict) return conflict;
   const parsed = z.object({
     date: dateSchema,
     workoutId: z.string().trim().min(1).max(300),

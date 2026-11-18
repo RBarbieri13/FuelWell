@@ -1,3 +1,4 @@
+import { rejectChangedOwner } from "@/lib/request-owner";
 import { z } from "zod";
 import { hasSupabaseConfig } from "@/lib/preview-session";
 import { createClient } from "@/lib/supabase/server";
@@ -42,6 +43,8 @@ export async function GET() {
 export async function POST(request: Request) {
   const auth = await authenticatedClient();
   if (!auth) return Response.json({ error: "Authentication required." }, { status: 401 });
+  const conflict = rejectChangedOwner(request, auth.userId);
+  if (conflict) return conflict;
   const parsed = z.object({
     idempotencyKey: z.string().uuid(),
     entry: bodyLogEntrySchema,

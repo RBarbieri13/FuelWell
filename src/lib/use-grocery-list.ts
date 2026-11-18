@@ -1,5 +1,7 @@
 "use client";
 
+import { EXPECTED_OWNER_HEADER } from "@/lib/request-owner";
+
 import { useEffect, useSyncExternalStore } from "react";
 import { normalizeGroceryInput } from "@/lib/grocery-normalization";
 import type { GroceryItem as CoachGroceryItem } from "@/lib/coach/types";
@@ -136,7 +138,7 @@ function enrichItem(item: RichGroceryItem): RichGroceryItem {
 
 const SERVER_ITEMS = SEED.map(enrichItem);
 let snapshot: GrocerySnapshot = {
-  items: SERVER_ITEMS,
+  items: [],
   persistence: { mode: "unknown", status: "idle", userId: null, error: null },
 };
 const serverSnapshot = snapshot;
@@ -365,7 +367,7 @@ export function setGroceryItems(next: RichGroceryItem[]): Promise<GroceryMutatio
     try {
       const body = await readResponse(await fetch("/api/grocery-list", {
         method: "PUT",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", [EXPECTED_OWNER_HEADER]: snapshot.persistence.userId ?? "signed-out" },
         body: JSON.stringify({ date, items: normalized }),
       }));
       if (operationGeneration !== identityGeneration) {

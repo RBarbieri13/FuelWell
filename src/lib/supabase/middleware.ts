@@ -3,24 +3,14 @@ import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseConfig, isPreviewHost } from "@/lib/preview-session";
 
 export async function updateSession(request: NextRequest) {
-  const isAppRoute = request.nextUrl.pathname.startsWith("/app");
-  const isAuthRoute =
-    request.nextUrl.pathname.startsWith("/login") ||
-    request.nextUrl.pathname.startsWith("/signup") ||
-    request.nextUrl.pathname.startsWith("/forgot-password") ||
-    request.nextUrl.pathname.startsWith("/callback");
+  const { pathname, search } = request.nextUrl;
+  const isAppRoute = pathname === "/app" || pathname.startsWith("/app/");
+  const showCallbackError = pathname === "/login" && request.nextUrl.searchParams.get("error") === "auth_failed";
+  const isAuthForm = !showCallbackError && ["/login", "/signup", "/forgot-password"].includes(pathname);
   const isPreview = isPreviewHost(request.headers.get("host"));
 
-  if (isPreview) {
-    // Preview bypasses the /app auth wall so reviewers land in the product
-    // without signing in. Auth routes are intentionally still reachable so the
-    // real Google/Facebook/Apple OAuth buttons can be demoed and tested — the
-    // bypass only skips the gate, it never fakes a production session.
-    void isAuthRoute;
-    return NextResponse.next({ request });
-  }
-
   if (!hasSupabaseConfig()) {
+    if (isPreview) return NextResponse.next({ request });
     return new NextResponse("Supabase configuration is required.", {
       status: 503,
     });
@@ -53,16 +43,14 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user && isAppRoute) {
+  if ((!user && isAppRoute && !isPreview) || (user && isAuthForm)) {
     const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    return NextResponse.redirect(url);
-  }
-
-  if (user && isAuthRoute) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/app/dashboard";
-    return NextResponse.redirect(url);
+    url.pathname = user ? "/app/dashboard" : "/login";
+    url.search = "";
+    if (!user) url.searchParams.set("redirect", pathname + search);
+    const response = NextResponse.redirect(url);
+    for (const cookie of supabaseResponse.cookies.getAll()) response.cookies.set(cookie);
+    return response;
   }
 
   return supabaseResponse;

@@ -1,7 +1,6 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { isPreviewHost } from "@/lib/preview-session";
 
 const PREVIEW_STORAGE_KEY = "fuelwell-units-v2:preview";
 export type UnitSystem = "metric" | "imperial";
@@ -30,12 +29,11 @@ function loadPreview(): UnitSystem {
   return DEFAULT;
 }
 
-const startsPreview = typeof window !== "undefined" && isPreviewHost(window.location?.host);
-let mode: StoreMode = startsPreview ? "preview" : "signed-out";
-let acknowledgedState: UnitSystem = startsPreview ? loadPreview() : DEFAULT;
-let state = acknowledgedState;
+let mode: StoreMode = "signed-out";
+let acknowledgedState: UnitSystem = DEFAULT;
+let state: UnitSystem = acknowledgedState;
 let writer: UnitWriter | null = null;
-let activeScope = startsPreview ? "preview" : "signed-out";
+let activeScope = "signed-out";
 let identityGeneration = 0;
 let persistenceError: string | null = null;
 const pending: Array<{

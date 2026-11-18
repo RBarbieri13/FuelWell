@@ -107,7 +107,7 @@ export default function MealPlanPage() {
   const { addMeal } = useDayLog();
   const today = todayIsoDate();
   const [selectedDayId, setSelectedDayId] = useState(
-    () => days.find((day) => day.iso === today)?.id ?? days[0].id
+    () => days.find((day) => day.iso === today)?.id ?? days[0]?.id ?? ""
   );
   const [view, setView] = useState<"day" | "week">("day");
   const [openRecipe, setOpenRecipe] = useState<Recipe | null>(null);

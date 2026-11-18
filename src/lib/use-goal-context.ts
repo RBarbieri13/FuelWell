@@ -8,7 +8,6 @@ import {
   type IntegrationDailySummary,
 } from "@/lib/goal-context";
 import { todayIsoDate } from "@/lib/fuelwell-data";
-import { isPreviewHost } from "@/lib/preview-session";
 
 type GoalStored = { plan: GoalPlan };
 type IntegrationStored = { summary: IntegrationDailySummary };
@@ -58,11 +57,10 @@ function previewIntegration(): IntegrationDailySummary {
     disconnectedIntegrationSummary();
 }
 
-const startsPreview = typeof window !== "undefined" && isPreviewHost(window.location?.host);
-let mode: StoreMode = startsPreview ? "preview" : "signed-out";
-let activeScope = startsPreview ? GOAL_CONTEXT_PREVIEW_SCOPE : "signed-out";
-let acknowledgedGoal = startsPreview ? previewGoal() : buildDefaultGoalPlan({ goal: "lose" });
-let acknowledgedIntegration = startsPreview ? previewIntegration() : disconnectedIntegrationSummary();
+let mode: StoreMode = "signed-out";
+let activeScope = "signed-out";
+let acknowledgedGoal = buildDefaultGoalPlan({ goal: "lose" });
+let acknowledgedIntegration = disconnectedIntegrationSummary();
 let goalPlan = acknowledgedGoal;
 let integrationSummary = acknowledgedIntegration;
 let persistenceError: string | null = null;

@@ -5,7 +5,6 @@ import {
   PREVIEW_IDENTITY_SCOPE,
   preferenceStorageKey,
 } from "@/lib/profile-preferences";
-import { isPreviewHost } from "@/lib/preview-session";
 
 export type DietFilter = "high-protein" | "low-carb" | "low-fat" | "vegan";
 
@@ -66,13 +65,9 @@ function loadPreview(): PreferenceState {
   return EMPTY;
 }
 
-function startsInPreview(): boolean {
-  return typeof window !== "undefined" && isPreviewHost(window.location?.host);
-}
-
-let mode: StoreMode = startsInPreview() ? "preview" : "signed-out";
-let activeScope = mode === "preview" ? PREVIEW_IDENTITY_SCOPE : "signed-out";
-let acknowledgedState: PreferenceState = mode === "preview" ? loadPreview() : EMPTY;
+let mode: StoreMode = "signed-out";
+let activeScope = "signed-out";
+let acknowledgedState: PreferenceState = EMPTY;
 let state: PreferenceState = acknowledgedState;
 let persistenceError: string | null = null;
 let writer: PreferenceWriter | null = null;

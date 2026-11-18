@@ -1,3 +1,4 @@
+import { rejectChangedOwner } from "@/lib/request-owner";
 import { z } from "zod";
 import {
   deleteDayMeal,
@@ -73,6 +74,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const auth = await authenticatedClient();
   if (!auth) return Response.json({ error: "Authentication required." }, { status: 401 });
+  const conflict = rejectChangedOwner(request, auth.userId);
+  if (conflict) return conflict;
 
   const parsed = z.object({ date: dateSchema, meal: mealSchema }).safeParse(await request.json());
   if (!parsed.success) {
@@ -95,6 +98,8 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const auth = await authenticatedClient();
   if (!auth) return Response.json({ error: "Authentication required." }, { status: 401 });
+  const conflict = rejectChangedOwner(request, auth.userId);
+  if (conflict) return conflict;
 
   const parsed = z.object({
     date: dateSchema,
@@ -129,6 +134,8 @@ export async function PATCH(request: Request) {
 export async function DELETE(request: Request) {
   const auth = await authenticatedClient();
   if (!auth) return Response.json({ error: "Authentication required." }, { status: 401 });
+  const conflict = rejectChangedOwner(request, auth.userId);
+  if (conflict) return conflict;
 
   const parsed = z.object({ date: dateSchema, mealId: uuidSchema }).safeParse(await request.json());
   if (!parsed.success) {

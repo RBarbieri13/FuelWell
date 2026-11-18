@@ -1,5 +1,6 @@
 "use client";
 
+import { usePreviewIdentity } from "@/components/auth/preview-identity";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -34,6 +35,8 @@ function validatePassword(value: string) {
 
 export default function SignupPage() {
   const router = useRouter();
+  const preview = usePreviewIdentity();
+  const [confirmationPending, setConfirmationPending] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +51,7 @@ export default function SignupPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const previewMode = params.get("preview") === "new-user";
+    const previewMode = preview && params.get("preview") === "new-user";
     // URL-derived preview mode must be read after hydration.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsNewUserPreview(previewMode);
@@ -56,7 +59,7 @@ export default function SignupPage() {
       setEmail("newuser@fuelwell.preview");
       setPassword("PreviewPass123!");
     }
-  }, []);
+  }, [preview]);
 
   async function handleEmailSignup(e: React.FormEvent) {
     e.preventDefault();
@@ -85,7 +88,7 @@ export default function SignupPage() {
     }
 
     const supabase = createClient();
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
@@ -99,14 +102,20 @@ export default function SignupPage() {
       return;
     }
 
+    if (!data.session) {
+      setLoading(false);
+      setPassword("");
+      setConfirmationPending(true);
+      return;
+    }
     router.push("/app/onboarding");
     router.refresh();
   }
 
   return (
     <AuthShell
-      title="Create your account"
-      subtitle="Get a personalized nutrition plan in a few minutes."
+      title={confirmationPending ? "Check your email" : "Create your account"}
+      subtitle={confirmationPending ? "Open the confirmation link to finish creating your account." : "Get a personalized nutrition plan in a few minutes."}
       panelTitle="Start with a plan that already knows the job."
       panelCopy="FuelWell sets targets, preferences, and coaching context before your first logged meal."
       features={[
@@ -121,7 +130,10 @@ export default function SignupPage() {
         </>
       }
     >
-      <div className="space-y-6">
+      {confirmationPending ? (
+        <p role="status">Check {email} for your confirmation link.</p>
+      ) : (
+        <div className="space-y-6">
             {isNewUserPreview ? (
               <div className="flex items-start gap-3 rounded-[1.25rem] bg-lemon-50 px-4 py-3 ring-1 ring-inset ring-lemon-100">
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface text-lemon-700 ring-1 ring-inset ring-lemon-100">
@@ -243,7 +255,8 @@ export default function SignupPage() {
                 {isNewUserPreview ? "Create preview account" : "Create account"}
               </Button>
             </form>
-          </div>
+        </div>
+      )}
     </AuthShell>
   );
 }

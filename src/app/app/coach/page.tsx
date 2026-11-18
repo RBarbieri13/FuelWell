@@ -8,6 +8,7 @@
  */
 
 import Link from "next/link";
+import { usePreviewIdentity } from "@/components/auth/preview-identity";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -41,7 +42,7 @@ import { Button } from "@/components/ui/button";
 import { SectionHeader } from "@/components/ui/section-header";
 import { cn } from "@/lib/utils/cn";
 import { createClient } from "@/lib/supabase/client";
-import { hasSupabaseConfig, isPreviewHost, SAMPLE_USER } from "@/lib/preview-session";
+import { SAMPLE_USER } from "@/lib/preview-session";
 import { readPreviewOnboardingOverride } from "@/lib/preview-onboarding";
 import { remaining } from "@/lib/fuelwell-data";
 import { useDayLog } from "@/lib/use-day-log";
@@ -178,6 +179,7 @@ function latestActionDrawer(
 }
 
 export default function CoachPage() {
+  const preview = usePreviewIdentity();
   const { totals, targets } = useDayLog();
   const [profile, setProfile] = useState<CoachProfile>(INITIAL_PROFILE);
   const {
@@ -204,7 +206,7 @@ export default function CoachPage() {
 
   useEffect(() => {
     async function loadProfile() {
-      if (isPreviewHost(window.location.host) || !hasSupabaseConfig()) {
+      if (preview) {
         const override = readPreviewOnboardingOverride()?.data;
         setProfile({
           displayName: override?.displayName?.trim() || SAMPLE_USER.displayName,
@@ -237,7 +239,7 @@ export default function CoachPage() {
       });
     }
     void loadProfile();
-  }, []);
+  }, [preview]);
 
   // Follow the newest message only. Keying on the LAST item's signature (not
   // the whole array) keeps "show earlier" prepends from yanking the viewport

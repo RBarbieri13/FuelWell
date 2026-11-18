@@ -1,5 +1,6 @@
 "use client";
 
+import { usePreviewIdentity } from "@/components/auth/preview-identity";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,7 +35,7 @@ import { RECIPES } from "@/lib/recipes-data";
 import { usePreferences } from "@/lib/use-preferences";
 import { useMealPlan } from "@/lib/use-meal-plan";
 import { createClient } from "@/lib/supabase/client";
-import { hasSupabaseConfig, isPreviewHost } from "@/lib/preview-session";
+import { hasSupabaseConfig } from "@/lib/preview-session";
 import {
   assertAuthenticatedResponseOwner,
   createIdentityRequestGate,
@@ -123,6 +124,7 @@ function groupByCategory(rows: RichGroceryItem[]) {
 }
 
 export default function GroceryListPage() {
+  const preview = usePreviewIdentity();
   // Shared persisted store — the same list Coach reads and mutates (D-gate).
   const { items } = useGroceryList();
   const { likes } = usePreferences();
@@ -152,24 +154,17 @@ export default function GroceryListPage() {
     let cancelled = false;
     let readController: AbortController | null = null;
     const identityGate = createIdentityRequestGate();
-    const preview = typeof window !== "undefined" && isPreviewHost(window.location?.host);
     const authorityMode = resolveStorageAuthorityMode(preview, hasSupabaseConfig());
 
-    if (authorityMode === "preview") {
-      historyIdentityGenerationRef.current += 1;
-      historyUserIdRef.current = null;
-      setHistory(loadGroceryHistory());
-      setHistoryMode("preview");
-      setHistoryError(null);
-      return undefined;
-    }
-    if (authorityMode === "unavailable") {
-      historyIdentityGenerationRef.current += 1;
-      historyUserIdRef.current = null;
-      setHistory([]);
-      setHistoryMode("signed-out");
-      setHistoryError("Secure grocery history is unavailable. Refresh after the connection is restored.");
-      return undefined;
+    if (authorityMode !== "server") {
+      const frame = requestAnimationFrame(() => {
+        historyIdentityGenerationRef.current += 1;
+        historyUserIdRef.current = null;
+        setHistory(preview ? loadGroceryHistory() : []);
+        setHistoryMode(preview ? "preview" : "signed-out");
+        setHistoryError(preview ? null : "Secure grocery history is unavailable. Refresh after the connection is restored.");
+      });
+      return () => cancelAnimationFrame(frame);
     }
 
     const supabase = createClient();
@@ -224,7 +219,7 @@ export default function GroceryListPage() {
       readController?.abort();
       unsubscribe();
     };
-  }, []);
+  }, [preview]);
 
   const checkedCount = items.filter((item) => item.checked).length;
   const remainingCount = items.length - checkedCount;

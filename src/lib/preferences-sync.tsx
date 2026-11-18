@@ -1,8 +1,9 @@
 "use client";
 
+import { usePreviewIdentity } from "@/components/auth/preview-identity";
 import { useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { hasSupabaseConfig, isPreviewHost } from "@/lib/preview-session";
+import { hasSupabaseConfig } from "@/lib/preview-session";
 import {
   configurePreferencesPersistence,
   configurePreviewPreferences,
@@ -99,6 +100,7 @@ async function responseJson<T>(response: Response): Promise<T> {
 }
 
 export function PreferencesSync() {
+  const preview = usePreviewIdentity();
   const preferences = usePreferences();
   const units = useUnits();
 
@@ -107,7 +109,6 @@ export function PreferencesSync() {
     let syncGeneration = 0;
     let readController: AbortController | null = null;
     let activeUserId: string | null | undefined;
-    const preview = typeof window !== "undefined" && isPreviewHost(window.location?.host);
     const authorityMode = resolveStorageAuthorityMode(preview, hasSupabaseConfig());
     if (authorityMode === "preview") {
       configurePreviewPreferences();
@@ -188,7 +189,7 @@ export function PreferencesSync() {
       configureSignedOutPreferences();
       configureSignedOutUnits();
     };
-  }, []);
+  }, [preview]);
 
   const message = preferences.persistenceError ?? units.persistenceError;
   if (!message) return null;

@@ -1,5 +1,5 @@
 import { clearCoachChatForUser } from "@/lib/coach/chat-storage";
-import { clearMealPlanCacheForUser } from "@/lib/use-meal-plan";
+import { clearMealPlanCacheForUser, resetMealPlanForIdentity } from "@/lib/use-meal-plan";
 import { clearGoalContextForUser } from "@/lib/use-goal-context";
 import {
   resetDayLogForIdentity,
@@ -106,6 +106,16 @@ export function preferenceStorageKey(scope: string): string {
 }
 
 export function synchronizeIdentityScope(identity: IdentityScope): void {
+  if (typeof window !== "undefined") {
+    try {
+      for (const key of ["fuelwell-coach-chat-v1", "fuelwell-goal-plan-v1", "fuelwell-integration-summary-v1"]) {
+        window.localStorage.removeItem(key);
+      }
+    } catch {
+      // Storage may be disabled. These ambiguous keys are never read.
+    }
+  }
+  resetMealPlanForIdentity(identity);
   resetDayLogForIdentity(identity);
   resetWorkoutLogForIdentity(identity);
   resetBodyLogForIdentity(identity);

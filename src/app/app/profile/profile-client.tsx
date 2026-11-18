@@ -1,5 +1,7 @@
 "use client";
 
+import { useSessionOwner } from "@/components/auth/preview-identity";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -71,6 +73,7 @@ export function ProfileClient({
   isPreview = false,
 }: ProfileClientProps) {
   const router = useRouter();
+  const expectedOwner = useSessionOwner();
   const { units } = useUnits();
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
   const [editingName, setEditingName] = useState(false);
@@ -113,7 +116,7 @@ export function ProfileClient({
     setNameError(null);
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
+    if (!user || user.id !== expectedOwner) {
       setNameError("Your session expired. Please sign in again.");
       setSavingName(false);
       return;

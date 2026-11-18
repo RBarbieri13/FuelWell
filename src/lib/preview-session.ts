@@ -22,20 +22,12 @@ export function hasSupabaseConfig() {
 }
 
 export function isPreviewHost(host?: string | null) {
-  const envPreviewMode =
-    TRUTHY.has((process.env.FUELWELL_PREVIEW_MODE ?? "").toLowerCase()) ||
-    TRUTHY.has((process.env.NEXT_PUBLIC_FUELWELL_PREVIEW_MODE ?? "").toLowerCase());
-
-  if (envPreviewMode) return true;
-  if (!host) return false;
-
-  // Local development remains convenient, but deployed hostnames never grant
-  // preview identity or bypass authentication by naming convention. Each
-  // review deployment must opt in explicitly with FUELWELL_PREVIEW_MODE.
-  return (
-    host.includes("localhost") ||
-    host.includes("127.0.0.1")
-  );
+  if (process.env.VERCEL_ENV === "production") return false;
+  const development = process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test";
+  const review = process.env.VERCEL_ENV === "preview";
+  if (!development && !review) return false;
+  if (TRUTHY.has((process.env.FUELWELL_PREVIEW_MODE ?? "").toLowerCase())) return true;
+  return development && /^(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?$/i.test(host ?? "");
 }
 
 export function getSampleDay() {

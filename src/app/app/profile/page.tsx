@@ -1,12 +1,10 @@
-import { createClient } from "@/lib/supabase/server";
+import { resolveAppIdentity } from "@/lib/app-identity";
 import { ProfileClient } from "./profile-client";
-import { headers } from "next/headers";
-import { getSampleDay, isPreviewHost } from "@/lib/preview-session";
+import { getSampleDay } from "@/lib/preview-session";
 
 export default async function ProfilePage() {
-  const host = (await headers()).get("host");
-  const isPreview = isPreviewHost(host);
-  if (isPreview) {
+  const identity = await resolveAppIdentity();
+  if (identity.mode === "preview") {
     const sample = getSampleDay();
     return (
       <ProfileClient
@@ -26,17 +24,14 @@ export default async function ProfilePage() {
     );
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = identity;
 
   const { data: profile } = await supabase
     .from("profiles")
     .select(
       "display_name, calorie_target, protein_target, carbs_target, fat_target, goal, activity_level, weight_kg, height_cm, onboarding_complete"
     )
-    .eq("id", user!.id)
+    .eq("id", user.id)
     .single();
 
   return (

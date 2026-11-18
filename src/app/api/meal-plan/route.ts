@@ -1,3 +1,4 @@
+import { rejectChangedOwner } from "@/lib/request-owner";
 import { z } from "zod";
 import { loadWeeklyMealPlan, replaceWeeklyMealPlan } from "@/lib/meal-plan-repository";
 import { planDaysSchema, weekStartSchema } from "@/lib/meal-plan-types";
@@ -45,6 +46,8 @@ export async function GET(request: Request) {
 export async function PUT(request: Request) {
   const auth = await authenticatedClient();
   if (!auth) return Response.json({ error: "Authentication required." }, { status: 401 });
+  const conflict = rejectChangedOwner(request, auth.userId);
+  if (conflict) return conflict;
 
   const parsed = z.object({
     weekStart: weekStartSchema,

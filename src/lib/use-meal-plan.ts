@@ -1,5 +1,8 @@
 "use client";
 
+import type { IdentityScope } from "@/lib/use-day-log";
+import { EXPECTED_OWNER_HEADER } from "@/lib/request-owner";
+
 import { useEffect, useSyncExternalStore } from "react";
 import { RECIPES, type Recipe } from "@/lib/recipes-data";
 import {
@@ -153,7 +156,7 @@ export type MealPlanMutationResult =
   | { ok: false; error: string };
 
 let snapshot: MealPlanSnapshot = {
-  days: buildSeedDays(),
+  days: [],
   persistence: {
     mode: "unknown",
     status: "idle",
@@ -168,6 +171,18 @@ let initialized = false;
 let initializePromise: Promise<boolean> | null = null;
 let mutationQueue: Promise<void> = Promise.resolve();
 let storeEpoch = 0;
+let expectedIdentity: IdentityScope | null = null;
+
+export function resetMealPlanForIdentity(identity: IdentityScope) {
+  if (expectedIdentity?.mode === identity.mode && (identity.mode !== "authenticated" ||
+      (expectedIdentity.mode === "authenticated" && expectedIdentity.userId === identity.userId))) return;
+  expectedIdentity = identity;
+  storeEpoch += 1;
+  initialized = false;
+  initializePromise = null;
+  mutationQueue = Promise.resolve();
+  setDays([], { mode: "unknown", status: "idle", userId: null, error: null });
+}
 
 function emit(next: MealPlanSnapshot) {
   snapshot = next;
@@ -242,6 +257,12 @@ export async function initializeMealPlan(): Promise<boolean> {
       const body = await readResponse(response);
       if (epoch !== storeEpoch) return false;
 
+      if (expectedIdentity && (expectedIdentity.mode === "authenticated"
+        ? !body.signedIn || body.userId !== expectedIdentity.userId
+        : expectedIdentity.mode !== "preview" || body.signedIn)) {
+        throw new Error("Meal plan response did not match the active account.");
+      }
+
       if (body.signedIn) {
         if (!body.userId || body.weekStart !== weekStart) {
           throw new Error("Authenticated meal plan response omitted its owner or week.");
@@ -291,11 +312,15 @@ function enqueue(operation: () => Promise<MealPlanMutationResult>) {
 }
 
 function replacePlan(transform: (current: PlanDay[]) => PlanDay[]): Promise<MealPlanMutationResult> {
+  const epoch = storeEpoch;
+  const changedAccount = { ok: false as const, error: "The active account changed before the meal plan was saved." };
   return enqueue(async () => {
+    if (epoch !== storeEpoch) return changedAccount;
     if (!(await initializeMealPlan())) {
       return { ok: false, error: snapshot.persistence.error || "Meal plan did not initialize." };
     }
 
+    if (epoch !== storeEpoch) return changedAccount;
     const before = snapshot.days;
     const parsed = planDaysSchema.safeParse(transform(before));
     if (!parsed.success) return { ok: false, error: "Meal plan update was invalid." };
@@ -318,9 +343,10 @@ function replacePlan(transform: (current: PlanDay[]) => PlanDay[]): Promise<Meal
     try {
       const body = await readResponse(await fetch("/api/meal-plan", {
         method: "PUT",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", [EXPECTED_OWNER_HEADER]: snapshot.persistence.userId ?? "signed-out" },
         body: JSON.stringify({ weekStart, days: next }),
       }));
+      if (epoch !== storeEpoch) return changedAccount;
       if (
         !body.signedIn ||
         body.userId !== expectedUserId ||
@@ -332,6 +358,7 @@ function replacePlan(transform: (current: PlanDay[]) => PlanDay[]): Promise<Meal
       setDays(body.days, { status: "saved", error: null });
       return { ok: true, value: body.days };
     } catch (error) {
+      if (epoch !== storeEpoch) return changedAccount;
       const message = errorText(error);
       setDays(before, { status: "error", error: message });
       return { ok: false, error: message };

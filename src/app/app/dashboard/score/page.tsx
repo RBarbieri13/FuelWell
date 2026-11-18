@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { headers } from "next/headers";
 import { Activity, ArrowLeft, ArrowRight, HeartPulse, Salad } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
+import { resolveAppIdentity } from "@/lib/app-identity";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ProgressMeter } from "@/components/ui/progress-meter";
@@ -12,7 +11,7 @@ import {
   todayIsoDate,
   type MacroTotals,
 } from "@/lib/fuelwell-data";
-import { getSampleDay, isPreviewHost } from "@/lib/preview-session";
+import { getSampleDay } from "@/lib/preview-session";
 import { loadServerDailyGoalContext } from "@/lib/server-goal-context";
 
 /** One glyph plate treatment, matched to the dashboard's contributor rows. */
@@ -20,8 +19,8 @@ const ICON_PLATE =
   "flex h-11 w-11 shrink-0 items-center justify-center rounded-[1rem] bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100";
 
 export default async function ScoreDetailPage() {
-  const host = (await headers()).get("host");
-  if (isPreviewHost(host)) {
+  const identity = await resolveAppIdentity();
+  if (identity.mode === "preview") {
     const sample = getSampleDay();
     const contributors = buildScoreContributors(
       sample.totals,
@@ -33,22 +32,19 @@ export default async function ScoreDetailPage() {
     return <ScoreDetail contributors={contributors} healthScore={healthScore} />;
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = identity;
   const today = todayIsoDate();
 
   const [profileResult, logResult] = await Promise.all([
     supabase
       .from("profiles")
       .select("calorie_target, protein_target, carbs_target, fat_target, goal")
-      .eq("id", user!.id)
+      .eq("id", user.id)
       .single(),
     supabase
       .from("daily_logs")
       .select("calories_consumed, protein_consumed, carbs_consumed, fat_consumed")
-      .eq("user_id", user!.id)
+      .eq("user_id", user.id)
       .eq("log_date", today)
       .maybeSingle(),
   ]);
@@ -68,7 +64,7 @@ export default async function ScoreDetailPage() {
 
   const mealCount = totals.calories > 0 ? 1 : 0;
   const goalContext = await loadServerDailyGoalContext(supabase, {
-    userId: user!.id,
+    userId: user.id,
     date: today,
     meals: [],
     totals,

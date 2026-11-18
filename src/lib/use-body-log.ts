@@ -1,5 +1,7 @@
 "use client";
 
+import { EXPECTED_OWNER_HEADER } from "@/lib/request-owner";
+
 import { useEffect, useSyncExternalStore } from "react";
 import type { BodyLogEntry } from "@/lib/coach/types";
 import { todayIsoDate } from "@/lib/fuelwell-data";
@@ -264,7 +266,7 @@ export function addBodyLogEntry(entry: BodyLogEntry): Promise<MutationResult<Bod
     try {
       const body = await readResponse(await fetch("/api/body-log", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", [EXPECTED_OWNER_HEADER]: snapshot.persistence.userId ?? "signed-out" },
         body: JSON.stringify({ idempotencyKey, entry }),
       }));
       if (operationGeneration !== identityGeneration) {

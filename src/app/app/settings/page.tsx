@@ -1,6 +1,5 @@
-import { headers } from "next/headers";
-import { createClient } from "@/lib/supabase/server";
-import { getSampleDay, isPreviewHost } from "@/lib/preview-session";
+import { resolveAppIdentity } from "@/lib/app-identity";
+import { getSampleDay } from "@/lib/preview-session";
 import { SettingsClient } from "@/components/settings/settings-client";
 import { version } from "../../../../package.json";
 
@@ -8,9 +7,8 @@ import { version } from "../../../../package.json";
 const APP_VERSION = version;
 
 export default async function SettingsPage() {
-  const host = (await headers()).get("host");
-  const isPreview = isPreviewHost(host);
-  if (isPreview) {
+  const identity = await resolveAppIdentity();
+  if (identity.mode === "preview") {
     const sample = getSampleDay();
     return (
       <SettingsClient
@@ -35,10 +33,7 @@ export default async function SettingsPage() {
     );
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = identity;
 
   const { data: profile } = user
     ? await supabase

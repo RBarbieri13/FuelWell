@@ -1,5 +1,6 @@
 "use client";
 
+import { usePreviewIdentity, useSessionOwner } from "@/components/auth/preview-identity";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -34,7 +35,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { hasSupabaseConfig, isPreviewHost } from "@/lib/preview-session";
+import { hasSupabaseConfig } from "@/lib/preview-session";
 import {
   assertAuthenticatedResponseOwner,
   createIdentityRequestGate,
@@ -291,6 +292,8 @@ const COACH_STYLE_OPTIONS = [
 ];
 
 export default function OnboardingPage() {
+  const preview = usePreviewIdentity();
+  const expectedOwner = useSessionOwner();
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [maxStepReached, setMaxStepReached] = useState(0);
@@ -320,7 +323,6 @@ export default function OnboardingPage() {
     let readController: AbortController | null = null;
     const identityGate = createIdentityRequestGate();
     const params = new URLSearchParams(window.location.search);
-    const preview = isBrowserPreviewRuntime();
     const newUserPreview = preview && (
       params.get("preview") === "new-user" ||
       window.localStorage.getItem(PREVIEW_KIND_STORAGE_KEY) === "new-user"
@@ -364,35 +366,36 @@ export default function OnboardingPage() {
       }
     }
 
-    setIsNewUserPreview(newUserPreview);
     window.localStorage.removeItem(LEGACY_STORAGE_KEY);
-
-    if (authorityMode === "preview") {
-      clearVisibleDraft();
-      if (resetRequested) {
-        window.localStorage.removeItem(storageKey);
-        if (newUserPreview) {
-          window.localStorage.setItem(PREVIEW_KIND_STORAGE_KEY, "new-user");
-          window.history.replaceState(null, "", "/app/onboarding?preview=new-user");
+    if (authorityMode !== "server") {
+      const frame = requestAnimationFrame(() => {
+        setIsNewUserPreview(newUserPreview);
+        if (authorityMode === "preview") {
+          clearVisibleDraft();
+          if (resetRequested) {
+            window.localStorage.removeItem(storageKey);
+            if (newUserPreview) {
+              window.localStorage.setItem(PREVIEW_KIND_STORAGE_KEY, "new-user");
+              window.history.replaceState(null, "", "/app/onboarding?preview=new-user");
+            }
+          }
+          const raw = resetRequested ? null : window.localStorage.getItem(storageKey);
+          applySavedDraft(raw ? (JSON.parse(raw) as PersistedProgress) : null, true);
+          setDraftStorageKey(storageKey);
+          setDraftMode("preview");
+          setError(null);
+          hydrated.current = true;
+          return;
         }
-      }
-      const raw = resetRequested ? null : window.localStorage.getItem(storageKey);
-      applySavedDraft(raw ? (JSON.parse(raw) as PersistedProgress) : null, true);
-      setDraftStorageKey(storageKey);
-      setDraftMode("preview");
-      setError(null);
-      hydrated.current = true;
-      return undefined;
-    }
 
-    if (authorityMode === "unavailable") {
-      clearVisibleDraft();
-      draftUserIdRef.current = null;
-      setDraftStorageKey(null);
-      setDraftMode("signed-out");
-      setError("Secure onboarding storage is unavailable. Refresh after the connection is restored.");
-      hydrated.current = true;
-      return undefined;
+        clearVisibleDraft();
+        draftUserIdRef.current = null;
+        setDraftStorageKey(null);
+        setDraftMode("signed-out");
+        setError("Secure onboarding storage is unavailable. Refresh after the connection is restored.");
+        hydrated.current = true;
+      });
+      return () => cancelAnimationFrame(frame);
     }
 
     const supabase = createClient();
@@ -467,7 +470,7 @@ export default function OnboardingPage() {
       readController?.abort();
       unsubscribe();
     };
-  }, [totalSteps]);
+  }, [preview, totalSteps]);
 
   // Preview progress stays browser-only. Authenticated progress is saved
   // through the user-scoped API and never falls back to localStorage.
@@ -678,7 +681,7 @@ export default function OnboardingPage() {
     });
     const preferencesJson = buildOnboardingPreferences(data);
 
-    if (isNewUserPreview || isBrowserPreviewRuntime()) {
+    if (preview) {
       try {
         writePreviewOnboardingOverride({
           completedAt: new Date().toISOString(),
@@ -698,8 +701,8 @@ export default function OnboardingPage() {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
 
-    if (!user) {
-      setError("Not authenticated. Please log in again.");
+    if (!user || user.id !== expectedOwner) {
+      setError("Your session changed. Please log in again.");
       setSaving(false);
       return;
     }
@@ -2272,9 +2275,4 @@ function buildOnboardingPreferences(data: OnboardingData) {
       coachStyle: data.coachStyle,
     },
   };
-}
-
-function isBrowserPreviewRuntime() {
-  if (typeof window === "undefined") return false;
-  return isPreviewHost(window.location.host);
 }

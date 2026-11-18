@@ -1,5 +1,7 @@
 "use client";
 
+import { useSessionOwner } from "@/components/auth/preview-identity";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -330,6 +332,7 @@ export function SettingsClient({
   initialUnits,
 }: SettingsClientProps) {
   const router = useRouter();
+  const expectedOwner = useSessionOwner();
   const { units, setUnits } = useUnits();
   const { diets, allergies } = usePreferences();
   const {
@@ -371,33 +374,36 @@ export function SettingsClient({
   useEffect(() => {
     if (!isPreview) return;
 
-    const savedProfileInputs = readPreviewStorage<
-      Partial<ProfileInputs> & { displayName?: unknown }
-    >(
-      PREVIEW_PROFILE_INPUTS_KEY
-    );
-    if (savedProfileInputs) {
-      setProfileInputs(normalizeProfileInputs(savedProfileInputs));
-      if (typeof savedProfileInputs.displayName === "string") {
-        setDisplayNameValue(savedProfileInputs.displayName);
+    const frame = requestAnimationFrame(() => {
+      const savedProfileInputs = readPreviewStorage<
+        Partial<ProfileInputs> & { displayName?: unknown }
+      >(
+        PREVIEW_PROFILE_INPUTS_KEY
+      );
+      if (savedProfileInputs) {
+        setProfileInputs(normalizeProfileInputs(savedProfileInputs));
+        if (typeof savedProfileInputs.displayName === "string") {
+          setDisplayNameValue(savedProfileInputs.displayName);
+        }
       }
-    }
 
-    // The completed intake quiz is the freshest identity source in preview:
-    // without this, the name chosen during onboarding never shows up here.
-    const onboardingName = readPreviewOnboardingOverride()?.data?.displayName?.trim();
-    if (onboardingName && typeof savedProfileInputs?.displayName !== "string") {
-      setDisplayNameValue(onboardingName);
-    }
+      // The completed intake quiz is the freshest identity source in preview:
+      // without this, the name chosen during onboarding never shows up here.
+      const onboardingName = readPreviewOnboardingOverride()?.data?.displayName?.trim();
+      if (onboardingName && typeof savedProfileInputs?.displayName !== "string") {
+        setDisplayNameValue(onboardingName);
+      }
 
-    const savedIntakePreferences = readPreviewStorage<
-      Partial<IntakePreferences> & { units?: unknown }
-    >(PREVIEW_INTAKE_PREFERENCES_KEY);
-    if (savedIntakePreferences) {
-      const { units: savedUnits, ...savedIntake } = savedIntakePreferences;
-      setIntakePrefs(normalizeIntakePreferences(savedIntake));
-      if (isUnitSystem(savedUnits)) setUnits(savedUnits);
-    }
+      const savedIntakePreferences = readPreviewStorage<
+        Partial<IntakePreferences> & { units?: unknown }
+      >(PREVIEW_INTAKE_PREFERENCES_KEY);
+      if (savedIntakePreferences) {
+        const { units: savedUnits, ...savedIntake } = savedIntakePreferences;
+        setIntakePrefs(normalizeIntakePreferences(savedIntake));
+        if (isUnitSystem(savedUnits)) setUnits(savedUnits);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
   }, [isPreview, setUnits]);
 
   // First-load reconciliation: the Preferences card reads the local preference
@@ -508,7 +514,7 @@ export function SettingsClient({
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) throw new Error("Your session expired. Please sign in again.");
+    if (!user || user.id !== expectedOwner) throw new Error("Your session changed. Please sign in again.");
 
     await updateProfileAndVerify(
       supabase as unknown as ProfileUpdateClient,
@@ -546,7 +552,7 @@ export function SettingsClient({
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) throw new Error("Your session expired. Please sign in again.");
+    if (!user || user.id !== expectedOwner) throw new Error("Your session changed. Please sign in again.");
 
     const { data, error } = await supabase
       .from("profiles")

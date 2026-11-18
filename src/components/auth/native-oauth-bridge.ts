@@ -34,6 +34,10 @@ export function safeNativeAuthNextPath(candidate: string | null | undefined): st
     return DEFAULT_AUTH_DESTINATION;
   }
 
+  const path = candidate.split(/[?#]/, 1)[0];
+  if (path.includes("%") || path.split("/").some(part => part === "." || part === "..")) {
+    return DEFAULT_AUTH_DESTINATION;
+  }
   try {
     const base = new URL("https://fuelwell.invalid");
     const resolved = new URL(candidate, base);

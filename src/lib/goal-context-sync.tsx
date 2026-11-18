@@ -1,8 +1,9 @@
 "use client";
 
+import { usePreviewIdentity } from "@/components/auth/preview-identity";
 import { useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { hasSupabaseConfig, isPreviewHost } from "@/lib/preview-session";
+import { hasSupabaseConfig } from "@/lib/preview-session";
 import {
   buildDefaultGoalPlan,
   type GoalPlan,
@@ -105,13 +106,13 @@ async function responseJson<T>(response: Response): Promise<T> {
 }
 
 export function GoalContextSync() {
+  const preview = usePreviewIdentity();
   const { persistenceError } = useGoalContextStore();
 
   useEffect(() => {
     let cancelled = false;
     let syncGeneration = 0;
     let activeUserId: string | null | undefined;
-    const preview = typeof window !== "undefined" && isPreviewHost(window.location?.host);
     const authorityMode = resolveStorageAuthorityMode(preview, hasSupabaseConfig());
     if (authorityMode === "preview") {
       configurePreviewGoalContext();
@@ -200,7 +201,7 @@ export function GoalContextSync() {
       unsubscribe();
       configureSignedOutGoalContext();
     };
-  }, []);
+  }, [preview]);
 
   if (!persistenceError) return null;
   return (

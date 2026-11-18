@@ -116,3 +116,30 @@ describe("meal plan persistence store", () => {
     expect(storage.getItem("fuelwell-meal-plan-user-v2:user-b:2026-08-10")).toBe("b1");
   });
 });
+
+it("ignores a prior account's in-flight plan load after switching users", async () => {
+  installBrowser();
+  const store = await import("@/lib/use-meal-plan");
+  const { weekStart } = store.getMealPlanSnapshot().persistence;
+  let finishA!: (res: Response) => void;
+  const first = new Promise<Response>(resolve => { finishA = resolve; });
+  vi.stubGlobal("fetch", vi.fn().mockReturnValueOnce(first).mockResolvedValueOnce(
+    jsonResponse({ signedIn: true, userId: "b", weekStart, days: [] }),
+  ));
+  store.resetMealPlanForIdentity({ mode: "authenticated", userId: "a" });
+  const loading = store.initializeMealPlan();
+  store.resetMealPlanForIdentity({ mode: "authenticated", userId: "b" });
+  await store.initializeMealPlan();
+  finishA(jsonResponse({ signedIn: true, userId: "a", weekStart, days: fixtureDays(weekStart) }));
+  expect(await loading).toBe(false);
+  expect(store.getMealPlanSnapshot()).toMatchObject({ days: [], persistence: { userId: "b" } });
+});
+
+it("keeps the preview plan out of an authenticated session on expiry", async () => {
+  installBrowser();
+  const store = await import("@/lib/use-meal-plan");
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ signedIn: false, days: [] })));
+  store.resetMealPlanForIdentity({ mode: "authenticated", userId: "a" });
+  expect(await store.initializeMealPlan()).toBe(false);
+  expect(store.getMealPlanSnapshot()).toMatchObject({ days: [], persistence: { status: "error" } });
+});

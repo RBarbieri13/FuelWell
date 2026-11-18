@@ -1,5 +1,7 @@
 "use client";
 
+import { EXPECTED_OWNER_HEADER } from "@/lib/request-owner";
+
 import { useEffect, useSyncExternalStore } from "react";
 import type { WorkoutEntry } from "@/lib/coach/types";
 import { todayIsoDate } from "@/lib/fuelwell-data";
@@ -234,7 +236,7 @@ function enqueue<T>(operation: () => Promise<MutationResult<T>>): Promise<Mutati
 function jsonRequest(method: "POST" | "DELETE", body: unknown) {
   return fetch("/api/workout-log", {
     method,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", [EXPECTED_OWNER_HEADER]: snapshot.persistence.userId ?? "signed-out" },
     body: JSON.stringify(body),
   });
 }

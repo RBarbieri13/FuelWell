@@ -1,3 +1,4 @@
+import { rejectChangedOwner } from "@/lib/request-owner";
 import { createClient } from "@/lib/supabase/server";
 import { loadRecentMessages } from "@/lib/coach/persistence";
 import { hasSupabaseConfig } from "@/lib/preview-session";
@@ -39,13 +40,15 @@ export async function GET(request: Request) {
  * "New conversation" starts clean on the next turn and reloads don't replay
  * the old thread. Rows are kept (archived_at set), not deleted.
  */
-export async function DELETE() {
+export async function DELETE(request: Request) {
   if (!hasSupabaseConfig()) return Response.json({ signedIn: false });
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return Response.json({ signedIn: false });
+  const conflict = rejectChangedOwner(request, user.id);
+  if (conflict) return conflict;
 
   const { error } = await supabase
     .from("coach_conversations")
