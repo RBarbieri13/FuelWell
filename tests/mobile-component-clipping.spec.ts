@@ -212,7 +212,8 @@ async function openRoute(page: Page, route: string, width: number) {
   const routePage = await page.context().newPage();
   await routePage.emulateMedia({ reducedMotion: "reduce" });
   await routePage.setViewportSize({ width, height: VIEWPORT_HEIGHT });
-  await routePage.goto(route, { waitUntil: "domcontentloaded" });
+  const response = await routePage.goto(route, { waitUntil: "domcontentloaded" });
+  expect(response?.ok(), `Unable to render ${route} at ${width}px (HTTP ${response?.status()})`).toBe(true);
   if (new URL(routePage.url()).pathname === "/login") {
     await authenticateCandidate(routePage, route);
   }

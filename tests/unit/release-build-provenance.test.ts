@@ -48,3 +48,11 @@ describe("release build evidence", () => {
     }
   });
 });
+
+
+it("keeps App Store listing pages available without a configured backend", async () => {
+  for (const pathname of ["/privacy", "/support", "/founders-100"]) {
+    const result = await proxy(new NextRequest("https://fuelwell.example" + pathname));
+    expect(result.headers.get("x-middleware-next")).toBe("1");
+  }
+});

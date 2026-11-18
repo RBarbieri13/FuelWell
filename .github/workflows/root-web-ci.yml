@@ -47,9 +47,15 @@ jobs:
         if: matrix.check.name == 'web-build'
         run: npx playwright install --with-deps chromium webkit
 
-      - name: Run bounded mobile regression suite
+      - name: Run smoke and mobile checks against a local review instance
         if: matrix.check.name == 'web-build'
-        run: npm run test:mobile:bounded
+        env:
+          VERCEL_ENV: preview
+          FUELWELL_PREVIEW_MODE: "1"
+          FUELWELL_PLAYWRIGHT_SERVER_COMMAND: npm run start:test
+        run: |
+          npx playwright test tests/smoke.spec.ts --project=chromium --workers=2
+          npm run test:mobile:bounded -- --workers=2
 
   database:
     name: Apply migrations and check account isolation
