@@ -23,6 +23,15 @@ const REQUIRED_TABLES = [
   "workout_sessions",
   "grocery_lists",
   "body_log_entries",
+  "goal_plans",
+  "integration_daily_summaries",
+  "daily_goal_contexts",
+  "coach_conversations",
+  "coach_messages",
+  "coach_usage",
+  "coach_audit",
+  "coach_knowledge_bases",
+  "coach_confirmation_uses",
 ] as const;
 
 type Dependencies = {
@@ -66,7 +75,7 @@ export async function getLiveLaunchPreflight(
 
     try {
       const response = await fetcher(
-        `${supabaseUrl}/rest/v1/${table}?select=id&limit=0`,
+        `${supabaseUrl}/rest/v1/${table}?select=*&limit=0`,
         {
           headers: {
             apikey: anonKey,

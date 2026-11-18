@@ -1,14 +1,32 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { coachChatStorageKey } from "@/lib/coach/chat-storage";
+import { goalPlanStorageKey, integrationSummaryStorageKey } from "@/lib/use-goal-context";
 import {
+  clearUserScopedIdentityCaches,
   combineHeightParts,
   normalizeAllergies,
   normalizeDisplayName,
+  onboardingDraftStorageKey,
+  preferenceStorageKey,
   normalizeGoalTimeline,
   splitHeightInches,
   toggleAllergySelection,
   updateProfileAndVerify,
   type ProfileUpdateClient,
 } from "@/lib/profile-preferences";
+
+class MemoryStorage {
+  private values = new Map<string, string>();
+  getItem(key: string) { return this.values.get(key) ?? null; }
+  setItem(key: string, value: string) { this.values.set(key, value); }
+  removeItem(key: string) { this.values.delete(key); }
+  key(index: number) { return [...this.values.keys()][index] ?? null; }
+  get length() { return this.values.size; }
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 function makeProfileClient(result: {
   data: Record<string, unknown> | null;
@@ -68,5 +86,35 @@ describe("verified profile saves", () => {
     await expect(
       updateProfileAndVerify(client, "user-1", { display_name: "Robby" })
     ).rejects.toThrow("Write denied");
+  });
+
+  it("clears coach and goal caches alongside the identity-scoped profile caches", () => {
+    const storage = new MemoryStorage();
+    vi.stubGlobal("window", { localStorage: storage });
+    storage.setItem(onboardingDraftStorageKey("user-1"), "draft");
+    storage.setItem(preferenceStorageKey("user-1"), "prefs");
+    storage.setItem(coachChatStorageKey("user-1"), "chat");
+    storage.setItem(goalPlanStorageKey("user-1"), "goal");
+    storage.setItem(integrationSummaryStorageKey("user-1"), "integration");
+    storage.setItem("fuelwell-meal-plan-user-v2:user-1:2026-08-10", "meal plan");
+    storage.setItem("fuelwell-day-log-user-v1:user-1:2026-08-09", "meals");
+    storage.setItem("fuelwell-workout-log-user-v2:user-1:2026-08-09", "workouts");
+    storage.setItem("fuelwell-body-log-user-v2:user-1:2026-08-09", "body");
+    storage.setItem("fuelwell-grocery-user-v2:user-1:2026-08-09", "groceries");
+    storage.setItem("fuelwell-day-log-preview-v1:2026-08-09", "preview");
+
+    clearUserScopedIdentityCaches("user-1");
+
+    expect(storage.getItem(onboardingDraftStorageKey("user-1"))).toBeNull();
+    expect(storage.getItem(preferenceStorageKey("user-1"))).toBeNull();
+    expect(storage.getItem(coachChatStorageKey("user-1"))).toBeNull();
+    expect(storage.getItem(goalPlanStorageKey("user-1"))).toBeNull();
+    expect(storage.getItem(integrationSummaryStorageKey("user-1"))).toBeNull();
+    expect(storage.getItem("fuelwell-meal-plan-user-v2:user-1:2026-08-10")).toBeNull();
+    expect(storage.getItem("fuelwell-day-log-user-v1:user-1:2026-08-09")).toBeNull();
+    expect(storage.getItem("fuelwell-workout-log-user-v2:user-1:2026-08-09")).toBeNull();
+    expect(storage.getItem("fuelwell-body-log-user-v2:user-1:2026-08-09")).toBeNull();
+    expect(storage.getItem("fuelwell-grocery-user-v2:user-1:2026-08-09")).toBeNull();
+    expect(storage.getItem("fuelwell-day-log-preview-v1:2026-08-09")).toBe("preview");
   });
 });

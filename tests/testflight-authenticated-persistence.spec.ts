@@ -89,7 +89,7 @@ async function assertPhoneFit(page: Page, state: string) {
 }
 
 async function addMealThroughUI(page: Page, mealType: string, name: string, offset: number) {
-  await page.getByRole("button", { name: mealType, exact: true }).click();
+  await page.getByRole("button", { name: mealType, exact: true }).first().click();
   await page.getByRole("button", { name: "Add your own meal" }).click();
   await page.getByLabel("Meal name").fill(name);
   const addButton = page.getByRole("button", { name: `Add to ${mealType}` });
@@ -112,7 +112,13 @@ async function addMealThroughUI(page: Page, mealType: string, name: string, offs
   const saved = body.meals.find((meal) => meal.name === savedName);
   expect(saved, `The persisted meal response omitted ${name}.`).toBeTruthy();
   await expect(page.getByText(name).first()).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
-  await page.getByRole("button", { name: "Close ingredient drawer" }).click();
+  const drawerTrigger = page.getByRole("button", { name: /Current meal \(\d+\)/ });
+  await expect(drawerTrigger).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
+  await drawerTrigger.click();
+  const drawer = page.getByRole("dialog", { name: "Ingredient drawer" });
+  await expect(drawer).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
+  await drawer.getByRole("button", { name: "Close ingredient drawer" }).click();
+  await expect(drawer).toHaveCount(0);
   return { date: body.date, meal: saved! };
 }
 
@@ -246,12 +252,9 @@ test.describe("TestFlight authenticated persistence release gate", () => {
       groceryId = groceryResult.grocery.id;
       await assertPhoneFit(firstPage, "grocery list after write");
 
-      const initialHistoryPromise = firstPage.waitForResponse(
-        (response) => response.url().includes("/api/coach/history") && response.request().method() === "GET",
-        { timeout: PERSISTENCE_TIMEOUT },
-      );
       await firstPage.goto("/app/coach");
-      const initialHistoryResponse = await initialHistoryPromise;
+      const initialHistoryResponse = await firstPage.request.get("/api/coach/history");
+      expect(initialHistoryResponse.status(), "Coach history endpoint should remain authenticated").toBe(200);
       const initialHistory = (await initialHistoryResponse.json()) as {
         messages: Array<{ role: "user" | "assistant" }>;
       };
@@ -341,6 +344,13 @@ test.describe("TestFlight authenticated persistence release gate", () => {
       await assertPhoneFit(secondPage, "Coach history after fresh sign-in");
 
       await secondPage.goto("/app/daily-review");
+      const detailsSection = secondPage.getByTestId("daily-review-details-section");
+      const detailsDisclosure = detailsSection.locator('button[aria-expanded="false"]').first();
+      await expect(detailsDisclosure).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
+      await detailsDisclosure.click();
+      await expect(detailsSection.locator('button[aria-expanded="true"]').first()).toBeVisible({
+        timeout: PERSISTENCE_TIMEOUT,
+      });
       for (const mealName of mealNames) {
         await expect(secondPage.getByText(mealName).first()).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
       }

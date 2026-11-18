@@ -1,5 +1,9 @@
 require "json"
+require "digest"
+require "openssl"
+require "pathname"
 require "shellwords"
+require "time"
 require "uri"
 
 opt_out_usage
@@ -74,14 +78,24 @@ platform :ios do
       skip_waiting_for_build_processing: false,
       distribute_external: false,
       notify_external_testers: false,
-      changelog: ENV.fetch("FUELWELL_TESTFLIGHT_CHANGELOG", "FuelWell pilot build.")
+      changelog: testflight_candidate_changelog(release_settings)
     )
   end
 
   desc "Prepare App Store submission metadata and upload the reviewed build"
   lane :release do
-    beta
+    ensure_app_store_screenshots!
+    release_settings = testflight_release_settings
+    reviewed_build_number = required_release_value("FUELWELL_REVIEWED_BUILD_NUMBER")
+    ensure_reviewed_build_ready!(
+      app_version: release_settings.fetch(:package_version),
+      build_number: reviewed_build_number
+    )
     upload_to_app_store(
+      api_key: lane_context[SharedValues::APP_STORE_CONNECT_API_KEY],
+      app_version: release_settings.fetch(:package_version),
+      build_number: reviewed_build_number,
+      skip_binary_upload: true,
       submit_for_review: false,
       automatic_release: false,
       phased_release: true,
@@ -89,7 +103,31 @@ platform :ios do
       metadata_path: "fastlane/metadata",
       screenshots_path: "fastlane/screenshots"
     )
-    sentry_release_tag
+    sentry_release_tag(
+      app_version: release_settings.fetch(:package_version),
+      build_number: reviewed_build_number
+    )
+  end
+
+  desc "Capture App Store screenshots from the verified immutable candidate"
+  lane :screenshots do
+    release_settings = testflight_release_settings
+    ensure_screenshot_candidate_source!
+    sh("cd #{repo_root}/ios && xcodegen generate --spec project.yml")
+    snapshot_runtime_version = ENV["FUELWELL_SNAPSHOT_IOS_VERSION"].to_s.strip
+    normalize_snapshot_runtime_version!(snapshot_runtime_version) unless snapshot_runtime_version.empty?
+    snapshot(
+      # Fastlane normally derives this from the SDK, which can differ from the
+      # installed Simulator runtime by a patch version on release machines.
+      ios_version: snapshot_runtime_version.empty? ? nil : snapshot_runtime_version,
+      xcargs: [
+        "CODE_SIGNING_ALLOWED=NO",
+        release_settings.fetch(:xcargs),
+        "-skipMacroValidation",
+        "-skipPackagePluginValidation"
+      ].join(" ")
+    )
+    write_screenshot_manifest!
   end
 
   desc "Create the initial App Store signing assets for TestFlight"
@@ -140,18 +178,31 @@ platform :ios do
     end
 
     package_version = JSON.parse(File.read(File.join(repo_root, "package.json"))).fetch("version")
+    supabase_url = (ENV["NEXT_PUBLIC_SUPABASE_URL"] || ENV["FUELWELL_SUPABASE_URL"]).to_s.strip.sub(%r{/+\z}, "")
+    parsed_supabase_url = URI.parse(supabase_url)
+    unless parsed_supabase_url.is_a?(URI::HTTPS) && parsed_supabase_url.host && parsed_supabase_url.path.to_s.empty? && parsed_supabase_url.query.nil?
+      UI.user_error!("NEXT_PUBLIC_SUPABASE_URL or FUELWELL_SUPABASE_URL must be an HTTPS origin")
+    end
+    git_sha = required_release_value("FUELWELL_CANDIDATE_GIT_SHA")
+    deployment_id = required_release_value("FUELWELL_CANDIDATE_DEPLOYMENT_ID")
+    environment = required_release_value("FUELWELL_CANDIDATE_ENVIRONMENT")
     settings = {
       "FUELWELL_START_URL" => "#{candidate_url}/app/dashboard",
       "FUELWELL_EXPECTED_PACKAGE_VERSION" => package_version,
-      "FUELWELL_EXPECTED_GIT_SHA" => required_release_value("FUELWELL_CANDIDATE_GIT_SHA"),
-      "FUELWELL_EXPECTED_DEPLOYMENT_ID" => required_release_value("FUELWELL_CANDIDATE_DEPLOYMENT_ID"),
+      "FUELWELL_EXPECTED_GIT_SHA" => git_sha,
+      "FUELWELL_EXPECTED_DEPLOYMENT_ID" => deployment_id,
       "FUELWELL_EXPECTED_DEPLOYMENT_URL" => candidate_url,
-      "FUELWELL_EXPECTED_ENVIRONMENT" => required_release_value("FUELWELL_CANDIDATE_ENVIRONMENT"),
-      "FUELWELL_RELEASE_SCHEMA_VERSION" => "1"
+      "FUELWELL_EXPECTED_ENVIRONMENT" => environment,
+      "FUELWELL_RELEASE_SCHEMA_VERSION" => "1",
+      "FUELWELL_SUPABASE_URL" => supabase_url
     }
 
     {
       package_version: package_version,
+      git_sha: git_sha,
+      deployment_id: deployment_id,
+      deployment_url: candidate_url,
+      environment: environment,
       xcargs: settings.map { |key, value| "#{key}=#{Shellwords.escape(value)}" }.join(" ")
     }
   rescue JSON::ParserError, KeyError, URI::InvalidURIError => error
@@ -164,20 +215,230 @@ platform :ios do
     value
   end
 
+  def testflight_candidate_markers(settings)
+    {
+      "FuelWell-Candidate-Git-SHA" => settings.fetch(:git_sha),
+      "FuelWell-Candidate-Deployment-ID" => settings.fetch(:deployment_id),
+      "FuelWell-Candidate-URL" => settings.fetch(:deployment_url),
+      "FuelWell-Candidate-Environment" => settings.fetch(:environment),
+      "FuelWell-Package-Version" => settings.fetch(:package_version)
+    }
+  end
+
+  def testflight_candidate_changelog(settings)
+    summary = ENV.fetch("FUELWELL_TESTFLIGHT_CHANGELOG", "FuelWell pilot build.").to_s.strip
+    markers = testflight_candidate_markers(settings).map { |key, value| "#{key}: #{value}" }
+    ([summary] + markers).join("\n")
+  end
+
+  def ensure_reviewed_build_ready!(app_version:, build_number:)
+    app = Spaceship::ConnectAPI::App.find(ENV.fetch("FUELWELL_APP_IDENTIFIER"))
+    UI.user_error!("FuelWell is not available to this App Store Connect API key.") unless app
+
+    builds = Spaceship::ConnectAPI::Build.all(
+      app_id: app.id,
+      version: app_version,
+      build_number: build_number,
+      limit: 2
+    )
+    build = builds.find { |candidate| candidate.version == build_number }
+    unless build
+      UI.user_error!(
+        "Reviewed TestFlight build #{app_version} (#{build_number}) was not found in App Store Connect."
+      )
+    end
+    unless build.processing_state == "VALID" && build.expired != true
+      UI.user_error!(
+        "Reviewed TestFlight build #{app_version} (#{build_number}) is not valid and available for App Review."
+      )
+    end
+
+
+    localizations = build.get_beta_build_localizations
+    whats_new = localizations.map { |localization| localization.whats_new.to_s }.join("\n")
+    expected_markers = testflight_candidate_markers(testflight_release_settings)
+    missing_markers = expected_markers.reject do |key, value|
+      whats_new.include?("#{key}: #{value}")
+    end
+    unless missing_markers.empty?
+      UI.user_error!(
+        "Reviewed TestFlight build provenance does not match the immutable candidate: " \
+        "#{missing_markers.keys.join(', ')}."
+      )
+    end
+
+    UI.success(
+      "Promoting provenance-verified TestFlight build #{app_version} (#{build_number}) without rebuilding it."
+    )
+  end
+
   def repo_root
     File.expand_path("../..", __dir__)
   end
 
-  private_lane :sentry_release_tag do
+  private_lane :ensure_app_store_screenshots! do
+    screenshots = Dir.glob(File.join(__dir__, "screenshots", "en-US", "*.{png,jpg,jpeg}"))
+    if screenshots.empty?
+      UI.user_error!(
+        "App Store screenshots are missing. Run `bundle exec fastlane ios screenshots` " \
+        "after verifying the immutable candidate and before `fastlane ios release`."
+      )
+    end
+
+    manifest_path = screenshot_manifest_path
+    UI.user_error!("Screenshot candidate manifest is missing; recapture screenshots.") unless File.exist?(manifest_path)
+
+    manifest = JSON.parse(File.read(manifest_path))
+    verify_screenshot_attestation!(manifest)
+    settings = testflight_release_settings
+    expected = {
+      "git_sha" => ENV.fetch("FUELWELL_CANDIDATE_GIT_SHA"),
+      "deployment_id" => ENV.fetch("FUELWELL_CANDIDATE_DEPLOYMENT_ID"),
+      "deployment_url" => required_release_value("FUELWELL_CANDIDATE_URL").sub(%r{/+\z}, ""),
+      "environment" => ENV.fetch("FUELWELL_CANDIDATE_ENVIRONMENT"),
+      "package_version" => settings.fetch(:package_version)
+    }
+    expected.each do |key, value|
+      UI.user_error!("Screenshot manifest #{key} does not match the release candidate; recapture screenshots.") unless manifest[key] == value
+    end
+
+    hashes = manifest.fetch("screenshots", {})
+    screenshots.each do |file|
+      relative = Pathname.new(file).relative_path_from(Pathname.new(File.join(__dir__, "screenshots"))).to_s
+      expected_hash = hashes[relative]
+      actual_hash = Digest::SHA256.file(file).hexdigest
+      UI.user_error!("Screenshot #{relative} is missing from the candidate manifest.") if expected_hash.to_s.empty?
+      UI.user_error!("Screenshot #{relative} changed after capture; recapture screenshots.") unless expected_hash == actual_hash
+    end
+    UI.user_error!("Screenshot candidate manifest contains stale files; recapture screenshots.") unless hashes.keys.sort == screenshots.map { |file| Pathname.new(file).relative_path_from(Pathname.new(File.join(__dir__, "screenshots"))).to_s }.sort
+  end
+
+  private_lane :write_screenshot_manifest! do
+    screenshots_root = File.join(__dir__, "screenshots")
+    screenshots = Dir.glob(File.join(screenshots_root, "en-US", "*.{png,jpg,jpeg}"))
+    UI.user_error!("Snapshot finished without producing App Store screenshots.") if screenshots.empty?
+
+    settings = testflight_release_settings
+    manifest = {
+      "schema_version" => 1,
+      "captured_at" => Time.now.utc.iso8601,
+      "git_sha" => ENV.fetch("FUELWELL_CANDIDATE_GIT_SHA"),
+      "deployment_id" => ENV.fetch("FUELWELL_CANDIDATE_DEPLOYMENT_ID"),
+      "deployment_url" => required_release_value("FUELWELL_CANDIDATE_URL").sub(%r{/+\z}, ""),
+      "environment" => ENV.fetch("FUELWELL_CANDIDATE_ENVIRONMENT"),
+      "package_version" => settings.fetch(:package_version),
+      "screenshots" => screenshots.to_h do |file|
+        relative = Pathname.new(file).relative_path_from(Pathname.new(screenshots_root)).to_s
+        [relative, Digest::SHA256.file(file).hexdigest]
+      end
+    }
+    manifest["attestation"] = {
+      "algorithm" => "HMAC-SHA256",
+      "key_id" => "fuelwell-appstore-screenshots-v1",
+      "value" => screenshot_manifest_signature(manifest)
+    }
+    File.write(screenshot_manifest_path, JSON.pretty_generate(manifest) + "\n")
+  end
+
+  def ensure_screenshot_candidate_source!
+    expected_sha = required_release_value("FUELWELL_CANDIDATE_GIT_SHA")
+    actual_sha = sh("git -C #{Shellwords.escape(repo_root)} rev-parse HEAD", log: false).strip
+    unless actual_sha == expected_sha
+      UI.user_error!("Screenshot capture must run from candidate commit #{expected_sha}, not #{actual_sha}.")
+    end
+
+    source_diff = sh(
+      "git -C #{Shellwords.escape(repo_root)} status --porcelain --untracked-files=no -- . " \
+      "':(exclude)ios/fastlane/screenshots'",
+      log: false
+    ).strip
+    UI.user_error!("Screenshot capture requires a clean candidate source tree.") unless source_diff.empty?
+  end
+
+  def normalize_snapshot_runtime_version!(exact_version)
+    # `simctl list devices` can omit the patch component even though xcodebuild
+    # requires it. Normalize Fastlane's in-memory devices to the runtime value.
+    abbreviated_version = exact_version.split(".").first(2).join(".")
+    exact_runtime_version = exact_version
+    abbreviated_runtime_version = abbreviated_version
+    override = Module.new do
+      define_method(:simulators) do |requested_os_type = ""|
+        super(requested_os_type).each do |device|
+          next unless device.os_type == "iOS" && device.os_version == abbreviated_runtime_version
+
+          device.os_version = exact_runtime_version
+          device.ios_version = exact_runtime_version
+        end
+      end
+    end
+    FastlaneCore::DeviceManager.singleton_class.prepend(override)
+  end
+
+  def screenshot_attestation_key
+    key = required_release_value("FUELWELL_SCREENSHOT_ATTESTATION_KEY")
+    if key.length < 32
+      UI.user_error!("FUELWELL_SCREENSHOT_ATTESTATION_KEY must contain at least 32 characters.")
+    end
+    key
+  end
+
+  def canonicalize_json_value(value)
+    case value
+    when Hash
+      value.keys.sort.to_h { |key| [key, canonicalize_json_value(value.fetch(key))] }
+    when Array
+      value.map { |item| canonicalize_json_value(item) }
+    else
+      value
+    end
+  end
+
+  def screenshot_manifest_signature(manifest)
+    payload = manifest.reject { |key, _value| key == "attestation" }
+    serialized = JSON.generate(canonicalize_json_value(payload))
+    OpenSSL::HMAC.hexdigest("SHA256", screenshot_attestation_key, serialized)
+  end
+
+  def verify_screenshot_attestation!(manifest)
+    attestation = manifest["attestation"]
+    valid_shape = attestation.is_a?(Hash) &&
+      attestation["algorithm"] == "HMAC-SHA256" &&
+      attestation["key_id"] == "fuelwell-appstore-screenshots-v1" &&
+      attestation["value"].to_s.match?(/\A[0-9a-f]{64}\z/i)
+    unless valid_shape
+      UI.user_error!("Screenshot manifest attestation is missing or unsupported; recapture screenshots.")
+    end
+
+    expected = screenshot_manifest_signature(manifest)
+    actual = attestation.fetch("value")
+    unless expected.bytesize == actual.bytesize && OpenSSL.fixed_length_secure_compare(expected, actual)
+      UI.user_error!("Screenshot manifest attestation is invalid; recapture screenshots from the protected candidate workflow.")
+    end
+  end
+
+  def screenshot_manifest_path
+    File.join(__dir__, "screenshots", "candidate-manifest.json")
+  end
+
+  def sentry_release_identifier(app_version:, build_number:)
+    "#{ENV.fetch("FUELWELL_APP_IDENTIFIER")}@#{app_version}+#{build_number}"
+  end
+
+  private_lane :sentry_release_tag do |options|
     if ENV["SENTRY_AUTH_TOKEN"].to_s.empty?
       UI.important("Skipping Sentry release tagging because SENTRY_AUTH_TOKEN is not set.")
       next
     end
 
+    release_identifier = sentry_release_identifier(
+      app_version: options.fetch(:app_version),
+      build_number: options.fetch(:build_number)
+    )
     sh("which sentry-cli")
     sh(
-      "sentry-cli releases new #{lane_context[SharedValues::BUILD_NUMBER]} " \
-      "--org #{ENV.fetch('SENTRY_ORG')} --project #{ENV.fetch('SENTRY_PROJECT')}"
+      "sentry-cli releases new #{Shellwords.escape(release_identifier)} " \
+      "--org #{Shellwords.escape(ENV.fetch("SENTRY_ORG"))} " \
+      "--project #{Shellwords.escape(ENV.fetch("SENTRY_PROJECT"))}"
     )
   end
 end

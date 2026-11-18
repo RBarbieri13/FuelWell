@@ -1,6 +1,7 @@
 import XCTest
 
 @MainActor
+// swiftlint:disable type_body_length
 final class FuelWellCriticalPathUITests: XCTestCase {
     private let launchTimeout: TimeInterval = 45
     private let routeTimeout: TimeInterval = 20
@@ -11,6 +12,34 @@ final class FuelWellCriticalPathUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    func testAppStoreCustomerScreenshots() {
+        XCUIDevice.shared.orientation = .portrait
+
+        let app = launchBoundRelease()
+        defer { app.terminate() }
+
+        let screenshots = [
+            AppStoreScreenshot(name: "01-today", navLabel: "Home", destinationLabel: "Today"),
+            AppStoreScreenshot(name: "02-log-meal", navLabel: "Log", destinationLabel: "Log a meal"),
+            AppStoreScreenshot(name: "03-coach", navLabel: "Coach", destinationLabel: "Message Coach"),
+            AppStoreScreenshot(name: "04-workouts", navLabel: "Move", destinationLabel: "Workouts"),
+            AppStoreScreenshot(name: "05-grocery-list", navLabel: "Groceries", destinationLabel: "Grocery list"),
+            AppStoreScreenshot(name: "06-daily-review", navLabel: "Review", destinationLabel: "Daily detail"),
+        ]
+
+        for screenshot in screenshots {
+            let destination = element(in: app, label: screenshot.destinationLabel)
+            if !destination.exists {
+                tap(label: screenshot.navLabel, in: app)
+            }
+            XCTAssertTrue(
+                destination.waitForExistence(timeout: routeTimeout),
+                "\(screenshot.navLabel) did not reach \(screenshot.destinationLabel)."
+            )
+            captureAppStoreSnapshot(screenshot.name, in: app)
+        }
+    }
+
     func testBoundWebReleaseLaunchesDashboard() {
         let app = launchBoundRelease()
         defer { app.terminate() }
@@ -18,7 +47,7 @@ final class FuelWellCriticalPathUITests: XCTestCase {
         XCTAssertTrue(app.webViews.firstMatch.exists, "FuelWell must launch its release-bound WKWebView.")
         XCTAssertTrue(element(in: app, label: "Home").exists, "The bound web release did not reach the dashboard.")
         assertNoLoadFailure(in: app)
-        capture("bound-dashboard", in: app)
+        attachTestEvidence("bound-dashboard", in: app)
     }
 
     func testPrimaryRoutesNavigateWithoutDeadLinks() {
@@ -41,7 +70,7 @@ final class FuelWellCriticalPathUITests: XCTestCase {
                 "\(route.navLabel) did not reach \(route.destinationLabel)."
             )
             assertNoLoadFailure(in: app)
-            capture("route-\(route.navLabel.lowercased())", in: app)
+            attachTestEvidence("route-\(route.navLabel.lowercased())", in: app)
         }
     }
 
@@ -83,12 +112,130 @@ final class FuelWellCriticalPathUITests: XCTestCase {
             )
         }
         assertNoLoadFailure(in: app)
-        capture("coach-live-answer", in: app)
+        attachTestEvidence("coach-live-answer", in: app)
     }
 
-    private func launchBoundRelease() -> XCUIApplication {
+    func testAccessibilityTextSizeKeepsPrimaryNavigationUsable() {
+        let app = launchBoundRelease(
+            additionalLaunchArguments: [
+                "-UIPreferredContentSizeCategoryName",
+                "UICTContentSizeCategoryAccessibilityExtraExtraExtraLarge",
+            ]
+        )
+        defer { app.terminate() }
+
+        for label in ["Home", "Log", "Coach", "Move", "Groceries", "Review"] {
+            let control = element(in: app, label: label)
+            XCTAssertTrue(control.exists, "Missing \(label) at an accessibility text size.")
+            XCTAssertTrue(control.isHittable, "\(label) is not usable at an accessibility text size.")
+        }
+
+        assertNoLoadFailure(in: app)
+        attachTestEvidence("accessibility-text-primary-navigation", in: app)
+    }
+
+    func testNativeBackControlReturnsThroughWebHistory() {
+        let app = launchShellFixture()
+        defer { app.terminate() }
+
+        tap(label: "Open internal test page", in: app)
+        XCTAssertTrue(element(in: app, label: "Second screen").waitForExistence(timeout: routeTimeout))
+
+        let back = element(in: app, label: "FuelWell Back")
+        XCTAssertTrue(back.waitForExistence(timeout: routeTimeout), "Web history must expose a native Back control.")
+        XCTAssertTrue(back.isHittable, "The native Back control must be accessible and tappable.")
+        back.tap()
+
+        XCTAssertTrue(element(in: app, label: "Shell test home").waitForExistence(timeout: routeTimeout))
+        XCTAssertFalse(back.exists, "Back must disappear when no web history remains.")
+        attachTestEvidence("shell-native-back", in: app)
+    }
+
+    func testExternalLinksAreRoutedOutsideTheFuelWellWebView() {
+        let app = launchShellFixture()
+        defer { app.terminate() }
+
+        tap(label: "Open external test link", in: app)
+        XCTAssertTrue(
+            shellStatus(in: app, containing: "External link opened outside FuelWell")
+                .waitForExistence(timeout: routeTimeout),
+            "External HTTPS links must be intercepted instead of loading in FuelWell."
+        )
+        XCTAssertTrue(element(in: app, label: "Shell test home").exists)
+        attachTestEvidence("shell-external-link", in: app)
+    }
+
+    func testDeepLinkCallbackReturnsIntoTheBoundWebSession() {
+        let app = launchShellFixture()
+        defer { app.terminate() }
+
+        tap(label: "Open FuelWell deep link", in: app)
+        XCTAssertTrue(
+            element(in: app, label: "Deep link received").waitForExistence(timeout: routeTimeout),
+            "FuelWell deep links must return to a trusted route in the existing WKWebView."
+        )
+        attachTestEvidence("shell-deep-link-handoff", in: app)
+    }
+
+    func testNativeOAuthRequestLeavesTheEmbeddedWebView() {
+        let app = launchShellFixture()
+        defer { app.terminate() }
+
+        tap(label: "Start native Google sign in", in: app)
+        XCTAssertTrue(
+            shellStatus(in: app, containing: "Native OAuth requested for Google")
+                .waitForExistence(timeout: routeTimeout),
+            "OAuth must hand off to the native authentication session bridge."
+        )
+        XCTAssertTrue(element(in: app, label: "Shell test home").exists)
+        attachTestEvidence("shell-native-oauth-handoff", in: app)
+    }
+
+    func testFileUploadControlOpensTheSystemPicker() {
+        let app = launchShellFixture()
+        defer { app.terminate() }
+
+        tap(label: "Choose a file", in: app)
+        XCTAssertTrue(
+            app.buttons["Choose File"].waitForExistence(timeout: routeTimeout),
+            "The WKWebView file input must expose the iOS file picker option."
+        )
+        XCTAssertTrue(app.buttons["Photo Library"].exists, "The upload control must retain photo-library access.")
+        XCTAssertTrue(app.buttons["Take Photo or Video"].exists, "The upload control must retain camera access.")
+        attachTestEvidence("shell-file-upload-picker", in: app)
+    }
+
+    func testDownloadUsesTheNativeDownloadPath() {
+        let app = launchShellFixture()
+        defer { app.terminate() }
+
+        tap(label: "Download account export", in: app)
+        XCTAssertTrue(
+            shellStatus(in: app, containing: "Download")
+                .waitForExistence(timeout: routeTimeout),
+            "Download responses must enter WKDownload instead of rendering as a web page."
+        )
+        attachTestEvidence("shell-native-download", in: app)
+    }
+
+    func testCameraAndLocationPermissionPurposesAreConfigured() {
+        let app = launchShellFixture()
+        defer { app.terminate() }
+
+        tap(label: "Inspect permission configuration", in: app)
+        XCTAssertTrue(
+            shellStatus(in: app, containing: "Camera and location permissions configured")
+                .waitForExistence(timeout: routeTimeout),
+            "The shipping app must declare camera and location purpose strings."
+        )
+        attachTestEvidence("shell-permission-purposes", in: app)
+    }
+
+    private func launchBoundRelease(additionalLaunchArguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["--fuelwell-candidate-ui-test"]
+        setupSnapshot(app)
+        app.launchArguments += ["--fuelwell-candidate-ui-test"]
+        app.launchArguments += additionalLaunchArguments
         app.launch()
 
         XCTAssertTrue(
@@ -96,12 +243,35 @@ final class FuelWellCriticalPathUITests: XCTestCase {
             launchFailureMessage(in: app)
         )
         authenticateIfNeeded(in: app)
+        dismissKeyboardIntroductionIfNeeded(in: app)
         XCTAssertTrue(
             element(in: app, label: "Home").waitForExistence(timeout: launchTimeout),
             launchFailureMessage(in: app)
         )
         assertNoLoadFailure(in: app)
         return app
+    }
+
+    private func launchShellFixture() -> XCUIApplication {
+        let app = XCUIApplication()
+        setupSnapshot(app)
+        app.launchArguments += ["--fuelwell-shell-ui-test"]
+        app.launch()
+
+        XCTAssertTrue(
+            app.webViews.firstMatch.waitForExistence(timeout: launchTimeout),
+            "The deterministic WKWebView shell fixture did not launch."
+        )
+        XCTAssertTrue(
+            element(in: app, label: "Shell test home").waitForExistence(timeout: launchTimeout),
+            "The deterministic WKWebView shell fixture did not become ready."
+        )
+        return app
+    }
+
+    private func shellStatus(in app: XCUIApplication, containing text: String) -> XCUIElement {
+        let predicate = NSPredicate(format: "label CONTAINS[c] %@ OR value CONTAINS[c] %@", text, text)
+        return app.descendants(matching: .any).matching(predicate).firstMatch
     }
 
     private func authenticateIfNeeded(in app: XCUIApplication) {
@@ -130,8 +300,36 @@ final class FuelWellCriticalPathUITests: XCTestCase {
     private func tap(label: String, in app: XCUIApplication) {
         let target = element(in: app, label: label)
         XCTAssertTrue(target.waitForExistence(timeout: routeTimeout), "Missing navigation control: \(label)")
+
+        let bottomNavigationLabels = ["Home", "Log", "Coach", "Move", "Groceries", "Review"]
+        if bottomNavigationLabels.contains(label) {
+            dismissKeyboardIntroductionIfNeeded(in: app)
+            // Concurrent WebKit screenshot runs can expose a visible link with a
+            // transiently invalid accessibility activation point. Tap the center
+            // of the semantic control's visible frame instead.
+            let targetFrame = target.frame
+            let appFrame = app.frame
+            XCTAssertFalse(targetFrame.isEmpty, "Navigation control has no visible frame: \(label)")
+            let x = (targetFrame.midX - appFrame.minX) / appFrame.width
+            let y = (targetFrame.midY - appFrame.minY) / appFrame.height
+            app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
+            return
+        }
+
         XCTAssertTrue(target.isHittable, "Navigation control is not tappable: \(label)")
         target.tap()
+    }
+
+    private func dismissKeyboardIntroductionIfNeeded(in app: XCUIApplication) {
+        let continueButton = app.buttons["Continue"]
+        guard continueButton.waitForExistence(timeout: 2) else { return }
+
+        XCTAssertTrue(continueButton.isHittable, "The iOS keyboard introduction must be dismissible.")
+        continueButton.tap()
+        XCTAssertFalse(
+            continueButton.waitForExistence(timeout: 3),
+            "The iOS keyboard introduction obscured the candidate after dismissal."
+        )
     }
 
     private func element(in app: XCUIApplication, label: String) -> XCUIElement {
@@ -152,15 +350,47 @@ final class FuelWellCriticalPathUITests: XCTestCase {
         return "The release-bound WKWebView did not become ready."
     }
 
-    private func capture(_ name: String, in app: XCUIApplication) {
+    private func captureAppStoreSnapshot(_ name: String, in app: XCUIApplication) {
+        let excludedLabels = [
+            "Welcome back",
+            "Sign in",
+            "Create your account",
+            "Shell test home",
+            "FuelWell could not load",
+            "Internal Server Error",
+            "This site can't be reached",
+            "Choose File",
+            "Photo Library",
+            "Take Photo or Video",
+        ]
+
+        for label in excludedLabels {
+            XCTAssertFalse(
+                element(in: app, label: label).exists,
+                "App Store screenshot \(name) contains excluded UI: \(label)."
+            )
+        }
+        assertNoLoadFailure(in: app)
+        snapshot(name, timeWaitingForIdle: 0)
+        attachTestEvidence(name, in: app)
+    }
+
+    private func attachTestEvidence(_ name: String, in app: XCUIApplication) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
     }
 }
+// swiftlint:enable type_body_length
 
 private struct Route {
+    let navLabel: String
+    let destinationLabel: String
+}
+
+private struct AppStoreScreenshot {
+    let name: String
     let navLabel: String
     let destinationLabel: String
 }

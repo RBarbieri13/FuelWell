@@ -59,12 +59,14 @@ export function getLaunchPreflight(): LaunchPreflight {
     present(process.env.NEXT_PUBLIC_FUELWELL_PREVIEW_MODE) ||
     process.env.VERCEL_ENV === "preview";
   const hasBaseRls = migrationExists("20260611180000_base_schema.sql");
+  const hasProfilePreferences = migrationExists("20260612120000_profiles_preferences_jsonb.sql");
   const hasCoachRls = migrationExists("20260611180100_coach_tables.sql");
   const hasKnowledgeRls = migrationExists("20260620170000_coach_knowledge_bases.sql");
   const hasArtifactStorage = migrationExists("20260627042014_coach_uploaded_artifacts.sql");
   const hasGoalContext = migrationExists("20260612170000_goal_loop_integrations.sql");
   const hasFitnessGrocery = migrationExists("20260712200713_fitness_grocery_foundation.sql");
   const hasBodyLog = migrationExists("20260712213000_body_log_entries.sql");
+  const hasServerAuthoritativeState = migrationExists("20260810040034_server_authoritative_user_app_state.sql");
 
   const checks: PreflightCheck[] = [
     {
@@ -104,6 +106,16 @@ export function getLaunchPreflight(): LaunchPreflight {
         ? "Base schema migration with user-scoped nutrition/profile policies is present in the repo."
         : "Base schema migration was not found. User data isolation cannot be proven from this checkout.",
       state: hasBaseRls ? "pass" : "fail",
+      requiredForPreview: false,
+      requiredForProduction: true,
+    },
+    {
+      id: "profile-preferences-schema",
+      label: "Profile preferences persistence",
+      detail: hasProfilePreferences
+        ? "The profile preference document used by onboarding and Settings is defined in a tracked migration."
+        : "The profile preferences migration is missing. Onboarding and Settings cannot be declared durable.",
+      state: hasProfilePreferences ? "pass" : "fail",
       requiredForPreview: false,
       requiredForProduction: true,
     },
@@ -154,6 +166,16 @@ export function getLaunchPreflight(): LaunchPreflight {
         ? "Weight, mood, and water check-ins are defined with one user-owned entry per day."
         : "Body check-in persistence migration is missing.",
       state: hasBodyLog ? "pass" : "fail",
+      requiredForPreview: false,
+      requiredForProduction: true,
+    },
+    {
+      id: "server-authoritative-state-schema",
+      label: "Server-authoritative user state",
+      detail: hasServerAuthoritativeState
+        ? "Authenticated app state is defined in a tracked, user-owned migration instead of relying on browser storage."
+        : "The server-authoritative user state migration is missing. Signed-in state cannot be declared durable or isolated.",
+      state: hasServerAuthoritativeState ? "pass" : "fail",
       requiredForPreview: false,
       requiredForProduction: true,
     },

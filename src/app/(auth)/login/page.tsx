@@ -15,6 +15,7 @@ import {
 } from "@/components/auth/auth-shell";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertCircle, BarChart3, Brain, LogIn, Utensils } from "lucide-react";
+import { safeNativeAuthNextPath } from "@/components/auth/native-oauth-bridge";
 
 function LoginForm() {
   const router = useRouter();
@@ -24,7 +25,7 @@ function LoginForm() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const redirectTo = searchParams.get("redirect") || "/app/dashboard";
+  const redirectTo = safeNativeAuthNextPath(searchParams.get("redirect"));
   // Only genuine credential mistakes belong on the password field; outages,
   // rate limits, and other server errors render at the form level instead.
   const isCredentialError = Boolean(
@@ -34,6 +35,7 @@ function LoginForm() {
     searchParams.get("error") === "auth_failed"
       ? "Sign-in could not be completed. Please try again."
       : null;
+  const accountDeleted = searchParams.get("accountDeleted") === "1";
 
   async function handleEmailLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -75,6 +77,14 @@ function LoginForm() {
       }
     >
       <div className="space-y-6">
+            {accountDeleted && (
+              <p
+                className="rounded-2xl bg-primary-50 px-3.5 py-2.5 text-sm font-bold leading-5 text-primary-800 ring-1 ring-inset ring-primary-100"
+                role="status"
+              >
+                Your FuelWell account and stored data were deleted.
+              </p>
+            )}
             {authError && (
               <p
                 className="flex items-start gap-2 rounded-2xl bg-red-50 px-3.5 py-2.5 text-sm font-bold leading-5 text-red-700 ring-1 ring-inset ring-red-100"
