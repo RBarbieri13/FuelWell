@@ -5,6 +5,7 @@ import { getLiveLaunchPreflight } from "@/lib/live-launch-preflight";
 const env = {
   NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
   NEXT_PUBLIC_SUPABASE_ANON_KEY: "anon-key",
+  SUPABASE_SERVICE_ROLE_KEY: "sb_secret_fixture",
   AI_GATEWAY_API_KEY: "gateway-key",
 };
 
@@ -16,9 +17,14 @@ describe("live launch preflight", () => {
     const result = await getLiveLaunchPreflight({ fetcher, probeProvider, env });
 
     expect(result.liveReady).toBe(true);
-    expect(result.liveChecks).toHaveLength(15);
-    expect(fetcher).toHaveBeenCalledTimes(14);
-    for (const [url] of fetcher.mock.calls) {
+    expect(result.liveChecks).toHaveLength(20);
+    expect(fetcher).toHaveBeenCalledTimes(19);
+    for (const [url, options] of fetcher.mock.calls) {
+      expect(options.method).toBe("HEAD");
+      if (url.includes("/coach_usage_reservations?")) {
+        expect(options.headers.apikey).toBe(env.SUPABASE_SERVICE_ROLE_KEY);
+        expect(options.redirect).toBe("error");
+      }
       expect(url).toContain("?select=*&limit=0");
     }
     expect(probeProvider).toHaveBeenCalledOnce();

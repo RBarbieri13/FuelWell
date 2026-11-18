@@ -31,8 +31,11 @@ const REQUIRED_TABLES = [
   "coach_messages",
   "coach_usage",
   "coach_audit",
-  "coach_knowledge_bases",
-  "coach_confirmation_uses",
+] as const;
+
+const SERVER_TABLES = [
+  "coach_knowledge_bases", "coach_confirmation_uses", "coach_action_revisions",
+  "coach_billing_plans", "coach_billing_members", "coach_provider_rates", "coach_usage_reservations",
 ] as const;
 
 type Dependencies = {
@@ -67,8 +70,13 @@ export async function getLiveLaunchPreflight(
   const supabaseUrl = env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/$/, "");
   const anonKey = env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
 
-  const schemaChecks = await Promise.all(REQUIRED_TABLES.map(async (table) => {
-    if (!supabaseUrl || !anonKey) {
+  const serverKey = env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const tables = [
+    ...REQUIRED_TABLES.map(table => ({ table, key: anonKey })),
+    ...SERVER_TABLES.map(table => ({ table, key: serverKey })),
+  ];
+  const schemaChecks = await Promise.all(tables.map(async ({ table, key }) => {
+    if (!supabaseUrl || !key) {
       return {
         id: `live-table-${table}`,
         label: `${table} table`,
@@ -81,9 +89,11 @@ export async function getLiveLaunchPreflight(
       const response = await fetcher(
         `${supabaseUrl}/rest/v1/${table}?select=*&limit=0`,
         {
+          method: "HEAD",
+          redirect: "error",
           headers: {
-            apikey: anonKey,
-            Authorization: `Bearer ${anonKey}`,
+            apikey: key,
+            ...(key.startsWith("sb_") ? {} : { Authorization: `Bearer ${key}` }),
             Accept: "application/json",
           },
           cache: "no-store",
@@ -95,7 +105,7 @@ export async function getLiveLaunchPreflight(
         label: `${table} table`,
         state: response.ok ? "pass" as const : "fail" as const,
         detail: response.ok
-          ? "The live Data API exposes this RLS-protected table."
+          ? "The Data API answered a schema check without returning records."
           : `The live Data API returned HTTP ${response.status}.`,
       };
     } catch {
@@ -107,6 +117,16 @@ export async function getLiveLaunchPreflight(
       };
     }
   }));
+
+  if (schemaChecks.some(check => check.state === "fail")) {
+    return {
+      liveReady: false,
+      liveChecks: [...schemaChecks, {
+        id: "live-coach-provider", label: "Live Coach provider",
+        state: "fail", detail: "Provider check deferred until database prerequisites pass.",
+      }],
+    };
+  }
 
   let providerCheck: LivePreflightCheck;
   try {
