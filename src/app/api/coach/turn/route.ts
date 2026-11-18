@@ -388,6 +388,7 @@ export async function POST(request: Request) {
   const conversationId = user
     ? await ensureConversation(storageClient, userId, body.conversationId)
     : null;
+  const day = new Date().toISOString().slice(0, 10);
   let snapshot: CoachDaySnapshot;
   let actionRevision: string | null = null;
   if (user) {
@@ -397,7 +398,7 @@ export async function POST(request: Request) {
         actionRevision = await readCoachActionRevision(storageClient, userId);
       }
       const [currentDay, history] = await Promise.all([
-        loadCoachDaySnapshot(storageClient, userId, new Date().toISOString().slice(0, 10)),
+        loadCoachDaySnapshot(storageClient, userId, day),
         loadRecentMessages(storageClient, userId, { conversationId, limit: 20 }),
       ]);
       snapshot = currentDay;
