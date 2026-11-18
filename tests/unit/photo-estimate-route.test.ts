@@ -4,9 +4,7 @@ const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
   estimateFromDescription: vi.fn(),
   estimateFromImage: vi.fn(),
-  getSupabaseDayCents: vi.fn(),
   hasSupabaseConfig: vi.fn(),
-  insertSupabaseUsage: vi.fn(),
   currentUser: null as { id: string } | null,
 }));
 
@@ -21,11 +19,6 @@ vi.mock("@/lib/preview-session", () => ({
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: mocks.createClient,
-}));
-
-vi.mock("@/lib/coach/persistence", () => ({
-  getSupabaseDayCents: mocks.getSupabaseDayCents,
-  insertSupabaseUsage: mocks.insertSupabaseUsage,
 }));
 
 const validImage = "data:image/png;base64,aaaa";
@@ -70,10 +63,6 @@ beforeEach(() => {
     reviewRequired: true,
     sourceNote: "AI photo estimate.",
   });
-  mocks.getSupabaseDayCents.mockReset();
-  mocks.getSupabaseDayCents.mockResolvedValue(0);
-  mocks.insertSupabaseUsage.mockReset();
-  mocks.insertSupabaseUsage.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -89,42 +78,14 @@ describe("photo estimate route provider protection", () => {
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ error: "Sign in to analyze a meal photo." });
     expect(mocks.estimateFromImage).not.toHaveBeenCalled();
-    expect(mocks.getSupabaseDayCents).not.toHaveBeenCalled();
-    expect(mocks.insertSupabaseUsage).not.toHaveBeenCalled();
   });
 
-  it("allows an authenticated image estimate and records provider usage", async () => {
+  it("passes the verified account to the metered image helper", async () => {
     mocks.currentUser = { id: "user-1" };
-    mocks.estimateFromImage.mockImplementation(async (_input, options) => {
-      await options?.onUsage?.({
-        inputTokens: 120,
-        outputTokens: 30,
-        costUsdCents: 1,
-        model: "claude-haiku-4-5",
-      });
-      return {
-        enabled: true,
-        candidates: [],
-        reviewRequired: true,
-        sourceNote: "AI photo estimate.",
-      };
-    });
-
     const { POST } = await import("@/app/api/food/photo-estimate/route");
     const response = await POST(post({ imageDataUrl: validImage, description: "chicken" }));
-
     expect(response.status).toBe(200);
-    expect(mocks.estimateFromImage).toHaveBeenCalledOnce();
-    expect(mocks.insertSupabaseUsage).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        userId: "user-1",
-        inputTokens: 120,
-        outputTokens: 30,
-        costUsdCents: 1,
-        model: "claude-haiku-4-5",
-      }),
-    );
+    expect(mocks.estimateFromImage).toHaveBeenCalledWith({ dataUrl: validImage, description: "chicken" }, "user-1");
   });
 
   it("keeps description-only and disabled-mode requests deterministic", async () => {
@@ -163,7 +124,8 @@ describe("photo estimate route provider protection", () => {
 
   it("refuses inference when the shared daily budget is exhausted", async () => {
     mocks.currentUser = { id: "user-1" };
-    mocks.getSupabaseDayCents.mockResolvedValue(1_000);
+    const { MeteringError } = await import("@/lib/coach/paid-usage");
+    mocks.estimateFromImage.mockRejectedValue(new MeteringError("budget"));
 
     const { POST } = await import("@/app/api/food/photo-estimate/route");
     const response = await POST(post({ imageDataUrl: validImage }));
@@ -172,8 +134,6 @@ describe("photo estimate route provider protection", () => {
     expect(response.status).toBe(429);
     expect(body.budgetExceeded).toBe(true);
     expect(body.error).not.toMatch(/anthropic|provider|api key/i);
-    expect(mocks.estimateFromImage).not.toHaveBeenCalled();
-    expect(mocks.insertSupabaseUsage).not.toHaveBeenCalled();
   });
 
   it("sanitizes unexpected provider failures", async () => {

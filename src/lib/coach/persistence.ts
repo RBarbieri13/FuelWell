@@ -1,3 +1,4 @@
+import { createCoachServiceClient } from "./service-client";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Buffer } from "buffer";
 import type { ArtifactSpec, CoachAttachment, CoachMutation } from "./types";
@@ -304,52 +305,17 @@ export async function mergeProfilePreferences(
   await mergeOwnProfilePreferences(supabase, patch);
 }
 
-export async function getSupabaseDayCents(
-  supabase: SupabaseClient,
-  userId: string,
-  day: string
-): Promise<number> {
-  const { data } = await supabase
-    .from("coach_usage")
-    .select("cost_usd_cents")
-    .eq("user_id", userId)
-    .eq("day", day);
-  return (data ?? []).reduce((sum, r) => sum + (r.cost_usd_cents ?? 0), 0);
-}
-
-export async function insertSupabaseUsage(
-  supabase: SupabaseClient,
-  row: {
-    userId: string;
-    day: string;
-    inputTokens: number;
-    outputTokens: number;
-    costUsdCents: number;
-    model: string;
-  }
-): Promise<void> {
-  const { error } = await supabase.from("coach_usage").insert({
-    user_id: row.userId,
-    day: row.day,
-    input_tokens: row.inputTokens,
-    output_tokens: row.outputTokens,
-    cost_usd_cents: row.costUsdCents,
-    model: row.model,
-  });
-  if (error) console.error("coach_usage insert failed", error.message);
-}
-
 export async function insertSupabaseAudit(
-  supabase: SupabaseClient,
+  _supabase: SupabaseClient,
   row: { userId: string; tool: string; args: unknown; resultSummary: string }
 ): Promise<void> {
-  const { error } = await supabase.from("coach_audit").insert({
+  const { error } = await createCoachServiceClient().from("coach_audit").insert({
     user_id: row.userId,
     tool: row.tool,
     args_jsonb: row.args ?? {},
     result_summary: row.resultSummary,
   });
-  if (error) console.error("coach_audit insert failed", error.message);
+  if (error) throw new Error("Unable to record Coach activity.");
 }
 
 function goalPlanRow(userId: string, plan: GoalPlan) {

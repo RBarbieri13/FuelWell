@@ -1,9 +1,6 @@
 import { z } from "zod";
-import { evaluateBudget } from "@/lib/coach/cost";
-import {
-  getSupabaseDayCents,
-  insertSupabaseUsage,
-} from "@/lib/coach/persistence";
+import { readBoundedJson } from "@/lib/bounded-json";
+import { MeteringError } from "@/lib/coach/paid-usage";
 import {
   estimateFromDescription,
   estimateFromImage,
@@ -45,12 +42,10 @@ function resultResponse(result: PhotoEstimateResult) {
 }
 
 export async function POST(request: Request) {
-  const declaredLength = Number(request.headers.get("content-length") ?? 0);
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_REQUEST_BYTES) {
-    return Response.json({ error: "That photo is too large. Choose a smaller image and try again." }, { status: 413 });
-  }
-
-  const parsed = requestSchema.safeParse(await request.json().catch(() => null));
+  let raw: unknown;
+  try { raw = await readBoundedJson(request, MAX_REQUEST_BYTES); }
+  catch { return Response.json({ error: "That photo is too large. Choose a smaller image and try again." }, { status: 413 }); }
+  const parsed = requestSchema.safeParse(raw);
   if (!parsed.success) {
     return Response.json({ error: "Upload a meal photo or add a short description." }, { status: 400 });
   }
@@ -93,27 +88,12 @@ export async function POST(request: Request) {
       return Response.json({ error: "Sign in to analyze a meal photo." }, { status: 401 });
     }
 
-    const day = new Date().toISOString().split("T")[0];
-    const spentCents = await getSupabaseDayCents(supabase, user.id, day);
-    const budget = evaluateBudget(spentCents);
-    if (!budget.allowed) {
-      return Response.json({ error: budget.message, budgetExceeded: true }, { status: 429 });
-    }
-
-    const result = await estimateFromImage(
-      { dataUrl: imageDataUrl, description },
-      {
-        onUsage: async (usage) => {
-          await insertSupabaseUsage(supabase, {
-            userId: user.id,
-            day,
-            ...usage,
-          });
-        },
-      },
-    );
+    const result = await estimateFromImage({ dataUrl: imageDataUrl, description }, user.id);
     return resultResponse(result);
-  } catch {
+  } catch (error) {
+    if (error instanceof MeteringError) {
+      return Response.json({ error: error.message, budgetExceeded: error.reason === "budget" }, { status: error.status });
+    }
     return Response.json({ error: "Photo analysis is temporarily unavailable. Try again later." }, { status: 503 });
   }
 }

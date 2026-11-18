@@ -1,3 +1,4 @@
+import { meteredProviderCall } from "@/lib/coach/paid-usage";
 import {
   createCoachProviderClient,
   providerModelId,
@@ -35,24 +36,27 @@ const REQUIRED_TABLES = [
 ] as const;
 
 type Dependencies = {
+  billingUserId?: string;
   fetcher?: typeof fetch;
   probeProvider?: () => Promise<void>;
   env?: Record<string, string | undefined>;
 };
 
-async function defaultProviderProbe(env: Record<string, string | undefined>) {
+async function defaultProviderProbe(env: Record<string, string | undefined>, userId?: string) {
+  if (!userId) throw new Error("missing_probe_billing_identity");
   const config = resolveCoachProviderConfig(env);
   if (!config) throw new Error("missing_provider_config");
 
   const client = createCoachProviderClient(config);
-  await client.messages.create(
+  const model = providerModelId(config, "claude-haiku-4-5");
+  await meteredProviderCall(userId, "preflight", model, 16, 0, () => client.messages.create(
     {
-      model: providerModelId(config, "claude-haiku-4-5"),
+      model,
       max_tokens: 16,
       messages: [{ role: "user", content: "Reply OK" }],
     },
     { timeout: 15_000 },
-  );
+  ));
 }
 
 export async function getLiveLaunchPreflight(
@@ -106,7 +110,7 @@ export async function getLiveLaunchPreflight(
 
   let providerCheck: LivePreflightCheck;
   try {
-    await (dependencies.probeProvider ?? (() => defaultProviderProbe(env)))();
+    await (dependencies.probeProvider ?? (() => defaultProviderProbe(env, dependencies.billingUserId)))();
     providerCheck = {
       id: "live-coach-provider",
       label: "Live Coach provider",

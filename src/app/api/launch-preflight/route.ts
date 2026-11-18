@@ -5,22 +5,22 @@ import { hasSupabaseConfig } from "@/lib/preview-session";
 import { createClient } from "@/lib/supabase/server";
 
 function matchesInternalSecret(provided: string | null, expected: string | undefined): boolean {
-  if (!provided || !expected) return false;
+  if (!provided?.trim() || !expected?.trim()) return false;
   const left = Buffer.from(provided.trim(), "utf8");
   const right = Buffer.from(expected.trim(), "utf8");
   if (left.length !== right.length) return false;
   return timingSafeEqual(left, right);
 }
 
-async function canAccessLiveLaunchPreflight(request: Request): Promise<boolean> {
+async function liveProbeOwner(request: Request): Promise<string | null> {
   if (matchesInternalSecret(
     request.headers.get("x-launch-preflight-secret"),
     process.env.LAUNCH_PREFLIGHT_LIVE_SECRET,
   )) {
-    return true;
+    return process.env.LAUNCH_PREFLIGHT_BILLING_USER_ID?.trim() || null;
   }
 
-  if (!hasSupabaseConfig()) return false;
+  if (!hasSupabaseConfig()) return null;
 
   const authorization = request.headers.get("authorization");
   const accessToken = authorization?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
@@ -37,7 +37,10 @@ async function canAccessLiveLaunchPreflight(request: Request): Promise<boolean> 
         cache: "no-store",
         signal: AbortSignal.timeout(10_000),
       });
-      if (response.ok) return true;
+      if (response.ok) {
+        const identity = await response.json();
+        if (typeof identity?.id === "string" && identity.id) return identity.id;
+      }
     } catch {
       // Fall through to the cookie-backed session check.
     }
@@ -47,7 +50,7 @@ async function canAccessLiveLaunchPreflight(request: Request): Promise<boolean> 
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  return Boolean(user);
+  return user?.id || null;
 }
 
 export async function GET(request: Request) {
@@ -59,7 +62,8 @@ export async function GET(request: Request) {
     });
   }
 
-  if (!(await canAccessLiveLaunchPreflight(request))) {
+  const billingUserId = await liveProbeOwner(request);
+  if (!billingUserId) {
     return Response.json(
       { error: "Live launch preflight requires authentication or an internal release secret." },
       {
@@ -69,7 +73,7 @@ export async function GET(request: Request) {
     );
   }
 
-  const live = await getLiveLaunchPreflight();
+  const live = await getLiveLaunchPreflight({ billingUserId });
   return Response.json(live ? { ...preflight, ...live } : preflight, {
     headers: { "Cache-Control": "no-store" },
   });

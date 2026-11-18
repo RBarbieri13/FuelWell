@@ -3,7 +3,10 @@ import { estimateFromDescription, estimateFromImage } from "@/lib/food/photo-est
 
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
+  rpc: vi.fn(),
 }));
+
+vi.mock("@/lib/coach/service-client", () => ({ createCoachServiceClient: () => ({ rpc: mocks.rpc }) }));
 
 vi.mock("@/lib/coach/provider-client", () => ({
   createCoachProviderClient: vi.fn(() => ({ messages: { create: mocks.create } })),
@@ -18,6 +21,7 @@ vi.mock("@/lib/coach/provider-client", () => ({
 describe("photo estimate", () => {
   beforeEach(() => {
     mocks.create.mockReset();
+    mocks.rpc.mockReset();
   });
 
   afterEach(() => {
@@ -35,7 +39,7 @@ describe("photo estimate", () => {
     const result = await estimateFromImage({
       dataUrl: "data:image/png;base64,aaaa",
       description: "chicken",
-    });
+    }, "user-1");
     expect(result.enabled).toBe(false);
     expect(result.reviewRequired).toBe(true);
     expect(result.sourceNote).toContain("kill switch");
@@ -49,21 +53,18 @@ describe("photo estimate", () => {
       content: [{ type: "text", text: '{"foods":["chicken breast"]}' }],
       usage: { input_tokens: 120, output_tokens: 30 },
     });
-    const onUsage = vi.fn();
+    mocks.rpc.mockResolvedValueOnce({ data: "reserved" }).mockResolvedValueOnce({ data: 1 });
 
     const result = await estimateFromImage(
       { dataUrl: "data:image/png;base64,aaaa" },
-      { onUsage },
+      "user-1",
     );
 
     expect(result.enabled).toBe(true);
     expect(result.candidates[0]?.name).toMatch(/chicken/i);
     expect(mocks.create).toHaveBeenCalledOnce();
-    expect(onUsage).toHaveBeenCalledWith({
-      inputTokens: 120,
-      outputTokens: 30,
-      costUsdCents: 1,
-      model: "claude-haiku-4-5",
-    });
+    expect(mocks.rpc).toHaveBeenNthCalledWith(2, "coach_settle_usage", expect.objectContaining({
+      p_user: "user-1", p_input: 120, p_output: 30, p_search: 0,
+    }));
   });
 });

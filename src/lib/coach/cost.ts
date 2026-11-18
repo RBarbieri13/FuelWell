@@ -43,19 +43,17 @@ export type PaidProviderAccess =
 export function evaluatePaidProviderAccess(input: {
   authenticated: boolean;
   anonymousPreview: boolean;
-  allowPaidPreview?: boolean;
 }): PaidProviderAccess {
-  if (input.anonymousPreview && !input.allowPaidPreview) {
+  if (input.anonymousPreview) {
     return { allowed: false, reason: "anonymous_preview" };
   }
-  if (input.anonymousPreview && input.allowPaidPreview) return { allowed: true };
   if (!input.authenticated) return { allowed: false, reason: "unauthenticated" };
   return { allowed: true };
 }
 
 /** Pure threshold check — caller supplies today's spend from the right ledger. */
 export function evaluateBudget(spentCents: number): BudgetCheck {
-  if (spentCents >= HARD_CAP_USD * 100) {
+  if (!Number.isFinite(spentCents) || spentCents < 0 || !Number.isFinite(HARD_CAP_USD) || HARD_CAP_USD <= 0 || spentCents >= HARD_CAP_USD * 100) {
     return { allowed: false, spentCents, message: BUDGET_EXCEEDED_MESSAGE };
   }
   return { allowed: true, softCapReached: spentCents >= SOFT_CAP_USD * 100, spentCents };

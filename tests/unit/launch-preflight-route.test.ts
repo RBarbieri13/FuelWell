@@ -67,6 +67,7 @@ describe("launch-preflight route", () => {
 
   it("allows live probes with the internal release secret", async () => {
     vi.stubEnv("LAUNCH_PREFLIGHT_LIVE_SECRET", "top-secret");
+    vi.stubEnv("LAUNCH_PREFLIGHT_BILLING_USER_ID", "release-account");
     const { GET } = await import("@/app/api/launch-preflight/route");
     const response = await GET(new Request("https://fuelwell.test/api/launch-preflight?live=1", {
       headers: { "x-launch-preflight-secret": "top-secret" },
@@ -80,7 +81,7 @@ describe("launch-preflight route", () => {
       liveReady: true,
       liveChecks: [],
     });
-    expect(mocks.getLiveLaunchPreflight).toHaveBeenCalledOnce();
+    expect(mocks.getLiveLaunchPreflight).toHaveBeenCalledWith({ billingUserId: "release-account" });
   });
 
   it("allows live probes with a verified Supabase bearer session", async () => {
@@ -108,6 +109,6 @@ describe("launch-preflight route", () => {
       }),
     );
     expect(mocks.createClient).not.toHaveBeenCalled();
-    expect(mocks.getLiveLaunchPreflight).toHaveBeenCalledOnce();
+    expect(mocks.getLiveLaunchPreflight).toHaveBeenCalledWith({ billingUserId: "user-1" });
   });
 });

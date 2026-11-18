@@ -1,3 +1,5 @@
+import { MeteringError, meteredProviderCall } from "@/lib/coach/paid-usage";
+import { readBoundedJson } from "@/lib/bounded-json";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { headers } from "next/headers";
@@ -12,11 +14,8 @@ import {
   retrieveCoachKnowledge,
 } from "@/lib/coach/knowledge";
 import {
-  costUsdCents,
   evaluateBudget,
   evaluatePaidProviderAccess,
-  memoryAddCents,
-  memoryGetDayCents,
 } from "@/lib/coach/cost";
 import {
   classifyProviderError,
@@ -57,9 +56,7 @@ import {
 } from "@/lib/coach/confirmation";
 import {
   ensureConversation,
-  getSupabaseDayCents,
   insertSupabaseAudit,
-  insertSupabaseUsage,
   loadCoachKnowledge,
   mergeProfilePreferences,
   persistCoachKnowledge,
@@ -338,7 +335,10 @@ function toAnthropicMessage(m: CoachTurnMessage): Anthropic.MessageParam {
 }
 
 export async function POST(request: Request) {
-  const parsed = requestSchema.safeParse(await request.json().catch(() => null));
+  let raw: unknown;
+  try { raw = await readBoundedJson(request, 20 * 1024 * 1024); }
+  catch { return Response.json({ error: "This Coach request is too large." }, { status: 413 }); }
+  const parsed = requestSchema.safeParse(raw);
   if (!parsed.success) {
     return Response.json({ error: "Invalid request." }, { status: 400 });
   }
@@ -359,27 +359,14 @@ export async function POST(request: Request) {
   const providerAccess = evaluatePaidProviderAccess({
     authenticated: Boolean(user),
     anonymousPreview: isPreview,
-    allowPaidPreview:
-      process.env.NODE_ENV !== "production" &&
-      envFlag(process.env.COACH_ALLOW_PAID_PREVIEW) === true,
   });
 
-  // Cost circuit breaker — fires BEFORE any model call (non-negotiable).
-  const day = new Date().toISOString().split("T")[0];
-  // Test hook (preview only): lets the E2E suite simulate a spent budget
-  // without burning $10 of real tokens.
-  const testSpendHeader = request.headers.get("x-coach-test-spend-cents");
-  if (isPreview && testSpendHeader !== null) {
-    // Absolute set (incl. "0" to reset) so one test's simulated spend can't
-    // starve the rest of the suite.
-    memoryAddCents(userId, day, Number(testSpendHeader) - memoryGetDayCents(userId, day));
-  }
-  const spentCents = user
-    ? await getSupabaseDayCents(storageClient, userId, day)
-    : memoryGetDayCents(userId, day);
-  const budget = evaluateBudget(spentCents);
-  if (!budget.allowed) {
-    return Response.json({ error: budget.message, budgetExceeded: true }, { status: 429 });
+  // Local E2E fixtures can simulate an exhausted budget without a provider call.
+  if (isPreview && process.env.NODE_ENV !== "production") {
+    const simulated = request.headers.get("x-coach-test-spend-cents");
+    if (simulated !== null && !evaluateBudget(Number(simulated)).allowed) {
+      return Response.json({ error: "Coach budget exhausted.", budgetExceeded: true }, { status: 429 });
+    }
   }
 
   // Signed-in: pin the conversation row before streaming starts.
@@ -444,9 +431,14 @@ export async function POST(request: Request) {
   let artifactCounter = 0;
   const encoder = new TextEncoder();
 
+  let disconnected = false;
   const stream = new ReadableStream<Uint8Array>({
+    cancel() { disconnected = true; },
     async start(controller) {
-      const emit = (e: CoachSseEvent) => controller.enqueue(encoder.encode(sse(e)));
+      const emit = (e: CoachSseEvent) => {
+        if (!disconnected) controller.enqueue(encoder.encode(sse(e)));
+      };
+      let totalCents = 0;
       let totalIn = 0;
       let totalOut = 0;
       let assistantText = "";
@@ -510,9 +502,9 @@ export async function POST(request: Request) {
         emit({
           type: "turn_done",
           usage: {
-            inputTokens: 0,
-            outputTokens: 0,
-            costUsdCents: 0,
+            inputTokens: totalIn,
+            outputTokens: totalOut,
+            costUsdCents: totalCents,
             model: "deterministic-provider-fallback",
           },
           conversationId: conversationId ?? undefined,
@@ -729,7 +721,7 @@ export async function POST(request: Request) {
         let continueLoop = true;
         let offerWebSearch = shouldOfferWebSearch(lastUserText);
 
-        while (continueLoop && rounds < MAX_TOOL_ROUNDS) {
+        while (!disconnected && continueLoop && rounds < MAX_TOOL_ROUNDS) {
           rounds += 1;
 
           let pendingText = "";
@@ -737,33 +729,45 @@ export async function POST(request: Request) {
           let providerFailure: unknown;
           try {
             for (const candidate of modelCandidates) {
+              if (disconnected) return;
               let candidateText = "";
               try {
-                const msgStream = anthropic.messages.stream({
-                  model: candidate,
-                  max_tokens: 1500,
-                  system: buildSystemPrompt(snapshot, retrievedKnowledge),
-                  tools: toCoachAnthropicTools(offerWebSearch),
-                  messages: apiMessages,
-                });
+                const result = await meteredProviderCall(userId, "chat", candidate, 1500, offerWebSearch ? 3 : 0, async () => {
+                  const msgStream = anthropic.messages.stream({
+                    model: candidate,
+                    max_tokens: 1500,
+                    system: buildSystemPrompt(snapshot, retrievedKnowledge),
+                    tools: toCoachAnthropicTools(offerWebSearch),
+                    messages: apiMessages,
+                  });
 
-                msgStream.on("text", (delta) => {
-                  candidateText += delta;
-                  pendingText += delta;
-                  emit({ type: "text_delta", text: redactPii(delta) });
-                });
+                  msgStream.on("text", (delta) => {
+                    candidateText += delta;
+                    pendingText += delta;
+                    emit({ type: "text_delta", text: redactPii(delta) });
+                  });
 
-                final = await msgStream.finalMessage();
+                  return await msgStream.finalMessage();
+                });
+                final = result.message;
+                totalCents += result.costUsdCents;
+                totalIn += result.inputTokens;
+                totalOut += result.outputTokens;
                 model = candidate;
                 markProviderSuccess();
                 break;
               } catch (error) {
+                if (error instanceof MeteringError) throw error;
                 providerFailure = error;
                 if (candidateText || isWebSearchUnavailable(error)) throw error;
               }
             }
             if (!final) throw providerFailure ?? new Error("All Coach provider routes failed.");
           } catch (err) {
+            if (err instanceof MeteringError) {
+              emit({ type: "error", message: err.message });
+              return;
+            }
             if (offerWebSearch && isWebSearchUnavailable(err)) {
               offerWebSearch = false;
               rounds -= 1;
@@ -776,8 +780,6 @@ export async function POST(request: Request) {
             return;
           }
           if (!final) throw new Error("Coach provider returned no final message.");
-          totalIn += final.usage.input_tokens;
-          totalOut += final.usage.output_tokens;
           assistantText += pendingText;
 
           // E4: voice filter — banned phrases trigger a correction pass.
@@ -900,7 +902,7 @@ export async function POST(request: Request) {
           apiMessages.push({ role: "user", content: toolResults });
         }
 
-        const cents = costUsdCents(model, totalIn, totalOut);
+
         if (user) {
           if (Object.keys(turnPrefPatch).length > 0) {
             await mergeProfilePreferences(storageClient, userId, turnPrefPatch);
@@ -911,14 +913,6 @@ export async function POST(request: Request) {
             buildCoachKnowledgeBase(userId, snapshot),
           );
           await persistCoachKnowledge(storageClient, coachKnowledge);
-          await insertSupabaseUsage(storageClient, {
-            userId,
-            day,
-            inputTokens: totalIn,
-            outputTokens: totalOut,
-            costUsdCents: cents,
-            model,
-          });
           if (conversationId) {
             const lastUser = body.messages[body.messages.length - 1];
             await saveMessages(storageClient, conversationId, [
@@ -936,13 +930,11 @@ export async function POST(request: Request) {
               },
             ]);
           }
-        } else {
-          memoryAddCents(userId, day, cents);
         }
 
         emit({
           type: "turn_done",
-          usage: { inputTokens: totalIn, outputTokens: totalOut, costUsdCents: cents, model },
+          usage: { inputTokens: totalIn, outputTokens: totalOut, costUsdCents: totalCents, model },
           conversationId: conversationId ?? undefined,
         });
       } catch {
@@ -951,7 +943,7 @@ export async function POST(request: Request) {
           message: "Coach is temporarily unavailable. Your app data is still safe, and you can try again in a moment.",
         });
       } finally {
-        controller.close();
+        if (!disconnected) controller.close();
       }
     },
   });
