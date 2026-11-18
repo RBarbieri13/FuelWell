@@ -94,11 +94,11 @@ const trustBadges = [
 ];
 
 type Founders100ContentProps = {
-  spotsClaimed: number;
+  spotsClaimed: number | null;
 };
 
 export function Founders100Content({ spotsClaimed }: Founders100ContentProps) {
-  const spotsRemaining = Math.max(0, 100 - spotsClaimed);
+  const spotsRemaining = spotsClaimed === null ? null : Math.max(0, 100 - spotsClaimed);
 
   return (
     <>
@@ -126,22 +126,24 @@ export function Founders100Content({ spotsClaimed }: Founders100ContentProps) {
             </p>
 
             {/* Live counter */}
-            <div className="mt-10 inline-flex items-center gap-5 rounded-2xl border-2 border-violet-200 bg-white shadow-lg backdrop-blur-sm px-10 py-6 glow-premium">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-100 to-purple-100 border border-violet-200">
-                <Crown className="h-7 w-7 text-fw-premium" />
+            {spotsClaimed !== null && (
+              <div className="mt-10 inline-flex items-center gap-5 rounded-2xl border-2 border-violet-200 bg-white shadow-lg backdrop-blur-sm px-10 py-6 glow-premium">
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-100 to-purple-100 border border-violet-200">
+                  <Crown className="h-7 w-7 text-fw-premium" />
+                </div>
+                <div className="text-left">
+                  <span className="text-4xl font-bold tabular-nums text-foreground">
+                    <CountUp end={spotsClaimed} duration={1200} suffix="/100" />
+                  </span>
+                  <p className="text-sm text-muted-foreground font-medium">spots claimed</p>
+                </div>
+                <div className="hidden sm:block h-10 w-px bg-violet-200" />
+                <div className="hidden sm:block text-left">
+                  <p className="text-2xl font-bold text-fw-premium">{spotsRemaining}</p>
+                  <p className="text-xs text-muted-foreground">remaining</p>
+                </div>
               </div>
-              <div className="text-left">
-                <span className="text-4xl font-bold tabular-nums text-foreground">
-                  <CountUp end={spotsClaimed} duration={1200} suffix="/100" />
-                </span>
-                <p className="text-sm text-muted-foreground font-medium">spots claimed</p>
-              </div>
-              <div className="hidden sm:block h-10 w-px bg-violet-200" />
-              <div className="hidden sm:block text-left">
-                <p className="text-2xl font-bold text-fw-premium">{spotsRemaining}</p>
-                <p className="text-xs text-muted-foreground">remaining</p>
-              </div>
-            </div>
+            )}
 
             {/* Trust badges */}
             <div className="mt-8 flex items-center justify-center gap-6">
@@ -345,7 +347,7 @@ export function Founders100Content({ spotsClaimed }: Founders100ContentProps) {
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-fw-orange opacity-75" />
               <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-fw-orange" />
             </span>
-            Limited availability — {spotsRemaining} spots remaining
+            {spotsRemaining === null ? "Limited to 100 founding members" : `Limited availability — ${spotsRemaining} spots remaining`}
           </div>
           <h2 className="mb-4">Secure Your Spot</h2>
           <p className="text-muted-foreground mb-8 leading-relaxed">

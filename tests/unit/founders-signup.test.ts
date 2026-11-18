@@ -46,6 +46,15 @@ describe("Founders signup", () => {
     expect(sendFoundersWelcomeEmail).toHaveBeenCalledOnce();
   });
 
+  it("rejects malformed signup fields before writing to the database", async () => {
+    const response = await POST(new NextRequest("http://localhost/api/signup", {
+      method: "POST",
+      body: JSON.stringify({ email: "taylor@example.com", firstName: {} }),
+    }));
+    expect(response.status).toBe(400);
+    expect(getSupabaseMarketingClient).not.toHaveBeenCalled();
+  });
+
   it("does not send a Founders welcome for a general signup", async () => {
     mockInserts(() => ({ error: null }));
     expect((await submit("taylor@example.com", "signup")).status).toBe(200);

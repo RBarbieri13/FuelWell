@@ -1,12 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { sendFoundersWelcomeEmail } from "@/lib/email";
 import { getSupabaseMarketingClient } from "@/lib/supabase-marketing";
 
 type SignupSource = "signup" | "founders-100";
 
-function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase();
-}
+const signupBody = z.object({
+  email: z.string().trim().toLowerCase().max(254).regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/),
+  name: z.string().nullish(),
+  firstName: z.string().nullish(),
+  lastName: z.string().nullish(),
+  source: z.string().nullish(),
+});
 
 function normalizeSource(source: string | undefined | null): SignupSource {
   return source === "founders-100" ? "founders-100" : "signup";
@@ -20,15 +25,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const { name, firstName, lastName, email, source } = body as Record<
-    string,
-    string | undefined | null
-  >;
-
-  const trimmedEmail = email ? normalizeEmail(email) : "";
-  if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-    return NextResponse.json({ error: "Valid email is required." }, { status: 400 });
+  const parsed = signupBody.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: "A valid email and signup details are required." }, { status: 400 });
   }
+  const { name, firstName, lastName, email: trimmedEmail, source } = parsed.data;
 
   const trimmedFirstName = firstName?.trim() || null;
   const trimmedLastName = lastName?.trim() || null;

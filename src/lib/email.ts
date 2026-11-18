@@ -146,10 +146,7 @@ export async function sendFoundersWelcomeEmail({
 }: WelcomeEmailArgs): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
-    console.warn(
-      "RESEND_API_KEY is not set; skipping Founders 100 welcome email to",
-      email,
-    );
+    console.warn("RESEND_API_KEY is not set; skipping Founders 100 welcome email.");
     return;
   }
 
