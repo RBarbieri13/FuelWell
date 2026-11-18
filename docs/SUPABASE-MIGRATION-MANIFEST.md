@@ -1,8 +1,8 @@
 # Supabase Migration Manifest
 
-Generated: 2026-11-18T16:09:15.420Z
+Generated: 2026-11-18T16:21:03.544Z
 Source: `supabase/migrations`
-Migration count: 19
+Migration count: 21
 
 This manifest is the review artifact for the W2 schema apply path. It records migration order and SHA-256 checksums without containing credentials or live database data.
 
@@ -27,8 +27,10 @@ This manifest is the review artifact for the W2 schema apply path. It records mi
 | 15 | `20260810040034` | `server_authoritative_user_app_state` | `d043d58620005b85b4e605f1718ed2a2a581f39b3fbb3c540dcb87ff47bc68c8` | missing tracking insert; review idempotency; destructive statement present; alters table |
 | 16 | `20260810172000` | `release_security_hardening` | `a7aab17a6c0f6a7e315717f898aa58db107b58b21a7f92de983b8ebfafd86d4f` | missing tracking insert; idempotency signals; standard schema migration |
 | 17 | `20261118000000` | `coach_knowledge_authority` | `342c0f2870e291668bb16f01799af4b03a5560d6f6a0817ed5728b008a96ba8c` | missing tracking insert; review idempotency; destructive statement present; alters table |
-| 18 | `20261118090000` | `coach_paid_usage` | `a140733f6897230654b9470b134add458d26d1e04260c9dc6021cfb55d9340ec` | missing tracking insert; idempotency signals; destructive statement present; alters table |
-| 19 | `20261118093000` | `marketing_signup_capture` | `26f62b6089b927559ea8884eb26d848bf6ec0860daff0cd4d693284ffc8af4fd` | missing tracking insert; idempotency signals; touches founders_100; destructive statement present; alters table; security definer function |
+| 18 | `20261118000150` | `coach_undo_storage` | `e6a1fd7b64bea34b4eb14b1f31215b605385b1ebe18c877a3c702c59f1cc1099` | missing tracking insert; idempotency signals; delete statement present; alters table; security definer function |
+| 19 | `20261118000200` | `coach_atomic_confirmations` | `011f157e2bc91a6bb9008fdce8c9470bb2bd0c98c3e1cc76d1177b96258d9563` | missing tracking insert; idempotency signals; destructive statement present; delete statement present; alters table; security definer function |
+| 20 | `20261118090000` | `coach_paid_usage` | `a140733f6897230654b9470b134add458d26d1e04260c9dc6021cfb55d9340ec` | missing tracking insert; idempotency signals; destructive statement present; alters table |
+| 21 | `20261118093000` | `marketing_signup_capture` | `4f1821998e946300912ac4f0818d1d679ec450a1c14fd45b7fb60ec6d1c02c48` | missing tracking insert; idempotency signals; touches founders_100; destructive statement present; alters table; security definer function |
 
 ## Apply Guardrails
 

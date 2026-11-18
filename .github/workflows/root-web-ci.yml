@@ -92,3 +92,4 @@ jobs:
           bash tests/database/coach-metering.sh
           psql -X -v ON_ERROR_STOP=1 -f tests/database/coach-confirmations.sql
           bash tests/database/coach-confirmation-race.sh
+          psql -X -v ON_ERROR_STOP=1 -f tests/database/coach-undo.sql

@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-11-18T16:09:15.420Z",
+  "generatedAt": "2026-11-18T16:21:03.544Z",
   "source": "supabase/migrations",
-  "migrationCount": 19,
+  "migrationCount": 21,
   "duplicateVersions": [],
   "migrations": [
     {
@@ -238,6 +238,37 @@
     },
     {
       "order": 18,
+      "file": "20261118000150_coach_undo_storage.sql",
+      "version": "20261118000150",
+      "name": "coach_undo_storage",
+      "sha256": "e6a1fd7b64bea34b4eb14b1f31215b605385b1ebe18c877a3c702c59f1cc1099",
+      "bytes": 7718,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": true,
+      "riskNotes": [
+        "delete statement present",
+        "alters table",
+        "security definer function"
+      ]
+    },
+    {
+      "order": 19,
+      "file": "20261118000200_coach_atomic_confirmations.sql",
+      "version": "20261118000200",
+      "name": "coach_atomic_confirmations",
+      "sha256": "011f157e2bc91a6bb9008fdce8c9470bb2bd0c98c3e1cc76d1177b96258d9563",
+      "bytes": 15504,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": true,
+      "riskNotes": [
+        "destructive statement present",
+        "delete statement present",
+        "alters table",
+        "security definer function"
+      ]
+    },
+    {
+      "order": 20,
       "file": "20261118090000_coach_paid_usage.sql",
       "version": "20261118090000",
       "name": "coach_paid_usage",
@@ -251,12 +282,12 @@
       ]
     },
     {
-      "order": 19,
+      "order": 21,
       "file": "20261118093000_marketing_signup_capture.sql",
       "version": "20261118093000",
       "name": "marketing_signup_capture",
-      "sha256": "26f62b6089b927559ea8884eb26d848bf6ec0860daff0cd4d693284ffc8af4fd",
-      "bytes": 3289,
+      "sha256": "4f1821998e946300912ac4f0818d1d679ec450a1c14fd45b7fb60ec6d1c02c48",
+      "bytes": 5532,
       "hasTrackingInsert": false,
       "hasIdempotencySignals": true,
       "riskNotes": [
