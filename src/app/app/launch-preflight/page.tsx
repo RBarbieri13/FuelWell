@@ -88,7 +88,7 @@ export default async function LaunchPreflightPage() {
               Review readiness before Max opens the build
             </h1>
             <p className="fw-muted mt-1 max-w-3xl text-base">
-              Checks AI interpretation, preview routing, database environment, and per-user isolation evidence without exposing secrets.
+              Checks local configuration and tracked migration files. The release workflow separately verifies the deployed database, Coach provider, and signed-in journeys.
             </p>
           </div>
           <Link
@@ -115,7 +115,7 @@ export default async function LaunchPreflightPage() {
           <Card className="rounded-[1.5rem] px-6 py-6 shadow-[0_12px_30px_rgba(20,90,75,0.07)]">
             <ShieldCheck className="h-5 w-5 text-primary-600" />
             <p className="mt-3 text-2xl font-black text-[#16302a] md:text-3xl">
-              {preflight.productionReady ? "Configured" : "Incomplete"}
+              {preflight.configurationReady ? "Configured" : "Incomplete"}
             </p>
             <p className="mt-1 text-sm font-black uppercase tracking-[0.12em] text-muted-foreground">
               Production configuration
@@ -132,7 +132,7 @@ export default async function LaunchPreflightPage() {
           </Card>
         </section>
 
-        {!preflight.productionReady && (
+        {!preflight.configurationReady && (
           <Card className="rounded-[1.5rem] border-lemon-200 bg-lemon-50/80 px-6 py-5 shadow-none">
             <div className="flex gap-3">
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-lemon-700" />

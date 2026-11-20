@@ -1,5 +1,6 @@
 "use client";
 
+import { todayIsoDate } from "@/lib/fuelwell-data";
 import { Suspense, useEffect, useRef, useState, type RefObject } from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -24,7 +25,7 @@ import { Card } from "@/components/ui/card";
 import { SectionHeader } from "@/components/ui/section-header";
 import { cn } from "@/lib/utils/cn";
 import LogLoading from "./loading";
-import { formatMealType, type MacroTotals, type MealType } from "@/lib/fuelwell-data";
+import { formatMealType, type MacroTotals, type MealRecord, type MealItem, type MealType, type NutritionSource } from "@/lib/fuelwell-data";
 import {
   buildDailyGoalContext,
   buildMealGoalImpact,
@@ -44,6 +45,8 @@ import { GoalImpactCard } from "@/components/log/goal-impact-card";
 import { BarcodeLookup } from "@/components/log/barcode-lookup";
 import { PhotoEstimateReview } from "@/components/log/photo-estimate-review";
 import { RestaurantFinder } from "@/components/log/restaurant-finder";
+
+import type { PhotoEstimateCandidate } from "@/lib/food/photo-estimate";
 
 type LogMode = "search" | "restaurant" | "photo" | "scan";
 type SessionIngredient = {
@@ -78,8 +81,8 @@ const MODE_HELP: Record<LogMode, { title: string; detail: string }> = {
     detail: "Create an estimate draft first. Nothing saves until you review it.",
   },
   scan: {
-    title: "Best for packaged foods",
-    detail: "Scan or type a barcode, then confirm the serving size.",
+    title: "Sample barcode catalog",
+    detail: "Enter a demo code to review the matching food and serving size.",
   },
 };
 
@@ -119,6 +122,7 @@ function LogContent() {
   const [mode, setMode] = useState<LogMode>(initialMode);
   const [mealType, setMealType] = useState<MealType>(() => defaultMealTypeForNow());
   const [selectedFood, setSelectedFood] = useState<FoodItem | null>(null);
+  const [portionSource, setPortionSource] = useState<"food_database" | "barcode_sample">("food_database");
   const [confirmation, setConfirmation] = useState("");
   const [goalImpact, setGoalImpact] = useState<MealGoalImpact | null>(null);
   const [sessionIngredients, setSessionIngredients] = useState<SessionIngredient[]>([]);
@@ -137,7 +141,7 @@ function LogContent() {
 
   const mealTypeLabel = formatMealType(mealType);
   const goalContext = buildDailyGoalContext({
-    date: new Date().toISOString().slice(0, 10),
+    date: todayIsoDate(),
     meals,
     totals,
     targets,
@@ -149,16 +153,17 @@ function LogContent() {
     name: string,
     servings: number,
     totalsToAdd: MacroTotals,
-    source: { confidence: MealConfidence; dataSource: DataSource } = {
+    source: { confidence: MealConfidence; dataSource: DataSource; nutritionSource: NutritionSource } = {
       confidence: "manual",
-      dataSource: "user_entered",
+      dataSource: "user_entered", nutritionSource: "manual",
     },
-    foodId?: string
+    foodId?: string,
+    originalItems?: MealItem[],
   ) {
     void addMeal({
       mealType,
       name,
-      items: [{ name, servings, ...totalsToAdd }],
+      items: originalItems ?? [{ name, servings, ...totalsToAdd, nutritionSource: source.nutritionSource }],
     }).then((result) => {
       // Keep a handle on the saved meal so the confirmation can offer Undo.
       if (result.ok) setLastLogged({ mealId: result.value.id, label: name });
@@ -213,7 +218,7 @@ function LogContent() {
     if (!selectedFood) return;
     logItem(`${selectedFood.name} (${input.label})`, input.amount, input.totals, {
       confidence: "database",
-      dataSource: "database",
+      dataSource: "database", nutritionSource: selectedFood.category === "expanded_ingredients" ? "generated_food_estimate" : portionSource,
     }, selectedFood.id);
     setSelectedFood(null);
   }
@@ -222,14 +227,15 @@ function LogContent() {
     logItem(`${draft.name} (${draft.portionLabel})`, 1, draft.totals);
   }
 
-  function logRecentMeal(mealName: string, mealTotals: MacroTotals) {
-    logItem(mealName, 1, mealTotals);
+  function logRecentMeal(meal: MealRecord, mealTotals: MacroTotals) {
+    logItem(meal.name, 1, mealTotals, undefined, undefined, meal.items);
   }
 
-  function logPhotoDraft(name: string, mealTotals: MacroTotals, portionLabel: string) {
-    logItem(`${name} (${portionLabel})`, 1, mealTotals, {
+  function logPhotoDraft(candidate: PhotoEstimateCandidate) {
+    logItem(`${candidate.name} (${candidate.portionLabel})`, 1, candidate.totals, {
       confidence: "estimate",
       dataSource: "estimate",
+      nutritionSource: candidate.source === "vision_model" ? "photo_estimate" : "description_estimate",
     });
   }
 
@@ -241,7 +247,7 @@ function LogContent() {
   }) {
     logItem(`${input.restaurantName} · ${input.itemName} (${input.serving})`, 1, input.totals, {
       confidence: "database",
-      dataSource: "database",
+      dataSource: "database", nutritionSource: "restaurant_database",
     });
   }
 
@@ -322,6 +328,7 @@ function LogContent() {
               recentlyAddedId={recentlyAddedFoodId}
               onSelect={(food) => {
                 setSelectedFood(food);
+                setPortionSource("food_database");
                 setConfirmation("");
               }}
             />
@@ -343,7 +350,8 @@ function LogContent() {
             <BarcodeLookup
               onSelect={(food) => {
                 setSelectedFood(food);
-                setConfirmation("Barcode match selected. Review the portion before saving.");
+                setPortionSource("barcode_sample");
+                setConfirmation("Sample barcode match selected. Review the portion before saving.");
               }}
             />
           )}
@@ -490,7 +498,7 @@ function RecentMeals({
   onLog,
 }: {
   meals: ReturnType<typeof useDayLog>["meals"];
-  onLog: (name: string, totals: MacroTotals) => void;
+  onLog: (meal: MealRecord, totals: MacroTotals) => void;
 }) {
   // Dedupe by meal name (most-recent-first) so re-logging a meal does not
   // render it twice in the row (audit L4).
@@ -527,7 +535,7 @@ function RecentMeals({
             <button
               key={meal.id}
               type="button"
-              onClick={() => onLog(meal.name, mealTotals)}
+              onClick={() => onLog(meal, mealTotals)}
               aria-label={`Log ${meal.name} again to ${formatMealType(
                 meal.mealType
               ).toLowerCase()}: ${mealTotals.calories.toLocaleString()} kcal, ${

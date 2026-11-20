@@ -16,6 +16,16 @@ const mocks = vi.hoisted(() => ({
   consumedConfirmationNonces: new Set<string>(),
 }));
 
+vi.mock("@/lib/coach/tool-transaction", async (original) => ({
+  ...await original<typeof import("@/lib/coach/tool-transaction")>(),
+  loadToolReceipt: vi.fn(async () => null),
+  loadWorkoutDraft: vi.fn(async () => ({ plans: [] })),
+  commitCoachTool: vi.fn(async (tx, _revision, _zone, _correlation, result, _ctx, goal) => {
+    await mocks.persistCoachMutations(null, tx.owner, result.mutations, goal);
+    return result;
+  }),
+}));
+
 vi.mock("@/lib/coach/atomic-confirmation", () => ({
   readCoachActionRevision: vi.fn(async () => "revision-1"),
   saveCoachGroceryChange: vi.fn(async (...args) => mocks.persistCoachMutations(...args)),
@@ -119,7 +129,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.resetModules();
-  delete process.env.FUELWELL_PREVIEW_MODE;
+  vi.unstubAllEnvs();
 });
 
 describe("coach turn confirmation integrity", () => {
@@ -162,7 +172,8 @@ describe("coach turn confirmation integrity", () => {
 
   it("fails closed for destructive preview confirmations", async () => {
     mocks.currentUser = null;
-    process.env.FUELWELL_PREVIEW_MODE = "true";
+    vi.stubEnv("VERCEL_ENV", "preview");
+    vi.stubEnv("FUELWELL_PREVIEW_MODE", "true");
     const run = vi.fn();
     mocks.getTool.mockReturnValue({
       name: "delete_meal",

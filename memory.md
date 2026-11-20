@@ -1,3 +1,5 @@
+> Historical snapshot. Use the [current setup and release index](README.md) for operational instructions.
+
 # FuelWell — Project Memory
 
 ## Tech Stack

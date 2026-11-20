@@ -1,4 +1,4 @@
-// FuelWell Design Tokens — FW.zip Lagoon & Coral system
+// Reference palette for design and video production. The web app renders from globals.css.
 export const colors = {
   // Primary - Lagoon
   primary: {
@@ -46,9 +46,9 @@ export const colors = {
   error: "#ef4444",
   info: "#3e92c9",
   // Macros
-  protein: "#1eae84",
+  protein: "#3e92c9",
   carbs: "#c7a91e",
-  fat: "#f0795b",
+  fat: "#df6345",
   calories: "#1eae84",
 } as const;
 
@@ -66,6 +66,6 @@ export const typography = {
   fontFamily: {
     sans: '"Hanken Grotesk", system-ui, -apple-system, sans-serif',
     display: '"Quicksand", system-ui, -apple-system, sans-serif',
-    mono: '"JetBrains Mono", monospace',
+    mono: '"Geist Mono", monospace',
   },
 } as const;

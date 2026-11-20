@@ -31,8 +31,10 @@ function LoginForm() {
   const isCredentialError = Boolean(
     error && /credential|password|email/i.test(error)
   );
-  const authError =
-    searchParams.get("error") === "auth_failed"
+  const recoveryFailed = searchParams.get("error") === "recovery_failed";
+  const authError = recoveryFailed
+    ? "This password reset link could not be used."
+    : searchParams.get("error") === "auth_failed"
       ? "Sign-in could not be completed. Please try again."
       : null;
   const accountDeleted = searchParams.get("accountDeleted") === "1";
@@ -91,7 +93,10 @@ function LoginForm() {
                 role="alert"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2.25} />
-                <span className="min-w-0">{authError}</span>
+                <span className="min-w-0">
+                  {authError}{" "}
+                  {recoveryFailed && <Link className="underline" href="/forgot-password">Request a new reset link</Link>}
+                </span>
               </p>
             )}
 

@@ -82,6 +82,9 @@ describe("FuelWell native authentication callback", () => {
     "/\\attacker.example",
     "/app/dashboard\\@attacker.example",
     "/app/dashboard\u0000",
+    "/app/coach?topic=%",
+    "/app/coach?topic=%00",
+    "/app/coach?topic=%FF",
     "/login",
     "dashboard",
     null,
@@ -94,8 +97,8 @@ describe("FuelWell native authentication callback", () => {
   );
 
   it("normalizes trusted app destinations without carrying fragments", () => {
-    expect(safeNativeAuthNextPath("/app/coach?from=login#ignored")).toBe(
-      "/app/coach?from=login"
+    expect(safeNativeAuthNextPath("/app/coach?from=sign%20in#ignored")).toBe(
+      "/app/coach?from=sign%20in"
     );
   });
 });

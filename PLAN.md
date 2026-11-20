@@ -1,5 +1,7 @@
 # FuelWell App Orchestration Ledger
 
+> Historical snapshot. Use the [current release index](README.md) for operational decisions.
+
 ## Goal
 Rebuild the product app preview into a truthful daily decision system: every metric has a source, every screen has a next action, and empty users never see fake progress.
 

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MeteringError, meteredProviderCall } from "@/lib/coach/paid-usage";
+import { MeteringError, meteredProviderCall, providerAttemptIds } from "@/lib/coach/paid-usage";
 
 const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock("@/lib/coach/service-client", () => ({ createCoachServiceClient: () => ({ rpc }) }));
@@ -32,6 +32,19 @@ describe("paid provider attempts", () => {
     expect(call).toHaveBeenCalledWith({ headers: { "X-Client-Request-Id": id } });
     expect(rpc).toHaveBeenNthCalledWith(2, "coach_settle_usage", { p_id: id, p_user: "A", p_input: 30, p_output: 6, p_search: 2 });
     expect(result.costUsdCents).toBe(3);
+  });
+
+  it("reuses the original reservation on HTTP retry and does not redispatch a duplicate", async () => {
+    const key = crypto.randomUUID();
+    const attempts = providerAttemptIds("owner", "chat", key);
+    const first = attempts();
+    expect(attempts()).not.toBe(first);
+    expect(providerAttemptIds("owner", "chat", key)()).toBe(first);
+    expect(providerAttemptIds("other", "chat", key)()).not.toBe(first);
+    rpc.mockResolvedValueOnce({ error: { code: "23505" } });
+    const call = vi.fn();
+    await expect(meteredProviderCall("owner", "chat", "model", 50, 0, call, first)).rejects.toMatchObject({ reason: "duplicate" });
+    expect(call).not.toHaveBeenCalled();
   });
 
   it("preserves the hold on ambiguous provider errors and refuses further output on settlement failure", async () => {

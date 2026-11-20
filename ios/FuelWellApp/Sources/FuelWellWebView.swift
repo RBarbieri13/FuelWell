@@ -180,6 +180,10 @@ struct FuelWellWebView: UIViewRepresentable {
             windowFeatures: WKWindowFeatures
         ) -> WKWebView? {
             guard navigationAction.targetFrame == nil, let url = navigationAction.request.url else { return nil }
+            if policy.disposition(for: url) == .openExternal,
+               (!navigationAction.sourceFrame.isMainFrame || navigationAction.navigationType != .linkActivated) {
+                return nil
+            }
             handleNavigation(to: url, in: webView)
             return nil
         }
@@ -190,18 +194,16 @@ struct FuelWellWebView: UIViewRepresentable {
         ) async -> WKNavigationActionPolicy {
             guard let url = navigationAction.request.url else { return .cancel }
 
-            if navigationAction.shouldPerformDownload {
-                return .download
-            }
-
             switch policy.disposition(for: url) {
             case .allowInternal:
-                return .allow
+                return navigationAction.shouldPerformDownload ? .download : .allow
             case .routeInternally(let destination):
                 webView.load(URLRequest(url: destination))
                 return .cancel
             case .openExternal:
-                await openExternally(url)
+                if navigationAction.sourceFrame.isMainFrame && navigationAction.navigationType == .linkActivated {
+                    await openExternally(url)
+                }
                 return .cancel
             case .cancel:
                 return .cancel
@@ -212,6 +214,9 @@ struct FuelWellWebView: UIViewRepresentable {
             _ webView: WKWebView,
             decidePolicyFor navigationResponse: WKNavigationResponse
         ) async -> WKNavigationResponsePolicy {
+            guard let url = navigationResponse.response.url, policy.disposition(for: url) == .allowInternal else {
+                return .cancel
+            }
             guard let response = navigationResponse.response as? HTTPURLResponse else {
                 return .allow
             }

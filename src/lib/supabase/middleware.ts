@@ -1,3 +1,4 @@
+import { safeNativeAuthNextPath } from "@/components/auth/native-oauth-bridge";
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseConfig, isPreviewHost } from "@/lib/preview-session";
@@ -5,8 +6,8 @@ import { hasSupabaseConfig, isPreviewHost } from "@/lib/preview-session";
 export async function updateSession(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const isAppRoute = pathname === "/app" || pathname.startsWith("/app/");
-  const showCallbackError = pathname === "/login" && request.nextUrl.searchParams.get("error") === "auth_failed";
-  const isAuthForm = !showCallbackError && ["/login", "/signup", "/forgot-password"].includes(pathname);
+  const showCallbackError = pathname === "/login" && ["auth_failed", "recovery_failed"].includes(request.nextUrl.searchParams.get("error") ?? "");
+  const isAuthForm = !showCallbackError && ["/login", "/signup"].includes(pathname);
   const isPreview = isPreviewHost(request.headers.get("host"));
 
   if (!hasSupabaseConfig()) {
@@ -44,9 +45,10 @@ export async function updateSession(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   if ((!user && isAppRoute && !isPreview) || (user && isAuthForm)) {
-    const url = request.nextUrl.clone();
-    url.pathname = user ? "/app/dashboard" : "/login";
-    url.search = "";
+    const destination = user
+      ? safeNativeAuthNextPath(pathname === "/login" ? request.nextUrl.searchParams.get("redirect") : null)
+      : "/login";
+    const url = new URL(destination, request.url);
     if (!user) url.searchParams.set("redirect", pathname + search);
     const response = NextResponse.redirect(url);
     for (const cookie of supabaseResponse.cookies.getAll()) response.cookies.set(cookie);

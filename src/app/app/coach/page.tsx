@@ -1,4 +1,5 @@
 "use client";
+import { coachImageTypes, coachTextTypes, MAX_COACH_ATTACHMENT_BYTES } from "@/lib/coach/types";
 
 /**
  * Coach — agentic chat. Every action runs through /api/coach/turn (live
@@ -81,20 +82,10 @@ Formula check: $102g - 42g = 60g$ left after dinner.
 [Open nutrition detail](/app/nutrition)`;
 
 const MAX_ATTACHMENTS = 5;
-const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
-const SUPPORTED_TEXT_TYPES = new Set([
-  "text/plain",
-  "text/markdown",
-  "text/csv",
-  "text/html",
-  "application/json",
-  "message/rfc822",
-]);
-
 function attachmentKind(file: File): CoachAttachment["kind"] | null {
-  if (file.type.startsWith("image/")) return "image";
+  if (coachImageTypes.some(type => type === file.type)) return "image";
   if (file.type === "application/pdf") return "pdf";
-  if (SUPPORTED_TEXT_TYPES.has(file.type)) return "text";
+  if (coachTextTypes.some(type => type === file.type)) return "text";
   if (/\.(txt|md|csv|json|html|eml)$/i.test(file.name)) return "text";
   return null;
 }
@@ -104,7 +95,7 @@ async function readAttachment(file: File): Promise<CoachAttachment> {
   if (!kind) {
     throw new Error(`${file.name} is not supported yet. Use an image, PDF, email, CSV, Markdown, JSON, or text file.`);
   }
-  if (file.size > MAX_ATTACHMENT_BYTES) {
+  if (file.size > MAX_COACH_ATTACHMENT_BYTES) {
     throw new Error(`${file.name} is too large. Keep uploads under 10 MB for this coach turn.`);
   }
 
@@ -112,7 +103,7 @@ async function readAttachment(file: File): Promise<CoachAttachment> {
   const base = {
     id,
     name: file.name,
-    mediaType: file.type || (kind === "text" ? "text/plain" : "application/octet-stream"),
+    mediaType: kind === "text" && !coachTextTypes.some(type => type === file.type) ? "text/plain" : file.type,
     size: file.size,
     kind,
   };

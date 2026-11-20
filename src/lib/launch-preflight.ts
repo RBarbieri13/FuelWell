@@ -1,6 +1,8 @@
+import { createReleaseManifest } from "./release-manifest";
+import { resolveCoachProviderConfig } from "./coach/provider-client";
 import { existsSync } from "fs";
 import path from "path";
-import { version } from "../../package.json";
+import packageMetadata from "../../package.json";
 
 export type PreflightState = "pass" | "warn" | "fail";
 
@@ -16,8 +18,9 @@ export type PreflightCheck = {
 export type LaunchPreflight = {
   generatedAt: string;
   version: string;
+  deploymentBinding: "verified" | "unknown";
   previewReady: boolean;
-  productionReady: boolean;
+  configurationReady: boolean;
   checks: PreflightCheck[];
   routeChecks: Array<{ label: string; path: string; required: boolean }>;
 };
@@ -47,17 +50,19 @@ const routeChecks = [
 ];
 
 export function getLaunchPreflight(): LaunchPreflight {
-  const hasCoachProvider =
-    present(process.env.VERCEL_OIDC_TOKEN) ||
-    present(process.env.AI_GATEWAY_API_KEY) ||
-    (process.env.VERCEL_ENV !== "production" && present(process.env.ANTHROPIC_API_KEY));
+  let deploymentBinding: LaunchPreflight["deploymentBinding"] = "unknown";
+  try {
+    createReleaseManifest();
+    deploymentBinding = "verified";
+  } catch {
+    // An unbound local build can still serve preview and fixture tests.
+  }
+  const hasCoachProvider = Boolean(resolveCoachProviderConfig());
   const hasSupabase =
     present(process.env.NEXT_PUBLIC_SUPABASE_URL) &&
     present(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
-  const previewMode =
-    present(process.env.FUELWELL_PREVIEW_MODE) ||
-    present(process.env.NEXT_PUBLIC_FUELWELL_PREVIEW_MODE) ||
-    process.env.VERCEL_ENV === "preview";
+  const previewMode = process.env.VERCEL_ENV !== "production" &&
+    /^(1|true|yes|on)$/i.test(process.env.FUELWELL_PREVIEW_MODE ?? "");
   const hasBaseRls = migrationExists("20260611180000_base_schema.sql");
   const hasProfilePreferences = migrationExists("20260612120000_profiles_preferences_jsonb.sql");
   const hasCoachRls = migrationExists("20260611180100_coach_tables.sql");
@@ -93,7 +98,7 @@ export function getLaunchPreflight(): LaunchPreflight {
       id: "preview-mode",
       label: "Preview mode guard",
       detail: previewMode
-        ? "Preview mode is enabled or the deployment is a Vercel preview."
+        ? "A server-side preview flag is configured for a nonproduction environment."
         : "Preview mode flag is not explicit. Localhost still previews, but hosted review should set preview mode deliberately.",
       state: previewMode ? "pass" : "warn",
       requiredForPreview: true,
@@ -203,15 +208,16 @@ export function getLaunchPreflight(): LaunchPreflight {
   const previewReady = checks.every(
     (check) => !check.requiredForPreview || check.state !== "fail"
   );
-  const productionReady = checks.every(
+  const configurationReady = checks.every(
     (check) => !check.requiredForProduction || check.state === "pass"
   );
 
   return {
     generatedAt: new Date().toISOString(),
-    version,
+    version: packageMetadata.version,
+    deploymentBinding,
     previewReady,
-    productionReady,
+    configurationReady,
     checks,
     routeChecks,
   };

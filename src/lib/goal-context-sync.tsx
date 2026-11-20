@@ -1,7 +1,8 @@
 "use client";
 
 import { usePreviewIdentity } from "@/components/auth/preview-identity";
-import { useEffect } from "react";
+import { observeCalendarDay } from "@/lib/calendar-day";
+import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { hasSupabaseConfig } from "@/lib/preview-session";
 import {
@@ -106,6 +107,8 @@ async function responseJson<T>(response: Response): Promise<T> {
 }
 
 export function GoalContextSync() {
+  const [calendarGeneration, setCalendarGeneration] = useState(0);
+  useEffect(() => observeCalendarDay(() => setCalendarGeneration((value) => value + 1)), []);
   const preview = usePreviewIdentity();
   const { persistenceError } = useGoalContextStore();
 
@@ -139,7 +142,7 @@ export function GoalContextSync() {
         saveGoalPlan: async (goalPlan) => {
           const response = await fetch("/api/user-state/goal-context", {
             method: "PUT",
-            headers: { "content-type": "application/json" },
+            headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
             body: JSON.stringify({ goalPlan, expectedUserId: userId }),
           });
           const document = await responseJson<{ goalPlan: GoalPlan; userId: string }>(response);
@@ -149,7 +152,7 @@ export function GoalContextSync() {
         saveIntegrationSummary: async (integrationSummary) => {
           const response = await fetch("/api/user-state/goal-context", {
             method: "PUT",
-            headers: { "content-type": "application/json" },
+            headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
             body: JSON.stringify({ integrationSummary, expectedUserId: userId }),
           });
           const document = await responseJson<{
@@ -201,7 +204,7 @@ export function GoalContextSync() {
       unsubscribe();
       configureSignedOutGoalContext();
     };
-  }, [preview]);
+  }, [preview, calendarGeneration]);
 
   if (!persistenceError) return null;
   return (

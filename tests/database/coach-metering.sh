@@ -61,6 +61,12 @@ DECLARE
   outsider uuid := '00000000-0000-4000-8000-000000000013';
 BEGIN
   SELECT * INTO STRICT hold FROM public.coach_usage_reservations WHERE model='fixture';
+  IF public.coach_check_photo_network(outsider,repeat('a',64)) <> 'ineligible'
+    OR public.coach_check_photo_network(hold.user_id,repeat('a',64)) <> 'allowed'
+    OR public.coach_check_photo_network(hold.user_id,repeat('a',64)) <> 'allowed'
+    OR public.coach_check_photo_network(hold.user_id,repeat('a',64)) <> 'allowed'
+    OR public.coach_check_photo_network(hold.user_id,repeat('a',64)) <> 'rate'
+    THEN RAISE EXCEPTION 'Photo network quota failed'; END IF;
   IF public.coach_reserve_usage(gen_random_uuid(),outsider,'chat','fixture',100,0,10) <> 'ineligible'
     OR public.coach_reserve_usage(gen_random_uuid(),hold.user_id,'chat','unknown',100,0,10) <> 'unavailable'
     OR public.coach_reserve_usage(gen_random_uuid(),hold.user_id,'chat','fixture',100,1,10) <> 'unavailable'

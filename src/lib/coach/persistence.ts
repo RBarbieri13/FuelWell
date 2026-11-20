@@ -1,18 +1,14 @@
+import { goalPlanSchema } from "@/lib/goal-target-policy";
 import { createCoachServiceClient } from "./service-client";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Buffer } from "buffer";
-import type { ArtifactSpec, CoachAttachment, CoachMutation } from "./types";
+import type { ArtifactSpec, CoachAttachment } from "./types";
 import {
   buildCoachKnowledgeFromProfile,
   type CoachKnowledgeBase,
   type CoachProfileKnowledgeInput,
 } from "@/lib/coach/knowledge";
-import type { DailyGoalContext, GoalPlan, IntegrationDailySummary } from "@/lib/goal-context";
-import { deleteDayMeal, saveMeal } from "@/lib/day-log-repository";
-import { deleteWorkoutEntry, saveWorkoutEntry } from "@/lib/workout-log-repository";
-import { replaceGroceryList } from "@/lib/grocery-repository";
-import { normalizeGroceryInput } from "@/lib/grocery-normalization";
-import { saveBodyLogEntry } from "@/lib/body-log-repository";
+import type { GoalPlan, IntegrationDailySummary } from "@/lib/goal-context";
 import { mergeOwnProfilePreferences } from "@/lib/authenticated-storage-repository";
 
 /**
@@ -300,10 +296,18 @@ export async function mergeProfilePreferences(
 
 export async function insertSupabaseAudit(
   _supabase: SupabaseClient,
-  row: { userId: string; tool: string; args: unknown; resultSummary: string }
+  row: { userId: string; tool: string; args: unknown; resultSummary: string; correlationId: string }
 ): Promise<void> {
+  if (row.tool === "provider_incident") {
+    const { error } = await createCoachServiceClient().rpc("queue_coach_incident", {
+      p_owner: row.userId, p_trace: row.correlationId, p_incident: row.args,
+    });
+    if (error) throw new Error("Unable to queue provider telemetry.");
+    return;
+  }
   const { error } = await createCoachServiceClient().from("coach_audit").insert({
     user_id: row.userId,
+    correlation_id: row.correlationId,
     tool: row.tool,
     args_jsonb: row.args ?? {},
     result_summary: row.resultSummary,
@@ -311,173 +315,19 @@ export async function insertSupabaseAudit(
   if (error) throw new Error("Unable to record Coach activity.");
 }
 
-function goalPlanRow(userId: string, plan: GoalPlan) {
-  return {
-    id: plan.id.startsWith("goal-default") ? undefined : plan.id,
-    user_id: userId,
-    primary_goal: plan.primaryGoal,
-    goal_reason: plan.goalReason,
-    target_weight_kg: plan.targetWeightKg,
-    weekly_rate_kg: plan.weeklyRateKg,
-    protein_strategy: plan.proteinStrategy,
-    training_priority: plan.trainingPriority,
-    calorie_floor: plan.calorieFloor,
-    calorie_ceiling: plan.calorieCeiling,
-    macro_targets: plan.macroTargets,
-    adaptation_policy: plan.adaptationPolicy,
-    status: plan.status,
-    updated_at: plan.updatedAt,
-  };
-}
-
 export async function persistGoalPlan(
-  supabase: SupabaseClient,
-  userId: string,
-  plan: GoalPlan,
-  reason: string,
-): Promise<void> {
-  const row = goalPlanRow(userId, plan);
-  const { data, error } = await supabase
-    .from("goal_plans")
-    .upsert(row, { onConflict: "id" })
-    .select("id")
-    .single();
-  if (error) {
-    throw new Error(`Unable to save goal plan: ${error.message}`);
-  }
-  const { error: eventError } = await supabase.from("goal_events").insert({
-    user_id: userId,
-    goal_plan_id: data?.id ?? null,
-    event_type: "updated",
-    reason,
-    after_jsonb: plan,
+  supabase: SupabaseClient, userId: string, plan: GoalPlan, reason: string, key: string = crypto.randomUUID(),
+): Promise<GoalPlan> {
+  const { data, error } = await supabase.rpc("save_goal_with_history", {
+    p_owner: userId, p_goal: goalPlanSchema.parse(plan), p_reason: reason, p_key: key,
   });
-  if (eventError) throw new Error(`Unable to save goal history: ${eventError.message}`);
+  if (error || !data) throw new Error("Unable to save the goal and its history.");
+  return { ...plan, id: data };
 }
 
 export async function persistIntegrationSummary(
-  supabase: SupabaseClient,
-  userId: string,
-  summary: IntegrationDailySummary,
+  supabase: SupabaseClient, userId: string, summary: IntegrationDailySummary,
 ): Promise<void> {
-  const { data: account, error: accountError } = await supabase
-    .from("connected_accounts")
-    .upsert(
-      {
-        user_id: userId,
-        provider: summary.provider,
-        status: summary.status,
-        metadata_jsonb: { sourceLabel: summary.sourceLabel, note: summary.note },
-        last_sync_at: summary.lastSyncAt,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id,provider" },
-    )
-    .select("id")
-    .single();
-  if (accountError) {
-    throw new Error(`Unable to save connected account: ${accountError.message}`);
-  }
-  const { error } = await supabase.from("integration_daily_summaries").upsert(
-    {
-      user_id: userId,
-      connected_account_id: account?.id ?? null,
-      provider: summary.provider,
-      summary_date: summary.date,
-      steps: summary.steps,
-      active_calories: summary.activeCalories,
-      sleep_hours: summary.sleepHours,
-      stress_level: summary.stressLevel,
-      body_battery: summary.bodyBattery,
-      recovery_label: summary.recoveryLabel,
-      workout_planned: summary.workoutPlanned,
-      confidence_jsonb: { status: summary.status },
-      raw_jsonb: summary,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "user_id,provider,summary_date" },
-  );
-  if (error) throw new Error(`Unable to save integration summary: ${error.message}`);
-}
-
-export async function persistDailyGoalContext(
-  supabase: SupabaseClient,
-  userId: string,
-  context: DailyGoalContext,
-): Promise<void> {
-  const { error } = await supabase.from("daily_goal_contexts").upsert(
-    {
-      user_id: userId,
-      goal_plan_id: context.goalPlan.id.startsWith("goal-default") ? null : context.goalPlan.id,
-      context_date: context.date,
-      targets_jsonb: context.targets,
-      totals_jsonb: context.totals,
-      remaining_jsonb: context.remaining,
-      data_sources: context.dataSources,
-      guidance_jsonb: context.guidance,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "user_id,context_date" },
-  );
-  if (error) throw new Error(`Unable to save daily goal context: ${error.message}`);
-}
-
-export async function persistCoachMutations(
-  supabase: SupabaseClient,
-  userId: string,
-  mutations: CoachMutation[],
-  context?: DailyGoalContext,
-): Promise<void> {
-  const date = context?.date ?? new Date().toISOString().slice(0, 10);
-  for (const mutation of mutations) {
-    if (mutation.kind === "add_meal" || mutation.kind === "update_meal") {
-      await saveMeal(supabase, userId, date, mutation.meal);
-    }
-    if (mutation.kind === "remove_meal") {
-      await deleteDayMeal(supabase, userId, date, mutation.mealId);
-    }
-    if (mutation.kind === "add_workout") {
-      await saveWorkoutEntry(supabase, userId, date, mutation.workout);
-    }
-    if (mutation.kind === "remove_workout") {
-      await deleteWorkoutEntry(supabase, userId, date, mutation.workoutId);
-    }
-    if (mutation.kind === "set_grocery") {
-      await replaceGroceryList(
-        supabase,
-        userId,
-        date,
-        mutation.items.map((item) => {
-          const normalized = normalizeGroceryInput(item.name, item.quantity);
-          const amount = normalized.quantity ?? "1 item";
-          return {
-            id: item.id,
-            name: normalized.name,
-            amount,
-            quantity: amount,
-            category: "Other" as const,
-            source: "Coach",
-            checked: item.checked,
-          };
-        }),
-      );
-    }
-    if (mutation.kind === "add_body_log") {
-      await saveBodyLogEntry(
-        supabase,
-        userId,
-        crypto.randomUUID(),
-        mutation.entry,
-      );
-    }
-    if (mutation.kind === "set_goal_plan") {
-      await persistGoalPlan(supabase, userId, mutation.plan, "Coach goal tool update");
-    }
-    if (mutation.kind === "set_integration_summary") {
-      await persistIntegrationSummary(supabase, userId, mutation.summary);
-    }
-  }
-  if (context) {
-    await persistDailyGoalContext(supabase, userId, context);
-  }
+  const { error } = await supabase.rpc("save_integration_with_summary", { p_owner: userId, p_summary: summary });
+  if (error) throw new Error("Unable to save the connected account and its daily summary.");
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { deviceTimeZone, observeCalendarDay } from "@/lib/calendar-day";
+
 import { EXPECTED_OWNER_HEADER } from "@/lib/request-owner";
 
 import { useEffect, useSyncExternalStore } from "react";
@@ -34,7 +36,8 @@ type BodyLogResponse = {
   error?: string;
 };
 
-const date = todayIsoDate();
+let date = todayIsoDate();
+let zone = deviceTimeZone();
 const listeners = new Set<() => void>();
 const EMPTY: BodyLogEntry[] = [];
 let initialized = false;
@@ -89,8 +92,8 @@ function setEntries(entries: BodyLogEntry[], persistence: Partial<BodyLogPersist
   emit({ entries, persistence: { ...snapshot.persistence, ...persistence } });
 }
 
-export function resetBodyLogForIdentity(identity: IdentityScope) {
-  if (identityKey(activeIdentity) === identityKey(identity)) return;
+export function resetBodyLogForIdentity(identity: IdentityScope | null, force = false) {
+  if (!force && identityKey(activeIdentity) === identityKey(identity)) return;
   activeIdentity = identity;
   identityGeneration += 1;
   initialized = false;
@@ -101,7 +104,8 @@ export function resetBodyLogForIdentity(identity: IdentityScope) {
   setEntries([], {
     mode: "unknown",
     status: "idle",
-    userId: identity.mode === "authenticated" ? identity.userId : null,
+    userId: identity?.mode === "authenticated" ? identity.userId : null,
+    date,
     error: null,
   });
 }
@@ -149,9 +153,16 @@ async function readResponse(response: Response): Promise<BodyLogResponse> {
   return body as BodyLogResponse;
 }
 
-export async function initializeBodyLog(): Promise<boolean> {
+export async function initializeBodyLog(refresh = false): Promise<boolean> {
+  const nextDate = todayIsoDate();
+  const nextZone = deviceTimeZone();
+  if (date !== nextDate || zone !== nextZone) {
+    date = nextDate;
+    zone = nextZone;
+    resetBodyLogForIdentity(activeIdentity, true);
+  }
   const requestKey = identityKey(activeIdentity);
-  if (initialized && initializedIdentityKey === requestKey) return true;
+  if (!refresh && initialized && initializedIdentityKey === requestKey) return true;
   if (initializePromise && initializePromiseKey === requestKey) return initializePromise;
   setEntries(snapshot.entries, { status: "loading", error: null });
   const requestGeneration = identityGeneration;
@@ -296,6 +307,7 @@ export function getBodyLogSnapshot() {
 export function useBodyLog() {
   useEffect(() => {
     void initializeBodyLog();
+    return observeCalendarDay(() => { void initializeBodyLog(); });
   }, []);
   const current = useSyncExternalStore(subscribe, () => snapshot, () => serverSnapshot);
   return {

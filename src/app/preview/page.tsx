@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { version } from "../../../package.json";
+import packageMetadata from "../../../package.json";
 import { getLaunchPreflight } from "@/lib/launch-preflight";
 import { RouteHealthConsole } from "@/components/preview/route-health-console";
 import { Logo } from "@/components/ui/logo";
@@ -30,7 +30,7 @@ const previewLinks = [
   { label: "Progress", href: "/app/progress" },
 ];
 
-const APP_VERSION = version;
+const APP_VERSION = packageMetadata.version;
 
 // Shared chip shape: 44px on touch, tightened once a pointer is available.
 // The focus ring carries a dark offset so it reads as a halo on the near-black

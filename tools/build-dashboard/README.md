@@ -1,94 +1,17 @@
-# FuelWell — Build Status Dashboard
+# FuelWell build dashboard
 
-A live, bird's-eye view of where the FuelWell build is against
-[`docs/MASTER-PLAN.md`](../../docs/MASTER-PLAN.md), reconciled with real git
-history. Built for Robert + Max to see, at a glance: every phase, what's done,
-what's in flight, what's left, the last completed work, and any gaps where the
-plan and the code disagree.
+This separate Next.js app reads branch commits and optional phase-plan contents through the GitHub API. The project owner supplies a server-side installation token or fine-grained read-only token restricted to the selected repository’s contents. Authenticated dashboard viewers can see file names, commit summaries and the committed session digest. Review the digest before publishing an update.
 
-It is a **separate, self-contained Next.js app** (its own `package.json` /
-`node_modules`) that lives inside the repo but deploys as its **own Vercel
-project**. It does not touch the marketing site or the iOS app.
+## Local setup
 
-## What it shows
+Run `npm ci` and `npm run dev` in `tools/build-dashboard`, then visit localhost:4317. Configure the dashboard server environment before starting it.
 
-- **Bird's-eye board** — all 10 phases (0 → 7) with a status each:
-  `Complete` · `In progress` · `Gap — verify` · `Not started`, plus an overall
-  % and the current frontier phase.
-- **Last completed work** — the newest commit (subject, PR #, diffstat, files,
-  GitHub links) **and** a prose narrative from your most recent Claude Code
-  session.
-- **Drill-down** — expand any phase for its goal, plan deliverables (with the
-  plan's own ✅/⏳ marks), gate criteria, and the commits/PRs mapped to it.
-  Deep-link per phase at `/phase/<id>`.
-- **Honesty banners** — flags when the plan's prose is stale vs. git, and when
-  a past phase shipped with **no completion evidence** (e.g. Phase 0.6, which
-  git shows was skipped).
+| Variable | Owner and scope | Default and behavior |
+| --- | --- | --- |
+| `DASHBOARD_PASSWORD` | Dashboard owner, server secret | Unset denies access to every route. Set a unique password and serve hosted access over HTTPS. |
+| `DASHBOARD_USER` | Dashboard owner, server | Defaults to `fuelwell`. |
+| `GITHUB_TOKEN` | GitHub integration owner, server secret | Unset disables repository reads. Grant Contents read on the selected repository. Replace an expiring installation token through the integration’s existing renewal mechanism. |
+| `FW_REPO_OWNER`, `FW_REPO_NAME`, `FW_REPO_BRANCH` | Project owner, server | Default to `RBarbieri13`, `FuelWell` and `main`. |
+| `FW_PLAN_PATH` | Project owner, server | Optional repository-relative Markdown file on the watched branch. Use headings such as `### Phase 1 — Foundation`. Unset shows commit history without phase calculations. |
 
-## How "where we are" is computed
-
-| Source of truth | Used for |
-|---|---|
-| `docs/MASTER-PLAN.md` (fetched live from GitHub) | the phase skeleton: titles, goals, deliverables, gates |
-| Git commits on the watched branch (GitHub API) | live progress — commits are mapped to phases |
-| `data/status-overrides.json` | manual corrections when inference is wrong |
-| `data/session-digest.json` | the "what we last worked on" narrative |
-
-**Commit → phase mapping.** A commit whose subject says `Phase N` maps there
-explicitly. Untagged commits inherit the phase of the most recent tagged commit
-before them (the build is sequential) and are labelled `inferred` in the UI.
-
-**Status inference.** A past phase with commit/checklist evidence is `Complete`;
-the highest phase with commits is `In progress`; a *past* phase with **no**
-evidence is flagged `Gap — verify` rather than rubber-stamped. Override any of
-this in `data/status-overrides.json`:
-
-```json
-{ "0.6": { "status": "complete", "note": "Prototype done in Claude Design." } }
-```
-
-Data is read live from the **public** GitHub repo, so no secret is required.
-
-## Develop
-
-```bash
-cd tools/build-dashboard
-npm install
-npm run dev        # http://localhost:4317
-```
-
-## Refresh the session narrative
-
-The narrative comes from your local Claude Code transcripts (which never leave
-your Mac). Regenerate it, then commit the result so Vercel picks it up:
-
-```bash
-npm run digest                       # newest session for this repo
-npm run digest -- path/to.jsonl      # or a specific transcript
-git add data/session-digest.json && git commit -m "Refresh session digest"
-```
-
-## Configuration (env)
-
-All optional — sensible defaults watch `RBarbieri13/FuelWell@main`.
-
-| Env var | Default | Purpose |
-|---|---|---|
-| `FW_REPO_OWNER` / `FW_REPO_NAME` | `RBarbieri13` / `FuelWell` | repo to watch |
-| `FW_REPO_BRANCH` | `main` | branch to watch |
-| `FW_PLAN_PATH` | `docs/MASTER-PLAN.md` | plan file to parse |
-| `GITHUB_TOKEN` | — | raises the GitHub API rate limit (public repo works without it) |
-| `DASHBOARD_PASSWORD` | — | when set, Basic-Auth-locks the whole site |
-| `DASHBOARD_USER` | `fuelwell` | Basic Auth username |
-
-## Deploy
-
-Deploys as its own Vercel project with **root directory** =
-`tools/build-dashboard`. To lock it after first deploy:
-
-```bash
-vercel env add DASHBOARD_PASSWORD production   # then redeploy
-```
-
-Pages use ISR (`revalidate = 60s`), so a reload reflects new commits within a
-minute without redeploying.
+Hosted deployments use a separate Vercel project whose root is `tools/build-dashboard`. Pages render per authorized request. The GitHub data cache uses a 60-second interval. Deliberately review which staff may see the project before issuing credentials. Verify authorized and anonymous requests on the private integration once the repository owner approves its use.

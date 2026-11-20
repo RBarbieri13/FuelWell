@@ -149,6 +149,7 @@ export function SignupForm({
           </Label>
           <Input
             id="firstName"
+            maxLength={100}
             type="text"
             placeholder="First name"
             value={firstName}
@@ -164,6 +165,7 @@ export function SignupForm({
           </Label>
           <Input
             id="lastName"
+            maxLength={100}
             type="text"
             placeholder="Last name"
             value={lastName}
@@ -182,6 +184,7 @@ export function SignupForm({
         </Label>
         <Input
           id="email"
+          maxLength={254}
           type="email"
           placeholder="you@example.com"
           value={email}

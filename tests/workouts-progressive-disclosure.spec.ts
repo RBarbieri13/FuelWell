@@ -1,3 +1,4 @@
+import { expectUpperStrengthResults } from "./helpers/workout-results";
 import { expect, test } from "@playwright/test";
 import { authenticateCandidate } from "./helpers/authenticate";
 
@@ -23,8 +24,7 @@ test("Workouts: keeps the library secondary while preserving its controls", asyn
   await expect(libraryHeading).toBeFocused();
   await page.getByRole("button", { name: "Upper", exact: true }).click();
   await page.getByRole("button", { name: "Strength", exact: true }).click();
-  await expect(page.getByText("Upper push base")).toBeVisible();
-  await expect(page.getByRole("link", { name: /Upper push base/i }).first()).toBeVisible();
+  await expectUpperStrengthResults(page);
 });
 
 test("Workouts: opens the library for a direct filtered URL", async ({ page }) => {
@@ -36,7 +36,7 @@ test("Workouts: opens the library for a direct filtered URL", async ({ page }) =
     "aria-expanded",
     "true"
   );
-  await expect(page.getByText("Upper push base")).toBeVisible();
+  await expectUpperStrengthResults(page);
 });
 
 for (const width of [320, 375, 390, 430]) {

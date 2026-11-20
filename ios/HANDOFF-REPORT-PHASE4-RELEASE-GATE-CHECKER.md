@@ -26,7 +26,7 @@ This Phase 4 slice adds a single release-gate command that classifies the curren
 
 ## Remaining Phase 4 Work
 
-- Apply `ios/supabase/migrations/202605240001_phase2_architecture.sql` to staging.
+- For the historical native schema, use only a separate native test database. See [migration targets](supabase/archive/README.md).
 - Add `FUELWELL_SUPABASE_SERVICE_ROLE_KEY` to `~/.fuelwell/supabase-staging.env` locally.
 - Rerun `tools/supabase/kill-switch-drill.sh drill`.
 - Connect a physical iPhone and attach Instruments values.

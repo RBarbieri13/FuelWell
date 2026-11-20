@@ -51,6 +51,7 @@ describe("meal plan persistence store", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ signedIn: false, days: [] })));
     const store = await import("@/lib/use-meal-plan");
 
+    store.resetMealPlanForIdentity({ mode: "preview" });
     await store.initializeMealPlan();
     const weekStart = store.getMealPlanSnapshot().persistence.weekStart;
     expect(storage.getItem(`fuelwell-meal-plan-preview-v2:${weekStart}`)).not.toBeNull();

@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { hasSupabaseConfig, isPreviewHost } from "@/lib/preview-session";
 import { createClient } from "@/lib/supabase/server";
 
-export const resolveAppIdentity = cache(async () => {
+export const readAppIdentity = cache(async () => {
   if (hasSupabaseConfig()) {
     const supabase = await createClient();
     const { data: { user }, error } = await supabase.auth.getUser();
@@ -12,5 +12,11 @@ export const resolveAppIdentity = cache(async () => {
     if (error && error.name !== "AuthSessionMissingError") throw error;
   }
   if (isPreviewHost((await headers()).get("host"))) return { mode: "preview" } as const;
-  redirect("/login");
+  return { mode: "anonymous" } as const;
 });
+
+export async function resolveAppIdentity() {
+  const identity = await readAppIdentity();
+  if (identity.mode === "anonymous") redirect("/login");
+  return identity;
+}

@@ -31,6 +31,10 @@ final class FuelWellShellRoutingTests: XCTestCase {
         let policy = try makePolicy()
 
         XCTAssertEqual(policy.disposition(for: try url("https://www.apple.com/")), .openExternal)
+        XCTAssertEqual(policy.disposition(for: try url("about:blank")), .allowInternal)
+        XCTAssertEqual(policy.disposition(for: try url("about:config")), .cancel)
+        XCTAssertEqual(policy.disposition(for: try url("file:///tmp/fixture")), .cancel)
+        XCTAssertEqual(policy.disposition(for: try url("fuelwell-test://app/second")), .cancel)
         XCTAssertEqual(policy.disposition(for: try url("mailto:support@fuelwell.app")), .openExternal)
     }
 

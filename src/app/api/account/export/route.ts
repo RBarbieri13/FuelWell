@@ -1,3 +1,4 @@
+import { exportCoachObjects } from "@/app/api/account/objects";
 import { createClient } from "@/lib/supabase/server";
 import { hasSupabaseConfig } from "@/lib/preview-session";
 import {
@@ -22,27 +23,23 @@ export async function GET() {
 
   try {
     const basePayload = await buildAccountExportPayload(supabase, user);
-    const { data: mealPlans, error: mealPlansError } = await supabase
-      .from("user_weekly_meal_plans")
-      .select("*")
-      .eq("user_id", user.id);
-    if (mealPlansError) {
-      throw new Error(`Failed to export user_weekly_meal_plans: ${mealPlansError.message}`);
+    const [attachments, extra] = await Promise.all([
+      exportCoachObjects(supabase, user.id), supabase.rpc("own_additional_export_records"),
+    ]);
+    if (extra.error || !extra.data || !Array.isArray(extra.data.coach_workout_drafts)) {
+      throw new Error("Additional account records unavailable.");
     }
     const payload = {
-      ...basePayload,
-      tables: {
-        ...basePayload.tables,
-        user_weekly_meal_plans: mealPlans ?? [],
-      },
+      ...basePayload, tables: { ...basePayload.tables, ...extra.data },
+      attachments, attachmentLinkLifetimeSeconds: 3600,
     };
     return new Response(JSON.stringify(payload, null, 2), {
       status: 200,
       headers: createExportHeaders(),
     });
-  } catch (error) {
+  } catch {
     return createJsonError(
-      error instanceof Error ? error.message : "Account export failed.",
+      "The full export could not be prepared. Please try again.",
       500,
     );
   }

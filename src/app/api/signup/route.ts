@@ -1,92 +1,73 @@
-import { NextRequest, NextResponse } from "next/server";
+import { createHmac } from "node:crypto";
+import { isIP } from "node:net";
 import { z } from "zod";
+import { readBoundedJson } from "@/lib/bounded-json";
 import { sendFoundersWelcomeEmail } from "@/lib/email";
-import { getSupabaseMarketingClient } from "@/lib/supabase-marketing";
+import { createServiceClient } from "@/lib/supabase/service";
 
-type SignupSource = "signup" | "founders-100";
-
-const signupBody = z.object({
+const signupBody = z.strictObject({
   email: z.string().trim().toLowerCase().max(254).regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/),
-  name: z.string().nullish(),
-  firstName: z.string().nullish(),
-  lastName: z.string().nullish(),
-  source: z.string().nullish(),
+  name: z.string().trim().max(201).nullish(),
+  firstName: z.string().trim().max(100).nullish(),
+  lastName: z.string().trim().max(100).nullish(),
+  source: z.enum(["signup", "founders-100"]).nullish(),
 });
 
-function normalizeSource(source: string | undefined | null): SignupSource {
-  return source === "founders-100" ? "founders-100" : "signup";
+function callerAddress(request: Request): string {
+  // Only trust the address stamped by the hosting platform. Other deployments
+  // share one caller bucket until a trusted ingress is configured.
+  const value = process.env.VERCEL === "1"
+    ? request.headers.get("x-vercel-forwarded-for")
+    : process.env.FLY_APP_NAME ? request.headers.get("fly-client-ip") : null;
+  const address = value?.split(",")[0].trim();
+  return address && isIP(address) ? address : "shared";
 }
 
-export async function POST(request: NextRequest) {
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-  }
-
-  const parsed = signupBody.safeParse(body);
+export async function POST(request: Request) {
+  const raw = await readBoundedJson(request, 4096).catch(() => null);
+  const parsed = signupBody.safeParse(raw);
   if (!parsed.success) {
-    return NextResponse.json({ error: "A valid email and signup details are required." }, { status: 400 });
+    return Response.json({ error: "A valid email and signup details are required." }, { status: 400 });
   }
-  const { name, firstName, lastName, email: trimmedEmail, source } = parsed.data;
-
-  const trimmedFirstName = firstName?.trim() || null;
-  const trimmedLastName = lastName?.trim() || null;
-  const trimmedName =
-    name?.trim() ||
-    [trimmedFirstName, trimmedLastName].filter(Boolean).join(" ") ||
-    null;
-  const normalizedSource = normalizeSource(source);
-  const supabase = getSupabaseMarketingClient();
-
-  const { error: signupError } = await supabase
-    .from("signups")
-    .insert({
-      email: trimmedEmail,
-      name: trimmedName,
-      tier: "pro",
-      billing_period: "monthly",
-      source_page: normalizedSource,
+  const { email, name, firstName, lastName, source } = parsed.data;
+  try {
+    const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!secret) throw new Error("Missing server configuration");
+    const hash = (scope: string, value: string) => createHmac("sha256", secret).update(scope + ":" + value).digest("hex");
+    const supabase = createServiceClient();
+    const { data, error } = await supabase.rpc("capture_marketing_signup", {
+      signup_email: email,
+      signup_name: name || [firstName, lastName].filter(Boolean).join(" ") || null,
+      signup_source: source ?? "signup",
+      caller_hash: hash("caller", callerAddress(request)),
+      recipient_hash: hash("recipient", email),
     });
-
-  if (signupError && signupError.code !== "23505") {
-    console.error("Supabase marketing_signups upsert error:", signupError);
-    return NextResponse.json(
-      { error: "Something went wrong. Please try again." },
-      { status: 500 },
-    );
+    if (error || typeof data?.limited !== "boolean") throw new Error("Signup capture failed");
+    if (data.limited) {
+      const retry = 3600 - Math.floor(Date.now() / 1000) % 3600;
+      return Response.json({ error: "Too many signup requests. Please try again later." },
+        { status: 429, headers: { "Retry-After": String(retry) } });
+    }
+    if (data.delivery_id) {
+      const deliveryId = String(data.delivery_id);
+      let state = "accepted";
+      try {
+        await sendFoundersWelcomeEmail({ email, deliveryId });
+      } catch {
+        state = "failed";
+      }
+      // An unavailable ledger leaves the job pending for operator reconciliation.
+      // The signup is already durable; retrying the public form cannot resend.
+      try {
+        const { error: updateError } = await supabase.from("founders_welcome_deliveries")
+          .update({ state, updated_at: new Date().toISOString() }).eq("id", deliveryId);
+        if (updateError) console.error("Could not record Founders welcome outcome.");
+      } catch {
+        console.error("Could not record Founders welcome outcome.");
+      }
+    }
+    return Response.json({ success: true });
+  } catch {
+    return Response.json({ error: "Signup is temporarily unavailable. Please try again." }, { status: 503 });
   }
-
-  if (normalizedSource === "founders-100") {
-    const { error: foundersError } = await supabase
-      .from("founders_100")
-      .insert({
-        email: trimmedEmail,
-        name: trimmedName,
-        tier: "pro",
-        billing_period: "monthly",
-      });
-
-    // Only the request that claimed this email should send the welcome message.
-    if (foundersError?.code === "23505") {
-      return NextResponse.json({ success: true });
-    }
-
-    if (foundersError) {
-      console.error("Supabase founders_100 upsert error:", foundersError);
-      return NextResponse.json(
-        { error: "Something went wrong. Please try again." },
-        { status: 500 },
-      );
-    }
-
-    try {
-      await sendFoundersWelcomeEmail({ email: trimmedEmail });
-    } catch (emailError) {
-      console.error("Failed to send Founders 100 welcome email:", emailError);
-    }
-  }
-
-  return NextResponse.json({ success: true });
 }

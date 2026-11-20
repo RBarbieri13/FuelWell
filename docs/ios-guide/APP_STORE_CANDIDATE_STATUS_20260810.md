@@ -1,5 +1,7 @@
 # FuelWell App Store Candidate Status
 
+> Historical snapshot. Use the [current release index](../RELEASE-RUNBOOK.md) for operational decisions.
+
 Date: 2026-08-10
 
 ## Current state

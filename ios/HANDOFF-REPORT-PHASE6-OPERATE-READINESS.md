@@ -40,4 +40,4 @@ This PR begins Phase 6 as one larger operations bundle. It gives Robert and Max 
 
 - Configure Sentry alert rules in the Sentry dashboard.
 - Recreate the PostHog dashboard from the JSON definition when PostHog project access is ready.
-- Apply the Phase 2 Supabase migration to staging and add a service-role key before running the full monthly kill-switch drill.
+- For the historical native schema, use only a separate native test database. See [migration targets](supabase/archive/README.md).

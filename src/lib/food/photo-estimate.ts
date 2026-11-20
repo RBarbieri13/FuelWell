@@ -5,13 +5,12 @@ import {
   providerModelCandidates,
   resolveCoachProviderConfig,
 } from "@/lib/coach/provider-client";
-import { MeteringError, meteredProviderCall } from "@/lib/coach/paid-usage";
+import { MeteringError, meteredProviderCall, providerAttemptIds } from "@/lib/coach/paid-usage";
 
 export type PhotoEstimateCandidate = {
   name: string;
   portionLabel: string;
   totals: MacroTotals;
-  confidence: number;
   source: "vision_model" | "description_search";
   sourceNote: string;
 };
@@ -37,12 +36,11 @@ function candidateFromName(name: string, source: PhotoEstimateCandidate["source"
       carbs: Math.round(food.per100.carbs * f),
       fat: Math.round(food.per100.fat * f),
     },
-    confidence: source === "vision_model" ? 0.68 : 0.52,
     source,
     sourceNote:
       source === "vision_model"
-        ? "AI photo estimate. Review before saving; no meal is auto-logged."
-        : "Draft from your description. Review before saving; no meal is auto-logged.",
+        ? "The photo suggests this food. Nutrition uses a FuelWell database serving. Check the assumed portion."
+        : "Your description suggests this food. Nutrition uses a FuelWell database serving. Check the assumed portion.",
   };
 }
 
@@ -65,7 +63,7 @@ export function estimateFromDescription(description: string): PhotoEstimateCandi
 export async function estimateFromImage(input: {
   dataUrl: string;
   description?: string;
-}, userId: string): Promise<PhotoEstimateResult> {
+}, userId: string, requestKey: string | null = null): Promise<PhotoEstimateResult> {
   const enabled = process.env.PHOTO_LOGGING_ENABLED === "true";
   if (!enabled) {
     return {
@@ -104,6 +102,7 @@ export async function estimateFromImage(input: {
     process.env.PHOTO_LOGGING_MODEL ?? "claude-haiku-4-5",
   );
   let message: Awaited<ReturnType<typeof anthropic.messages.create>> | null = null;
+  const nextAttemptId = providerAttemptIds(userId, "photo", requestKey);
   for (const model of models) {
     try {
       const result = await meteredProviderCall(userId, "photo", model, 500, 0, (requestOptions) => anthropic.messages.create({
@@ -128,7 +127,7 @@ export async function estimateFromImage(input: {
             ],
           },
         ],
-      }, requestOptions));
+      }, requestOptions), nextAttemptId());
       message = result.message;
       break;
     } catch (error) {
@@ -149,7 +148,7 @@ export async function estimateFromImage(input: {
   let names: string[] = [];
   try {
     const parsed = JSON.parse(text) as { foods?: string[] };
-    names = Array.isArray(parsed.foods) ? parsed.foods.slice(0, 4) : [];
+    names = Array.isArray(parsed.foods) ? parsed.foods.filter((food): food is string => typeof food === "string" && food.length <= 200).slice(0, 4) : [];
   } catch {
     names = [];
   }

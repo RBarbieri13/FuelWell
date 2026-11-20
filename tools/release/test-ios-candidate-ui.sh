@@ -74,6 +74,7 @@ deployment_id="$(read_manifest '.vercelDeploymentId' 'vercelDeploymentId')"
 deployment_url="$(read_manifest '.deploymentUrl | rtrimstr("/")' 'deploymentUrl')"
 environment="$(read_manifest '.environment' 'environment')"
 
+[[ "${schema_version}" == "1" ]] || fail "the native shell requires release manifest schema 1"
 [[ "${manifest_git_sha}" == "${expected_git_sha}" ]] || \
   fail "candidate Git SHA ${manifest_git_sha} does not match expected ${expected_git_sha}"
 [[ "${deployment_id}" == "${expected_deployment_id}" ]] || \
@@ -103,17 +104,14 @@ preflight_url="${candidate_origin}/api/launch-preflight"
 [[ -n "${supabase_url}" ]] || fail "NEXT_PUBLIC_SUPABASE_URL or FUELWELL_SUPABASE_URL is required"
 [[ -n "${supabase_anon_key}" ]] || fail "NEXT_PUBLIC_SUPABASE_ANON_KEY or FUELWELL_SUPABASE_ANON_KEY is required"
 
-auth_response="$(curl --fail --silent --show-error --max-time 20 \
-  -H "apikey: ${supabase_anon_key}" \
-  -H 'Content-Type: application/json' \
-  --data "$(jq -nc \
-    --arg email "${FUELWELL_UI_TEST_EMAIL}" \
-    --arg password "${FUELWELL_UI_TEST_PASSWORD}" \
-    '{email: $email, password: $password}')" \
-  "${supabase_url%/}/auth/v1/token?grant_type=password")" || \
-  fail "dedicated UI-test user could not authenticate with Supabase"
-access_token="$(jq -er '.access_token' <<<"${auth_response}")" || \
-  fail "Supabase authentication did not return an access token"
+operator_access_token() {
+  curl --fail --silent --show-error --max-time 20 \
+    -H "apikey: ${supabase_anon_key}" -H 'Content-Type: application/json' \
+    --data "$(jq -nc --arg email "${FUELWELL_UI_TEST_EMAIL}" --arg password "${FUELWELL_UI_TEST_PASSWORD}" \
+      '{email: $email, password: $password}')" \
+    "${supabase_url%/}/auth/v1/token?grant_type=password" | jq -er '.access_token'
+}
+access_token="$(operator_access_token)" || fail "dedicated UI-test user could not authenticate with Supabase"
 
 auth_settings="$(curl --fail --silent --show-error --max-time 20 \
   -H "apikey: ${supabase_anon_key}" \
@@ -165,8 +163,8 @@ preflight="$(curl --request POST --fail --silent --show-error --max-time 20 \
   -H 'Accept: application/json' \
   -H "Authorization: Bearer ${access_token}" \
   "${preflight_url}")" || fail "authenticated candidate launch preflight is unavailable"
-jq -e '.productionReady == true and .liveReady == true' <<<"${preflight}" >/dev/null || \
-  fail "candidate is not live production-ready for TestFlight: $(jq -c '{previewReady, productionReady, liveReady, checks, liveChecks}' <<<"${preflight}")"
+jq -e '.configurationReady == true and .liveReady == true and (.probeId | type == "string")' <<<"${preflight}" >/dev/null || \
+  fail "candidate configuration or live probe failed: $(jq -c '{configurationReady, liveReady, checks, liveChecks}' <<<"${preflight}")"
 
 if [[ ! -x "${repo_root}/node_modules/.bin/playwright" ]]; then
   echo "Installing locked web test dependencies"
@@ -174,6 +172,7 @@ if [[ ! -x "${repo_root}/node_modules/.bin/playwright" ]]; then
 fi
 
 rm -rf "${overflow_result_path}"
+export FUELWELL_TEST_SUITE=candidate
 echo "Proving authenticated Coach live inference against immutable candidate ${candidate_origin}"
 FUELWELL_PLAYWRIGHT_BASE_URL="${candidate_origin}" \
 FUELWELL_PLAYWRIGHT_BROWSER_CHANNEL="${FUELWELL_PLAYWRIGHT_BROWSER_CHANNEL:-chrome}" \
@@ -267,6 +266,15 @@ for raw_device in "${devices[@]}"; do
       test
   result_paths+=("${device_result_path}")
 done
+
+# Only the operator that ran the candidate checks can attest this run.
+# Refresh the short-lived operator access token after the simulator suites.
+access_token="$(operator_access_token)" || fail "could not reauthenticate the workflow operator"
+attested="$(curl --request POST --fail --silent --show-error --max-time 20 \
+  -H "Authorization: Bearer ${access_token}" -H "x-fuelwell-probe-id: $(jq -er '.probeId' <<<"${preflight}")" \
+  "${preflight_url}?workflow=passed")"
+jq -e '.productionReady == true and .evidence.workflow == "pass"' <<<"${attested}" >/dev/null || \
+  fail "candidate workflow evidence was not confirmed"
 
 echo "PASS: bound iOS candidate launched and all critical web routes remained live"
 printf 'Evidence: %s\n' "${result_paths[@]}"

@@ -54,7 +54,8 @@ jobs:
           FUELWELL_PREVIEW_MODE: "1"
           FUELWELL_PLAYWRIGHT_SERVER_COMMAND: npm run start:test
         run: |
-          npx playwright test tests/smoke.spec.ts --project=chromium --workers=2
+          npm run test:preview -- --workers=2
+          npm run test:mock -- --workers=2
           npm run test:mobile:bounded -- --workers=2
 
   database:
@@ -86,10 +87,10 @@ jobs:
           for migration in supabase/migrations/*.sql; do
             psql -X -v ON_ERROR_STOP=1 -f "$migration"
           done
-          psql -X -v ON_ERROR_STOP=1 -f tests/database/account-isolation.sql
-          psql -X -v ON_ERROR_STOP=1 -f tests/database/marketing-signup.sql
-          psql -X -v ON_ERROR_STOP=1 -f tests/database/marketing-legacy-link.sql
-          bash tests/database/coach-metering.sh
-          psql -X -v ON_ERROR_STOP=1 -f tests/database/coach-confirmations.sql
-          bash tests/database/coach-confirmation-race.sh
-          psql -X -v ON_ERROR_STOP=1 -f tests/database/coach-undo.sql
+          for fixture in tests/database/*; do
+            case "$fixture" in
+              */supabase-fixture.sql) continue ;;
+              *.sql) psql -X -v ON_ERROR_STOP=1 -f "$fixture" ;;
+              *.sh) bash "$fixture" ;;
+            esac
+          done

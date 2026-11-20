@@ -148,6 +148,7 @@ const ALLERGY_OPTIONS = [
   "Soy",
   "Eggs",
   "Shellfish",
+  "Sesame",
   "Fish",
   "Wheat",
 ];

@@ -1,6 +1,13 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const PHONE_WIDTHS = [320, 375, 390, 430] as const;
+
+// The server renders desktop defaults until React reads the phone media query.
+// Wait for the real mobile disclosure before interacting with its ledger.
+async function expectPhoneSummaryReady(page: Page) {
+  await expect(page.getByTestId("daily-review-summary-section").getByRole("button").first())
+    .toHaveAttribute("aria-expanded", "false", { timeout: 20_000 });
+}
 
 test.describe("Daily Review energy ledger", () => {
   test("phone defaults keep the overview open and lower-priority sections collapsed", async ({
@@ -12,9 +19,7 @@ test.describe("Daily Review energy ledger", () => {
     await expect(
       page.getByTestId("daily-review-overview-section").locator('button[aria-expanded="true"]')
     ).toHaveCount(1);
-    await expect(
-      page.getByTestId("daily-review-summary-section").locator('button[aria-expanded="false"]')
-    ).toHaveCount(1);
+    await expectPhoneSummaryReady(page);
     await expect(
       page.getByTestId("daily-review-details-section").locator('button[aria-expanded="false"]')
     ).toHaveCount(1);
@@ -40,6 +45,7 @@ test.describe("Daily Review energy ledger", () => {
       await page.setViewportSize({ width, height: 844 });
       await page.goto("/app/daily-review");
 
+      await expectPhoneSummaryReady(page);
       const intakeToggle = page.getByRole("button", { name: /Collapse intake/i });
       const outputToggle = page.getByRole("button", { name: /Collapse output/i });
 
@@ -79,6 +85,7 @@ test.describe("Daily Review energy ledger", () => {
   test("intake and output can be reviewed independently", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/app/daily-review");
+    await expectPhoneSummaryReady(page);
 
     await page.getByRole("button", { name: /Collapse output/i }).click();
     await expect(page.getByText("Latest 7", { exact: true })).toBeVisible();

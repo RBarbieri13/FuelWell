@@ -44,7 +44,7 @@ This is the first larger release-train PR after the Phase 4 micro-slices. It bun
 
 ## Remaining External Blockers
 
-- Apply `ios/supabase/migrations/202605240001_phase2_architecture.sql` to staging.
+- For the historical native schema, use only a separate native test database. See [migration targets](supabase/archive/README.md).
 - Add `FUELWELL_SUPABASE_SERVICE_ROLE_KEY` to `~/.fuelwell/supabase-staging.env` locally.
 - Connect a physical iPhone and attach Instruments values.
 - Add App Store Connect/Fastlane signing credentials before `fastlane beta` can upload a real TestFlight build.

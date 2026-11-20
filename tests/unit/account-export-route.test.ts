@@ -15,6 +15,11 @@ vi.mock("@/lib/supabase/server", () => ({
     auth: {
       getUser: vi.fn(async () => ({ data: { user: mocks.user } })),
     },
+    rpc: vi.fn(async (name: string) => ({
+      data: name === "own_additional_export_records"
+        ? { coach_workout_drafts: [{ state: { active: true } }] } : [],
+      error: null,
+    })),
     from(table: string) {
       return makeQuery(table);
     },
@@ -40,6 +45,10 @@ function makeQuery(table: string) {
   const builder = {
     select() {
       return builder;
+    },
+    order() { return builder; },
+    range(start: number, end: number) {
+      return Promise.resolve({ data: applyFilters().slice(start,end+1), error: null });
     },
     eq(column: string, value: unknown) {
       filters.push({ type: "eq", column, value });
@@ -144,6 +153,16 @@ describe("/api/account/export", () => {
     expect(payload.tables.user_weekly_meal_plans).toEqual([
       { id: "meal-plan-1", user_id: "user-1", week_start: "2026-08-10" },
     ]);
+  });
+
+  it("exports logs beyond one data page and includes saved account state", async () => {
+    mocks.tables.daily_logs = Array.from({ length: 1101 }, (_, index) => ({ id: String(index), user_id: "user-1" }));
+    mocks.tables.user_app_state = [{ user_id: "user-1", store_key: "grocery_history" }];
+    const { GET } = await import("@/app/api/account/export/route");
+    const payload = await (await GET()).json();
+    expect(payload.tables.daily_logs).toHaveLength(1101);
+    expect(payload.tables.user_app_state).toHaveLength(1);
+    expect(payload.tables.coach_workout_drafts).toEqual([{ state: { active: true } }]);
   });
 
   it("requires a signed-in user", async () => {

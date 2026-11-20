@@ -24,10 +24,12 @@ export function hasSupabaseConfig() {
 export function isPreviewHost(host?: string | null) {
   if (process.env.VERCEL_ENV === "production") return false;
   const development = process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test";
-  const review = process.env.VERCEL_ENV === "preview";
-  if (!development && !review) return false;
-  if (TRUTHY.has((process.env.FUELWELL_PREVIEW_MODE ?? "").toLowerCase())) return true;
-  return development && /^(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?$/i.test(host ?? "");
+  if (process.env.VERCEL_ENV === "preview") {
+    return TRUTHY.has((process.env.FUELWELL_PREVIEW_MODE ?? "").toLowerCase());
+  }
+  if (!development || !host) return false;
+  const localHost = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::([0-9]{1,5}))?$/i.exec(host);
+  return localHost !== null && (!localHost[1] || Number(localHost[1]) <= 65535);
 }
 
 export function getSampleDay() {

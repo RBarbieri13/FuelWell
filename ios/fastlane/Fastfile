@@ -1,4 +1,5 @@
 require "json"
+require "fileutils"
 require "digest"
 require "openssl"
 require "pathname"
@@ -33,6 +34,7 @@ platform :ios do
   lane :beta do
     # On CI, codesign hangs forever unless the signing identity lives in an
     # unlocked keychain with the right partition list; setup_ci provides one.
+    ensure_screenshot_candidate_source!
     setup_ci if ENV["CI"]
     release_settings = testflight_release_settings
     sh("cd #{repo_root}/ios && xcodegen generate --spec project.yml")
@@ -80,6 +82,15 @@ platform :ios do
       notify_external_testers: false,
       changelog: testflight_candidate_changelog(release_settings)
     )
+    report_dir = File.join(repo_root, "ios", "build", "reports")
+    FileUtils.mkdir_p(report_dir)
+    receipt = testflight_candidate_markers(release_settings).merge(
+      "build_number" => build_number,
+      "upload_completed_at" => Time.now.utc.iso8601,
+      "workflow_run_id" => ENV["GITHUB_RUN_ID"],
+      "workflow_run_attempt" => ENV["GITHUB_RUN_ATTEMPT"]
+    )
+    File.write(File.join(report_dir, "testflight-upload.json"), JSON.pretty_generate(receipt) + "\n")
   end
 
   desc "Prepare App Store submission metadata and upload the reviewed build"
@@ -344,7 +355,7 @@ platform :ios do
     expected_sha = required_release_value("FUELWELL_CANDIDATE_GIT_SHA")
     actual_sha = sh("git -C #{Shellwords.escape(repo_root)} rev-parse HEAD", log: false).strip
     unless actual_sha == expected_sha
-      UI.user_error!("Screenshot capture must run from candidate commit #{expected_sha}, not #{actual_sha}.")
+      UI.user_error!("The native build must run from candidate commit #{expected_sha}, not #{actual_sha}.")
     end
 
     source_diff = sh(
@@ -352,7 +363,14 @@ platform :ios do
       "':(exclude)ios/fastlane/screenshots'",
       log: false
     ).strip
-    UI.user_error!("Screenshot capture requires a clean candidate source tree.") unless source_diff.empty?
+    untracked_inputs = sh(
+      "git -C #{Shellwords.escape(repo_root)} ls-files --others --exclude-standard -- " \
+      "ios/FuelWellApp ios/Features ios/Packages ios/FuelWellUITests",
+      log: false
+    ).strip
+    unless source_diff.empty? && untracked_inputs.empty?
+      UI.user_error!("The native build requires a clean candidate source tree.")
+    end
   end
 
   def normalize_snapshot_runtime_version!(exact_version)

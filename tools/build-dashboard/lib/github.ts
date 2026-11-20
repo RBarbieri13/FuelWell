@@ -1,3 +1,4 @@
+import "server-only";
 import {
   REPO_SLUG,
   REPO_BRANCH,
@@ -7,25 +8,28 @@ import {
 import type { ChangedFile } from "./types";
 
 const API = "https://api.github.com";
-const RAW = "https://raw.githubusercontent.com";
 
-function ghHeaders(): HeadersInit {
+
+function ghHeaders(accept = "application/vnd.github+json"): HeadersInit {
+  const token = process.env.GITHUB_TOKEN?.trim();
+  if (!token) throw new Error("Dashboard repository integration is not configured.");
   const h: Record<string, string> = {
-    Accept: "application/vnd.github+json",
+    Accept: accept,
     "X-GitHub-Api-Version": "2022-11-28",
   };
-  if (process.env.GITHUB_TOKEN) h.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  h.Authorization = `Bearer ${token}`;
   return h;
 }
 
-/** Fetch a file's raw contents from the CDN (no API rate limit). */
+/** Read repository contents using the dashboard’s server-side integration. */
 export async function fetchRawFile(
   path: string,
   revalidate = PLAN_REVALIDATE,
 ): Promise<string | null> {
-  const url = `${RAW}/${REPO_SLUG}/${REPO_BRANCH}/${path}`;
+  const filePath = path.split("/").map(encodeURIComponent).join("/");
+  const url = `${API}/repos/${REPO_SLUG}/contents/${filePath}?ref=${encodeURIComponent(REPO_BRANCH)}`;
   try {
-    const res = await fetch(url, { next: { revalidate } });
+    const res = await fetch(url, { headers: ghHeaders("application/vnd.github.raw+json"), redirect: "error", next: { revalidate } });
     if (!res.ok) return null;
     return await res.text();
   } catch {
@@ -45,14 +49,14 @@ export async function fetchCommits(max = 150): Promise<RawCommit[]> {
   const pages = Math.ceil(max / perPage);
   const out: RawCommit[] = [];
   for (let page = 1; page <= pages; page++) {
-    const url = `${API}/repos/${REPO_SLUG}/commits?sha=${REPO_BRANCH}&per_page=${perPage}&page=${page}`;
+    const url = `${API}/repos/${REPO_SLUG}/commits?sha=${encodeURIComponent(REPO_BRANCH)}&per_page=${perPage}&page=${page}`;
     const res = await fetch(url, {
-      headers: ghHeaders(),
+      headers: ghHeaders(), redirect: "error",
       next: { revalidate: COMMITS_REVALIDATE },
     });
     if (!res.ok) {
       // Surface a typed failure to the caller rather than swallowing it.
-      throw new Error(`GitHub commits API ${res.status}: ${await res.text().catch(() => "")}`.slice(0, 200));
+      throw new Error(`GitHub commits API returned HTTP ${res.status}.`);
     }
     const batch = (await res.json()) as Array<{
       sha: string;
@@ -78,7 +82,7 @@ export async function fetchCommitFiles(sha: string): Promise<{
 }> {
   const url = `${API}/repos/${REPO_SLUG}/commits/${sha}`;
   const res = await fetch(url, {
-    headers: ghHeaders(),
+    headers: ghHeaders(), redirect: "error",
     next: { revalidate: COMMITS_REVALIDATE },
   });
   if (!res.ok) return { files: [], additions: 0, deletions: 0 };

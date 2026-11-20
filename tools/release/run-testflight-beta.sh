@@ -6,7 +6,7 @@ env_file="${FUELWELL_TESTFLIGHT_ENV_FILE:-${HOME}/.fuelwell/apple-testflight.env
 
 if [[ ! -f "${env_file}" ]]; then
   echo "Missing TestFlight env file at ${env_file}" >&2
-  echo "Create it from docs/ios-guide/operate/testflight-route.md, then rerun." >&2
+  echo "Create it from docs/RELEASE-RUNBOOK.md, then rerun." >&2
   exit 3
 fi
 

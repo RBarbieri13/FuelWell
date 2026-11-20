@@ -1,5 +1,7 @@
 "use client";
 
+import { deviceTimeZone, observeCalendarDay } from "@/lib/calendar-day";
+
 import { EXPECTED_OWNER_HEADER } from "@/lib/request-owner";
 
 import { useEffect, useSyncExternalStore } from "react";
@@ -29,13 +31,16 @@ type WorkoutLogSnapshot = {
 
 type WorkoutLogResponse = {
   signedIn: boolean;
+  revision?: string;
   userId?: string;
   date?: string;
   workouts: WorkoutEntry[];
   error?: string;
 };
 
-const date = todayIsoDate();
+let date = todayIsoDate();
+let zone = deviceTimeZone();
+let savedRevision: string | undefined;
 const listeners = new Set<() => void>();
 const EMPTY: WorkoutEntry[] = [];
 let initialized = false;
@@ -93,9 +98,10 @@ function setWorkouts(
   emit({ workouts, persistence: { ...snapshot.persistence, ...persistence } });
 }
 
-export function resetWorkoutLogForIdentity(identity: IdentityScope) {
-  if (identityKey(activeIdentity) === identityKey(identity)) return;
+export function resetWorkoutLogForIdentity(identity: IdentityScope | null, force = false) {
+  if (!force && identityKey(activeIdentity) === identityKey(identity)) return;
   activeIdentity = identity;
+  savedRevision = undefined;
   identityGeneration += 1;
   initialized = false;
   initializedIdentityKey = null;
@@ -105,7 +111,8 @@ export function resetWorkoutLogForIdentity(identity: IdentityScope) {
   setWorkouts([], {
     mode: "unknown",
     status: "idle",
-    userId: identity.mode === "authenticated" ? identity.userId : null,
+    userId: identity?.mode === "authenticated" ? identity.userId : null,
+    date,
     error: null,
   });
 }
@@ -146,9 +153,16 @@ async function readResponse(response: Response): Promise<WorkoutLogResponse> {
   return body as WorkoutLogResponse;
 }
 
-export async function initializeWorkoutLog(): Promise<boolean> {
+export async function initializeWorkoutLog(refresh = false): Promise<boolean> {
+  const nextDate = todayIsoDate();
+  const nextZone = deviceTimeZone();
+  if (date !== nextDate || zone !== nextZone) {
+    date = nextDate;
+    zone = nextZone;
+    resetWorkoutLogForIdentity(activeIdentity, true);
+  }
   const requestKey = identityKey(activeIdentity);
-  if (initialized && initializedIdentityKey === requestKey) return true;
+  if (!refresh && initialized && initializedIdentityKey === requestKey) return true;
   if (initializePromise && initializePromiseKey === requestKey) return initializePromise;
   setWorkouts(snapshot.workouts, { status: "loading", error: null });
   const requestGeneration = identityGeneration;
@@ -164,6 +178,7 @@ export async function initializeWorkoutLog(): Promise<boolean> {
         throw new Error("Workout log response did not match the active account.");
       }
       adoptResponseIdentity(body);
+      savedRevision = body.revision;
       if (body.signedIn) {
         if (!body.userId) throw new Error("Authenticated workout response omitted the user.");
         initialized = true;
@@ -236,7 +251,8 @@ function enqueue<T>(operation: () => Promise<MutationResult<T>>): Promise<Mutati
 function jsonRequest(method: "POST" | "DELETE", body: unknown) {
   return fetch("/api/workout-log", {
     method,
-    headers: { "content-type": "application/json", [EXPECTED_OWNER_HEADER]: snapshot.persistence.userId ?? "signed-out" },
+    headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID(),
+      ...(savedRevision ? { "x-fuelwell-revision": savedRevision } : {}), [EXPECTED_OWNER_HEADER]: snapshot.persistence.userId ?? "signed-out" },
     body: JSON.stringify(body),
   });
 }
@@ -282,6 +298,7 @@ async function mutate<T>(
       if (!body.signedIn || body.userId !== operationUserId) {
         throw new Error("Authenticated workout response did not match the current user.");
       }
+      savedRevision = body.revision;
       writeCache(userCacheKey(body.userId, date), body.workouts);
       setWorkouts(body.workouts, { status: "saved", error: null });
       return { ok: true, value };
@@ -341,6 +358,7 @@ export function getWorkoutLogSnapshot() {
 export function useWorkoutLog() {
   useEffect(() => {
     void initializeWorkoutLog();
+    return observeCalendarDay(() => { void initializeWorkoutLog(); });
   }, []);
   const current = useSyncExternalStore(subscribe, () => snapshot, () => serverSnapshot);
   return {

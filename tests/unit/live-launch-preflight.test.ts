@@ -17,8 +17,8 @@ describe("live launch preflight", () => {
     const result = await getLiveLaunchPreflight({ fetcher, probeProvider, env });
 
     expect(result.liveReady).toBe(true);
-    expect(result.liveChecks).toHaveLength(20);
-    expect(fetcher).toHaveBeenCalledTimes(19);
+    expect(result.liveChecks).toHaveLength(21);
+    expect(fetcher).toHaveBeenCalledTimes(20);
     for (const [url, options] of fetcher.mock.calls) {
       expect(options.method).toBe("HEAD");
       if (url.includes("/coach_usage_reservations?")) {

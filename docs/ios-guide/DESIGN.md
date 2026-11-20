@@ -161,7 +161,7 @@ Three families. The numeric family exists because macros, weights, and percentag
 
 ## Spacing
 
-Matches the marketing site's scale (`src/lib/design-tokens.ts`). One scale across web and iOS.
+Native spacing is specified here. Public marketing and the web app maintain their own scoped tokens. See [theme ownership](../THEME-OWNERSHIP.md).
 
 | Token | Value (pt) |
 |---|---|

@@ -9,6 +9,7 @@ import {
   RECIPES,
   applyRecipeFilters,
   resolveRecipe,
+  recipeNutritionSource,
   searchRecipes,
   type Recipe,
 } from "@/lib/recipes-data";
@@ -115,6 +116,7 @@ registerTools([
           minutes: recipe.minutes,
           servings: recipe.servings,
           perServing: recipe.perServing,
+          nutritionSource: recipeNutritionSource(recipe),
           ingredientCount: recipe.ingredients.length,
         },
         artifact: {
@@ -177,6 +179,7 @@ registerTools([
           {
             id: newEntityId("coach-item"),
             name: recipe.title,
+            nutritionSource: recipeNutritionSource(recipe),
             servings,
             ...macros,
           },

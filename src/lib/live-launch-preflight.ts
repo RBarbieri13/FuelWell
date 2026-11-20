@@ -4,13 +4,14 @@ import {
   providerModelId,
   resolveCoachProviderConfig,
 } from "@/lib/coach/provider-client";
-import { classifyProviderError } from "@/lib/coach/provider-health";
+import { classifyProviderError, type ProviderFailureClass } from "@/lib/coach/provider-health";
 
 export type LivePreflightCheck = {
   id: string;
   label: string;
   state: "pass" | "fail";
   detail: string;
+  failureClass?: ProviderFailureClass;
 };
 
 export type LiveLaunchPreflight = {
@@ -36,6 +37,7 @@ const REQUIRED_TABLES = [
 const SERVER_TABLES = [
   "coach_knowledge_bases", "coach_confirmation_uses", "coach_action_revisions",
   "coach_billing_plans", "coach_billing_members", "coach_provider_rates", "coach_usage_reservations",
+  "release_probe_observations",
 ] as const;
 
 type Dependencies = {
@@ -138,11 +140,12 @@ export async function getLiveLaunchPreflight(
       detail: "The configured Coach provider completed a real minimal inference request.",
     };
   } catch (error) {
+    const failureClass = classifyProviderError(error);
     providerCheck = {
       id: "live-coach-provider",
       label: "Live Coach provider",
       state: "fail",
-      detail: `The provider probe failed (${classifyProviderError(error)}).`,
+      detail: `The provider probe failed (${failureClass}).`, failureClass,
     };
   }
 

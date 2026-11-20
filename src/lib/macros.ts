@@ -1,3 +1,5 @@
+import { clampGoal } from "./goal-target-policy";
+
 /**
  * Mifflin-St Jeor equation for BMR calculation
  * and macro target computation based on user profile.
@@ -164,7 +166,7 @@ export function calculateCalorieTarget(
   const adjustment =
     GOAL_AGGRESSIVENESS_OPTIONS.find((option) => option.value === resolved)?.calorieAdjustmentPct ?? 0;
   const target = tdee * (1 + adjustment);
-  return Math.max(1200, Math.round(target)); // minimum 1200 for safety
+  return clampGoal(target, "calories");
 }
 
 /**
@@ -192,12 +194,12 @@ export function calculateMacroTargets(profile: ProfileInput): MacroTargets {
           ? 1
           : 0.9
         : 0.8;
-  const protein = Math.round(weightLb * proteinPerLb);
+  const protein = clampGoal(weightLb * proteinPerLb, "protein");
   const fatPct = profile.goal === "gain" ? 0.25 : 0.28;
-  const fat = Math.round((calories * fatPct) / 9);
+  const fat = clampGoal((calories * fatPct) / 9, "fat");
   const proteinCalories = protein * 4;
   const fatCalories = fat * 9;
-  const carbs = Math.max(80, Math.round((calories - proteinCalories - fatCalories) / 4));
+  const carbs = clampGoal(Math.max(80, (calories - proteinCalories - fatCalories) / 4), "carbs");
 
   return {
     calories,

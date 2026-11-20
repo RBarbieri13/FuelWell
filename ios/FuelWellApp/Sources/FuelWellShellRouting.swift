@@ -41,7 +41,7 @@ struct FuelWellURLPolicy: Equatable, Sendable {
         }
 
         if scheme == "about" {
-            return .allowInternal
+            return url.absoluteString == "about:blank" ? .allowInternal : .cancel
         }
 
         if permitsTestScheme, scheme == "fuelwell-test" {
@@ -49,7 +49,7 @@ struct FuelWellURLPolicy: Equatable, Sendable {
         }
 
         guard scheme == "https" else {
-            return .openExternal
+            return ["http", "mailto", "tel"].contains(scheme) ? .openExternal : .cancel
         }
 
         return isTrustedWebOrigin(url) ? .allowInternal : .openExternal
@@ -80,10 +80,6 @@ struct FuelWellURLPolicy: Equatable, Sendable {
         }
 
         guard isTrustedWebOrigin(incomingURL) else { return nil }
-
-        guard isFuelWellWebOrigin(incomingURL) else {
-            return incomingURL
-        }
 
         return appURL(path: incomingURL.path, queryItems: queryItems(from: incomingURL))
     }
@@ -159,10 +155,6 @@ struct FuelWellURLPolicy: Equatable, Sendable {
     }
 
     private func isTrustedWebOrigin(_ url: URL) -> Bool {
-        Self.sameOrigin(url, appOrigin)
-    }
-
-    private func isFuelWellWebOrigin(_ url: URL) -> Bool {
         Self.sameOrigin(url, appOrigin)
     }
 

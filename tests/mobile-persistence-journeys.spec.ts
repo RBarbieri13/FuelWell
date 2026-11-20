@@ -453,7 +453,7 @@ async function runJourney(page: Page, journey: Journey, testInfo: TestInfo) {
   });
 }
 
-test.describe("three consecutive FuelWell phone journeys", () => {
+test.describe("three consecutive FuelWell phone journeys", { tag: LIVE_COACH ? "@live" : "@staging" }, () => {
   test.describe.configure({ mode: "serial" });
   test.afterEach(async ({ page }) => {
     if (page.isClosed()) return;

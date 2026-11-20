@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+import "@/lib/coach/tools";
+import { getTool } from "@/lib/coach/registry";
+import { buildDailyGoalContext, buildDefaultGoalPlan, buildPreviewGarminSummary } from "@/lib/goal-context";
+import { goalPlanSchema } from "@/lib/goal-target-policy";
+import { calculateCalorieTarget } from "@/lib/macros";
+import { makeCtx, makeSnapshot } from "./helpers";
+
+describe("daily goal targets", () => {
+  const update = getTool("update_goal_plan")!;
+  it("shares inclusive calorie limits between calculated goals and writes", () => {
+    for (const [input, expected] of [[900, 1200], [8000, 7000]]) {
+      expect(calculateCalorieTarget(input, "maintain")).toBe(expected);
+      const targets = { ...makeSnapshot().targets, calories: input };
+      const plan = buildDefaultGoalPlan({ targets });
+      expect(goalPlanSchema.parse(plan).macroTargets.calories).toBe(expected);
+      expect(update.schema.safeParse({ target_calories: input }).success).toBe(false);
+    }
+  });
+
+  it("checks a partial change against the current plan before both review and execution", async () => {
+    const { ctx } = makeCtx();
+    const input = { target_calories: 1300 };
+    expect(() => update.confirmationTarget?.(input, ctx)).toThrow(/floor and ceiling/);
+    await expect(async () => update.run(input, ctx)).rejects.toThrow(/floor and ceiling/);
+    expect(update.destructive).toBe(true);
+    expect(update.confirmationTarget?.({ ...input, calorie_floor: 1200 }, ctx)?.label).toContain("1300");
+  });
+
+  it("keeps the saved base target separate from the daily activity adjustment", () => {
+    const snapshot = makeSnapshot();
+    const goalPlan = { ...buildDefaultGoalPlan({ targets: snapshot.targets }), calorieCeiling: snapshot.targets.calories + 50 };
+    const context = buildDailyGoalContext({ ...snapshot, goalPlan, integration: buildPreviewGarminSummary(snapshot.date) });
+    expect(context.targets.calories).toBe(goalPlan.calorieCeiling);
+    expect(context.goalPlan.macroTargets).toEqual(snapshot.targets);
+  });
+});

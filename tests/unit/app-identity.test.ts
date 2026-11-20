@@ -3,6 +3,7 @@ import { resolveAppIdentity } from "@/lib/app-identity";
 import { updateSession } from "@/lib/supabase/middleware";
 import { NextRequest } from "next/server";
 import { GET as callback } from "@/app/(auth)/callback/route";
+import { GET as getCoachAudit } from "@/app/api/coach/audit/route";
 import { savePassword } from "@/app/app/update-password/actions";
 import { PUT as savePlan } from "@/app/api/meal-plan/route";
 import { EXPECTED_OWNER_HEADER } from "@/lib/request-owner";
@@ -37,7 +38,36 @@ describe("app identity", () => {
     exchangeCodeForSession.mockResolvedValue({ data: { session: {} }, error: null });
     expect((await callback(request)).headers.get("location")).toBe("https://review.example/app/update-password");
     exchangeCodeForSession.mockResolvedValue({ data: { session: null }, error: { message: "expired" } });
-    expect((await callback(request)).headers.get("location")).toBe("https://review.example/login?error=auth_failed");
+    expect((await callback(request)).headers.get("location")).toBe("https://review.example/login?error=recovery_failed");
+    for (const route of ["/login?error=recovery_failed", "/forgot-password"]) {
+      const retry = new NextRequest(new URL(route, request.url));
+      expect((await updateSession(retry)).headers.get("location")).toBeNull();
+    }
+  });
+
+  it("keeps callback returns on the current origin and retains valid app queries", async () => {
+    exchangeCodeForSession.mockResolvedValue({ data: { session: {} }, error: null });
+    for (const [next, destination] of [
+      ["/app/workouts?body=upper", "/app/workouts?body=upper"],
+      ["/settings", "/app/dashboard"],
+      ["/app/workouts?q=%", "/app/dashboard"],
+    ]) {
+      const url = new URL("/callback?code=test", "https://review.example");
+      url.searchParams.set("next", next);
+      expect((await callback(new Request(url))).headers.get("location")).toBe(url.origin + destination);
+    }
+  });
+
+  it("respects a validated login return when a session is already active", async () => {
+    getUser.mockResolvedValue({ data: { user: { id: "owner" } } });
+    const request = new NextRequest("https://review.example/login?redirect=%2Fapp%2Fworkouts%3Fbody%3Dupper");
+    expect((await updateSession(request)).headers.get("location")).toBe("https://review.example/app/workouts?body=upper");
+  });
+
+  it("keeps the audit read closed when identity verification fails on a preview host", async () => {
+    getUser.mockResolvedValue({ data: { user: null }, error: new Error("identity unavailable") });
+    expect((await getCoachAudit()).status).toBe(503);
+    expect(from).not.toHaveBeenCalled();
   });
 
   it("updates the password only for the account that opened the form", async () => {

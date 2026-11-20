@@ -1,3 +1,4 @@
+import { isLocalSuite, suites } from "./tests/helpers/suites";
 import { defineConfig, devices } from "@playwright/test";
 
 const candidateBaseURL = process.env.FUELWELL_PLAYWRIGHT_BASE_URL;
@@ -8,14 +9,18 @@ const serverPort = process.env.FUELWELL_PLAYWRIGHT_PORT ?? "3000";
 const localBaseURL = `http://localhost:${serverPort}`;
 const reuseExistingServer = process.env.FUELWELL_PLAYWRIGHT_REUSE_SERVER !== "0";
 
-/**
- * Smoke-test config. Runs against the local dev server in preview mode
- * (.env.local sets FUELWELL_PREVIEW_MODE) so /app/* is reachable without auth.
- */
+const suite = process.env.FUELWELL_TEST_SUITE ?? "preview";
+if (!Object.hasOwn(suites, suite)) throw new Error("Unknown FUELWELL_TEST_SUITE: " + suite);
+const localPreview = isLocalSuite(suite);
+
 export default defineConfig({
   testDir: "./tests",
   // Vitest owns tests/unit/**/*.test.ts; Playwright only collects specs.
-  testMatch: "**/*.spec.ts",
+  testMatch: suites[suite].map(name => "**/" + name + ".spec.ts"),
+  grep: suite === "live" ? /@live|TestFlight live Coach/ : undefined,
+  grepInvert: suite === "mock" ? /@live/ : undefined,
+  globalSetup: "./tests/helpers/suite-setup.ts",
+  expect: { toHaveScreenshot: { pathTemplate: "{testDir}/{testFilePath}-snapshots/{arg}-{projectName}{ext}" } },
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
@@ -45,10 +50,11 @@ export default defineConfig({
         ]
       : []),
   ],
-  webServer: candidateBaseURL
+  webServer: !localPreview || candidateBaseURL
     ? undefined
     : {
         command: serverCommand,
+        env: { VERCEL_ENV: "preview", FUELWELL_PREVIEW_MODE: "1" },
         url: localBaseURL,
         reuseExistingServer,
         timeout: 120_000,

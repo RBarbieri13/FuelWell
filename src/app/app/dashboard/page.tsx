@@ -1,50 +1,11 @@
+import { serverCalendarDay } from "@/lib/server-calendar-day";
+import { loadDayMeals } from "@/lib/day-log-repository";
 import type { Metadata } from "next";
 import { resolveAppIdentity } from "@/lib/app-identity";
 import { DashboardClient } from "./dashboard-client";
-import type { MealItem, MealRecord, MealType } from "@/lib/fuelwell-data";
-import { DEFAULT_TARGETS, sumMeals, todayIsoDate } from "@/lib/fuelwell-data";
+import { DEFAULT_TARGETS, sumMeals } from "@/lib/fuelwell-data";
 import { getSampleDay } from "@/lib/preview-session";
 import { loadServerDailyGoalContext } from "@/lib/server-goal-context";
-
-type SupabaseMealItem = {
-  id: string;
-  custom_name: string | null;
-  servings: number | null;
-  calories: number | null;
-  protein: number | null;
-  carbs: number | null;
-  fat: number | null;
-};
-
-type SupabaseMeal = {
-  id: string;
-  meal_type: MealType;
-  name: string | null;
-  logged_at: string;
-  meal_items?: SupabaseMealItem[] | null;
-};
-
-function mapMealItem(item: SupabaseMealItem): MealItem {
-  return {
-    id: item.id,
-    name: item.custom_name || "Logged food",
-    servings: Number(item.servings ?? 1),
-    calories: Number(item.calories ?? 0),
-    protein: Number(item.protein ?? 0),
-    carbs: Number(item.carbs ?? 0),
-    fat: Number(item.fat ?? 0),
-  };
-}
-
-function mapMeal(meal: SupabaseMeal): MealRecord {
-  return {
-    id: meal.id,
-    mealType: meal.meal_type,
-    name: meal.name || "Meal",
-    loggedAt: meal.logged_at,
-    items: (meal.meal_items || []).map(mapMealItem),
-  };
-}
 
 // Route-level chrome: the tab / iOS webview title said "FuelWell — AI Nutrition
 // Coach" on every screen, so nothing identified where you actually were.
@@ -72,11 +33,9 @@ export default async function DashboardPage() {
 
   const { supabase, user } = identity;
 
-  const today = todayIsoDate();
-  const start = `${today}T00:00:00.000Z`;
-  const end = `${today}T23:59:59.999Z`;
+  const { date: today, timeZone } = await serverCalendarDay();
 
-  const [profileResult, logResult, mealsResult] = await Promise.all([
+  const [profileResult, logResult, meals] = await Promise.all([
     supabase
       .from("profiles")
       .select(
@@ -90,18 +49,11 @@ export default async function DashboardPage() {
       .eq("user_id", user.id)
       .eq("log_date", today)
       .maybeSingle(),
-    supabase
-      .from("meals")
-      .select("id, meal_type, name, logged_at, meal_items(id, custom_name, servings, calories, protein, carbs, fat)")
-      .eq("user_id", user.id)
-      .gte("logged_at", start)
-      .lte("logged_at", end)
-      .order("logged_at", { ascending: true }),
+    loadDayMeals(supabase, user.id, today, timeZone),
   ]);
 
   const profile = profileResult.data;
   const log = logResult.data;
-  const meals = ((mealsResult.data || []) as SupabaseMeal[]).map(mapMeal);
   const profileTargets = {
     calories: profile?.calorie_target ?? DEFAULT_TARGETS.calories,
     protein: profile?.protein_target ?? DEFAULT_TARGETS.protein,

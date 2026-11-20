@@ -131,7 +131,7 @@ test.describe("grocery iPhone responsive gate", () => {
       );
       await page.setViewportSize({ width, height: 844 });
       await page.addInitScript(() => {
-        localStorage.setItem(
+        sessionStorage.setItem(
           "fuelwell-coach-chat-v1:preview",
           JSON.stringify({
             date: new Date().toISOString().split("T")[0],

@@ -1,32 +1,12 @@
 import { Resend } from "resend";
 
-type WelcomeEmailArgs = {
-  email: string;
-};
+type WelcomeEmailArgs = { email: string; deliveryId: string };
 
-function getFromAddress(): string {
-  return (
-    process.env.FOUNDERS_EMAIL_FROM ??
-    "Max Laureano <max@fuelwellhealth.com>"
-  );
-}
-
-function getReplyTo(): string | undefined {
-  return process.env.FOUNDERS_EMAIL_REPLY_TO ?? "max@fuelwellhealth.com";
-}
-
-const DEFAULT_FOUNDERS_CC = [
-  "Max@FuelWellHealth.com",
-  "Robby@FuelWellHealth.com",
-];
-
-function getCcAddresses(): string[] {
-  const raw = process.env.FOUNDERS_EMAIL_CC;
-  if (!raw) return DEFAULT_FOUNDERS_CC;
-  return raw
-    .split(",")
-    .map((address) => address.trim())
-    .filter(Boolean);
+function getCcAddresses(recipient: string): string[] {
+  const addresses = (process.env.FOUNDERS_EMAIL_CC ?? "").split(",")
+    .map(address => address.trim().toLowerCase())
+    .filter(address => address && address !== recipient.toLowerCase());
+  return [...new Set(addresses)];
 }
 
 export function buildFoundersWelcomeEmail(): {
@@ -141,35 +121,17 @@ max@fuelwellhealth.com | 320-459-7934
   return { subject, html, text };
 }
 
-export async function sendFoundersWelcomeEmail({
-  email,
-}: WelcomeEmailArgs): Promise<void> {
+export async function sendFoundersWelcomeEmail({ email, deliveryId }: WelcomeEmailArgs): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) {
-    console.warn("RESEND_API_KEY is not set; skipping Founders 100 welcome email.");
-    return;
-  }
-
-  const resend = new Resend(apiKey);
-  const { subject, html, text } = buildFoundersWelcomeEmail();
-
-  const cc = getCcAddresses().filter(
-    (address) => address.toLowerCase() !== email.toLowerCase(),
-  );
-
-  const { error } = await resend.emails.send({
-    from: getFromAddress(),
+  const from = process.env.FOUNDERS_EMAIL_FROM?.trim();
+  if (!apiKey || !from) throw new Error("Founders delivery is not configured.");
+  const cc = getCcAddresses(email);
+  const { error } = await new Resend(apiKey).emails.send({
+    from,
     to: email,
-    cc: cc.length > 0 ? cc : undefined,
-    replyTo: getReplyTo(),
-    subject,
-    html,
-    text,
-  });
-
-  if (error) {
-    throw new Error(
-      `Resend failed to send welcome email: ${error.name ?? "unknown"} — ${error.message ?? ""}`,
-    );
-  }
+    cc: cc.length ? cc : undefined,
+    replyTo: process.env.FOUNDERS_EMAIL_REPLY_TO?.trim() || undefined,
+    ...buildFoundersWelcomeEmail(),
+  }, { idempotencyKey: `founders-welcome/${deliveryId}` });
+  if (error) throw new Error("Founders delivery was not accepted.");
 }

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { registerTools } from "../registry";
 import { newEntityId } from "../ids";
 import { recordAction } from "../last-action";
-import type { CoachToolDef, WorkoutEntry } from "../types";
+import type { CoachToolDef, ToolContext, WorkoutEntry } from "../types";
 import {
   getWorkoutExercisePlan,
   resolveWorkout,
@@ -80,7 +80,7 @@ type WorkoutPlan = {
   title?: string;
 };
 
-const plansById = new Map<string, WorkoutPlan>();
+
 
 type LoggedSet = { exercise: string; weightKg: number; reps: number };
 
@@ -91,7 +91,17 @@ type WorkoutSession = {
   loggedSets: LoggedSet[];
 };
 
-const sessionsByUser = new Map<string, WorkoutSession>();
+export type WorkoutDraft = { plans: WorkoutPlan[]; session?: WorkoutSession };
+
+function workoutDraft(ctx: ToolContext): WorkoutDraft {
+  if (!ctx.workoutDraft) ctx.workoutDraft = { plans: [] };
+  return ctx.workoutDraft;
+}
+
+function rememberPlan(ctx: ToolContext, plan: WorkoutPlan) {
+  const draft = workoutDraft(ctx);
+  draft.plans = [...draft.plans.filter((p) => p.planId === draft.session?.planId), ...draft.plans.filter((p) => p.planId !== draft.session?.planId).slice(-18), plan];
+}
 
 const EQUIPMENT_ALLOWED: Record<string, Equipment[]> = {
   none: ["none"],
@@ -320,7 +330,7 @@ registerTools([
     }),
     run: (input, ctx) => {
       const plan = buildPlan(input.focus, input.duration_min, input.equipment ?? "full_gym");
-      plansById.set(plan.planId, plan);
+      rememberPlan(ctx, plan);
       return {
         persisted: false,
         modelResult: {
@@ -358,12 +368,12 @@ registerTools([
         message: "Provide plan_id or workout.",
       }),
     run: (input, ctx) => {
-      let plan = input.plan_id ? plansById.get(input.plan_id) : undefined;
+      let plan = input.plan_id ? workoutDraft(ctx).plans.find((p) => p.planId === input.plan_id) : undefined;
       if (!plan && input.workout) {
         const library = resolveWorkout(input.workout);
         if (library) {
           plan = buildPlanFromLibrary(library);
-          plansById.set(plan.planId, plan);
+          rememberPlan(ctx, plan);
         }
       }
       if (!plan) {
@@ -382,7 +392,7 @@ registerTools([
         startedAt: new Date().toISOString(),
         loggedSets: [],
       };
-      sessionsByUser.set(ctx.userId, session);
+      workoutDraft(ctx).session = session;
       return {
         persisted: false,
         modelResult: {
@@ -412,13 +422,14 @@ registerTools([
       reps: z.number().int().min(1).max(200).describe("Reps completed in this set"),
     }),
     run: (input, ctx) => {
-      const session = sessionsByUser.get(ctx.userId);
+      const session = workoutDraft(ctx).session;
       if (!session) {
         return {
           persisted: false,
           modelResult: { error: "No active workout session. Call start_workout_session first." },
         };
       }
+      if (session.loggedSets.length >= 200) throw new Error("Finish this session before adding more sets.");
       session.loggedSets.push({
         exercise: input.exercise,
         weightKg: input.weight_kg,
@@ -435,7 +446,7 @@ registerTools([
           id: ctx.newArtifactId(),
           type: "workout_session",
           sessionId: session.sessionId,
-          plan: plansById.get(session.planId),
+          plan: workoutDraft(ctx).plans.find((p) => p.planId === session.planId),
           loggedSets: session.loggedSets,
           status: "active",
         },
@@ -448,20 +459,20 @@ registerTools([
       "Finish the active workout session and log it as a completed workout. Use when the user is done training.",
     schema: z.object({}),
     run: (_input, ctx) => {
-      const session = sessionsByUser.get(ctx.userId);
+      const session = workoutDraft(ctx).session;
       if (!session) {
         return {
           persisted: false,
           modelResult: { error: "No active workout session to end." },
         };
       }
-      sessionsByUser.delete(ctx.userId);
+      delete workoutDraft(ctx).session;
       const now = new Date();
       const durationMin = Math.max(
         1,
         Math.round((now.getTime() - new Date(session.startedAt).getTime()) / 60000),
       );
-      const plan = plansById.get(session.planId);
+      const plan = workoutDraft(ctx).plans.find((p) => p.planId === session.planId);
       const byExercise = new Map<string, { sets: number; reps: number; weightKg: number }>();
       for (const set of session.loggedSets) {
         const agg = byExercise.get(set.exercise);
@@ -474,7 +485,7 @@ registerTools([
         }
       }
       const workout: WorkoutEntry = {
-        id: newEntityId("coach-workout"),
+        id: session.sessionId,
         name: plan ? plan.title ?? `${plan.focus.replace("_", " ")} workout` : "Workout session",
         category: "strength",
         durationMin,

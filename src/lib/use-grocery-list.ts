@@ -1,5 +1,7 @@
 "use client";
 
+import { deviceTimeZone, observeCalendarDay } from "@/lib/calendar-day";
+
 import { EXPECTED_OWNER_HEADER } from "@/lib/request-owner";
 
 import { useEffect, useSyncExternalStore } from "react";
@@ -41,6 +43,7 @@ type GrocerySnapshot = {
 
 type GroceryResponse = {
   signedIn: boolean;
+  revision?: string;
   userId?: string;
   date?: string;
   items: RichGroceryItem[];
@@ -50,7 +53,9 @@ type GroceryResponse = {
 const PREVIEW_CACHE_PREFIX = "fuelwell-grocery-preview-v2";
 const USER_CACHE_PREFIX = "fuelwell-grocery-user-v2";
 const LEGACY_CACHE_KEY = "fuelwell-grocery-list-v1";
-const date = todayIsoDate();
+let date = todayIsoDate();
+let zone = deviceTimeZone();
+let savedRevision: string | undefined;
 
 const SEED: RichGroceryItem[] = [
   { id: "turkey", name: "Lean ground turkey", amount: "1.5 lb", category: "Protein", source: "Turkey Quinoa Bowl", checked: false },
@@ -205,9 +210,10 @@ function setSnapshot(items: RichGroceryItem[], patch: Partial<GroceryPersistence
   listeners.forEach((listener) => listener());
 }
 
-export function resetGroceryListForIdentity(identity: IdentityScope) {
-  if (identityKey(activeIdentity) === identityKey(identity)) return;
+export function resetGroceryListForIdentity(identity: IdentityScope | null, force = false) {
+  if (!force && identityKey(activeIdentity) === identityKey(identity)) return;
   activeIdentity = identity;
+  savedRevision = undefined;
   identityGeneration += 1;
   initialized = false;
   initializedIdentityKey = null;
@@ -218,7 +224,7 @@ export function resetGroceryListForIdentity(identity: IdentityScope) {
   setSnapshot([], {
     mode: "unknown",
     status: "idle",
-    userId: identity.mode === "authenticated" ? identity.userId : null,
+    userId: identity?.mode === "authenticated" ? identity.userId : null,
     error: null,
   });
 }
@@ -237,9 +243,16 @@ export function getGrocerySnapshot() {
   return snapshot;
 }
 
-export async function initializeGroceryList() {
+export async function initializeGroceryList(refresh = false) {
+  const nextDate = todayIsoDate();
+  const nextZone = deviceTimeZone();
+  if (date !== nextDate || zone !== nextZone) {
+    date = nextDate;
+    zone = nextZone;
+    resetGroceryListForIdentity(activeIdentity, true);
+  }
   const requestKey = identityKey(activeIdentity);
-  if (initialized && initializedIdentityKey === requestKey) return true;
+  if (!refresh && initialized && initializedIdentityKey === requestKey) return true;
   if (initializePromise && initializePromiseKey === requestKey) return initializePromise;
   const requestGeneration = identityGeneration;
   const requestIdentity = activeIdentity;
@@ -252,6 +265,7 @@ export async function initializeGroceryList() {
         throw new Error("Grocery response did not match the active account.");
       }
       adoptResponseIdentity(body);
+      savedRevision = body.revision;
       if (body.signedIn && body.userId) {
         const items = body.items.map(enrichItem);
         writeCache(userCacheKey(body.userId), items);
@@ -367,7 +381,8 @@ export function setGroceryItems(next: RichGroceryItem[]): Promise<GroceryMutatio
     try {
       const body = await readResponse(await fetch("/api/grocery-list", {
         method: "PUT",
-        headers: { "content-type": "application/json", [EXPECTED_OWNER_HEADER]: snapshot.persistence.userId ?? "signed-out" },
+        headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID(),
+      ...(savedRevision ? { "x-fuelwell-revision": savedRevision } : {}), [EXPECTED_OWNER_HEADER]: snapshot.persistence.userId ?? "signed-out" },
         body: JSON.stringify({ date, items: normalized }),
       }));
       if (operationGeneration !== identityGeneration) {
@@ -377,6 +392,7 @@ export function setGroceryItems(next: RichGroceryItem[]): Promise<GroceryMutatio
         throw new Error("Authenticated grocery response did not match the current user.");
       }
       const saved = body.items.map(enrichItem);
+      savedRevision = body.revision;
       writeCache(userCacheKey(body.userId), saved);
       setSnapshot(saved, { status: "saved", error: null });
       return { ok: true, value: saved };
@@ -429,6 +445,7 @@ export function toCoachGrocery(rich: RichGroceryItem[]): CoachGroceryItem[] {
 export function useGroceryList() {
   useEffect(() => {
     void initializeGroceryList();
+    return observeCalendarDay(() => { void initializeGroceryList(); });
   }, []);
   const current = useSyncExternalStore(subscribe, getGrocerySnapshot, () => serverSnapshot);
   return {

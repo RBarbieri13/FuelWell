@@ -2,11 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
+  checkNetwork: vi.fn(),
   estimateFromDescription: vi.fn(),
   estimateFromImage: vi.fn(),
   hasSupabaseConfig: vi.fn(),
   currentUser: null as { id: string } | null,
 }));
+
+vi.mock("@/lib/coach/photo-network-limit", () => ({ checkPhotoNetworkLimit: mocks.checkNetwork }));
 
 vi.mock("@/lib/food/photo-estimate", () => ({
   estimateFromDescription: mocks.estimateFromDescription,
@@ -26,7 +29,6 @@ const descriptionCandidate = {
   name: "Chicken breast",
   portionLabel: "100 g",
   totals: { calories: 165, protein: 31, carbs: 0, fat: 4 },
-  confidence: 0.52,
   source: "description_search" as const,
   sourceNote: "Review before saving.",
 };
@@ -45,6 +47,7 @@ beforeEach(() => {
   mocks.currentUser = null;
   mocks.hasSupabaseConfig.mockReset();
   mocks.hasSupabaseConfig.mockReturnValue(true);
+  mocks.checkNetwork.mockReset().mockResolvedValue(undefined);
   mocks.createClient.mockReset();
   mocks.createClient.mockResolvedValue({
     auth: {
@@ -85,7 +88,17 @@ describe("photo estimate route provider protection", () => {
     const { POST } = await import("@/app/api/food/photo-estimate/route");
     const response = await POST(post({ imageDataUrl: validImage, description: "chicken" }));
     expect(response.status).toBe(200);
-    expect(mocks.estimateFromImage).toHaveBeenCalledWith({ dataUrl: validImage, description: "chicken" }, "user-1");
+    expect(mocks.estimateFromImage).toHaveBeenCalledWith({ dataUrl: validImage, description: "chicken" }, "user-1", null);
+  });
+
+  it("stops before image analysis if the network quota is unavailable", async () => {
+    mocks.currentUser = { id: "user-1" };
+    const { MeteringError } = await import("@/lib/coach/paid-usage");
+    mocks.checkNetwork.mockRejectedValueOnce(new MeteringError("rate"));
+    const { POST } = await import("@/app/api/food/photo-estimate/route");
+    const response = await POST(post({ imageDataUrl: validImage }));
+    expect(response.status).toBe(429);
+    expect(mocks.estimateFromImage).not.toHaveBeenCalled();
   });
 
   it("keeps description-only and disabled-mode requests deterministic", async () => {

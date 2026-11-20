@@ -6,7 +6,7 @@ import type { MealGoalImpact } from "@/lib/goal-context";
 
 const CONFIDENCE_LABEL: Record<MealGoalImpact["confidence"], string> = {
   exact: "Exact match",
-  database: "Verified match",
+  database: "Database estimate",
   estimate: "Estimate",
   manual: "Manual entry",
 };

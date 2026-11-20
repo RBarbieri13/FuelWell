@@ -2,7 +2,7 @@ import { z } from "zod";
 import { lookupBarcode } from "@/lib/food/barcode-adapter";
 
 const querySchema = z.object({
-  barcode: z.string().min(8).max(32),
+  barcode: z.string().trim().regex(/^\d{8,14}$/),
 });
 
 export function GET(request: Request) {
@@ -17,7 +17,7 @@ export function GET(request: Request) {
       {
         found: false,
         barcode: parsed.data.barcode.replace(/\D/g, ""),
-        message: "No verified match found. Search foods or add the meal manually.",
+        message: "This code is outside the sample catalog. Search foods or add the meal manually.",
       },
       { status: 404 },
     );

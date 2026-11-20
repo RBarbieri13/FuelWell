@@ -1,5 +1,7 @@
 "use client";
 
+import { deviceTimeZone, observeCalendarDay, TIME_ZONE_HEADER } from "@/lib/calendar-day";
+
 import { EXPECTED_OWNER_HEADER } from "@/lib/request-owner";
 
 import { useEffect, useSyncExternalStore } from "react";
@@ -41,6 +43,7 @@ type DayLogSnapshot = {
 
 type DayLogResponse = {
   signedIn: boolean;
+  revision?: string;
   userId?: string;
   date?: string;
   meals: MealRecord[];
@@ -59,7 +62,9 @@ export type NewMealInput = {
 
 const listeners = new Set<() => void>();
 const idAliases = new Map<string, string>();
-const date = todayIsoDate();
+let date = todayIsoDate();
+let zone = deviceTimeZone();
+let savedRevision: string | undefined;
 let pendingSeed: MealRecord[] = SAMPLE_MEALS;
 let activeIdentity: IdentityScope | null = null;
 let identityGeneration = 0;
@@ -118,9 +123,10 @@ function setMeals(
   });
 }
 
-export function resetDayLogForIdentity(identity: IdentityScope) {
-  if (identityKey(activeIdentity) === identityKey(identity)) return;
+export function resetDayLogForIdentity(identity: IdentityScope | null, force = false) {
+  if (!force && identityKey(activeIdentity) === identityKey(identity)) return;
   activeIdentity = identity;
+  savedRevision = undefined;
   pendingSeed = SAMPLE_MEALS;
   identityGeneration += 1;
   initializedIdentityKey = null;
@@ -133,7 +139,7 @@ export function resetDayLogForIdentity(identity: IdentityScope) {
     persistence: {
       mode: "unknown",
       status: "idle",
-      userId: identity.mode === "authenticated" ? identity.userId : null,
+      userId: identity?.mode === "authenticated" ? identity.userId : null,
       date,
       error: null,
     },
@@ -172,9 +178,16 @@ async function readResponse(response: Response): Promise<DayLogResponse> {
   return body as DayLogResponse;
 }
 
-export async function initializeDayLog(): Promise<boolean> {
+export async function initializeDayLog(refresh = false): Promise<boolean> {
+  const nextDate = todayIsoDate();
+  const nextZone = deviceTimeZone();
+  if (date !== nextDate || zone !== nextZone) {
+    date = nextDate;
+    zone = nextZone;
+    resetDayLogForIdentity(activeIdentity, true);
+  }
   const requestKey = identityKey(activeIdentity);
-  if (initializedIdentityKey === requestKey) return true;
+  if (!refresh && initializedIdentityKey === requestKey) return true;
   if (initializePromise && initializePromiseKey === requestKey) return initializePromise;
 
   setMeals(snapshot.meals, { status: "loading", error: null });
@@ -183,7 +196,7 @@ export async function initializeDayLog(): Promise<boolean> {
   const request = (async () => {
     try {
       const response = await fetch(`/api/day-log?date=${encodeURIComponent(date)}`, {
-        cache: "no-store",
+        cache: "no-store", headers: { [TIME_ZONE_HEADER]: zone },
       });
       const body = await readResponse(response);
 
@@ -192,6 +205,7 @@ export async function initializeDayLog(): Promise<boolean> {
         throw new Error("Day log response did not match the active account.");
       }
       adoptResponseIdentity(body);
+      savedRevision = body.revision;
 
       if (body.signedIn) {
         if (!body.userId) throw new Error("Authenticated day log response omitted the user.");
@@ -334,6 +348,7 @@ async function mutate<T>(
       if (!body.signedIn || body.userId !== operationUserId) {
         throw new Error("Authenticated day log response did not match the current user.");
       }
+      savedRevision = body.revision;
       writeCache(userCacheKey(body.userId, date), body.meals);
       setMeals(body.meals, { status: "saved", error: null });
       return { ok: true, value };
@@ -351,7 +366,8 @@ async function mutate<T>(
 function jsonRequest(method: "POST" | "PATCH" | "DELETE", body: unknown) {
   return fetch("/api/day-log", {
     method,
-    headers: { "content-type": "application/json", [EXPECTED_OWNER_HEADER]: snapshot.persistence.userId ?? "signed-out" },
+    headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID(),
+      ...(savedRevision ? { "x-fuelwell-revision": savedRevision } : {}), [TIME_ZONE_HEADER]: zone, [EXPECTED_OWNER_HEADER]: snapshot.persistence.userId ?? "signed-out" },
     body: JSON.stringify(body),
   });
 }
@@ -376,7 +392,7 @@ export function hydrateDayLog(seedMeals: MealRecord[]) {
   if (
     !initializedIdentityKey
     && snapshot.persistence.mode === "unknown"
-    && activeIdentity?.mode !== "anonymous"
+    && activeIdentity?.mode === "preview"
   ) {
     setMeals(seedMeals, { status: snapshot.persistence.status });
   }
@@ -468,6 +484,7 @@ export function getDayLogSnapshot() {
 export function useDayLog() {
   useEffect(() => {
     void initializeDayLog();
+    return observeCalendarDay(() => { void initializeDayLog(); });
   }, []);
 
   const current = useSyncExternalStore(subscribe, getDayLogSnapshot, () => serverSnapshot);

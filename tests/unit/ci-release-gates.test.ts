@@ -83,7 +83,8 @@ describe("release CI workflow contracts", () => {
     expect(workflow).toContain("NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}");
     expect(verifier).toContain("/auth/v1/token?grant_type=password");
     expect(verifier).toContain('Authorization: Bearer ${access_token}');
-    expect(verifier).toContain(".productionReady == true and .liveReady == true");
+    expect(verifier).toContain(".configurationReady == true and .liveReady == true");
+    expect(verifier.indexOf("?workflow=passed")).toBeGreaterThan(verifier.indexOf("xcodebuild"));
   });
 
   it("uses the maintained authenticated mobile containment gate for TestFlight", () => {

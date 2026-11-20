@@ -1,3 +1,4 @@
+import { CalendarDaySync } from "@/components/calendar-day-sync";
 import { hasSupabaseConfig } from "@/lib/preview-session";
 import { resolveAppIdentity } from "@/lib/app-identity";
 import { Sidebar } from "@/components/layout/sidebar";
@@ -19,6 +20,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       observeAuth={hasSupabaseConfig()}
     >
       <div className="flex h-dvh overflow-hidden bg-background">
+        <CalendarDaySync />
         <PreferencesSync />
         <GoalContextSync />
         {/* Keyboard users otherwise tab through the whole sidebar (11 rows) on

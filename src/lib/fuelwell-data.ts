@@ -1,3 +1,4 @@
+import { calendarDate, deviceTimeZone } from "@/lib/calendar-day";
 export type MealType = "breakfast" | "lunch" | "dinner" | "snack";
 
 export type MacroTotals = {
@@ -17,7 +18,17 @@ export type FoodItem = MacroTotals & {
   tags: string[];
 };
 
+export const nutritionSources = ["manual", "food_database", "restaurant_database", "barcode_sample", "photo_estimate", "description_estimate", "generated_food_estimate", "generated_recipe_estimate", "recipe_database"] as const;
+export type NutritionSource = (typeof nutritionSources)[number];
+export const nutritionSourceLabel: Record<NutritionSource, string> = {
+  generated_food_estimate: "Generated preparation estimate", generated_recipe_estimate: "Generated recipe estimate",
+  recipe_database: "Recipe database estimate", manual: "Manually entered", food_database: "Food database", restaurant_database: "Menu database",
+  barcode_sample: "Sample barcode · database nutrition", photo_estimate: "Photo estimate · assumed portion",
+  description_estimate: "Description estimate · assumed portion",
+};
+
 export type MealItem = MacroTotals & {
+  nutritionSource?: NutritionSource;
   id: string;
   name: string;
   servings: number;
@@ -172,7 +183,7 @@ export const DEMO_FOODS: FoodItem[] = [
 ];
 
 export function todayIsoDate() {
-  return new Date().toISOString().split("T")[0];
+  return calendarDate(new Date(), deviceTimeZone());
 }
 
 export function roundTotals(totals: MacroTotals): MacroTotals {

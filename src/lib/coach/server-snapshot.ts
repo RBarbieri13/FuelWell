@@ -12,13 +12,13 @@ function strings(value: unknown): string[] {
 }
 
 export async function loadCoachDaySnapshot(
-  supabase: SupabaseClient, userId: string, date: string,
+  supabase: SupabaseClient, userId: string, date: string, timeZone = "UTC",
 ): Promise<CoachDaySnapshot> {
   const [profileResult, meals, workouts, grocery, bodyLog] = await Promise.all([
     supabase.from("profiles")
-      .select("display_name, goal, activity_level, dietary_preference, weight_kg, height_cm, preferences_jsonb, allergies, calorie_target, protein_target, carbs_target, fat_target")
+      .select("display_name, meals_per_day, experience_level, goal, activity_level, dietary_preference, weight_kg, height_cm, preferences_jsonb, allergies, calorie_target, protein_target, carbs_target, fat_target")
       .eq("id", userId).single(),
-    loadDayMeals(supabase, userId, date),
+    loadDayMeals(supabase, userId, date, timeZone),
     loadWorkoutLog(supabase, userId, date),
     loadGroceryList(supabase, userId, date),
     loadBodyLog(supabase, userId),
@@ -52,6 +52,10 @@ export async function loadCoachDaySnapshot(
   });
   return {
     date, profile, preferences, meals, workouts, grocery, bodyLog, totals,
+    onboardingProfile: {
+      meals_per_day: row.meals_per_day, experience_level: row.experience_level,
+      preferences_jsonb: { onboarding: prefs.onboarding },
+    },
     targets: goalContext.targets, goalPlan: goalContext.goalPlan,
     integration: goalContext.integration, goalContext,
   };

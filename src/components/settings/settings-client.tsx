@@ -673,9 +673,6 @@ export function SettingsClient({
     setDeleteSubmitting(true);
     setDeleteError(null);
     const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
 
     try {
       const response = await fetch("/api/account/delete", {
@@ -683,15 +680,13 @@ export function SettingsClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ confirmation: deleteConfirmation }),
       });
-      const payload = (await response.json()) as { error?: string; deleted?: boolean };
-      if (!response.ok || !payload.deleted) {
+      const payload = (await response.json()) as { error?: string; deleted?: boolean; deletedUserId?: string };
+      if (!response.ok || !payload.deleted || !payload.deletedUserId) {
         throw new Error(payload.error ?? "Account deletion failed.");
       }
 
-      if (user) {
-        clearUserScopedIdentityCaches(user.id);
-        clearPreferencesForUser(user.id);
-      }
+      clearUserScopedIdentityCaches(payload.deletedUserId);
+      clearPreferencesForUser(payload.deletedUserId);
       await supabase.auth.signOut().catch(() => undefined);
       router.replace("/login?accountDeleted=1");
       router.refresh();
@@ -1322,7 +1317,7 @@ export function SettingsClient({
               <ActionCard icon={Download} title="Export your data" detail="Download your logs and preferences as a file.">
                 <div className="flex max-w-[14rem] flex-col items-end gap-2 text-right">
                   <Badge variant={isPreview ? "neutral" : exportMessage ? "success" : "info"}>
-                    {isPreview ? "Sign in required" : exportMessage ? "Ready" : "JSON download"}
+                    {isPreview ? "Sign in required" : "JSON download"}
                   </Badge>
                   <Button
                     variant="secondary"
@@ -1460,7 +1455,7 @@ export function SettingsClient({
                     Delete account
                   </DialogTitle>
                   <DialogDescription className="mt-1 text-sm font-semibold leading-6 text-ink-muted">
-                    This immediately removes your FuelWell account, stored logs, goals,
+                    This permanently removes your FuelWell account, stored logs, goals,
                     coach history, and private coach attachments.
                   </DialogDescription>
                 </div>

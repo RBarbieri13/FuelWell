@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { registerTools } from "../registry";
-import { peekLastAction, popLastAction } from "../last-action";
 import {
   buildScoreContributors,
   calculateHealthScore,
@@ -129,7 +128,7 @@ registerTools([
     destructive: true,
     confirmationTarget: (_input, ctx) => {
       if (ctx.savedUndo) return { state: ctx.savedUndo.id, label: `Undo ${ctx.savedUndo.label}?` };
-      const action = peekLastAction(ctx.userId);
+      const action = ctx.isPreview ? ctx.pendingUndo : undefined;
       if (!action || action.inverse.length !== 1) return null;
       const kind = action.inverse[0].kind;
       if (!["remove_meal", "remove_workout", "update_meal", "set_preferences"].includes(kind)) return null;
@@ -140,7 +139,7 @@ registerTools([
       "Undo the coach's most recent write (meal, workout, grocery, etc.) within the last 5 minutes. Use when the user says undo, revert, or that the last action was a mistake.",
     schema: z.object({}),
     run: (_input, ctx) => {
-      const cached = peekLastAction(ctx.userId);
+      const cached = ctx.isPreview && ctx.pendingUndo && Date.now() - ctx.pendingUndo.at < 300_000 ? ctx.pendingUndo : null;
       const last = ctx.savedUndo ? { label: ctx.savedUndo.label, inverse: [ctx.savedUndo.inverse] } : cached;
       if (!last) {
         return {
@@ -149,7 +148,7 @@ registerTools([
         };
       }
       const consume = () => {
-        if (peekLastAction(ctx.userId) === cached) popLastAction(ctx.userId);
+        if (ctx.pendingUndo === cached) delete ctx.pendingUndo;
       };
       if (ctx.onSave) ctx.onSave(consume);
       else consume();

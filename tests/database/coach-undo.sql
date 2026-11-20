@@ -31,7 +31,7 @@ BEGIN
     VALUES(owner_id,'walking','a','{"label":"session"}',100);
   INSERT INTO public.grocery_lists(id,user_id) VALUES(list_id,owner_id);
   INSERT INTO public.grocery_items(id,user_id,grocery_list_id,name,category,notes,position)
-    VALUES(item_id,owner_id,list_id,'Oats','Pantry','{"source":"Manual","servingSize":"70g"}',2);
+    VALUES(item_id,owner_id,list_id,'Oats','Pantry','{"source":"Morning oats","servingSize":"70g","classification":"Grain","vitaminBenefit":"Fibre"}',2);
   FOR tool,change,inverse IN SELECT * FROM (VALUES
     ('delete_meal',jsonb_build_object('kind','remove_meal','mealId',meal),jsonb_build_object('kind','add_meal','meal',jsonb_build_object('id',meal))),
     ('delete_workout','{"kind":"remove_workout","workoutId":"w"}'::jsonb,'{"kind":"add_workout","workout":{"id":"w"}}'::jsonb),
@@ -45,6 +45,10 @@ BEGIN
       PERFORM public.save_coach_grocery_change(owner_id,conversation,current_date,rev,tool,
         jsonb_build_array(jsonb_build_object('id',item_id,'name','Oats','checked',true,'quantity_text','70 g'),
           jsonb_build_object('id',added_id,'name','Milk','checked',false,'quantity_text','1 carton')),inverse,'grocery edit');
+      IF NOT EXISTS (SELECT FROM public.grocery_items WHERE id=item_id AND checked AND category='Pantry'
+        AND notes::jsonb @> '{"source":"Morning oats","servingSize":"70g","classification":"Grain","vitaminBenefit":"Fibre"}') THEN
+        RAISE EXCEPTION 'Coach change lost original recipe metadata';
+      END IF;
     ELSIF public.commit_coach_confirmation(owner_id,conversation,tool,gen_random_uuid()::text,now()+interval '1 minute',
       current_date,rev,change||jsonb_build_object('label','fixture action','inverse',inverse),NULL,false)<>'saved' THEN
       RAISE EXCEPTION 'Failed original action %',tool;

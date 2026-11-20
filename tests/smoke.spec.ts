@@ -1,3 +1,4 @@
+import { expectUpperStrengthResults } from "./helpers/workout-results";
 import { test, expect } from "@playwright/test";
 
 /**
@@ -55,12 +56,14 @@ test("Log: barcode lookup saves through reviewed portion and shows goal impact",
   await page.getByRole("button", { name: "Scan" }).click();
   await page.getByLabel("Barcode number").fill("000000000104");
   await page.getByRole("button", { name: /Look up/i }).click();
-  await expect(page.getByText("Verified barcode match")).toBeVisible();
+  await expect(page.getByText("Sample barcode match")).toBeVisible();
   await page.getByRole("button", { name: "Choose portion" }).click();
   await page.getByRole("button", { name: /Standard \(140 g\)/i }).click();
   await expect(page.getByText(/Chicken breast, grilled \(Standard \(140 g\)\) added/i)).toBeVisible();
-  await expect(page.getByText("Goal impact · Verified match")).toBeVisible();
-  await expect(page.getByText(/Macro source: FuelWell food database/i)).toBeVisible();
+  await expect(page.getByText("Goal impact · Database estimate")).toBeVisible();
+  await expect(page.getByText("Sample barcode · database nutrition")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Sample barcode · database nutrition")).toBeVisible();
 });
 
 test("Log: restaurant menu search logs a goal-aware menu item", async ({ page }) => {
@@ -111,7 +114,7 @@ test("Log: restaurant menu search logs a goal-aware menu item", async ({ page })
   await expect(page.getByText(/Covers .*remaining protein/i).first()).toBeVisible();
   await page.getByRole("button", { name: /Log menu item/i }).first().click();
   await expect(page.getByText(/CAVA ·/i).first()).toBeVisible();
-  await expect(page.getByText("Goal impact · Verified match")).toBeVisible();
+  await expect(page.getByText("Goal impact · Database estimate")).toBeVisible();
 });
 
 test("Log: photo draft requires review before saving an estimate", async ({ page }) => {
@@ -122,7 +125,9 @@ test("Log: photo draft requires review before saving an estimate", async ({ page
   await expect(page.getByText(/Review is required before anything is saved/i)).toBeVisible();
   await page.getByRole("button", { name: /Save reviewed/i }).first().click();
   await expect(page.getByText("Goal impact · Estimate")).toBeVisible();
-  await expect(page.getByText(/Macro source: estimate/i)).toBeVisible();
+  await expect(page.getByText("Description estimate · assumed portion").first()).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Description estimate · assumed portion").first()).toBeVisible();
 });
 
 test("Coach: agentic chat surface renders", async ({ page }) => {
@@ -145,9 +150,7 @@ test("Workouts: two paths and working category filters", async ({ page }) => {
   await page.getByRole("button", { name: "Browse workout library" }).click();
   await page.getByRole("button", { name: "Upper", exact: true }).click();
   await page.getByRole("button", { name: "Strength", exact: true }).click();
-  const upperPush = page.getByRole("row").getByRole("link", { name: /^Upper push base\b/i });
-  await expect(upperPush).toBeVisible();
-  await expect(upperPush).toHaveAttribute("href", "/app/workouts/upper-push-base");
+  await expectUpperStrengthResults(page);
 });
 
 test("Progress: owns fitness navigation and keeps the activity deep link", async ({ page }) => {
@@ -195,4 +198,13 @@ test("Auth: all three OAuth buttons present on login", async ({ page }) => {
   await expect(page.getByRole("button", { name: /Continue with Google/i })).toBeVisible();
   await expect(page.getByRole("button", { name: /Continue with Facebook/i })).toBeVisible();
   await expect(page.getByRole("button", { name: /Continue with Apple/i })).toBeVisible();
+});
+
+test("an incomplete recovery link offers a fresh reset request", async ({ page }) => {
+  await page.goto("/callback?next=/app/update-password");
+  await expect(page.getByRole("alert").filter({ hasText: "This password reset link could not be used." })).toBeVisible();
+  await page.getByRole("link", { name: "Request a new reset link" }).click();
+  await expect(page).toHaveURL(/\/forgot-password$/, { timeout: 30_000 });
+  await expect(page.getByLabel("Email")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send reset link" })).toBeVisible();
 });

@@ -1,3 +1,4 @@
+import { requestLogWrite, readLogRevision, LogConflict } from "@/lib/log-transaction";
 import { rejectChangedOwner } from "@/lib/request-owner";
 import { z } from "zod";
 import { loadGroceryList, replaceGroceryList } from "@/lib/grocery-repository";
@@ -29,7 +30,7 @@ async function authenticatedClient() {
 
 function failure(error: unknown) {
   const message = error instanceof Error ? error.message : "Grocery list request failed.";
-  return Response.json({ error: message }, { status: 500 });
+  return Response.json({ error: message }, { status: error instanceof LogConflict ? 409 : 500 });
 }
 
 export async function GET(request: Request) {
@@ -42,9 +43,10 @@ export async function GET(request: Request) {
   }
 
   try {
+    const revision = await readLogRevision(auth.supabase, auth.userId);
     const items = await loadGroceryList(auth.supabase, auth.userId, parsedDate.data);
     return Response.json({
-      signedIn: true,
+      signedIn: true, revision,
       userId: auth.userId,
       date: parsedDate.data,
       items,
@@ -57,6 +59,7 @@ export async function GET(request: Request) {
 export async function PUT(request: Request) {
   const auth = await authenticatedClient();
   if (!auth) return Response.json({ error: "Authentication required." }, { status: 401 });
+  const write = requestLogWrite(request);
   const conflict = rejectChangedOwner(request, auth.userId);
   if (conflict) return conflict;
 
@@ -74,9 +77,10 @@ export async function PUT(request: Request) {
       auth.userId,
       parsed.data.date,
       parsed.data.items,
+      write,
     );
     return Response.json({
-      signedIn: true,
+      signedIn: true, revision: write.committed,
       userId: auth.userId,
       date: parsed.data.date,
       items,

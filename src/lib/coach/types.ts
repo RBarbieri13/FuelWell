@@ -45,6 +45,8 @@ export type GroceryItem = {
 export type BodyLogEntry = { date: string; weightKg?: number; mood?: number; waterMl?: number };
 
 export type CoachDaySnapshot = {
+  // Loaded only by the signed-in repository. Preview input strips this field.
+  onboardingProfile?: import("./knowledge").CoachProfileKnowledgeInput;
   date: string;
   meals: MealRecord[];
   totals: MacroTotals;
@@ -117,6 +119,8 @@ export type ToolRunResult = {
 export type SavedCoachUndo = { id: string; label: string; inverse: CoachMutation };
 
 export type ToolContext = {
+  workoutDraft?: import("./tools/workout-tools").WorkoutDraft;
+  pendingUndo?: { label: string; inverse: CoachMutation[]; at: number };
   savedUndo?: SavedCoachUndo | null;
   snapshot: CoachDaySnapshot;
   userId: string;
@@ -165,6 +169,10 @@ export type CoachTurnMessage = {
   /** Assistant turns may carry the artifacts they produced (for replay). */
   artifacts?: ArtifactSpec[];
 };
+
+export const coachImageTypes = ["image/jpeg", "image/png", "image/gif", "image/webp"] as const;
+export const coachTextTypes = ["text/plain", "text/markdown", "text/csv", "text/html", "application/json", "message/rfc822"] as const;
+export const MAX_COACH_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
 export type CoachAttachment = {
   id: string;

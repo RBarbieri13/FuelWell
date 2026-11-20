@@ -40,5 +40,5 @@ This PR starts Phase 7 with the commerce/account foundations needed before a pub
 
 - Choose final RevenueCat or Stripe provider configuration.
 - Export provider credentials and real price IDs.
-- Apply the Phase 7 Supabase migration after staging has the Phase 2 schema.
+- For the historical native schema, use only a separate native test database. See [migration targets](supabase/archive/README.md).
 - Wire the website signup records into Supabase user IDs.

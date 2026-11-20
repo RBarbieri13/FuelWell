@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { authenticateCandidate } from "./helpers/authenticate";
 
 async function openLogPage(page: Page) {
-  if (process.env.FUELWELL_UI_TEST_EMAIL && process.env.FUELWELL_UI_TEST_PASSWORD) {
+  if (process.env.FUELWELL_TEST_SUITE === "staging") {
     await authenticateCandidate(page, "/app/log");
   } else {
     await page.goto("/app/log", { waitUntil: "domcontentloaded" });

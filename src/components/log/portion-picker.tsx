@@ -61,7 +61,7 @@ export function PortionPicker({
           <div className="min-w-0">
             <p className="font-black text-ink">{food.name}</p>
             <p className="mt-0.5 text-sm font-semibold text-ink-muted">
-              {food.categoryLabel} &middot; per 100{unit}:{" "}
+              {food.category === "expanded_ingredients" ? "Generated preparation estimate" : "Food database estimate"} &middot; per 100{unit}:{" "}
               <span className="tabular-nums">{food.per100.kcal}</span> kcal,{" "}
               <span className="tabular-nums">{food.per100.protein}</span>g protein
             </p>

@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { SectionHeader } from "@/components/ui/section-header";
 import { PreferenceToggle } from "@/components/food/preference-toggle";
 import { cn } from "@/lib/utils/cn";
-import type { Recipe } from "@/lib/recipes-data";
+import { recipeNutritionSource, type Recipe } from "@/lib/recipes-data";
 import { useDayLog } from "@/lib/use-day-log";
 import {
   inferGroceryCategory,
@@ -110,7 +110,7 @@ export function RecipeDetail({
       mealType: logSlot,
       name: recipe.title,
       items: [{
-        name: recipe.title,
+        name: recipe.title, nutritionSource: recipeNutritionSource(recipe),
         servings: 1,
         calories: recipe.perServing.calories,
         protein: recipe.perServing.protein,
@@ -341,6 +341,7 @@ export function RecipeDetail({
               as="h3"
               icon={Flame}
               title="Per serving"
+              description={recipe.tags.includes("seeded") ? "Estimated from a generated recipe variant." : "Estimated from the FuelWell recipe database."}
               action={
                 <Badge variant="neutral" size="sm">
                   {recipe.servings} {recipe.servings === 1 ? "serving" : "servings"} total

@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-11-18T16:21:03.544Z",
+  "generatedAt": "2026-11-20T17:23:51.031Z",
   "source": "supabase/migrations",
-  "migrationCount": 21,
+  "migrationCount": 33,
   "duplicateVersions": [],
   "migrations": [
     {
@@ -295,6 +295,178 @@
         "destructive statement present",
         "alters table",
         "security definer function"
+      ]
+    },
+    {
+      "order": 22,
+      "file": "20261120000100_goal_target_policy.sql",
+      "version": "20261120000100",
+      "name": "goal_target_policy",
+      "sha256": "eddf45681b756f7f2d6774d21276b3fa1174c89c8bc67ecf8a3c79ef14532401",
+      "bytes": 2222,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": false,
+      "riskNotes": [
+        "alters table"
+      ]
+    },
+    {
+      "order": 23,
+      "file": "20261120000200_photo_network_limit.sql",
+      "version": "20261120000200",
+      "name": "photo_network_limit",
+      "sha256": "f0ac34ea1c5a64f1c94bd2a6b6bcf86116cea09169108291edc1dfe00779a047",
+      "bytes": 1968,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": true,
+      "riskNotes": [
+        "delete statement present",
+        "alters table",
+        "security definer function"
+      ]
+    },
+    {
+      "order": 24,
+      "file": "20261120001100_owner_relationships.sql",
+      "version": "20261120001100",
+      "name": "owner_relationships",
+      "sha256": "8ccb9b329e0d0018bb7d5d95ec795fb8a333597d92c3006e93562b602e852b20",
+      "bytes": 3231,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": true,
+      "riskNotes": [
+        "alters table"
+      ]
+    },
+    {
+      "order": 25,
+      "file": "20261120001200_local_coach_days.sql",
+      "version": "20261120001200",
+      "name": "local_coach_days",
+      "sha256": "a4863c031bcdd7ca60a3afa943721a0eb77b5875b59b8539c9c49918b07c9bb4",
+      "bytes": 1848,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": false,
+      "riskNotes": [
+        "security definer function"
+      ]
+    },
+    {
+      "order": 26,
+      "file": "20261120001300_log_transactions.sql",
+      "version": "20261120001300",
+      "name": "log_transactions",
+      "sha256": "dbf24d7a1c5f5a78e12bec71b0278e9ebd9893afc201d999bd1de353705a1e90",
+      "bytes": 12196,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": true,
+      "riskNotes": [
+        "delete statement present",
+        "alters table",
+        "security definer function"
+      ]
+    },
+    {
+      "order": 27,
+      "file": "20261120001400_coach_tool_transactions.sql",
+      "version": "20261120001400",
+      "name": "coach_tool_transactions",
+      "sha256": "c7f03a1593ab2f06f8ba0441a2132912f4e3c74a366ec677c5dad41d07f493fd",
+      "bytes": 6384,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": true,
+      "riskNotes": [
+        "delete statement present",
+        "alters table",
+        "security definer function"
+      ]
+    },
+    {
+      "order": 28,
+      "file": "20261120001500_goal_context_transactions.sql",
+      "version": "20261120001500",
+      "name": "goal_context_transactions",
+      "sha256": "a745a5743ffd2fae931a36e2942e4754b1d8107758a5c167b3ff6669571b7d27",
+      "bytes": 4492,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": true,
+      "riskNotes": [
+        "standard schema migration"
+      ]
+    },
+    {
+      "order": 29,
+      "file": "20261120001600_coach_incident_outbox.sql",
+      "version": "20261120001600",
+      "name": "coach_incident_outbox",
+      "sha256": "a1e53d23dd0b7c58fcb6843be2ea99b6bde330fe32e2c1f2e88bb41cd0793b99",
+      "bytes": 2706,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": true,
+      "riskNotes": [
+        "delete statement present",
+        "alters table",
+        "security definer function"
+      ]
+    },
+    {
+      "order": 30,
+      "file": "20261120110000_marketing_signup_delivery.sql",
+      "version": "20261120110000",
+      "name": "marketing_signup_delivery",
+      "sha256": "7ba0d4456bde82d7ca0763a096c5b03155593d015f1f470619f66d5fa5e9a4b0",
+      "bytes": 3893,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": true,
+      "riskNotes": [
+        "touches founders_100",
+        "destructive statement present",
+        "delete statement present",
+        "alters table",
+        "security definer function"
+      ]
+    },
+    {
+      "order": 31,
+      "file": "20261120110100_legacy_account_commerce.sql",
+      "version": "20261120110100",
+      "name": "legacy_account_commerce",
+      "sha256": "cdc8e3251902885afb253b742101bc011a2c4584cfddc957c90799a2b6f0184c",
+      "bytes": 8149,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": true,
+      "riskNotes": [
+        "touches founders_100",
+        "destructive statement present",
+        "security definer function"
+      ]
+    },
+    {
+      "order": 32,
+      "file": "20261120110200_account_storage_lifecycle.sql",
+      "version": "20261120110200",
+      "name": "account_storage_lifecycle",
+      "sha256": "cecd12c41db0ab246218936251c5325ccb5b1e44a10ea5ba749d6543829ecacb",
+      "bytes": 4915,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": false,
+      "riskNotes": [
+        "touches founders_100",
+        "delete statement present",
+        "security definer function"
+      ]
+    },
+    {
+      "order": 33,
+      "file": "20261120121500_release_probe_observations.sql",
+      "version": "20261120121500",
+      "name": "release_probe_observations",
+      "sha256": "d6be27df99bcd3b687a84fb96ed89bc34f3e4326dc86140cfc5dca09dff1648a",
+      "bytes": 1140,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": true,
+      "riskNotes": [
+        "alters table"
       ]
     }
   ]

@@ -1,0 +1,32 @@
+name: Web staging verification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuelwell-web-staging-account
+  cancel-in-progress: false
+
+jobs:
+  staging:
+    name: Authenticated web staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Verify dedicated staging account
+        run: npm run test:staging
+        env:
+          FUELWELL_PLAYWRIGHT_BASE_URL: ${{ vars.FUELWELL_STAGING_BASE_URL }}
+          FUELWELL_UI_TEST_EMAIL: ${{ secrets.FUELWELL_UI_TEST_EMAIL }}
+          FUELWELL_UI_TEST_PASSWORD: ${{ secrets.FUELWELL_UI_TEST_PASSWORD }}

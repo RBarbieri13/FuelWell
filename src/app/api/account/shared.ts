@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { version } from "../../../../package.json";
+import packageMetadata from "../../../../package.json";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 
 const DELETE_CONFIRM_COOKIE = "fuelwell-delete-confirmation";
@@ -162,13 +162,30 @@ function decodeDeleteChallengeCookie(encoded: string, secret: string) {
   return null;
 }
 
-async function requireRows<T extends TableRow>(
-  label: string,
-  query: PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
-) {
-  const { data, error } = await query;
-  if (error) throw new Error(`Failed to export ${label}: ${error.message}`);
-  return data ?? [];
+type ExportQuery = {
+  order(column: string): {
+    range(start: number, end: number): PromiseLike<{ data: TableRow[] | null; error: { message: string } | null }>;
+  };
+};
+
+async function requireRows(label: string, query: ExportQuery, key = "id") {
+  const rows: TableRow[] = [];
+  const ordered = query.order(key);
+  for (;;) {
+    const { data, error } = await ordered.range(rows.length, rows.length + 499);
+    if (error || !data) throw new Error(`Failed to export ${label}`);
+    if (!data.length) return rows;
+    rows.push(...data);
+  }
+}
+
+async function childRows(supabase: SupabaseLike, table: string, parentKey: string, ids: string[], key = "id") {
+  const rows: TableRow[] = [];
+  for (let index = 0; index < ids.length; index += 40) {
+    const page = supabase.from(table).select("*").in(parentKey, ids.slice(index, index + 40));
+    rows.push(...await requireRows(table, page, key));
+  }
+  return rows;
 }
 
 async function requireMaybeSingle<T extends TableRow>(
@@ -198,29 +215,14 @@ export async function buildAccountExportPayload(supabase: SupabaseLike, user: Pi
     supabase.from("meals").select("*").eq("user_id", user.id),
   );
   const mealIds = meals.map((meal) => String(meal.id));
-  const mealItems = mealIds.length > 0
-    ? await requireRows(
-        "meal_items",
-        supabase.from("meal_items").select("*").in("meal_id", mealIds),
-      )
-    : [];
+  const mealItems = await childRows(supabase, "meal_items", "meal_id", mealIds);
   const recipes = await requireRows(
     "recipes",
     supabase.from("recipes").select("*").eq("user_id", user.id),
   );
   const recipeIds = recipes.map((recipe) => String(recipe.id));
-  const recipeIngredients = recipeIds.length > 0
-    ? await requireRows(
-        "recipe_ingredients",
-        supabase.from("recipe_ingredients").select("*").in("recipe_id", recipeIds),
-      )
-    : [];
-  const recipeQualityStatus = recipeIds.length > 0
-    ? await requireRows(
-        "recipe_quality_status",
-        supabase.from("recipe_quality_status").select("*").in("recipe_id", recipeIds),
-      )
-    : [];
+  const recipeIngredients = await childRows(supabase, "recipe_ingredients", "recipe_id", recipeIds);
+  const recipeQualityStatus = await childRows(supabase, "recipe_quality_status", "recipe_id", recipeIds, "recipe_id");
   const userGoals = await requireRows(
     "user_goals",
     supabase.from("user_goals").select("*").eq("user_id", user.id),
@@ -238,12 +240,7 @@ export async function buildAccountExportPayload(supabase: SupabaseLike, user: Pi
     supabase.from("coach_conversations").select("*").eq("user_id", user.id),
   );
   const conversationIds = coachConversations.map((conversation) => String(conversation.id));
-  const coachMessages = conversationIds.length > 0
-    ? await requireRows(
-        "coach_messages",
-        supabase.from("coach_messages").select("*").in("conversation_id", conversationIds),
-      )
-    : [];
+  const coachMessages = await childRows(supabase, "coach_messages", "conversation_id", conversationIds);
   const coachUsage = await requireRows(
     "coach_usage",
     supabase.from("coach_usage").select("*").eq("user_id", user.id),
@@ -274,26 +271,16 @@ export async function buildAccountExportPayload(supabase: SupabaseLike, user: Pi
   );
   const coachKnowledgeBases = await requireRows(
     "coach_knowledge_bases",
-    supabase.from("coach_knowledge_bases").select("*").eq("user_id", user.id),
+    supabase.from("coach_knowledge_bases").select("*").eq("user_id", user.id), "user_id",
   );
   const workoutSessions = await requireRows(
     "workout_sessions",
     supabase.from("workout_sessions").select("*").eq("user_id", user.id),
   );
   const workoutSessionIds = workoutSessions.map((session) => String(session.id));
-  const workoutExercises = workoutSessionIds.length > 0
-    ? await requireRows(
-        "workout_exercises",
-        supabase.from("workout_exercises").select("*").in("workout_session_id", workoutSessionIds),
-      )
-    : [];
+  const workoutExercises = await childRows(supabase, "workout_exercises", "workout_session_id", workoutSessionIds);
   const workoutExerciseIds = workoutExercises.map((exercise) => String(exercise.id));
-  const workoutSets = workoutExerciseIds.length > 0
-    ? await requireRows(
-        "workout_sets",
-        supabase.from("workout_sets").select("*").in("workout_exercise_id", workoutExerciseIds),
-      )
-    : [];
+  const workoutSets = await childRows(supabase, "workout_sets", "workout_exercise_id", workoutExerciseIds);
   const activityEntries = await requireRows(
     "activity_entries",
     supabase.from("activity_entries").select("*").eq("user_id", user.id),
@@ -303,12 +290,7 @@ export async function buildAccountExportPayload(supabase: SupabaseLike, user: Pi
     supabase.from("grocery_lists").select("*").eq("user_id", user.id),
   );
   const groceryListIds = groceryLists.map((list) => String(list.id));
-  const groceryItems = groceryListIds.length > 0
-    ? await requireRows(
-        "grocery_items",
-        supabase.from("grocery_items").select("*").in("grocery_list_id", groceryListIds),
-      )
-    : [];
+  const groceryItems = await childRows(supabase, "grocery_items", "grocery_list_id", groceryListIds);
   const bodyLogEntries = await requireRows(
     "body_log_entries",
     supabase.from("body_log_entries").select("*").eq("user_id", user.id),
@@ -318,9 +300,14 @@ export async function buildAccountExportPayload(supabase: SupabaseLike, user: Pi
     supabase.from("coach_uploaded_artifacts").select("*").eq("user_id", user.id),
   );
 
+  const mealPlans = await requireRows("user_weekly_meal_plans",
+    supabase.from("user_weekly_meal_plans").select("*").eq("user_id", user.id));
+  const appState = await requireRows("user_app_state",
+    supabase.from("user_app_state").select("*").eq("user_id", user.id), "store_key");
+
   return {
     exportedAt: new Date().toISOString(),
-    appVersion: version,
+    appVersion: packageMetadata.version,
     account: {
       id: user.id,
       email: user.email ?? null,
@@ -328,6 +315,8 @@ export async function buildAccountExportPayload(supabase: SupabaseLike, user: Pi
     },
     tables: {
       profiles,
+      user_weekly_meal_plans: mealPlans,
+      user_app_state: appState,
       daily_logs: dailyLogs,
       foods,
       meals,

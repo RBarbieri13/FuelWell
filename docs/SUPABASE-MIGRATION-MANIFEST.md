@@ -1,8 +1,8 @@
 # Supabase Migration Manifest
 
-Generated: 2026-11-18T16:21:03.544Z
+Generated: 2026-11-20T17:23:51.031Z
 Source: `supabase/migrations`
-Migration count: 21
+Migration count: 33
 
 This manifest is the review artifact for the W2 schema apply path. It records migration order and SHA-256 checksums without containing credentials or live database data.
 
@@ -31,6 +31,18 @@ This manifest is the review artifact for the W2 schema apply path. It records mi
 | 19 | `20261118000200` | `coach_atomic_confirmations` | `011f157e2bc91a6bb9008fdce8c9470bb2bd0c98c3e1cc76d1177b96258d9563` | missing tracking insert; idempotency signals; destructive statement present; delete statement present; alters table; security definer function |
 | 20 | `20261118090000` | `coach_paid_usage` | `a140733f6897230654b9470b134add458d26d1e04260c9dc6021cfb55d9340ec` | missing tracking insert; idempotency signals; destructive statement present; alters table |
 | 21 | `20261118093000` | `marketing_signup_capture` | `4f1821998e946300912ac4f0818d1d679ec450a1c14fd45b7fb60ec6d1c02c48` | missing tracking insert; idempotency signals; touches founders_100; destructive statement present; alters table; security definer function |
+| 22 | `20261120000100` | `goal_target_policy` | `eddf45681b756f7f2d6774d21276b3fa1174c89c8bc67ecf8a3c79ef14532401` | missing tracking insert; review idempotency; alters table |
+| 23 | `20261120000200` | `photo_network_limit` | `f0ac34ea1c5a64f1c94bd2a6b6bcf86116cea09169108291edc1dfe00779a047` | missing tracking insert; idempotency signals; delete statement present; alters table; security definer function |
+| 24 | `20261120001100` | `owner_relationships` | `8ccb9b329e0d0018bb7d5d95ec795fb8a333597d92c3006e93562b602e852b20` | missing tracking insert; idempotency signals; alters table |
+| 25 | `20261120001200` | `local_coach_days` | `a4863c031bcdd7ca60a3afa943721a0eb77b5875b59b8539c9c49918b07c9bb4` | missing tracking insert; review idempotency; security definer function |
+| 26 | `20261120001300` | `log_transactions` | `dbf24d7a1c5f5a78e12bec71b0278e9ebd9893afc201d999bd1de353705a1e90` | missing tracking insert; idempotency signals; delete statement present; alters table; security definer function |
+| 27 | `20261120001400` | `coach_tool_transactions` | `c7f03a1593ab2f06f8ba0441a2132912f4e3c74a366ec677c5dad41d07f493fd` | missing tracking insert; idempotency signals; delete statement present; alters table; security definer function |
+| 28 | `20261120001500` | `goal_context_transactions` | `a745a5743ffd2fae931a36e2942e4754b1d8107758a5c167b3ff6669571b7d27` | missing tracking insert; idempotency signals; standard schema migration |
+| 29 | `20261120001600` | `coach_incident_outbox` | `a1e53d23dd0b7c58fcb6843be2ea99b6bde330fe32e2c1f2e88bb41cd0793b99` | missing tracking insert; idempotency signals; delete statement present; alters table; security definer function |
+| 30 | `20261120110000` | `marketing_signup_delivery` | `7ba0d4456bde82d7ca0763a096c5b03155593d015f1f470619f66d5fa5e9a4b0` | missing tracking insert; idempotency signals; touches founders_100; destructive statement present; delete statement present; alters table; security definer function |
+| 31 | `20261120110100` | `legacy_account_commerce` | `cdc8e3251902885afb253b742101bc011a2c4584cfddc957c90799a2b6f0184c` | missing tracking insert; idempotency signals; touches founders_100; destructive statement present; security definer function |
+| 32 | `20261120110200` | `account_storage_lifecycle` | `cecd12c41db0ab246218936251c5325ccb5b1e44a10ea5ba749d6543829ecacb` | missing tracking insert; review idempotency; touches founders_100; delete statement present; security definer function |
+| 33 | `20261120121500` | `release_probe_observations` | `d6be27df99bcd3b687a84fb96ed89bc34f3e4326dc86140cfc5dca09dff1648a` | missing tracking insert; idempotency signals; alters table |
 
 ## Apply Guardrails
 

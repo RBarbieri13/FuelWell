@@ -16,6 +16,7 @@ describe("preview session boundary", () => {
   });
 
   it("allows an explicitly configured review deployment", () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
     vi.stubEnv("FUELWELL_PREVIEW_MODE", "true");
 
     expect(isPreviewHost("fuelwell-review.vercel.app")).toBe(true);
@@ -27,6 +28,11 @@ describe("preview session boundary", () => {
 
     expect(isPreviewHost("localhost:3000")).toBe(true);
     expect(isPreviewHost("127.0.0.1:3000")).toBe(true);
+    expect(isPreviewHost("[::1]")).toBe(true);
+    expect(isPreviewHost("LOCALHOST:65535")).toBe(true);
+    for (const host of ["localhost.example", "127.0.0.10", "localhost:65536", "localhost:"]) {
+      expect(isPreviewHost(host)).toBe(false);
+    }
   });
 });
 
@@ -53,6 +59,8 @@ describe("deployment preview settings", () => {
     vi.stubEnv("NEXT_PUBLIC_FUELWELL_PREVIEW_MODE", "true");
     expect(isPreviewHost("review.example")).toBe(false);
     vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("VERCEL_ENV", "");
+    vi.stubEnv("FUELWELL_PREVIEW_MODE", "true");
     expect(isPreviewHost("[::1]:3000")).toBe(true);
     expect(isPreviewHost("not-localhost.example")).toBe(false);
   });

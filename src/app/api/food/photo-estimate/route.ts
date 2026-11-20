@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { checkPhotoNetworkLimit } from "@/lib/coach/photo-network-limit";
 import { readBoundedJson } from "@/lib/bounded-json";
 import { MeteringError } from "@/lib/coach/paid-usage";
 import {
@@ -88,7 +89,8 @@ export async function POST(request: Request) {
       return Response.json({ error: "Sign in to analyze a meal photo." }, { status: 401 });
     }
 
-    const result = await estimateFromImage({ dataUrl: imageDataUrl, description }, user.id);
+    await checkPhotoNetworkLimit(request.headers, user.id);
+    const result = await estimateFromImage({ dataUrl: imageDataUrl, description }, user.id, request.headers.get("idempotency-key"));
     return resultResponse(result);
   } catch (error) {
     if (error instanceof MeteringError) {

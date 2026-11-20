@@ -72,6 +72,7 @@ BEGIN
   INSERT INTO public.grocery_items(grocery_list_id,user_id,name) VALUES(list_id,owner_id,'Oats');
   INSERT INTO public.workout_sessions(user_id,title,idempotency_key) VALUES(owner_id,'Run','workout-entry:'||current_date||':s');
   INSERT INTO public.activity_entries(user_id,activity_type,idempotency_key) VALUES(owner_id,'walk','activity-entry:'||current_date||':a');
+  PERFORM set_config('request.headers','{"x-fuelwell-correlation-id":"f232438e-77b6-4d22-87b2-c52938fbd4ce"}',true);
   FOR tool,mutation IN SELECT * FROM (VALUES
     ('edit_meal',jsonb_build_object('kind','update_meal','mealId',meal,'meal',jsonb_build_object('name','Breakfast',
       'mealType','breakfast','items',jsonb_build_array(jsonb_build_object('id',food,'name','Oats','servings',1,'calories',155,'protein',12,'carbs',22,'fat',0))))),
@@ -81,19 +82,28 @@ BEGIN
     ('update_preferences','{"kind":"set_preferences","patch":{"likes":["oats"]}}'::jsonb),
     ('update_goal_plan',jsonb_build_object('kind','set_goal_plan','plan',jsonb_build_object(
       'id',goal_id,'primaryGoal','gain','goalReason','test','proteinStrategy','standard','trainingPriority','general',
-      'calorieFloor',1500,'calorieCeiling',2500,'macroTargets','{"calories":2000}'::jsonb,'adaptationPolicy','conservative','status','active')))
+      'calorieFloor',1500,'calorieCeiling',2500,'macroTargets','{"calories":2000,"protein":150,"carbs":250,"fat":65}'::jsonb,'adaptationPolicy','conservative','status','active')))
   ) t(tool,mutation) LOOP
     SELECT revision INTO STRICT revision_before FROM public.coach_action_revisions WHERE user_id=owner_id;
     IF public.commit_coach_confirmation(owner_id,conversation,tool,gen_random_uuid()::text,now()+interval '1 minute',
       current_date,revision_before,mutation,NULL,false) <> 'saved' THEN RAISE EXCEPTION 'Failed tool %',tool; END IF;
   END LOOP;
+  BEGIN
+    UPDATE public.goal_plans SET macro_targets=jsonb_set(macro_targets,'{calories}','1000') WHERE id=goal_id;
+    RAISE EXCEPTION 'Goal calories outside the plan limits were accepted';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    UPDATE public.goal_plans SET macro_targets=macro_targets-'protein' WHERE id=goal_id;
+    RAISE EXCEPTION 'Incomplete targets were accepted';
+  EXCEPTION WHEN check_violation THEN NULL; END;
   IF (SELECT calories_consumed FROM public.daily_logs WHERE user_id=owner_id) IS DISTINCT FROM 155
     OR EXISTS (SELECT FROM public.grocery_items WHERE user_id=owner_id)
     OR EXISTS (SELECT FROM public.workout_sessions WHERE user_id=owner_id)
     OR EXISTS (SELECT FROM public.activity_entries WHERE user_id=owner_id)
     OR NOT EXISTS (SELECT FROM public.profiles WHERE id=owner_id AND preferences_jsonb->'likes'='["oats"]'::jsonb)
     OR NOT EXISTS (SELECT FROM public.goal_events WHERE goal_plan_id=goal_id)
-    OR (SELECT count(*) FROM public.coach_audit WHERE user_id=owner_id) <> 6
+    OR (SELECT count(*) FROM public.coach_audit WHERE user_id=owner_id AND result_summary IS NOT NULL
+      AND ts IS NOT NULL AND correlation_id='f232438e-77b6-4d22-87b2-c52938fbd4ce') <> 6
     THEN RAISE EXCEPTION 'Confirmed changes or audit incomplete'; END IF;
 END;
 $$;

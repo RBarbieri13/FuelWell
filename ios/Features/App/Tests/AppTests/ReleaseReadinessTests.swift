@@ -111,7 +111,7 @@ func phase5ShipFoundationsStayWired() throws {
 @Test
 func feedbackSchemaAndAnalyticsStayReleaseReady() throws {
     let migration = try String(
-        contentsOf: iosRoot().appendingPathComponent("supabase/migrations/202605240001_phase2_architecture.sql"),
+        contentsOf: iosRoot().appendingPathComponent("supabase/archive/202605240001_phase2_architecture.sql"),
         encoding: .utf8
     )
 

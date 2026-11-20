@@ -171,7 +171,7 @@ describe("authenticated user-state routes", () => {
       expect.anything(),
       "session-user",
       goalPlan,
-      "User goal context update",
+      "User goal context update", undefined,
     );
   });
 

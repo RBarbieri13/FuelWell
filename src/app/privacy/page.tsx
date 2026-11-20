@@ -15,7 +15,7 @@ export default function PrivacyPage() {
     <PublicInfoPage
       eyebrow="Privacy"
       title="Your health data should stay understandable and under your control."
-      description="This policy explains what FuelWell processes, why it is needed, and the controls available to you. Last updated August 10, 2026."
+      description="This policy explains what FuelWell processes, why it is needed, and the controls available to you. Last updated November 20, 2026."
       icon={ShieldCheck}
     >
       <PublicInfoSection title="Information FuelWell processes">
@@ -45,8 +45,8 @@ export default function PrivacyPage() {
         <p>
           Signed-in account data is stored in FuelWell&apos;s Supabase-backed service. Hosting, authentication,
           database, and AI service providers process information only as needed to operate the features
-          you request. A Coach request can include relevant profile and log context; attachments are not
-          interpreted until you choose to send them.
+          you request. A Coach request can include relevant profile and log context; attachments are sent for processing when you submit them. Website signup information is stored
+          separately from app records. Resend processes Founders welcome emails.
         </p>
       </PublicInfoSection>
 
@@ -57,9 +57,19 @@ export default function PrivacyPage() {
           in iOS Settings; features that depend on a declined permission may be unavailable.
         </p>
         <p>
-          Deleting an account removes the account-owned FuelWell records covered by the deletion flow.
-          Some limited records may be retained when required for security, fraud prevention, or legal
-          compliance.
+          Your JSON export contains account records, Coach history and saved preferences. It includes
+          one-hour download links for stored Coach files. Save the files before the links expire.
+        </p>
+        <p>
+          Confirming deletion removes your private Coach files, signed-in app records and login.
+          If cleanup is interrupted, reopen the deletion dialog to retry. A successful deletion also
+          clears this account’s cached app data on the browser you used. Clear site data on other
+          devices where you used FuelWell.
+        </p>
+        <p>
+          Website signup records that were never linked to your app account are handled separately.
+          Deleting your login does not erase downloaded exports or control how long hosting, email,
+          and AI providers keep backups and operational logs.
         </p>
       </PublicInfoSection>
 

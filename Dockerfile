@@ -1,4 +1,4 @@
-FROM oven/bun:1 AS base
+FROM node:22-bookworm-slim AS base
 WORKDIR /app
 
 # CI sends a Git archive of the exact checked-out commit and its SHA-256.
@@ -16,8 +16,8 @@ RUN if [ -n "$FUELWELL_RELEASE_GIT_SHA" ] || [ -n "$FUELWELL_ARCHIVE_SHA256" ]; 
 
 # Install dependencies
 FROM base AS deps
-COPY --from=source /verified/package.json /verified/bun.lock ./
-RUN bun install --frozen-lockfile
+COPY --from=source /verified/package.json /verified/package-lock.json ./
+RUN npm ci
 
 # Build the app
 FROM base AS builder
@@ -32,7 +32,7 @@ ARG NEXT_PUBLIC_SUPABASE_ANON_KEY
 ENV NEXT_PUBLIC_SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL
 ENV NEXT_PUBLIC_SUPABASE_ANON_KEY=$NEXT_PUBLIC_SUPABASE_ANON_KEY
 
-RUN bun run build
+RUN npm run build
 
 # Production image
 FROM base AS runner
@@ -54,4 +54,4 @@ COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
 
 EXPOSE 3000
-CMD ["bun", "server.js"]
+CMD ["node", "server.js"]

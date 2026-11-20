@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NextRequest } from "next/server";
@@ -34,6 +34,32 @@ describe("release build evidence", () => {
     } finally {
       rmSync(root, {recursive: true, force: true});
       rmSync(archive, {recursive: true, force: true});
+    }
+  });
+
+  it("applies the workflow checkout gate to a mismatched dispatch and an unreferenced candidate", () => {
+    const workflow = readFileSync(".github/workflows/ios-testflight.yml", "utf8");
+    const gate = workflow.split("- name: Verify checked out candidate SHA")[1]
+      .split("run: |")[1].split("- name: Select Xcode")[0];
+    const root = mkdtempSync(join(tmpdir(), "fuelwell-native-"));
+    const git = (...args: string[]) => execFileSync("git", args, {cwd: root, encoding: "utf8"}).trim();
+    const run = (sha: string) => execFileSync("bash", ["-eu", "-c", gate], {
+      cwd: root, env: { ...process.env, FUELWELL_CANDIDATE_GIT_SHA: sha }, stdio: "pipe",
+    });
+    try {
+      git("init", "--quiet");
+      const commit = (message: string) => git("-c", "user.email=test@localhost", "-c", "user.name=Test",
+        "commit", "--allow-empty", "-qm", message);
+      commit("approved candidate");
+      const approved = git("rev-parse", "HEAD");
+      git("update-ref", "refs/remotes/origin/candidate", approved);
+      commit("different dispatch ref");
+      expect(() => run(approved)).toThrow();
+      expect(() => run(git("rev-parse", "HEAD"))).toThrow();
+      git("checkout", "--quiet", "--detach", approved);
+      expect(() => run(approved)).not.toThrow();
+    } finally {
+      rmSync(root, {recursive: true, force: true});
     }
   });
 

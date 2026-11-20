@@ -1,6 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { CoachDaySnapshot, CoachMutation, GroceryItem, SavedCoachUndo } from "./types";
-import { quantityParts } from "@/lib/grocery-repository";
+import type { CoachDaySnapshot, CoachMutation, SavedCoachUndo } from "./types";
 import { createCoachServiceClient } from "./service-client";
 
 export async function readCoachActionRevision(db: SupabaseClient, userId: string): Promise<string> {
@@ -15,6 +14,7 @@ export type VerifiedCoachAction = {
   conversationId: string;
   toolName: string;
   nonceHash: string;
+  correlationId: string;
   expiresAt: number;
   day: string;
   revision: string;
@@ -35,20 +35,13 @@ export async function readCoachUndo(userId: string, conversationId: string, revi
   return data as SavedCoachUndo | null;
 }
 
-export async function saveCoachGroceryChange(
-  userId: string, conversationId: string, revision: string, tool: string,
-  before: CoachDaySnapshot, items: GroceryItem[],
-) {
-  const { error } = await createCoachServiceClient().rpc("save_coach_grocery_change", {
-    p_owner: userId, p_conversation: conversationId, p_revision: revision, p_day: before.date, p_tool: tool,
-    p_items: items.map((item) => ({ ...item, ...quantityParts(item.quantity ?? "1 item") })),
-    p_inverse: { kind: "set_grocery", items: before.grocery }, p_label: "the grocery list change",
-  });
-  if (error) throw new Error("Could not save the grocery change. Refresh the list and try again.");
-}
-
 function confirmationChange(action: VerifiedCoachAction, mutation: CoachMutation, before: CoachDaySnapshot, receipt?: SavedCoachUndo | null) {
-  if (action.toolName === "undo_last_action" && receipt) return { ...mutation, receiptId: receipt.id };
+  if (action.toolName === "undo_last_action" && receipt) {
+    // Restoring deleted rows requires their private SQL snapshot. Undoing a
+    // newly added entry uses the normal guarded deletion on the same revision.
+    return ["add_meal", "add_workout", "set_grocery"].includes(mutation.kind)
+      ? { ...mutation, receiptId: receipt.id } : mutation;
+  }
   if (mutation.kind === "remove_workout") {
     const workout = before.workouts.find((entry) => entry.id === mutation.workoutId);
     if (!workout) throw new Error("Workout is no longer available.");
@@ -71,14 +64,16 @@ export async function commitCoachConfirmation(
   snapshot: CoachDaySnapshot,
   before: CoachDaySnapshot,
   receipt?: SavedCoachUndo | null,
+  timeZone = "UTC",
 ) {
-  const { data, error } = await createCoachServiceClient().rpc("commit_coach_confirmation", {
+  const { data, error } = await createCoachServiceClient().rpc("commit_coach_confirmation_in_zone", {
+    p_zone: timeZone,
     p_owner: action.userId, p_conversation: action.conversationId, p_tool: action.toolName,
     p_nonce: action.nonceHash, p_expires: new Date(action.expiresAt).toISOString(), p_day: action.day,
     p_revision: action.revision, p_cancel: mutation === null,
     p_mutation: mutation ? confirmationChange(action, mutation, before, receipt) : null,
     p_context: mutation ? snapshot.goalContext ?? null : null,
-  });
+  }).setHeader("x-fuelwell-correlation-id", action.correlationId);
   if (error) throw new Error("Could not commit this change. Refresh Coach and check the saved data.");
   if (data === "used") throw new Error("That confirmation was already used.");
   if (data !== (mutation ? "saved" : "cancelled")) throw new Error("The action changed or expired. Request a fresh card.");

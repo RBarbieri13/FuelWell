@@ -1,5 +1,6 @@
 "use client";
 
+import { observeCalendarDay } from "@/lib/calendar-day";
 import type { IdentityScope } from "@/lib/use-day-log";
 import { EXPECTED_OWNER_HEADER } from "@/lib/request-owner";
 
@@ -125,7 +126,7 @@ export function buildSeedDays(now = new Date()): PlanDay[] {
 
 const PREVIEW_CACHE_PREFIX = "fuelwell-meal-plan-preview-v2";
 const USER_CACHE_PREFIX = "fuelwell-meal-plan-user-v2";
-const weekStart = isoDate(mondayOfCurrentWeek());
+let weekStart = isoDate(mondayOfCurrentWeek());
 
 type MealPlanMode = "unknown" | "preview" | "authenticated";
 type MealPlanStatus = "idle" | "loading" | "saving" | "saved" | "error";
@@ -243,6 +244,15 @@ async function readResponse(response: Response): Promise<MealPlanResponse> {
 }
 
 export async function initializeMealPlan(): Promise<boolean> {
+  const nextWeek = isoDate(mondayOfCurrentWeek());
+  if (nextWeek !== weekStart) {
+    weekStart = nextWeek;
+    storeEpoch += 1;
+    initialized = false;
+    initializePromise = null;
+    mutationQueue = Promise.resolve();
+    setDays([], { weekStart, status: "idle", mode: "unknown", error: null });
+  }
   if (initialized) return true;
   if (initializePromise) return initializePromise;
 
@@ -278,6 +288,9 @@ export async function initializeMealPlan(): Promise<boolean> {
         return true;
       }
 
+      if (expectedIdentity?.mode !== "preview") {
+        throw new Error("Sign in or open the preview to load a meal plan.");
+      }
       initialized = true;
       const previewDays = readCache(previewCacheKey()) ?? buildSeedDays();
       writeCache(previewCacheKey(), previewDays);
@@ -378,7 +391,9 @@ export function setPlanMeal(dayId: string, slot: PlanSlot, meal: PlannedMeal) {
 }
 
 export function createStarterMealPlan() {
-  return replacePlan(() => buildSeedDays());
+  return replacePlan(() => buildSeedDays().map((day) => ({ ...day,
+    meals: day.meals.map((meal) => ({ ...meal, status: meal.status === "logged" ? "planned" : meal.status })),
+  })));
 }
 
 export function clearMealPlanCacheForUser(userId: string) {
@@ -395,7 +410,7 @@ export function clearMealPlanCacheForUser(userId: string) {
       initialized = false;
       initializePromise = null;
       mutationQueue = Promise.resolve();
-      setDays(buildSeedDays(), {
+      setDays([], {
         mode: "unknown",
         status: "idle",
         userId: null,
@@ -443,6 +458,7 @@ export function getMealPlanSnapshot() {
 export function useMealPlan() {
   useEffect(() => {
     void initializeMealPlan();
+    return observeCalendarDay(() => { void initializeMealPlan(); });
   }, []);
   const current = useSyncExternalStore(subscribe, getSnapshot, () => serverSnapshot);
   return {

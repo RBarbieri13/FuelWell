@@ -1,71 +1,71 @@
-import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/signup/route";
-import { buildFoundersWelcomeEmail, sendFoundersWelcomeEmail } from "@/lib/email";
-import { getSupabaseMarketingClient } from "@/lib/supabase-marketing";
+import { sendFoundersWelcomeEmail } from "@/lib/email";
+import { createServiceClient } from "@/lib/supabase/service";
 
-vi.mock("@/lib/email", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/email")>()),
-  sendFoundersWelcomeEmail: vi.fn(),
-}));
-vi.mock("@/lib/supabase-marketing", () => ({ getSupabaseMarketingClient: vi.fn() }));
+vi.mock("@/lib/email", () => ({ sendFoundersWelcomeEmail: vi.fn() }));
+vi.mock("@/lib/supabase/service", () => ({ createServiceClient: vi.fn() }));
 
-const submit = (email: string, source = "founders-100") =>
-  POST(new NextRequest("http://localhost/api/signup", {
-    method: "POST",
-    body: JSON.stringify({ email, firstName: "Taylor", source }),
-  }));
+const capture = vi.fn();
+const saveOutcome = vi.fn();
+const submit = (body: string) => POST(new Request("http://localhost/api/signup", { method: "POST", body }));
+const signup = (email: string, source = "founders-100") => submit(JSON.stringify({ email, source, firstName: "Taylor" }));
 
-function mockInserts(insert: (table: string, row: { email: string }) =>
-  { error: { code: string } | null }) {
-  vi.mocked(getSupabaseMarketingClient).mockReturnValue({
-    from: (table: string) => ({ insert: (row: { email: string }) => insert(table, row) }),
-  } as unknown as ReturnType<typeof getSupabaseMarketingClient>);
-}
+describe("marketing signup", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "test-only");
+    vi.mocked(createServiceClient).mockReturnValue({
+      rpc: capture,
+      from: () => ({ update: (outcome: unknown) => ({ eq: () => saveOutcome(outcome) }) }),
+    } as unknown as ReturnType<typeof createServiceClient>);
+    saveOutcome.mockResolvedValue({ error: null });
+  });
+  afterEach(() => vi.unstubAllEnvs());
 
-describe("Founders signup", () => {
-  beforeEach(() => vi.clearAllMocks());
+  it.each([
+    "null", "[]", "123", "\"numeric\"", "{",
+    JSON.stringify({ email: 42 }), JSON.stringify({ email: "abc" }),
+    JSON.stringify({ email: "a@b.co", firstName: "x".repeat(101) }),
+    JSON.stringify({ email: "a@b.co", lastName: {} }),
+    JSON.stringify({ email: "a@b.co", source: "unknown" }),
+    JSON.stringify({ email: "a@b.co", extra: true }), " ".repeat(4097),
+  ])("rejects malformed input before creating clients (%#)", async raw => {
+    expect((await submit(raw)).status).toBe(400);
+    expect(createServiceClient).not.toHaveBeenCalled();
+  });
 
-  it("sends one welcome for concurrent submissions for the same normalized address", async () => {
-    const rows = new Set<string>();
-    mockInserts((table, row) => {
-      const key = `${table}/${row.email}`;
-      if (rows.has(key)) return { error: { code: "23505" } };
-      rows.add(key);
-      return { error: null };
-    });
-    const results = await Promise.all([submit(" Taylor@example.com "), submit("taylor@EXAMPLE.COM")]);
+  it("sends only for the transaction that inserted the new founder", async () => {
+    capture.mockResolvedValueOnce({ data: { limited: false, delivery_id: "job1" } })
+      .mockResolvedValueOnce({ data: { limited: false, delivery_id: null } });
+    const results = await Promise.all([signup(" Taylor@example.com "), signup("TAYLOR@example.com")]);
     for (const response of results) expect(await response.json()).toEqual({ success: true });
-    expect(sendFoundersWelcomeEmail).toHaveBeenCalledTimes(1);
-    expect(sendFoundersWelcomeEmail).toHaveBeenCalledWith({ email: "taylor@example.com" });
-  });
-
-  it("welcomes an existing general signup when they first join Founders", async () => {
-    mockInserts(table => ({ error: table === "signups" ? { code: "23505" } : null }));
-    expect((await submit("taylor@example.com")).status).toBe(200);
-    expect(sendFoundersWelcomeEmail).toHaveBeenCalledOnce();
-  });
-
-  it("rejects malformed signup fields before writing to the database", async () => {
-    const response = await POST(new NextRequest("http://localhost/api/signup", {
-      method: "POST",
-      body: JSON.stringify({ email: "taylor@example.com", firstName: {} }),
+    expect(capture).toHaveBeenCalledWith("capture_marketing_signup", expect.objectContaining({
+      signup_email: "taylor@example.com", signup_name: "Taylor", signup_source: "founders-100",
+      caller_hash: expect.stringMatching(/^[a-f0-9]{64}$/), recipient_hash: expect.stringMatching(/^[a-f0-9]{64}$/),
     }));
-    expect(response.status).toBe(400);
-    expect(getSupabaseMarketingClient).not.toHaveBeenCalled();
+    expect(sendFoundersWelcomeEmail).toHaveBeenCalledExactlyOnceWith({ email: "taylor@example.com", deliveryId: "job1" });
+    expect(saveOutcome).toHaveBeenCalledWith(expect.objectContaining({ state: "accepted" }));
   });
 
-  it("does not send a Founders welcome for a general signup", async () => {
-    mockInserts(() => ({ error: null }));
-    expect((await submit("taylor@example.com", "signup")).status).toBe(200);
+  it("keeps delivery failure separate from an accepted signup", async () => {
+    capture.mockResolvedValue({ data: { limited: false, delivery_id: "job1" } });
+    vi.mocked(sendFoundersWelcomeEmail).mockRejectedValue(new Error("offline"));
+    expect((await signup("test@example.invalid")).status).toBe(200);
+    expect(saveOutcome).toHaveBeenCalledWith(expect.objectContaining({ state: "failed" }));
+  });
+
+  it("returns retry timing when the shared quota is full", async () => {
+    capture.mockResolvedValue({ data: { limited: true } });
+    const response = await signup("test@example.invalid");
+    expect(response.status).toBe(429);
+    expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(0);
     expect(sendFoundersWelcomeEmail).not.toHaveBeenCalled();
   });
 
-  it("confirms the signup without promising an expired opening date in either email format", () => {
-    const { html, text } = buildFoundersWelcomeEmail();
-    for (const body of [html, text]) {
-      expect(body).toContain("when Founders 100 access opens");
-      expect(body).not.toMatch(/early May|June 30/i);
-    }
+  it("continues to accept general signups", async () => {
+    capture.mockResolvedValue({ data: { limited: false, delivery_id: null } });
+    expect((await signup("test@example.invalid", "signup")).status).toBe(200);
+    expect(sendFoundersWelcomeEmail).not.toHaveBeenCalled();
   });
 });

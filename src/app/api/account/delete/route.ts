@@ -1,3 +1,5 @@
+import { removeCoachObjects } from "@/app/api/account/objects";
+import { createServiceClient } from "@/lib/supabase/service";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { hasSupabaseConfig } from "@/lib/preview-session";
@@ -87,8 +89,9 @@ export async function DELETE(request: Request) {
     return createJsonError("Type the exact confirmation phrase to delete this account.", 400);
   }
 
+  const nonceHash = hashDeleteChallengeNonce(challenge.nonce);
   const { error: consumeError } = await supabase.from("account_delete_confirmation_uses").insert({
-    nonce_hash: hashDeleteChallengeNonce(challenge.nonce),
+    nonce_hash: nonceHash,
     user_id: user.id,
     expires_at: challenge.expiresAt,
   });
@@ -103,13 +106,19 @@ export async function DELETE(request: Request) {
     );
   }
 
-  const { error } = await supabase.rpc("delete_own_account");
-  if (error) {
-    return createJsonError(`Account deletion failed: ${error.message}`, 500, clearCookieHeader);
+  try {
+    const service = createServiceClient();
+    await removeCoachObjects(supabase, user.id);
+    const { data, error } = await service.rpc("finish_confirmed_account_deletion", {
+      account_id: user.id, confirmation_hash: nonceHash,
+    });
+    if (error || data !== true) throw new Error("Deletion was not confirmed.");
+  } catch {
+    return createJsonError("Account deletion did not finish. Start a fresh confirmation to retry.", 503, clearCookieHeader);
   }
 
   return Response.json(
-    { signedIn: true, deleted: true },
+    { signedIn: true, deleted: true, deletedUserId: user.id },
     {
       status: 200,
       headers: {

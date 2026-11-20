@@ -36,6 +36,6 @@ This PR advances Phase 7 by connecting the website signup surface, Founders 100 
 
 ## Known Follow-Ups
 
-- Apply the Supabase migration in staging before enabling live account linkage.
+- For the historical native schema, use only a separate native test database. See [migration targets](supabase/archive/README.md).
 - Keep `SUPABASE_SERVICE_ROLE_KEY` available for website signup/admin server routes.
 - Wire RevenueCat and Stripe webhooks to `record_subscription_validation_event(...)` once product IDs are final in App Store Connect and Stripe.

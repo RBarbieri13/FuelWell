@@ -5,6 +5,8 @@ import type { CoachDaySnapshot } from "@/lib/coach/types";
 export type CoachKnowledgeBase = {
   userId: string;
   updatedAt: string;
+  snapshotDate?: string;
+  daySummaries?: { date: string; summary: string }[];
   profileFacts: string[];
   nutritionFacts: string[];
   workoutFacts: string[];
@@ -146,8 +148,14 @@ export function buildCoachKnowledgeBase(userId: string, snapshot: CoachDaySnapsh
     ? Math.round((totals.protein / targets.protein) * 100)
     : 0;
 
+  const onboarding = snapshot.onboardingProfile ? buildCoachKnowledgeFromProfile(userId, snapshot.onboardingProfile) : null;
   return {
     userId,
+    snapshotDate: snapshot.date,
+    daySummaries: [{
+      date: snapshot.date,
+      summary: `${meals.length} logged meals, ${totals.calories} kcal, ${totals.protein}g protein and ${workouts.length} workouts.`,
+    }],
     updatedAt: new Date().toISOString(),
     profileFacts: unique([
       profile.displayName ? `User name is ${profile.displayName}.` : "",
@@ -159,12 +167,14 @@ export function buildCoachKnowledgeBase(userId: string, snapshot: CoachDaySnapsh
       preferences.units ? `Preferred units are ${preferences.units}.` : "",
     ]),
     nutritionFacts: unique([
+      ...(onboarding?.nutritionFacts ?? []),
       `Today totals are ${totals.calories}/${targets.calories} kcal, ${totals.protein}/${targets.protein}g protein, ${totals.carbs}/${targets.carbs}g carbs, ${totals.fat}/${targets.fat}g fat.`,
       `Today remaining is ${remainingCalories} kcal and ${remainingProtein}g protein.`,
       ...mealTotals,
     ]),
-    workoutFacts: unique(workoutFacts),
+    workoutFacts: unique([...(onboarding?.workoutFacts ?? []), ...workoutFacts]),
     preferenceFacts: unique([
+      ...(onboarding?.preferenceFacts.filter(fact => fact !== "No allergies recorded.") ?? []),
       preferences.allergies.length ? `Allergies: ${preferences.allergies.join(", ")}.` : "No allergies recorded.",
       preferences.diets.length ? `Diet filters: ${preferences.diets.join(", ")}.` : "",
       preferences.likes.length ? `Likes: ${preferences.likes.join(", ")}.` : "",
@@ -198,6 +208,7 @@ export function buildCoachKnowledgeBase(userId: string, snapshot: CoachDaySnapsh
         : "",
     ]),
     groceryFacts: unique([
+      ...(onboarding?.groceryFacts ?? []),
       `Grocery list has ${grocery.length} items; ${neededGrocery.length} still needed.`,
       neededGrocery.length
         ? `Needed grocery items: ${neededGrocery
@@ -214,18 +225,13 @@ export function mergeCoachKnowledge(
   next: CoachKnowledgeBase,
 ): CoachKnowledgeBase {
   if (!existing || existing.userId !== next.userId) return next;
+  // Current facts always come from this read. Preserve only explicitly dated
+  // aggregate observations from previous days, replacing a day if revisited.
+  const summaries = new Map((existing.daySummaries ?? []).map(row => [row.date, row]));
+  for (const row of next.daySummaries ?? []) summaries.set(row.date, row);
   return {
-    userId: next.userId,
-    updatedAt: next.updatedAt,
-    profileFacts: unique([...existing.profileFacts, ...next.profileFacts]).slice(-40),
-    nutritionFacts: unique([...existing.nutritionFacts, ...next.nutritionFacts]).slice(-80),
-    workoutFacts: unique([...existing.workoutFacts, ...next.workoutFacts]).slice(-80),
-    preferenceFacts: unique([...existing.preferenceFacts, ...next.preferenceFacts]).slice(-60),
-    bodyFacts: unique([...existing.bodyFacts, ...next.bodyFacts]).slice(-60),
-    progressFacts: unique([...existing.progressFacts, ...next.progressFacts]).slice(-60),
-    inferredPatterns: unique([...existing.inferredPatterns, ...next.inferredPatterns]).slice(-60),
-    recipeFacts: unique([...(existing.recipeFacts ?? []), ...(next.recipeFacts ?? [])]).slice(-40),
-    groceryFacts: unique([...(existing.groceryFacts ?? []), ...(next.groceryFacts ?? [])]).slice(-40),
+    ...next,
+    daySummaries: [...summaries.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-30),
   };
 }
 
@@ -257,7 +263,11 @@ export function retrieveCoachKnowledge(
     workoutFacts: wantsWorkout ? knowledge.workoutFacts.slice(-14) : knowledge.workoutFacts.slice(-5),
     preferenceFacts: knowledge.preferenceFacts.slice(-10),
     bodyFacts: wantsBody ? knowledge.bodyFacts.slice(-10) : knowledge.bodyFacts.slice(-4),
-    progressFacts: knowledge.progressFacts.slice(-10),
+    progressFacts: [
+      ...(knowledge.daySummaries ?? []).filter(day => day.date !== knowledge.snapshotDate)
+        .slice(-7).map(day => `Recorded on ${day.date}: ${day.summary}`),
+      ...knowledge.progressFacts.slice(-10),
+    ],
     inferredPatterns: knowledge.inferredPatterns.slice(-10),
     recipeFacts: wantsNutrition ? recipeFacts.slice(-10) : recipeFacts.slice(-4),
     groceryFacts: wantsNutrition ? groceryFacts.slice(-10) : groceryFacts.slice(-4),

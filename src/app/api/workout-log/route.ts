@@ -1,3 +1,4 @@
+import { requestLogWrite, readLogRevision, LogConflict } from "@/lib/log-transaction";
 import { rejectChangedOwner } from "@/lib/request-owner";
 import { z } from "zod";
 import type { WorkoutEntry } from "@/lib/coach/types";
@@ -41,7 +42,7 @@ async function authenticatedClient() {
 
 function failure(error: unknown) {
   const message = error instanceof Error ? error.message : "Workout log request failed.";
-  return Response.json({ error: message }, { status: 500 });
+  return Response.json({ error: message }, { status: error instanceof LogConflict ? 409 : 500 });
 }
 
 export async function GET(request: Request) {
@@ -54,8 +55,9 @@ export async function GET(request: Request) {
     return Response.json({ error: "Invalid workout log date." }, { status: 400 });
   }
   try {
+    const revision = await readLogRevision(auth.supabase, auth.userId);
     return Response.json({
-      signedIn: true,
+      signedIn: true, revision,
       userId: auth.userId,
       date: parsedDate.data,
       workouts: await loadWorkoutLog(auth.supabase, auth.userId, parsedDate.data),
@@ -68,6 +70,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const auth = await authenticatedClient();
   if (!auth) return Response.json({ error: "Authentication required." }, { status: 401 });
+  const write = requestLogWrite(request);
   const conflict = rejectChangedOwner(request, auth.userId);
   if (conflict) return conflict;
   const parsed = z.object({ date: dateSchema, workout: workoutSchema }).safeParse(
@@ -86,7 +89,9 @@ export async function POST(request: Request) {
         auth.userId,
         parsed.data.date,
         parsed.data.workout as WorkoutEntry,
+        write,
       ),
+      revision: write.committed,
     });
   } catch (error) {
     return failure(error);
@@ -96,6 +101,7 @@ export async function POST(request: Request) {
 export async function DELETE(request: Request) {
   const auth = await authenticatedClient();
   if (!auth) return Response.json({ error: "Authentication required." }, { status: 401 });
+  const write = requestLogWrite(request);
   const conflict = rejectChangedOwner(request, auth.userId);
   if (conflict) return conflict;
   const parsed = z.object({
@@ -115,7 +121,9 @@ export async function DELETE(request: Request) {
         auth.userId,
         parsed.data.date,
         parsed.data.workoutId,
+        write,
       ),
+      revision: write.committed,
     });
   } catch (error) {
     return failure(error);

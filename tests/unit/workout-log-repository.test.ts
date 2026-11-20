@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { WorkoutEntry } from "@/lib/coach/types";
 import {
@@ -111,104 +111,28 @@ describe("workout log repository", () => {
     ]));
   });
 
-  it("uses stable idempotency keys and writes normalized exercises and completed sets", async () => {
+  it("submits one atomic write with an expected version and returns authoritative rows", async () => {
     const calls: Call[] = [];
-    const supabase = makeSupabase({
-      "workout_sessions.select": [
-        { data: null, error: null },
-        { data: [sessionRow], error: null },
-      ],
-      "workout_sessions.upsert": [{ data: { id: "session-1" }, error: null }],
-      "workout_exercises.upsert": [{ data: null, error: null }],
-      "workout_exercises.select": [{
-        data: [{
-          id: "exercise-1",
-          idempotency_key: "workout-entry:2026-07-12:client-workout-1:exercise:0",
-          position: 0,
-        }],
-        error: null,
-      }],
-      "workout_sets.upsert": [{ data: null, error: null }],
-      "workout_sets.delete": [{ data: null, error: null }],
-      "activity_entries.select": [{ data: [], error: null }],
-    }, calls);
-
-    await expect(
-      saveWorkoutEntry(supabase, "user-a", "2026-07-12", workout),
-    ).resolves.toEqual([expect.objectContaining({ id: workout.id })]);
-
-    const sessionUpsert = calls.find(
-      (call) => call.table === "workout_sessions" && call.method === "upsert",
-    );
-    expect(sessionUpsert?.args).toEqual([
-      expect.objectContaining({
-        user_id: "user-a",
-        idempotency_key: "workout-entry:2026-07-12:client-workout-1",
-        session_date: "2026-07-12",
-      }),
-      { onConflict: "user_id,idempotency_key" },
-    ]);
-    const setUpsert = calls.find(
-      (call) => call.table === "workout_sets" && call.method === "upsert",
-    );
-    expect(setUpsert?.args[0]).toEqual([
-      expect.objectContaining({ set_number: 1, completed: true, reps: 8, weight_kg: 60 }),
-      expect.objectContaining({ set_number: 2, completed: true, reps: 8, weight_kg: 60 }),
-      expect.objectContaining({ set_number: 3, completed: true, reps: 8, weight_kg: 60 }),
-    ]);
+    const db = makeSupabase({ "workout_sessions.select": [{ data: [sessionRow], error: null }], "activity_entries.select": [{ data: [], error: null }] }, calls);
+    const rpc = vi.fn().mockResolvedValue({ data: "next-version", error: null });
+    Object.assign(db, { rpc });
+    const write = { expected: "old-version", key: crypto.randomUUID() };
+    const result = await saveWorkoutEntry(db, "user-a", "2026-07-12", workout, write);
+    expect(result).toHaveLength(1);
+    expect(rpc).toHaveBeenCalledWith("apply_log_change", expect.objectContaining({
+      p_kind: "save_workout", p_owner: "user-a", p_day: "2026-07-12", p_request: write.key, p_revision: write.expected, p_value: workout,
+    }));
+    expect(write).toHaveProperty("committed", "next-version");
+    expect(calls.every((call) => !["upsert","update","delete"].includes(call.method))).toBe(true);
   });
 
-  it("compensates a new session when a child write fails", async () => {
+  it("reports stale writes without issuing a compensating write", async () => {
     const calls: Call[] = [];
-    const supabase = makeSupabase({
-      "workout_sessions.select": [{ data: null, error: null }],
-      "workout_sessions.upsert": [{ data: { id: "session-1" }, error: null }],
-      "workout_exercises.upsert": [{ data: null, error: { message: "exercise write failed" } }],
-      "workout_sessions.delete": [{ data: null, error: null }],
-    }, calls);
-
-    await expect(
-      saveWorkoutEntry(supabase, "user-a", "2026-07-12", workout),
-    ).rejects.toThrow("exercise write failed");
-    expect(calls).toEqual(expect.arrayContaining([
-      { table: "workout_sessions", method: "delete", args: [] },
-      { table: "workout_sessions", method: "eq", args: ["user_id", "user-a"] },
-      { table: "workout_sessions", method: "eq", args: ["id", "session-1"] },
-    ]));
+    const db = makeSupabase({}, calls);
+    Object.assign(db, { rpc: vi.fn().mockResolvedValue({ data: null, error: { code: "40001" } }) });
+    const write = { expected: "old-version", key: crypto.randomUUID() };
+    await expect(saveWorkoutEntry(db, "user-a", "2026-07-12", workout, write)).rejects.toThrow("Refresh");
+    expect(calls).toEqual([]);
   });
 
-  it("stores manual activity entries separately with a retry-safe key", async () => {
-    const calls: Call[] = [];
-    const activity: WorkoutEntry = {
-      id: "walk-1",
-      name: "Lunch walk",
-      category: "Walking",
-      durationMin: 20,
-      loggedAt: "2026-07-12T16:00:00.000Z",
-      calories: 90,
-      distanceMiles: 1,
-      met: 3.5,
-      source: "manual_activity",
-    };
-    const supabase = makeSupabase({
-      "activity_entries.upsert": [{ data: null, error: null }],
-      "workout_sessions.select": [{ data: [], error: null }],
-      "activity_entries.select": [{ data: [], error: null }],
-    }, calls);
-
-    await saveWorkoutEntry(supabase, "user-a", "2026-07-12", activity);
-    const upsert = calls.find(
-      (call) => call.table === "activity_entries" && call.method === "upsert",
-    );
-    expect(upsert?.args).toEqual([
-      expect.objectContaining({
-        user_id: "user-a",
-        idempotency_key: "activity-entry:2026-07-12:walk-1",
-        activity_date: "2026-07-12",
-        distance_meters: 1609.344,
-        metadata: { name: "Lunch walk", met: 3.5 },
-      }),
-      { onConflict: "user_id,idempotency_key" },
-    ]);
-  });
 });

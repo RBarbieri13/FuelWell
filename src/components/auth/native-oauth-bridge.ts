@@ -30,7 +30,7 @@ export function safeNativeAuthNextPath(candidate: string | null | undefined): st
   if (!candidate || !candidate.startsWith("/") || candidate.startsWith("//")) {
     return DEFAULT_AUTH_DESTINATION;
   }
-  if (candidate.includes("\\") || /[\u0000-\u001f\u007f]/.test(candidate)) {
+  if (candidate.includes("\\")) {
     return DEFAULT_AUTH_DESTINATION;
   }
 
@@ -39,6 +39,9 @@ export function safeNativeAuthNextPath(candidate: string | null | undefined): st
     return DEFAULT_AUTH_DESTINATION;
   }
   try {
+    // The URL parser tolerates malformed escapes. Validate the full input,
+    // including query parameters, before returning its encoded representation.
+    if (/[\u0000-\u001f\u007f]/.test(decodeURIComponent(candidate))) return DEFAULT_AUTH_DESTINATION;
     const base = new URL("https://fuelwell.invalid");
     const resolved = new URL(candidate, base);
     if (resolved.origin !== base.origin) return DEFAULT_AUTH_DESTINATION;

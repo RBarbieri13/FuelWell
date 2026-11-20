@@ -22,6 +22,7 @@ export function clearCoachChatScope(scope: string): void {
   if (typeof window !== "undefined") {
     try {
       window.localStorage.removeItem(coachChatStorageKey(scope));
+      if (scope === PREVIEW_COACH_CHAT_SCOPE) window.sessionStorage.removeItem(coachChatStorageKey(scope));
     } catch {
       // Cache cleanup must never prevent the caller's primary action.
     }

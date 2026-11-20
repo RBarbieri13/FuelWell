@@ -30,7 +30,7 @@ require_match() {
 echo "FuelWell Phase 7 commerce and account-linkage readiness"
 echo
 
-require_file "ios/supabase/migrations/202605260002_phase7_account_linkage.sql"
+require_file "ios/supabase/archive/202605260002_phase7_account_linkage.sql"
 require_file "ios/Packages/SupabaseClient/Sources/SupabaseClient/SupabaseClient.swift"
 require_file "ios/Packages/SubscriptionClient/Sources/SubscriptionClient/SubscriptionClient.swift"
 require_file "ios/Packages/SubscriptionClient/Sources/SubscriptionClient/SupabaseSubscriptionTransport.swift"
@@ -42,13 +42,13 @@ require_file "docs/ios-guide/phase7/commerce-account-linkage.md"
 
 echo
 echo "Contract checks"
-require_match "marketing_signups" "ios/supabase/migrations/202605260002_phase7_account_linkage.sql" \
+require_match "marketing_signups" "ios/supabase/archive/202605260002_phase7_account_linkage.sql" \
   "marketing signup table is versioned"
-require_match "link_marketing_signup_to_user" "ios/supabase/migrations/202605260002_phase7_account_linkage.sql" \
+require_match "link_marketing_signup_to_user" "ios/supabase/archive/202605260002_phase7_account_linkage.sql" \
   "authenticated account-link RPC is versioned"
-require_match "record_subscription_validation_event" "ios/supabase/migrations/202605260002_phase7_account_linkage.sql" \
+require_match "record_subscription_validation_event" "ios/supabase/archive/202605260002_phase7_account_linkage.sql" \
   "server-side validation ledger RPC is versioned"
-require_match "service_role" "ios/supabase/migrations/202605260002_phase7_account_linkage.sql" \
+require_match "service_role" "ios/supabase/archive/202605260002_phase7_account_linkage.sql" \
   "paid validation write path is server-only"
 require_match "FUELWELL_SUPABASE_ACCESS_TOKEN" "ios/Packages/SupabaseClient/Sources/SupabaseClient/SupabaseClient.swift" \
   "iOS Supabase client reads authenticated access token"

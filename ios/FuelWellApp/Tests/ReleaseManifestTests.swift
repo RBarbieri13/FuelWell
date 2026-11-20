@@ -39,6 +39,15 @@ final class ReleaseManifestTests: XCTestCase {
         XCTAssertThrowsError(try ReleaseBinding(infoDictionary: values))
     }
 
+    func testPortMismatchAndDeploymentPathsFailClosed() throws {
+        var values = try settings()
+        values["FuelWellStartURL"] = "https://fuelwell-a1b2c3.vercel.app:8443/app/dashboard"
+        XCTAssertThrowsError(try ReleaseBinding(infoDictionary: values))
+        values = try settings()
+        values["FuelWellExpectedDeploymentURL"] = "https://fuelwell-a1b2c3.vercel.app/path"
+        XCTAssertThrowsError(try ReleaseBinding(infoDictionary: values))
+    }
+
     func testMatchingManifestPasses() throws {
         let binding = try ReleaseBinding(infoDictionary: try settings())
         XCTAssertNoThrow(try binding.validate(try manifest()))

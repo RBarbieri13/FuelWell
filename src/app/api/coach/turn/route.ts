@@ -1,11 +1,14 @@
-import { MeteringError, meteredProviderCall } from "@/lib/coach/paid-usage";
+import { toolTransaction, loadToolReceipt, loadWorkoutDraft, commitCoachTool } from "@/lib/coach/tool-transaction";
+import { calendarDate, requestTimeZone } from "@/lib/calendar-day";
+import { coachImageTypes, coachTextTypes, MAX_COACH_ATTACHMENT_BYTES } from "@/lib/coach/types";
+import { previewSnapshotSchema } from "@/lib/coach/preview-snapshot";
+import { MeteringError, meteredProviderCall, providerAttemptIds } from "@/lib/coach/paid-usage";
 import { readBoundedJson } from "@/lib/bounded-json";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { headers } from "next/headers";
-import { hasSupabaseConfig, isPreviewHost, SAMPLE_USER } from "@/lib/preview-session";
-import { createClient } from "@/lib/supabase/server";
-import { readCoachActionRevision, readCoachUndo, saveCoachGroceryChange, checkCoachConfirmationUnused, commitCoachConfirmation, type VerifiedCoachAction } from "@/lib/coach/atomic-confirmation";
+import { readAppIdentity } from "@/lib/app-identity";
+import { SAMPLE_USER } from "@/lib/preview-session";
+import { readCoachActionRevision, readCoachUndo, checkCoachConfirmationUnused, commitCoachConfirmation, type VerifiedCoachAction } from "@/lib/coach/atomic-confirmation";
 import { loadCoachDaySnapshot } from "@/lib/coach/server-snapshot";
 import { buildSystemPrompt } from "@/lib/coach/system-prompt";
 import {
@@ -62,9 +65,7 @@ import {
   insertSupabaseAudit,
   loadCoachKnowledge,
   loadRecentMessages,
-  mergeProfilePreferences,
   persistCoachKnowledge,
-  persistCoachMutations,
   saveCoachUploadedArtifacts,
   saveMessages,
 } from "@/lib/coach/persistence";
@@ -223,14 +224,20 @@ function summarizeConfirmedTool(toolName: string, modelResult: unknown, input: u
 }
 
 const attachmentSchema = z.object({
-  id: z.string(),
-  name: z.string().max(160),
+  id: z.string().regex(/^[a-z0-9_-]{1,128}$/i),
+  name: z.string().min(1).max(160),
   mediaType: z.string().max(120),
-  size: z.number().int().min(0).max(12 * 1024 * 1024),
+  size: z.number().int().min(0).max(MAX_COACH_ATTACHMENT_BYTES),
   kind: z.enum(["image", "pdf", "text"]),
-  data: z.string().max(16 * 1024 * 1024).optional(),
+  data: z.string().max(Math.ceil(MAX_COACH_ATTACHMENT_BYTES / 3) * 4).optional(),
   text: z.string().max(80_000).optional(),
-});
+}).refine(item => {
+  if (item.kind === "text") return !item.data && coachTextTypes.some(type => type === item.mediaType);
+  const supported = item.kind === "pdf" ? item.mediaType === "application/pdf" : coachImageTypes.some(type => type === item.mediaType);
+  if (!supported || item.text !== undefined) return false;
+  if (!item.data) return true;
+  return item.data.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(item.data) && Buffer.byteLength(item.data, "base64") === item.size;
+}, { message: "Unsupported attachment content or size." });
 
 const requestSchema = z.object({
   conversationId: z.string().optional(),
@@ -349,13 +356,14 @@ export async function POST(request: Request) {
   const body = parsed.data as unknown as CoachTurnRequest;
 
   // Auth: signed-in Supabase user, or preview-mode sample user (no auth gate).
-  const host = (await headers()).get("host");
-  const supabase = hasSupabaseConfig() ? await createClient() : null;
-  const user = supabase ? (await supabase.auth.getUser()).data.user : null;
-  const isPreview = !user && isPreviewHost(host);
-  if (!user && !isPreview) {
+  const identity = await readAppIdentity().catch(() => null);
+  if (!identity) return Response.json({ error: "Account verification is unavailable." }, { status: 503 });
+  if (identity.mode === "anonymous") {
     return Response.json({ error: "Sign in to use Coach." }, { status: 401 });
   }
+  const isPreview = identity.mode === "preview";
+  const user = identity.mode === "authenticated" ? identity.user : null;
+  const supabase = identity.mode === "authenticated" ? identity.supabase : null;
   const expectedOwner = request.headers.get("x-fuelwell-expected-owner");
   if (user && expectedOwner !== user.id) {
     return Response.json({ error: "Your account changed. Reload Coach and try again." }, { status: 409 });
@@ -371,6 +379,8 @@ export async function POST(request: Request) {
   // exist when this client was created from valid runtime configuration.
   const storageClient = supabase!;
   const userId = user?.id ?? SAMPLE_USER.id;
+  const correlationId = crypto.randomUUID();
+  const nextAttemptId = providerAttemptIds(userId, "chat", request.headers.get("idempotency-key"));
   // Ordinary chat and preview do not need an approval session. For a destructive
   // action, derive it from the signed JWT on this request, for the authenticated owner.
   async function verifiedConfirmationSession(): Promise<string | null> {
@@ -401,7 +411,10 @@ export async function POST(request: Request) {
   const conversationId = user
     ? await ensureConversation(storageClient, userId, body.conversationId)
     : null;
-  const day = new Date().toISOString().slice(0, 10);
+  let timeZone: string;
+  try { timeZone = requestTimeZone(request); }
+  catch { return Response.json({ error: "Invalid time zone." }, { status: 400 }); }
+  const day = calendarDate(new Date(), timeZone);
   let snapshot: CoachDaySnapshot;
   let actionRevision: string | null = null;
   if (user) {
@@ -411,7 +424,7 @@ export async function POST(request: Request) {
         actionRevision = await readCoachActionRevision(storageClient, userId);
       }
       const [currentDay, history] = await Promise.all([
-        loadCoachDaySnapshot(storageClient, userId, day),
+        loadCoachDaySnapshot(storageClient, userId, day, timeZone),
         loadRecentMessages(storageClient, userId, { conversationId, limit: 20 }),
       ]);
       snapshot = currentDay;
@@ -424,7 +437,9 @@ export async function POST(request: Request) {
       await saveCoachUploadedArtifacts(storageClient, { userId, conversationId, attachments });
     }
   } else {
-    snapshot = body.snapshot!;
+    const preview = previewSnapshotSchema.safeParse(body.snapshot);
+    if (!preview.success) return Response.json({ error: "Invalid preview day." }, { status: 400 });
+    snapshot = preview.data;
   }
   const lastUserText = body.messages
     .slice()
@@ -451,6 +466,8 @@ export async function POST(request: Request) {
   // E1: prompt-injection defense — user content is data, wrapped explicitly.
   const apiMessages: Anthropic.MessageParam[] = body.messages.map(toAnthropicMessage);
 
+  const turnKey = request.headers.get("idempotency-key")?.slice(0, 100) || correlationId;
+  let toolOrdinal = 0;
   let artifactCounter = 0;
   const encoder = new TextEncoder();
 
@@ -484,6 +501,7 @@ export async function POST(request: Request) {
               ? async (safeIncident) => {
                   await insertSupabaseAudit(storageClient, {
                     userId,
+                    correlationId,
                     tool: "provider_incident",
                     args: safeIncident,
                     resultSummary: `provider_error:${safeIncident.failureClass}`,
@@ -526,7 +544,7 @@ export async function POST(request: Request) {
 
       const audit = async (tool: string, args: unknown, resultSummary: string) => {
         if (user) {
-          await insertSupabaseAudit(storageClient, { userId, tool, args, resultSummary });
+          await insertSupabaseAudit(storageClient, { userId, tool, args, resultSummary, correlationId });
         } else {
           await writeAudit({ userId, tool, args, resultSummary, isPreview });
         }
@@ -541,40 +559,39 @@ export async function POST(request: Request) {
       };
 
       const executeTool = async (def: CoachToolDef, input: unknown, source: string, approval?: VerifiedCoachAction) => {
-        // Grocery card actions replace a list. Read the exact owner version and
-        // current list before deriving this specific edit and its undo record.
-        const groceryWrite = user && conversationId && !approval &&
-          ["add_grocery_item", "check_grocery_item", "add_recipe_to_grocery_list"].includes(def.name);
-        const groceryRevision = groceryWrite ? await readCoachActionRevision(storageClient, userId) : null;
-        const before = groceryWrite ? await loadCoachDaySnapshot(storageClient, userId, day) : snapshot;
+        const tx = user && conversationId && !approval
+          ? toolTransaction(userId, conversationId, turnKey, ++toolOrdinal, def.name, input) : null;
+        const prior = tx ? await loadToolReceipt(tx) : null;
+        const revision = tx && !prior ? await readCoachActionRevision(storageClient, userId) : null;
+        const before = tx ? await loadCoachDaySnapshot(storageClient, userId, day, timeZone) : snapshot;
         const working = structuredClone(before);
         const savedEffects: Array<() => void> = [];
         const context: ToolContext = {
-          ...toolCtx, snapshot: working, onSave: (publish) => savedEffects.push(publish), applyMutation: (mutation) => applySnapshotMutation(working, mutation),
+          ...toolCtx, snapshot: working, onSave: (publish) => savedEffects.push(publish),
+          applyMutation: (mutation) => applySnapshotMutation(working, mutation),
+          workoutDraft: tx?.workout && !prior ? await loadWorkoutDraft(tx) : toolCtx.workoutDraft,
         };
-        const result = await def.run(input, context);
-        const mutations = result.mutations ?? [];
+        let result = prior ?? await def.run(input, context);
         const draft = structuredClone(before);
+        let mutations = result.mutations ?? [];
         if (approval && mutations.length !== 1) throw new Error("Changed action target.");
-        if (mutations.length) {
-          if (!approval) await audit(def.name, { source }, "mutation-requested");
+        if (!prior) {
           for (const mutation of mutations) applySnapshotMutation(draft, mutation);
           if (approval) {
-            const mutation = mutations[0];
-            await commitCoachConfirmation(approval, mutation, draft, before, context.savedUndo);
-          } else if (groceryRevision && conversationId) {
-            if (mutations.length !== 1 || mutations[0].kind !== "set_grocery") throw new Error("Invalid grocery action.");
-            await saveCoachGroceryChange(userId, conversationId, groceryRevision, def.name, before, mutations[0].items);
-          } else if (user) {
-            for (const mutation of mutations) {
-              if (mutation.kind === "set_preferences") {
-                await mergeProfilePreferences(storageClient, userId, mutation.patch);
-              }
+            await commitCoachConfirmation(approval, mutations[0], draft, before, context.savedUndo, timeZone);
+          } else if (tx && revision && (mutations.length || (tx.workout && !asRecord(result.modelResult).error))) {
+            await audit(def.name, { source }, "mutation-requested");
+            result = await commitCoachTool(tx, revision, timeZone, correlationId, result, context, mutations.length ? draft.goalContext : undefined);
+            mutations = result.mutations ?? [];
+          } else {
+            if (user && mutations.length) throw new Error("No transaction is available for this action.");
+            await audit(def.name, { source }, mutations.length ? "mutation-saved" : "tool-completed");
+            if (!user) {
+              toolCtx.workoutDraft = context.workoutDraft;
+              toolCtx.pendingUndo = context.pendingUndo;
             }
-            await persistCoachMutations(storageClient, userId, mutations, draft.goalContext);
           }
         }
-        if (!approval && !(groceryRevision && mutations.length)) await audit(def.name, { source }, mutations.length ? "mutation-saved" : "tool-completed");
         savedEffects.forEach((publish) => publish());
         Object.assign(snapshot, draft);
         turnToolCalls.push({ name: def.name, input });
@@ -591,7 +608,7 @@ export async function POST(request: Request) {
         // Capture a fresh version before loading the displayed target. Earlier
         // tools in this same turn may already have saved changes.
         const revision = await readCoachActionRevision(storageClient, userId);
-        const current = await loadCoachDaySnapshot(storageClient, userId, day);
+        const current = await loadCoachDaySnapshot(storageClient, userId, day, timeZone);
         const savedUndo = def.name === "undo_last_action" ? await readCoachUndo(userId, conversationId, revision) : null;
         const target = def.confirmationTarget?.(input, { ...toolCtx, snapshot: current, savedUndo });
         if (!target) return false;
@@ -696,7 +713,7 @@ export async function POST(request: Request) {
                 }
                 if (!conversationId || !actionRevision) throw new Error("Action context unavailable.");
                 approval = {
-                  userId, conversationId, toolName: def.name, nonceHash: hashCoachConfirmationNonce(confirmation.nonce),
+                  userId, conversationId, correlationId, toolName: def.name, nonceHash: hashCoachConfirmationNonce(confirmation.nonce),
                   expiresAt: confirmation.expiresAt, day: snapshot.date, revision: actionRevision,
                 };
                 await checkCoachConfirmationUnused(approval);
@@ -811,7 +828,7 @@ export async function POST(request: Request) {
                   });
 
                   return await msgStream.finalMessage();
-                });
+                }, nextAttemptId());
                 final = result.message;
                 totalCents += result.costUsdCents;
                 totalIn += result.inputTokens;
@@ -985,6 +1002,7 @@ export async function POST(request: Request) {
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",
+      ...(conversationId ? { "x-fuelwell-conversation": conversationId } : {}),
     },
   });
 }

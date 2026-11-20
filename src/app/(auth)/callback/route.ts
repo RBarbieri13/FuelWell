@@ -15,6 +15,7 @@ export async function GET(request: Request) {
     }
   }
 
-  // Auth error — redirect to login with error
-  return NextResponse.redirect(`${origin}/login?error=auth_failed`);
+  const retry = new URL("/login", origin);
+  retry.searchParams.set("error", next === "/app/update-password" ? "recovery_failed" : "auth_failed");
+  return NextResponse.redirect(retry);
 }

@@ -1,4 +1,4 @@
-# FuelWell alpha stabilization, November 18, 2026
+# FuelWell alpha stabilization
 
 ## Source of record
 
@@ -16,7 +16,7 @@ The handoff includes a row per GitHub branch and PR, the full release-commit lis
 
 ## Audit evidence and engineering order
 
-Zach Karp’s November 10 email describes 45 Trello items, a passing build, lint, type checking, 333 unit tests, and a 36-route check at five widths. His message supplied the high-level sequence and issue groups. Its accessible MIME parts contained no report attachment. On November 18 the Trello connector identified @robertbarbieri2. Its 19 accessible boards did not include FuelWell. Both direct links denied access. No card text, estimate, checklist or completion status has been inferred.
+Zach Karp audited published main on November 10 and reported 333 passing unit tests and 36 responsive routes at five widths. On November 20 Robby supplied the FuelWell Trello export. It contains one release blocker (P0), 26 P1, 16 P2, and two P3 findings, plus the Start Here guide and six empty workflow cards. The November 18 integration below is the starting point. See the private candidate handoff for the November 20 card register, implementation references and acceptance evidence.
 
 | Order | Finding and root cause | Implemented work and regression | Remaining acceptance |
 | --- | --- | --- | --- |
@@ -35,7 +35,7 @@ The server needs its service-role credential for administrative Coach operations
 
 ## Before expanding alpha
 
-1. Reconcile the auditor’s 45 original cards once the board is shared with the connected account or exported. Keep the auditor’s dependencies and acceptance criteria; attach a test or provider observation to each closure.
+1. Use the card register to review open acceptance requirements. Record the exact candidate, test account mode and observed result before closing a card.
 2. Review the private candidate and the repository visibility decision. Agree which staging deployment will carry the immutable revision. A GitHub push to the default branch can trigger release automation.
 3. Run staging identity, persistence, pending-action and paid-plan acceptance using known fixtures, approved credentials and a bounded test allowance.
 4. Compare the manifest to the actual provider record and the installed iOS build. Record a go/no-go against that exact candidate before inviting additional testers.

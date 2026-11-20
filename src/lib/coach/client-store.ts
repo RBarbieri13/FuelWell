@@ -13,6 +13,7 @@
  * model-mediated path for every action.
  */
 
+import { deviceTimeZone, TIME_ZONE_HEADER } from "@/lib/calendar-day";
 import { EXPECTED_OWNER_HEADER } from "@/lib/request-owner";
 import { usePreviewIdentity } from "@/components/auth/preview-identity";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -121,7 +122,9 @@ function nextItemId() {
 function loadStoredChat(): StoredChat | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(coachChatStorageKey(getCoachChatScope()));
+    window.localStorage.removeItem(coachChatStorageKey(PREVIEW_COACH_CHAT_SCOPE));
+    window.localStorage.removeItem("fuelwell-coach-chat-v1");
+    const raw = window.sessionStorage.getItem(coachChatStorageKey(PREVIEW_COACH_CHAT_SCOPE));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoredChat;
     if (parsed.date === todayIsoDate() && Array.isArray(parsed.items)) return parsed;
@@ -382,6 +385,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
     userText: string;
     attachments?: CoachAttachment[];
     confirmedTool?: CoachCardToolRequest;
+    requestKey: string;
     userItemId: string;
     assistantItemId: string;
   } | null>(null);
@@ -515,8 +519,8 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
   useEffect(() => {
     if (!hydrated || getCoachChatScope() !== PREVIEW_COACH_CHAT_SCOPE) return;
     try {
-      window.localStorage.setItem(
-        coachChatStorageKey(getCoachChatScope()),
+      window.sessionStorage.setItem(
+        coachChatStorageKey(PREVIEW_COACH_CHAT_SCOPE),
         JSON.stringify({
           date: todayIsoDate(),
           items: items.slice(-60),
@@ -573,7 +577,8 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
       userText: string,
       attachments?: CoachAttachment[],
       confirmedTool?: CoachCardToolRequest,
-      replaceIds?: string[]
+      replaceIds?: string[],
+      requestKey: string = crypto.randomUUID()
     ): Promise<void> => {
       const turnIdentity = identityGuardRef.current.capture();
       if (!hydrated || turnIdentity.scope === "signed-out") return;
@@ -623,6 +628,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
         userText,
         attachments,
         confirmedTool,
+        requestKey,
         userItemId: userItem.id,
         assistantItemId: assistantItem.id,
       };
@@ -668,6 +674,8 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
           method: "POST",
           headers: {
             "content-type": "application/json",
+            "idempotency-key": requestKey,
+            [TIME_ZONE_HEADER]: deviceTimeZone(),
             ...(turnIdentity.scope === PREVIEW_COACH_CHAT_SCOPE ? {} : { "x-fuelwell-expected-owner": turnIdentity.scope }),
           },
           signal: controller.signal,
@@ -680,6 +688,9 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
           }),
         });
         if (!identityGuardRef.current.isCurrent(turnIdentity)) return;
+
+        const savedConversation = res.headers.get("x-fuelwell-conversation");
+        if (savedConversation) conversationIdRef.current = savedConversation;
 
         if (!res.ok || !res.body) {
           const err = await res.json().catch(() => null);
@@ -739,7 +750,21 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
                 break;
               case "mutation":
                 if (identityGuardRef.current.isCurrent(turnIdentity)) {
-                  mutationAckBufferRef.current.stage(event.mutations);
+                  if (turnIdentity.scope === PREVIEW_COACH_CHAT_SCOPE) {
+                    mutationAckBufferRef.current.stage(event.mutations);
+                  } else {
+                    // Signed-in mutation events acknowledge a server commit. Reload
+                    // touched stores, including rich grocery metadata, via GET only.
+                    const kinds = new Set(event.mutations.map((mutation) => mutation.kind));
+                    if (kinds.has("add_meal") || kinds.has("remove_meal") || kinds.has("update_meal")) await initializeDayLog(true);
+                    if (kinds.has("add_workout") || kinds.has("remove_workout")) await initializeWorkoutLog(true);
+                    if (kinds.has("set_grocery")) await initializeGroceryList(true);
+                    if (kinds.has("add_body_log")) await initializeBodyLog(true);
+                    if (identityGuardRef.current.isCurrent(turnIdentity)) {
+                      event.mutations.filter((mutation) => ["set_preferences", "set_goal_plan", "set_integration_summary"].includes(mutation.kind))
+                        .forEach(applyMutationToStores);
+                    }
+                  }
                 }
                 break;
               case "confirm_required":
@@ -826,7 +851,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
     void runTurn(last.userText, last.attachments, last.confirmedTool, [
       last.userItemId,
       last.assistantItemId,
-    ]);
+    ], last.requestKey);
   }, [runTurn]);
 
   /**

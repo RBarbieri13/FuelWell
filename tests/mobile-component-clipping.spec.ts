@@ -208,14 +208,18 @@ async function clippedComponents(page: Page): Promise<{
   });
 }
 
+const verifiedCandidateContexts = new WeakSet<ReturnType<Page["context"]>>();
+
 async function openRoute(page: Page, route: string, width: number) {
   const routePage = await page.context().newPage();
   await routePage.emulateMedia({ reducedMotion: "reduce" });
   await routePage.setViewportSize({ width, height: VIEWPORT_HEIGHT });
   const response = await routePage.goto(route, { waitUntil: "domcontentloaded" });
   expect(response?.ok(), `Unable to render ${route} at ${width}px (HTTP ${response?.status()})`).toBe(true);
-  if (new URL(routePage.url()).pathname === "/login") {
+  if (process.env.FUELWELL_TEST_SUITE === "candidate" && route.startsWith("/app/") &&
+      (!verifiedCandidateContexts.has(page.context()) || new URL(routePage.url()).pathname === "/login")) {
     await authenticateCandidate(routePage, route);
+    verifiedCandidateContexts.add(page.context());
   }
   expect(new URL(routePage.url()).pathname).toBe(route.split("?")[0]);
   await settle(routePage);

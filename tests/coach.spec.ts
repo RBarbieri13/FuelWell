@@ -1,37 +1,17 @@
 import { test, expect, type Page } from "@playwright/test";
 
-/**
- * Agentic Coach E2E suite. Every test drives a LIVE Anthropic model through
- * /api/coach/turn, so:
- *  - tests run serially (no parallel API hammering),
- *  - per-test timeout is 90s with 60s waits on artifact testids,
- *  - assertions target artifact testids, store side effects, and UI
- *    structure — NEVER assistant prose wording (non-deterministic).
- */
-
-const STORAGE_KEYS = [
-  "fuelwell-coach-chat-v1:preview",
-  "fuelwell-day-log-v1",
-  "fuelwell-workout-log-v1",
-  "fuelwell-grocery-list-v1",
-  "fuelwell-body-log-v1",
-];
+import { authenticateCandidate } from "./helpers/authenticate";
 
 const ARTIFACT_TIMEOUT = 60_000;
 
-/**
- * Clears the FuelWell stores once per browser context (sessionStorage guard
- * keeps later in-test navigations — e.g. coach -> dashboard — from wiping
- * state the test just created), then opens the Coach page.
- */
 async function freshCoach(page: Page) {
-  await page.addInitScript((keys: string[]) => {
-    if (!sessionStorage.getItem("__fuelwell_e2e_cleared__")) {
-      for (const key of keys) localStorage.removeItem(key);
-      sessionStorage.setItem("__fuelwell_e2e_cleared__", "1");
-    }
-  }, STORAGE_KEYS);
-  await page.goto("/app/coach");
+  await authenticateCandidate(page, "/app/coach");
+  // Each live case uses the dedicated account's own new conversation.
+  const archived = page.waitForResponse(response =>
+    response.url().endsWith("/api/coach/history") && response.request().method() === "DELETE");
+  await page.getByRole("button", { name: "New chat" }).click();
+  expect((await archived).ok()).toBe(true);
+  await expect(page.getByTestId("coach-assistant-message")).toHaveCount(0);
   await expect(page.getByLabel("Message Coach")).toBeVisible();
 }
 
@@ -90,7 +70,7 @@ test("Coach contains rich responses and stacks artifacts from 320px through 430p
   await page.setViewportSize({ width: 320, height: 812 });
   await page.addInitScript(
     ({ content, seededArtifacts }) => {
-      localStorage.setItem(
+      sessionStorage.setItem(
         "fuelwell-coach-chat-v1:preview",
         JSON.stringify({
           date: new Date().toISOString().split("T")[0],
@@ -219,9 +199,19 @@ test("failed turn shows a readable provider state and Try again recovers", async
   await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
 });
 
-test.describe("agentic Coach", () => {
+test("cost cap blocks the turn and preserves the composer", async ({ page }) => {
+  await page.route("**/api/coach/turn", route => route.fulfill({
+    status: 429,
+    json: { error: "Coach budget exhausted.", budgetExceeded: true },
+  }));
+  await page.goto("/app/coach");
+  await send(page, "Log a banana");
+  await expect(page.getByText(/catch its breath/i).first()).toBeVisible();
+  await expect(page.getByLabel("Message Coach")).toBeEnabled();
+});
+
+test.describe("agentic Coach", { tag: "@live" }, () => {
   test.describe.configure({ mode: "serial" });
-  test.skip(!process.env.ANTHROPIC_API_KEY, "Live Coach E2E requires ANTHROPIC_API_KEY.");
 
   test("log meal updates dashboard", async ({ page }) => {
     test.setTimeout(90_000);
@@ -359,31 +349,6 @@ test.describe("agentic Coach", () => {
     await expect(page.getByText("You are Coach")).toHaveCount(0);
     // No artifact should have been produced for this turn (fresh chat).
     await expect(page.locator('[data-testid^="artifact-"]')).toHaveCount(0);
-  });
-
-  test("cost cap blocks", async ({ page }) => {
-    test.setTimeout(90_000);
-    await freshCoach(page);
-    await page.route("**/api/coach/turn", (route) =>
-      route.continue({
-        headers: {
-          ...route.request().headers(),
-          "x-coach-test-spend-cents": "1001",
-        },
-      })
-    );
-    await send(page, "Log a banana");
-    await expect(page.getByText(/catch its breath/i).first()).toBeVisible({
-      timeout: ARTIFACT_TIMEOUT,
-    });
-    await expect(page.locator('[data-testid^="artifact-"]')).toHaveCount(0);
-    await page.unroute("**/api/coach/turn");
-    // Reset the simulated spend so later tests aren't budget-starved (the
-    // in-memory ledger lives for the dev server's whole day).
-    await page.request.post("/api/coach/turn", {
-      headers: { "x-coach-test-spend-cents": "0" },
-      data: { messages: [{ role: "user", content: "reset" }], snapshot: {} },
-    });
   });
 
   test("mobile 375px artifacts", async ({ page }) => {

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePreviewIdentity, useSessionOwner } from "@/components/auth/preview-identity";
 import Link from "next/link";
 import { useMemo } from "react";
 import {
@@ -124,15 +125,44 @@ function SourceBadge({ children }: { children: string }) {
 }
 
 export default function ActivityPage() {
-  const { workouts } = useWorkoutLog();
+  const { workouts, persistence } = useWorkoutLog();
+  const preview = usePreviewIdentity();
+  const owner = useSessionOwner();
   const timeline = useMemo(
     () =>
-      [...sampleTimeline, ...loggedTimelineEntries(workouts)].sort(
+      [...(preview ? sampleTimeline : []), ...loggedTimelineEntries((preview && persistence.mode === "preview") || (owner && persistence.mode === "authenticated" && persistence.userId === owner) ? workouts : [])].sort(
         (a, b) => a.minutes - b.minutes
       ),
-    [workouts]
+    [workouts, preview, owner, persistence.mode, persistence.userId]
   );
   const loggedCount = workouts.length;
+
+  if (!preview) {
+    const ready = owner && owner === persistence.userId && persistence.mode === "authenticated";
+    return (
+      <div className="fw-app-surface">
+        <header className="fw-page-header"><div className="fw-page-inner py-5 md:py-7">
+          <h1 className="fw-heading text-2xl md:text-4xl">Activity</h1>
+          <p className="fw-muted mt-1">Today’s logged workouts and activities</p>
+        </div></header>
+        <section className="fw-page-inner py-5">
+          <Card className="space-y-3">
+            <h2 className="fw-heading text-xl">Today’s timeline</h2>
+            {persistence.status === "error" ? <p role="alert">Activity is unavailable. Refresh to try again.</p>
+              : !ready ? <p role="status">Loading activity…</p>
+              : timeline.length ? <ol className="divide-y divide-hairline">
+                {timeline.map((entry) => <li key={entry.id} className="py-3">
+                  <time className="text-sm text-ink-muted">{entry.time}</time>
+                  <p className="font-bold">{entry.title} <SourceBadge>{entry.source}</SourceBadge></p>
+                  <p>{entry.detail}</p>
+                </li>)}
+              </ol> : <p>Your timeline will show the workouts and activities you log today.</p>}
+            <Link className="inline-block py-3 font-bold text-primary-700 underline" href="/app/fitness">Log an activity</Link>
+          </Card>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="fw-app-surface">

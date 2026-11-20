@@ -5,6 +5,8 @@ const mocks = vi.hoisted(() => ({
   user: null as null | { id: string; email: string },
   rpc: vi.fn(),
   insert: vi.fn(),
+  objects: vi.fn(),
+  remove: vi.fn(),
 }));
 
 vi.mock("@/lib/preview-session", () => ({
@@ -17,16 +19,21 @@ vi.mock("@/lib/supabase/server", () => ({
       getUser: vi.fn(async () => ({ data: { user: mocks.user } })),
     },
     from: vi.fn(() => ({ insert: mocks.insert })),
-    rpc: mocks.rpc,
+    rpc: mocks.objects,
+    storage: { from: () => ({ remove: mocks.remove }) },
   })),
 }));
+
+vi.mock("@/lib/supabase/service", () => ({ createServiceClient: () => ({ rpc: mocks.rpc }) }));
 
 describe("/api/account/delete", () => {
   beforeEach(() => {
     mocks.hasSupabaseConfig = true;
     mocks.user = { id: "user-1", email: "Member@FuelWell.test" };
     mocks.rpc.mockReset();
-    mocks.rpc.mockResolvedValue({ error: null });
+    mocks.rpc.mockResolvedValue({ data: true, error: null });
+    mocks.objects.mockReset().mockResolvedValue({ data: [], error: null });
+    mocks.remove.mockReset().mockResolvedValue({ error: null });
     mocks.insert.mockReset();
     mocks.insert.mockResolvedValue({ error: null });
     process.env.ACCOUNT_DELETE_CONFIRMATION_SECRET = "test-delete-confirmation-secret";
@@ -134,10 +141,31 @@ describe("/api/account/delete", () => {
       user_id: "user-1",
       nonce_hash: expect.stringMatching(/^[a-f0-9]{64}$/),
     }));
-    expect(mocks.rpc).toHaveBeenCalledWith("delete_own_account");
+    expect(mocks.rpc).toHaveBeenCalledWith("finish_confirmed_account_deletion", {
+      account_id: "user-1", confirmation_hash: expect.stringMatching(/^[a-f0-9]{64}$/),
+    });
     expect(response.headers.get("set-cookie")).toContain("Max-Age=0");
     expect(response.headers.get("set-cookie")).toContain("Secure");
-    await expect(response.json()).resolves.toEqual({ signedIn: true, deleted: true });
+    await expect(response.json()).resolves.toEqual({ signedIn: true, deleted: true, deletedUserId: "user-1" });
+  });
+
+  it("retains the account on partial object cleanup and resumes with a new confirmation", async () => {
+    const route = await import("@/app/api/account/delete/route");
+    const remove = async () => {
+      const challenge = await route.POST();
+      return route.DELETE(new Request("http://fuelwell.test/api/account/delete", {
+        method: "DELETE", headers: { cookie: challenge.headers.get("set-cookie")! },
+        body: JSON.stringify({ confirmation: "DELETE member@fuelwell.test" }),
+      }));
+    };
+    mocks.objects.mockResolvedValueOnce({ data: [{ path: "user-1/chat/a" }], error: null });
+    mocks.remove.mockResolvedValueOnce({ error: { message: "offline" } });
+    expect((await remove()).status).toBe(503);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    mocks.objects.mockResolvedValueOnce({ data: [{ path: "user-1/chat/a" }], error: null });
+    expect((await remove()).status).toBe(200);
+    expect(mocks.remove).toHaveBeenCalledWith(["user-1/chat/a"]);
+    expect(mocks.rpc).toHaveBeenCalledOnce();
   });
 
   it("rejects mismatched confirmation text without calling the delete RPC", async () => {

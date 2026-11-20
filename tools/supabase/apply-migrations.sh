@@ -119,8 +119,9 @@ canonical_ledger_exists() {
 
 applied_version_for_name() {
   local canonical_name="$1"
+  local repository_name="$2"
   local result
-  result="$("${psql_base[@]}" -At -c "select coalesce(string_agg(version, ',' order by version), '') from supabase_migrations.schema_migrations where name = '${canonical_name}';" 2>/dev/null || true)"
+  result="$("${psql_base[@]}" -At -c "select coalesce(string_agg(version, ',' order by version), '') from supabase_migrations.schema_migrations where name in ('${canonical_name}', '${repository_name}');")" || return 1
   if [[ "${result}" == *,* ]]; then
     echo "Refusing to continue because canonical migration name '${canonical_name}' is duplicated: ${result}" >&2
     exit 6
@@ -137,8 +138,7 @@ apply_migration_atomically() {
     -f "${migration}" \
     -c "
       insert into supabase_migrations.schema_migrations (version, name, statements)
-      values ('${version}', '${name}', array['Applied from reviewed FuelWell migration ${name}'])
-      on conflict (version) do nothing;
+      values ('${version}', '${name}', array['Applied from reviewed FuelWell migration ${name}']);
     " >/dev/null
 }
 
@@ -179,12 +179,15 @@ if ! canonical_ledger_exists; then
   exit 5
 fi
 
+"${psql_base[@]}" -f "${repo_root}/tools/supabase/check-web-lineage.sql"
+
 pending=()
 for migration in "${migrations[@]}"; do
   filename="$(basename "${migration}")"
   canonical_name="$(canonical_name_for "${filename}")"
   expected_checksum="$(checksum_for "${migration}")"
-  applied_version="$(applied_version_for_name "${canonical_name}")"
+  repository_name="${filename#*_}"
+  applied_version="$(applied_version_for_name "${canonical_name}" "${repository_name%.sql}")"
   if [[ -n "${applied_version}" ]]; then
     printf 'applied  %s  canonical-name=%s  live-version=%s  checksum=%s\n' "${filename}" "${canonical_name}" "${applied_version}" "${expected_checksum}"
   else
@@ -211,8 +214,7 @@ echo "Applying ${#pending[@]} pending migration(s)."
 for migration in "${pending[@]}"; do
   filename="$(basename "${migration}")"
   canonical_version="${filename%%_*}"
-  migration_name="${filename#*_}"
-  migration_name="${migration_name%.sql}"
+  migration_name="$(canonical_name_for "${filename}")"
   echo "Applying ${filename} as canonical version ${canonical_version}"
   apply_migration_atomically "${migration}" "${canonical_version}" "${migration_name}"
 done

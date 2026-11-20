@@ -30,7 +30,8 @@ describe("Coach server context", () => {
     repositories.goals.mockImplementation(async (_db, input) => buildDailyGoalContext(input));
     const result = await loadCoachDaySnapshot(db, "owner", date);
     expect(chain.eq).toHaveBeenCalledWith("id", "owner");
-    for (const read of [repositories.meals, repositories.workouts, repositories.groceries]) {
+    expect(repositories.meals).toHaveBeenCalledWith(db, "owner", date, "UTC");
+    for (const read of [repositories.workouts, repositories.groceries]) {
       expect(read).toHaveBeenCalledWith(db, "owner", date);
     }
     expect(repositories.body).toHaveBeenCalledWith(db, "owner");
