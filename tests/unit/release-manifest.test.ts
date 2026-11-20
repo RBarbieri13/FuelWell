@@ -14,6 +14,10 @@ const deployment = {
 };
 
 beforeEach(() => {
+  // Each fixture supplies its own provider metadata even inside a release CI job.
+  for (const key of ["FUELWELL_RELEASE_GIT_SHA", "FLY_APP_NAME", "FLY_IMAGE_REF", ...Object.keys(deployment)]) {
+    vi.stubEnv(key, "");
+  }
   vi.stubEnv("FUELWELL_COMPILED_GIT_SHA", deployment.VERCEL_GIT_COMMIT_SHA);
 });
 
