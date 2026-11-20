@@ -1,6 +1,6 @@
 import { readdirSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isLocalSuite, suites } from "../helpers/suites";
+import { isPreviewSuite, suites } from "../helpers/suites";
 import suiteSetup from "../helpers/suite-setup";
 
 afterEach(() => {
@@ -15,12 +15,12 @@ describe("browser suite boundaries", () => {
     expect(assigned).toEqual(expected);
   });
 
-  it.each(["preview", "mock", "mobile"])("%s runs only against a local review instance", async suite => {
+  it.each(["preview", "mock", "mobile"])("%s runs against a local review instance without accounts", async suite => {
     vi.stubEnv("FUELWELL_TEST_SUITE", suite);
     vi.stubEnv("FUELWELL_PLAYWRIGHT_BASE_URL", "");
-    expect(isLocalSuite(suite)).toBe(true);
+    expect(isPreviewSuite(suite)).toBe(true);
     await expect(suiteSetup()).resolves.toBeUndefined();
-    vi.stubEnv("FUELWELL_PLAYWRIGHT_BASE_URL", "https://remote.invalid");
+    vi.stubEnv("FUELWELL_PLAYWRIGHT_BASE_URL", "https://review.invalid");
     await expect(suiteSetup()).rejects.toThrow("BLOCKED");
   });
 

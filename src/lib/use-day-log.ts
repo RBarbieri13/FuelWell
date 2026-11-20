@@ -188,7 +188,12 @@ export async function initializeDayLog(refresh = false): Promise<boolean> {
   }
   const requestKey = identityKey(activeIdentity);
   if (!refresh && initializedIdentityKey === requestKey) return true;
-  if (initializePromise && initializePromiseKey === requestKey) return initializePromise;
+  if (initializePromise && initializePromiseKey === requestKey) {
+    if (!refresh) return initializePromise;
+    const generation = identityGeneration;
+    await initializePromise;
+    if (generation !== identityGeneration) return false;
+  }
 
   setMeals(snapshot.meals, { status: "loading", error: null });
   const requestGeneration = identityGeneration;

@@ -1,3 +1,4 @@
+import { actionId } from "./action-id";
 import { goalPlanSchema } from "@/lib/goal-target-policy";
 import { createCoachServiceClient } from "./service-client";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -56,10 +57,12 @@ export async function saveMessages(
     model?: string;
     tokensIn?: number;
     tokensOut?: number;
-  }>
+  }>,
+  requestKey: string,
 ): Promise<void> {
-  const { error } = await supabase.from("coach_messages").insert(
+  const { error } = await supabase.from("coach_messages").upsert(
     rows.map((r) => ({
+      id: actionId(conversationId, requestKey, r.role),
       conversation_id: conversationId,
       role: r.role,
       content_jsonb: { text: r.content },
@@ -68,7 +71,7 @@ export async function saveMessages(
       model: r.model,
       tokens_in: r.tokensIn ?? 0,
       tokens_out: r.tokensOut ?? 0,
-    }))
+    })), { onConflict: "id", ignoreDuplicates: true },
   );
   if (error) throw new Error(`Unable to save Coach messages: ${error.message}`);
 }

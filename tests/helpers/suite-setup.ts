@@ -1,4 +1,4 @@
-import { isLocalSuite } from "./suites";
+import { isPreviewSuite } from "./suites";
 import { appendFileSync } from "node:fs";
 
 function blocked(reason: string): never {
@@ -12,9 +12,9 @@ function blocked(reason: string): never {
 export default async function suiteSetup() {
   const suite = process.env.FUELWELL_TEST_SUITE ?? "preview";
   const base = process.env.FUELWELL_PLAYWRIGHT_BASE_URL;
-  if (isLocalSuite(suite)) {
+  if (isPreviewSuite(suite)) {
     if (base && !["localhost", "127.0.0.1", "[::1]"].includes(new URL(base).hostname)) {
-      blocked("Preview and mocked tests require a loopback instance.");
+      blocked("Credential-free suites run against a loopback review instance.");
     }
     return;
   }

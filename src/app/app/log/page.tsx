@@ -25,7 +25,7 @@ import { Card } from "@/components/ui/card";
 import { SectionHeader } from "@/components/ui/section-header";
 import { cn } from "@/lib/utils/cn";
 import LogLoading from "./loading";
-import { formatMealType, type MacroTotals, type MealRecord, type MealItem, type MealType, type NutritionSource } from "@/lib/fuelwell-data";
+import { formatMealType, sumMeals, type MacroTotals, type MealRecord, type MealItem, type MealType, type NutritionSource } from "@/lib/fuelwell-data";
 import {
   buildDailyGoalContext,
   buildMealGoalImpact,
@@ -33,7 +33,7 @@ import {
   type MealConfidence,
   type MealGoalImpact,
 } from "@/lib/goal-context";
-import { useDayLog } from "@/lib/use-day-log";
+import { getDayLogSnapshot, useDayLog } from "@/lib/use-day-log";
 import { useGoalContextStore } from "@/lib/use-goal-context";
 import type { FoodItem } from "@/lib/food-database";
 import { FoodSearch } from "@/components/log/food-search";
@@ -123,6 +123,7 @@ function LogContent() {
   const [mealType, setMealType] = useState<MealType>(() => defaultMealTypeForNow());
   const [selectedFood, setSelectedFood] = useState<FoodItem | null>(null);
   const [portionSource, setPortionSource] = useState<"food_database" | "barcode_sample">("food_database");
+  const [saveError, setSaveError] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [goalImpact, setGoalImpact] = useState<MealGoalImpact | null>(null);
   const [sessionIngredients, setSessionIngredients] = useState<SessionIngredient[]>([]);
@@ -149,7 +150,7 @@ function LogContent() {
     integration: integrationSummary,
   });
 
-  function logItem(
+  async function logItem(
     name: string,
     servings: number,
     totalsToAdd: MacroTotals,
@@ -160,14 +161,19 @@ function LogContent() {
     foodId?: string,
     originalItems?: MealItem[],
   ) {
-    void addMeal({
+    setSaveError("");
+    const result = await addMeal({
       mealType,
       name,
       items: originalItems ?? [{ name, servings, ...totalsToAdd, nutritionSource: source.nutritionSource }],
-    }).then((result) => {
-      // Keep a handle on the saved meal so the confirmation can offer Undo.
-      if (result.ok) setLastLogged({ mealId: result.value.id, label: name });
     });
+    if (!result.ok) {
+      setConfirmation("");
+      setSaveError(result.error);
+      setGoalImpact(null);
+      return false;
+    }
+    setLastLogged({ mealId: result.value.id, label: name });
     setSessionIngredients((current) => [
       {
         id: `ingredient-${Date.now().toString(36)}-${current.length}`,
@@ -182,18 +188,14 @@ function LogContent() {
     setConfirmation(`${name} added to ${mealTypeLabel.toLowerCase()}.`);
     setGoalImpact(
       buildMealGoalImpact({
-        totalsAfter: {
-          calories: totals.calories + totalsToAdd.calories,
-          protein: totals.protein + totalsToAdd.protein,
-          carbs: totals.carbs + totalsToAdd.carbs,
-          fat: totals.fat + totalsToAdd.fat,
-        },
+        totalsAfter: sumMeals(getDayLogSnapshot().meals),
         targets: goalContext.targets,
         confidence: source.confidence,
         source: source.dataSource,
         integration: integrationSummary,
       })
     );
+    return true;
   }
 
   async function undoLastLog() {
@@ -210,17 +212,17 @@ function LogContent() {
     setGoalImpact(null);
   }
 
-  function handleAddPortion(input: {
+  async function handleAddPortion(input: {
     amount: number;
     label: string;
     totals: MacroTotals;
   }) {
     if (!selectedFood) return;
-    logItem(`${selectedFood.name} (${input.label})`, input.amount, input.totals, {
+    const saved = await logItem(`${selectedFood.name} (${input.label})`, input.amount, input.totals, {
       confidence: "database",
       dataSource: "database", nutritionSource: selectedFood.category === "expanded_ingredients" ? "generated_food_estimate" : portionSource,
     }, selectedFood.id);
-    setSelectedFood(null);
+    if (saved) setSelectedFood(null);
   }
 
   function handleCustomMeal(draft: CustomMealDraft) {
@@ -356,7 +358,7 @@ function LogContent() {
             />
           )}
 
-          {(selectedFood || confirmation || goalImpact) && (
+          {(selectedFood || confirmation || saveError || goalImpact) && (
             <div ref={addToPlateRef}>
             <Card variant="elevated" className="space-y-5">
               <SectionHeader
@@ -365,7 +367,7 @@ function LogContent() {
                 description={
                   selectedFood
                     ? "Tap a portion or enter a custom amount."
-                    : "Saved. Keep logging or review the day."
+                    : saveError ? "Check the save status below." : "Keep logging or review the day."
                 }
               />
 
@@ -414,6 +416,7 @@ function LogContent() {
                 />
               )}
 
+              {saveError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-bold text-red-700">Meal could not be saved. {saveError}</p>}
               {confirmation && (
                 <div
                   role="status"

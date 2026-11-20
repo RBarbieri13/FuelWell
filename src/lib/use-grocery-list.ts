@@ -253,7 +253,12 @@ export async function initializeGroceryList(refresh = false) {
   }
   const requestKey = identityKey(activeIdentity);
   if (!refresh && initialized && initializedIdentityKey === requestKey) return true;
-  if (initializePromise && initializePromiseKey === requestKey) return initializePromise;
+  if (initializePromise && initializePromiseKey === requestKey) {
+    if (!refresh) return initializePromise;
+    const generation = identityGeneration;
+    await initializePromise;
+    if (generation !== identityGeneration) return false;
+  }
   const requestGeneration = identityGeneration;
   const requestIdentity = activeIdentity;
   const request = (async () => {

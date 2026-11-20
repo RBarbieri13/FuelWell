@@ -47,6 +47,11 @@ function confirmationChange(action: VerifiedCoachAction, mutation: CoachMutation
     if (!workout) throw new Error("Workout is no longer available.");
     return { ...mutation, source: workout.source, inverse: { kind: "add_workout", workout }, label: `deleting ${workout.name}` };
   }
+  if (mutation.kind === "update_meal") {
+    const original = before.meals.find((meal) => meal.id === mutation.mealId);
+    if (!original) throw new Error("Meal is no longer available.");
+    return { ...mutation, inverse: { kind: "update_meal", mealId: original.id, meal: original }, label: "editing the meal" };
+  }
   if (mutation.kind === "remove_meal") {
     const meal = before.meals.find((entry) => entry.id === mutation.mealId);
     if (!meal) throw new Error("Meal is no longer available.");

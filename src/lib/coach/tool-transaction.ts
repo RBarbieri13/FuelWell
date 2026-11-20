@@ -1,3 +1,4 @@
+import { actionId } from "./action-id";
 import { createHash } from "node:crypto";
 import { quantityParts } from "@/lib/grocery-repository";
 import type { DailyGoalContext } from "@/lib/goal-context";
@@ -12,8 +13,7 @@ const writeTools = new Set(["log_meal", "log_custom_meal", "log_recipe_as_meal",
 export function toolTransaction(owner: string, conversation: string, turnKey: string, ordinal: number, tool: string, input: unknown) {
   if (!workoutTools.has(tool) && !writeTools.has(tool)) return null;
   const hash = (value: string) => createHash("sha256").update(value).digest("hex");
-  const id = hash(JSON.stringify([owner, turnKey, ordinal]));
-  const request = `${id.slice(0, 8)}-${id.slice(8, 12)}-4${id.slice(13, 16)}-8${id.slice(17, 20)}-${id.slice(20, 32)}`;
+  const request = actionId(owner, turnKey, ordinal);
   return { owner, conversation, request, tool, hash: hash(JSON.stringify(input)), workout: workoutTools.has(tool) };
 }
 type Transaction = NonNullable<ReturnType<typeof toolTransaction>>;

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePreviewIdentity } from "@/components/auth/preview-identity";
 import { Dumbbell, Play, Timer } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,6 +20,7 @@ type WorkoutPlanArtifact = ArtifactSpec & {
 };
 
 export function WorkoutPlanCard({ artifact, onAction }: ArtifactCardProps<WorkoutPlanArtifact>) {
+  const preview = usePreviewIdentity();
   const exercises = artifact.exercises ?? [];
   const focusLabel = (artifact.focus ?? "workout").replace(/_/g, " ");
 
@@ -80,7 +82,7 @@ export function WorkoutPlanCard({ artifact, onAction }: ArtifactCardProps<Workou
         </>
       )}
 
-      <Button
+      {preview ? <p className="mt-4 text-sm text-ink-muted">Sign in to track this workout across messages.</p> : <Button
         type="button"
         size="md"
         aria-label={`Start ${focusLabel} workout`}
@@ -95,7 +97,7 @@ export function WorkoutPlanCard({ artifact, onAction }: ArtifactCardProps<Workou
       >
         <Play className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
         Start workout
-      </Button>
+      </Button>}
     </Card>
   );
 }

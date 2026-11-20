@@ -1,4 +1,4 @@
-import { isLocalSuite, suites } from "./tests/helpers/suites";
+import { isPreviewSuite, suites } from "./tests/helpers/suites";
 import { defineConfig, devices } from "@playwright/test";
 
 const candidateBaseURL = process.env.FUELWELL_PLAYWRIGHT_BASE_URL;
@@ -11,7 +11,7 @@ const reuseExistingServer = process.env.FUELWELL_PLAYWRIGHT_REUSE_SERVER !== "0"
 
 const suite = process.env.FUELWELL_TEST_SUITE ?? "preview";
 if (!Object.hasOwn(suites, suite)) throw new Error("Unknown FUELWELL_TEST_SUITE: " + suite);
-const localPreview = isLocalSuite(suite);
+const startPreviewServer = isPreviewSuite(suite);
 
 export default defineConfig({
   testDir: "./tests",
@@ -50,7 +50,7 @@ export default defineConfig({
         ]
       : []),
   ],
-  webServer: !localPreview || candidateBaseURL
+  webServer: !startPreviewServer || candidateBaseURL
     ? undefined
     : {
         command: serverCommand,

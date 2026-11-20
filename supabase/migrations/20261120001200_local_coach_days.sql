@@ -7,9 +7,15 @@ CREATE FUNCTION public.commit_coach_confirmation_in_zone(
   p_owner uuid,p_conversation uuid,p_tool text,p_nonce text,p_expires timestamptz,p_day date,p_revision uuid,
   p_mutation jsonb,p_context jsonb,p_cancel boolean,p_zone text
 ) RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET timezone='UTC' AS $$
+DECLARE outcome text; saved_revision uuid;
 BEGIN
   PERFORM set_config('TimeZone',p_zone,true);
-  RETURN public.commit_coach_confirmation(p_owner,p_conversation,p_tool,p_nonce,p_expires,p_day,p_revision,p_mutation,p_context,p_cancel);
+  outcome := public.commit_coach_confirmation(p_owner,p_conversation,p_tool,p_nonce,p_expires,p_day,p_revision,p_mutation,p_context,p_cancel);
+  IF outcome='saved' AND p_tool='edit_meal' AND p_mutation->'inverse'->>'kind'='update_meal' THEN
+    SELECT revision INTO STRICT saved_revision FROM public.coach_action_revisions WHERE user_id=p_owner;
+    PERFORM public.remember_coach_undo(p_owner,p_conversation,p_day,saved_revision,p_mutation->>'label',p_mutation->'inverse','{}');
+  END IF;
+  RETURN outcome;
 END;
 $$;
 CREATE FUNCTION public.save_coach_grocery_change_in_zone(

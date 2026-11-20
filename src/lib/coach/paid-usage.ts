@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { actionId } from "./action-id";
 import { BUDGET_EXCEEDED_MESSAGE, HARD_CAP_USD } from "./cost";
 import { createCoachServiceClient } from "./service-client";
 
@@ -30,13 +30,7 @@ type TokenUsage = {
 export function providerAttemptIds(owner: string, operation: string, requestKey: string | null) {
   const key = requestKey && /^[0-9a-f-]{36}$/i.test(requestKey) ? requestKey : crypto.randomUUID();
   let sequence = 0;
-  return () => {
-    const bytes = createHash("sha256").update(JSON.stringify([owner, operation, key, sequence++])).digest();
-    bytes[6] = (bytes[6] & 15) | 0x80;
-    bytes[8] = (bytes[8] & 63) | 0x80;
-    const hex = bytes.toString("hex");
-    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20, 32)].join("-");
-  };
+  return () => actionId(owner, operation, key, sequence++);
 }
 
 export async function meteredProviderCall<T extends { usage: TokenUsage }>(

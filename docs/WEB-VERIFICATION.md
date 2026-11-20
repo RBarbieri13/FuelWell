@@ -4,12 +4,12 @@ Use Node 22 and run `npm ci` beside the relevant package-lock.json. The root web
 
 ## Browser commands
 
-Run `npx playwright install chromium webkit` after installing root dependencies. Preview and mock start a loopback dev server. To exercise an optimized build, run `npm run build`, then set `FUELWELL_PLAYWRIGHT_SERVER_COMMAND='npm run start:test'`. Each test has a fresh browser context. `-- --list` after an npm suite command lists its cases before running.
+Run `npx playwright install chromium webkit` after installing root dependencies. Preview and mock start a loopback dev server. Set `FUELWELL_PLAYWRIGHT_BASE_URL` to test an already-running local review instance. To exercise an optimized build, run `npm run build`, then set `FUELWELL_PLAYWRIGHT_SERVER_COMMAND='npm run start:test'`. Each test has a fresh browser context. `-- --list` after an npm suite command lists its cases before running.
 
 | Command | Inputs | Scope and side effects |
 | --- | --- | --- |
-| `npm test` or `npm run test:preview` | Local app, no account or provider key | Public routes, sample dashboard and day log, Daily Review, interface states and keyboard controls. Sample writes stay in a disposable browser. `test:smoke` runs its shorter smoke subset. |
-| `npm run test:mock` | Local app | Coach streaming, retries, rich responses and budget UI use synthetic fixtures. |
+| `npm test` or `npm run test:preview` | Sample-mode app, no account or provider key | Public routes, sample dashboard and day log, Daily Review, interface states and keyboard controls. Sample writes stay in a disposable browser. `test:smoke` runs its shorter smoke subset. |
+| `npm run test:mock` | Sample-mode app | Coach streaming, retries, rich responses and budget UI use synthetic fixtures. |
 | `npm run test:mobile:bounded` | Built local app and both Playwright engines | Chromium and mobile WebKit check compact route layout. |
 | `npm run test:staging` | Dedicated staging URL, email and password | Real login and session probe, profile, meals, activity and groceries. Runs serially because fixture writes and cleanup share an account. Some journeys reset onboarding or replace grocery lists. Coach turns are mocked. |
 | `npm run test:live` | Funded, dedicated staging member and server-side provider, metering and rates | Authenticated requests spend provider credit, archive the current chat, write Coach history and can change account records. Use an approved budget and disposable account. The read-only health endpoint uses the runtime's gateway, OIDC and direct credential selection. Actual responses verify inference. |

@@ -528,7 +528,7 @@ export async function POST(request: Request) {
               tokensIn: 0,
               tokensOut: 0,
             },
-          ]);
+          ], turnKey);
         }
         emit({
           type: "turn_done",
@@ -654,7 +654,7 @@ export async function POST(request: Request) {
 	                  tokensIn: 0,
 	                  tokensOut: 0,
 	                },
-	              ]);
+	              ], turnKey);
 	            }
 	          }
 
@@ -762,7 +762,7 @@ export async function POST(request: Request) {
                   tokensIn: 0,
                   tokensOut: 0,
                 },
-              ]);
+              ], turnKey);
             }
           }
 
@@ -977,7 +977,7 @@ export async function POST(request: Request) {
                 tokensIn: totalIn,
                 tokensOut: totalOut,
               },
-            ]);
+            ], turnKey);
           }
         }
 

@@ -10,6 +10,6 @@ export const suites: Record<string, string[]> = {
   candidate: ["testflight-live-coach", "testflight-authenticated-persistence", "mobile-component-clipping"],
 };
 
-export function isLocalSuite(suite: string) {
+export function isPreviewSuite(suite: string) {
   return ["preview", "mock", "mobile"].includes(suite);
 }
