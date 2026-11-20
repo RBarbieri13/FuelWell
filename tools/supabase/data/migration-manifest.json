@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-20T17:23:51.031Z",
+  "generatedAt": "2026-11-20T17:28:03.645Z",
   "source": "supabase/migrations",
   "migrationCount": 33,
   "duplicateVersions": [],
@@ -343,8 +343,8 @@
       "file": "20261120001200_local_coach_days.sql",
       "version": "20261120001200",
       "name": "local_coach_days",
-      "sha256": "a4863c031bcdd7ca60a3afa943721a0eb77b5875b59b8539c9c49918b07c9bb4",
-      "bytes": 1848,
+      "sha256": "7e26d5af376c563a72f361d5751948641d00d0976d9a4e2cf4e115eaab9c66d4",
+      "bytes": 2259,
       "hasTrackingInsert": false,
       "hasIdempotencySignals": false,
       "riskNotes": [
