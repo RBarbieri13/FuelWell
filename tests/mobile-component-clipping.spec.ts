@@ -401,11 +401,12 @@ test.describe("keyboard-open states", () => {
       test(`${width}px keeps the focused input usable on ${route}`, async ({ page }, testInfo) => {
         const routePage = await openRoute(page, route, width);
         const input = routePage.locator(focus).first();
-        await input.scrollIntoViewIfNeeded();
-        await input.focus();
+        // A tap re-resolves the locator if hydration replaces the server input.
+        await input.click();
+        await expect(input).toBeFocused();
         await routePage.setViewportSize({ width, height: KEYBOARD_HEIGHT });
-        await routePage.waitForTimeout(300);
         await input.scrollIntoViewIfNeeded();
+        await expect(input).toBeFocused();
         await routePage.screenshot({
           path: testInfo.outputPath(
             `${width}-keyboard-${route.replaceAll("/", "-").replaceAll("?", "_").slice(1)}.png`
