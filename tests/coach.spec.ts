@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
+import { BUDGET_EXCEEDED_MESSAGE } from "../src/lib/coach/cost";
 import { authenticateCandidate } from "./helpers/authenticate";
 
 const ARTIFACT_TIMEOUT = 60_000;
@@ -201,12 +202,15 @@ test("failed turn shows a readable provider state and Try again recovers", async
 
 test("cost cap blocks the turn and preserves the composer", async ({ page }) => {
   await page.route("**/api/coach/turn", route => route.fulfill({
-    status: 429,
-    json: { error: "Coach budget exhausted.", budgetExceeded: true },
+    // Authenticated dispatch has already opened the SSE response when the
+    // reservation is denied. The route emits the metering error and closes.
+    contentType: "text/event-stream",
+    body: `data: ${JSON.stringify({ type: "error", message: BUDGET_EXCEEDED_MESSAGE })}\n\n`,
   }));
   await page.goto("/app/coach");
   await send(page, "Log a banana");
   await expect(page.getByText(/catch its breath/i).first()).toBeVisible();
+  await expect(page.locator('[data-testid^="artifact-"]')).toHaveCount(0);
   await expect(page.getByLabel("Message Coach")).toBeEnabled();
 });
 
