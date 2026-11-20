@@ -1,4 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
+import { calendarDate, TIME_ZONE_HEADER } from "../src/lib/calendar-day";
+import { sumMeals, type MealRecord } from "../src/lib/fuelwell-data";
+import type { WorkoutEntry } from "../src/lib/coach/types";
 import { authenticateCandidate } from "./helpers/authenticate";
 
 /**
@@ -23,12 +26,13 @@ import { authenticateCandidate } from "./helpers/authenticate";
 const WIDTHS = [320, 375, 390, 430] as const;
 const VIEWPORT_HEIGHT = 844;
 
+const candidate = process.env.FUELWELL_TEST_SUITE === "candidate";
+const signupRoute = candidate ? "/signup" : "/signup?preview=new-user";
+
 const ROUTES = [
-  "/preview",
-  "/preview/new-user",
-  "/ios-preview",
+  ...(candidate ? [] : ["/preview", "/preview/new-user", "/ios-preview"]),
   "/signup",
-  "/signup?preview=new-user",
+  ...(candidate ? [] : ["/signup?preview=new-user"]),
   "/privacy",
   "/support",
   "/app/dashboard",
@@ -210,13 +214,23 @@ async function clippedComponents(page: Page): Promise<{
 
 const verifiedCandidateContexts = new WeakSet<ReturnType<Page["context"]>>();
 
+async function candidateLog<T>(page: Page, path: "workout-log" | "day-log"): Promise<T> {
+  const zone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const date = calendarDate(new Date(), zone);
+  const response = await page.request.get(`/api/${path}?date=${date}`, { headers: { [TIME_ZONE_HEADER]: zone } });
+  expect(response.status()).toBe(200);
+  const log = await response.json();
+  expect(log).toMatchObject({ signedIn: true, userId: expect.any(String), date });
+  return log;
+}
+
 async function openRoute(page: Page, route: string, width: number) {
   const routePage = await page.context().newPage();
   await routePage.emulateMedia({ reducedMotion: "reduce" });
   await routePage.setViewportSize({ width, height: VIEWPORT_HEIGHT });
   const response = await routePage.goto(route, { waitUntil: "domcontentloaded" });
   expect(response?.ok(), `Unable to render ${route} at ${width}px (HTTP ${response?.status()})`).toBe(true);
-  if (process.env.FUELWELL_TEST_SUITE === "candidate" && route.startsWith("/app/") &&
+  if (candidate && route.startsWith("/app/") &&
       (!verifiedCandidateContexts.has(page.context()) || new URL(routePage.url()).pathname === "/login")) {
     await authenticateCandidate(routePage, route);
     verifiedCandidateContexts.add(page.context());
@@ -255,18 +269,25 @@ test.describe("FuelWell phone component clipping", () => {
 
 test.describe("dashboard decision metrics", () => {
   for (const width of WIDTHS) {
-    test(`${width}px shows both decision metrics fully`, async ({ page }, testInfo) => {
+    test(`${width}px contains the daily decision state`, async ({ page }, testInfo) => {
       const routePage = await openRoute(page, "/app/dashboard", width);
       await routePage.screenshot({
         path: testInfo.outputPath(`${width}-dashboard-metrics.png`),
         fullPage: false,
       });
       const panel = routePage.locator(".fw-dark-panel").first();
-      for (const label of ["Calories left", "Protein left"]) {
-        await expect(
-          panel.getByText(label, { exact: true }),
-          `${label} stat is missing from the decision panel`
-        ).toBeVisible();
+      const empty = panel.getByRole("heading", { name: /Start with one real input/i });
+      if (candidate && await empty.isVisible()) {
+        const log = await candidateLog<{ meals: MealRecord[] }>(routePage, "day-log");
+        expect(sumMeals(log.meals).calories).toBe(0);
+        await expect(panel.getByText(/No meals, workouts, or recovery inputs are logged yet/)).toBeVisible();
+        await expect(panel.getByText("Calories left", { exact: true })).toHaveCount(0);
+        await expect(panel.getByText("Protein left", { exact: true })).toHaveCount(0);
+      } else {
+        // Populated days can also be backed by historical daily calorie totals.
+        for (const label of ["Calories left", "Protein left"]) {
+          await expect(panel.getByText(label, { exact: true })).toBeVisible();
+        }
       }
       const report = await clippedComponents(routePage);
       expect(
@@ -282,9 +303,24 @@ test("320px uses compact, readable controls instead of clipped desktop patterns"
   test.setTimeout(120_000);
 
   const activityPage = await openRoute(page, "/app/activity", 320);
-  const activityPanel = activityPage.locator(".fw-dark-panel").first();
-  for (const text of ["6,420", "Active calories", "7h 10m"]) {
-    await expect(activityPanel.getByText(text, { exact: true })).toBeVisible();
+  if (candidate) {
+    const log = await candidateLog<{ workouts: WorkoutEntry[] }>(activityPage, "workout-log");
+    const timeline = activityPage.locator("section").filter({ has: activityPage.getByRole("heading", { name: "Today’s timeline" }) });
+    await expect(timeline.getByRole("listitem")).toHaveCount(log.workouts.length);
+    if (log.workouts.length === 0) {
+      await expect(timeline.getByText("Your timeline will show the workouts and activities you log today.")).toBeVisible();
+    } else {
+      for (const workout of log.workouts) {
+        const rows = timeline.getByRole("listitem").filter({ hasText: workout.name });
+        await expect(rows.getByText("Logged", { exact: true }).first()).toBeVisible();
+      }
+    }
+    await expect(timeline.getByText("Sample", { exact: true })).toHaveCount(0);
+  } else {
+    const activityPanel = activityPage.locator(".fw-dark-panel").first();
+    for (const text of ["6,420", "Active calories", "7h 10m"]) {
+      await expect(activityPanel.getByText(text, { exact: true })).toBeVisible();
+    }
   }
   await activityPage.screenshot({
     path: testInfo.outputPath("320-activity-readable-metrics.png"),
@@ -358,7 +394,7 @@ test.describe("keyboard-open states", () => {
   const INPUT_ROUTES: Array<{ route: string; focus: string }> = [
     { route: "/app/log", focus: "input[type='search'], input[placeholder*='Search']" },
     { route: "/app/coach", focus: "textarea, input[placeholder*='photo']" },
-    { route: "/signup?preview=new-user", focus: "input[type='email']" },
+    { route: signupRoute, focus: "input[type='email']" },
   ];
   for (const width of [320, 390] as const) {
     for (const { route, focus } of INPUT_ROUTES) {
@@ -394,15 +430,24 @@ test.describe("keyboard-open states", () => {
   }
 });
 
-test.describe("signup first viewport", () => {
+test.describe("signup layout", () => {
   for (const width of WIDTHS) {
-    test(`${width}px keeps the preview signup action in the first viewport`, async ({ page }, testInfo) => {
-      const routePage = await openRoute(page, "/signup?preview=new-user", width);
+    test(`${width}px keeps the ${candidate ? "account signup form reachable" : "preview signup action in the first viewport"}`, async ({ page }, testInfo) => {
+      const routePage = await openRoute(page, signupRoute, width);
       await routePage.screenshot({
-        path: testInfo.outputPath(`${width}-signup-preview.png`),
+        path: testInfo.outputPath(`${width}-signup-${candidate ? "account" : "preview"}.png`),
         fullPage: false,
       });
 
+      if (candidate) {
+        const submit = routePage.getByRole("button", { name: "Create account", exact: true });
+        await expect(routePage.getByRole("textbox", { name: "Email" })).toBeVisible();
+        await expect(routePage.getByText("New-user preview account.", { exact: true })).toHaveCount(0);
+        await submit.scrollIntoViewIfNeeded();
+        await expect(submit).toBeInViewport();
+        await routePage.close();
+        return;
+      }
       const disclosure = routePage.getByText("New-user preview account", { exact: false }).first();
       if (await disclosure.isVisible()) {
         const container = routePage
