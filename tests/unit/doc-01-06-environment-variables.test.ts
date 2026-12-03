@@ -19,7 +19,10 @@ const SHELL_IGNORED = new Map([
   ["PGUSER", "Postgres client setting for the throwaway local test cluster"],
   ["PGDATABASE", "Postgres client setting for the throwaway local test cluster"],
   ["PGPASSWORD", "Postgres client setting for the throwaway local test cluster"],
+  ["NF", "awk built-in field count inside an embedded awk program, not a shell variable"],
 ]);
+// Standard process settings that a test pins for itself; no owner configures them.
+const JS_IGNORED = new Map([["TZ", "process time zone, set by a test to fix the zone it asserts on"]]);
 const isShellIgnored = (name: string) => SHELL_IGNORED.has(name) || name.startsWith("GITHUB_");
 
 function filesUnder(dir: string, pattern: RegExp): string[] {
@@ -70,7 +73,7 @@ it("documents every environment name read by the app, scripts, tools, tests, roo
   for (const file of jsFiles) {
     // This file's own fixture strings below are not real reads.
     if (file === join("tests", "unit", "doc-01-06-environment-variables.test.ts")) continue;
-    for (const name of jsEnvReads(readFileSync(file, "utf8"))) if (!documented(name)) missing.set(name, file);
+    for (const name of jsEnvReads(readFileSync(file, "utf8"))) if (!documented(name) && !JS_IGNORED.has(name)) missing.set(name, file);
   }
   // Release tooling reads these by name through process.env[name]; the names
   // live in the data files' *Ref fields.
