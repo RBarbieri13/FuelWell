@@ -3,14 +3,19 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkoutEntry } from "@/lib/coach/types";
 import type { WorkoutLogPersistence } from "@/lib/use-workout-log";
-import { SAMPLE_TARGETS } from "@/lib/fuelwell-data";
+import { SAMPLE_MEALS, SAMPLE_TARGETS } from "@/lib/fuelwell-data";
 import { DailyReviewSurface } from "@/components/daily-detail/detail-surfaces";
+import {
+  activitySignalsDetail,
+  pendingActivityValue,
+} from "@/components/daily-detail/activity-source";
 
 const state = vi.hoisted(() => ({
   preview: false,
   owner: "owner-a" as string | null,
   persistence: {} as Record<string, unknown>,
   workouts: [] as unknown[],
+  meals: [] as unknown[],
 }));
 vi.mock("@/components/auth/preview-identity", () => ({
   usePreviewIdentity: () => state.preview,
@@ -27,7 +32,7 @@ vi.mock("@/lib/use-workout-log", () => ({
   initializeWorkoutLog: async () => true,
 }));
 vi.mock("@/lib/use-day-log", () => ({
-  useDayLog: () => ({ meals: [], hydrateDayLog: () => {} }),
+  useDayLog: () => ({ meals: state.meals, hydrateDayLog: () => {} }),
 }));
 
 const saved = {
@@ -58,6 +63,7 @@ describe("Daily review fitness log for a signed-in account", () => {
     state.preview = false;
     state.owner = "owner-a";
     state.workouts = [];
+    state.meals = [];
   });
 
   it("shows a loading state, not an empty day, while the log loads", () => {
@@ -93,5 +99,117 @@ describe("Daily review fitness log for a signed-in account", () => {
     const html = render();
     expect(html).toContain("My saved ride");
     expect(html).not.toContain("No activity logged today.");
+  });
+});
+
+const failedRetry: Persistence = {
+  mode: "unknown",
+  status: "error",
+  userId: "owner-a",
+  error: "Workout persistence failed (503).",
+};
+
+const visibleText = (html: string) =>
+  html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;|&apos;/g, "'")
+    .replace(/\s+/g, " ");
+
+// Each pattern is a figure the page derives from the activity log. While the
+// log is unknown none of them may claim a number for today's activity.
+const zeroActivityClaims: Array<[string, RegExp]> = [
+  ["Active burn tile", /Active burn \d/],
+  ["Active burn footnote", /Completed activity only|Completed only ·/],
+  ["Net calories tile", /Net calories \d/],
+  ["Net calories burn clause", /completed burn adds \d/],
+  ["Activity entries tile", /Activity entries \d/],
+  ["Fitness log panel header", /\d+ activity signals? counted today/],
+  ["Energy ledger empty state", /No energy data yet today\./],
+];
+
+describe("Daily review activity figures follow the activity log state", () => {
+  const render = () =>
+    renderToStaticMarkup(createElement(DailyReviewSurface, { meals: [], targets: SAMPLE_TARGETS }));
+
+  beforeEach(() => {
+    state.preview = false;
+    state.owner = "owner-a";
+    state.workouts = [];
+    state.meals = [];
+  });
+
+  const notReady: Array<[string, Persistence, string]> = [
+    ["while the first load runs", loading, "Loading"],
+    ["after a failed first load", failed, "Unknown"],
+    ["after a failed retry", failedRetry, "Unknown"],
+  ];
+
+  for (const [when, persistence, pending] of notReady) {
+    for (const withMeals of [false, true]) {
+      it(`states no activity figure ${when}${withMeals ? " with meals logged" : ""}`, () => {
+        state.persistence = persistence;
+        state.workouts = [saved];
+        state.meals = withMeals ? SAMPLE_MEALS : [];
+        const html = render();
+        const text = visibleText(html);
+        for (const [name, claim] of zeroActivityClaims) {
+          expect(text, name).not.toMatch(claim);
+        }
+        expect(text).toContain(`Active burn ${pending}`);
+        expect(text).toContain(`Net calories ${pending}`);
+        expect(text).toContain(`Activity entries ${pending}`);
+        expect(text).toContain(
+          pending === "Loading" ? "Loading activity signals..." : "Activity signals unavailable"
+        );
+        expect(text).toContain(
+          pending === "Loading" ? "Loading your energy ledger..." : "Energy ledger unavailable"
+        );
+        expect(html).not.toContain('aria-label="Ledger window"');
+        expect(text).toMatch(/Food in \d+% [\d,]+ kcal/);
+        if (pending === "Unknown") expect(text).toContain("Try again");
+      });
+    }
+  }
+
+  it("states a zero-activity day only after a load that returned no rows", () => {
+    state.persistence = loaded;
+    const text = visibleText(render());
+    for (const [name, claim] of zeroActivityClaims) {
+      if (name === "Active burn footnote" || name === "Net calories burn clause") continue;
+      expect(text, name).toMatch(claim);
+    }
+    expect(text).toContain("Activity entries 0");
+    expect(text).toContain("0 activity signals counted today");
+    expect(text).toContain("completed burn adds 0 kcal back");
+    expect(text).not.toContain("Loading your energy ledger...");
+    expect(text).not.toContain("Energy ledger unavailable");
+  });
+
+  it("counts the account's own rows after a load that returned rows", () => {
+    state.persistence = loaded;
+    state.workouts = [saved];
+    const html = render();
+    const text = visibleText(html);
+    expect(text).toContain("Activity entries 1");
+    expect(text).toContain("1 activity signal counted today");
+    expect(text).toMatch(/Active burn \d+% 200 kcal/);
+    expect(text).toContain("completed burn adds 200 kcal back");
+    expect(text).not.toContain("No energy data yet today.");
+    expect(html).toContain('aria-label="Ledger window"');
+  });
+});
+
+describe("Daily review activity figure decisions", () => {
+  it("stands in for an activity figure until the log is ready", () => {
+    expect(pendingActivityValue("loading")).toBe("Loading");
+    expect(pendingActivityValue("unavailable")).toBe("Unknown");
+    expect(pendingActivityValue("ready")).toBeNull();
+  });
+
+  it("states a signal count in the panel header only when ready", () => {
+    expect(activitySignalsDetail("loading", 0)).toBe("Loading activity signals...");
+    expect(activitySignalsDetail("unavailable", 2)).toBe("Activity signals unavailable");
+    expect(activitySignalsDetail("ready", 0)).toBe("0 activity signals counted today");
+    expect(activitySignalsDetail("ready", 1)).toBe("1 activity signal counted today");
   });
 });

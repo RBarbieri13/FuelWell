@@ -53,3 +53,20 @@ export function resolveActivityLogState({
   if (persistence.status === "error") return "unavailable";
   return "loading";
 }
+
+/**
+ * Short stand-in for an activity-derived figure while the log is not ready,
+ * so a tile never reads 0 for activity nobody has counted yet. Kept to one
+ * short word because it sits in the large number slot of a 2-up phone tile.
+ */
+export function pendingActivityValue(state: ActivityLogState): "Loading" | "Unknown" | null {
+  if (state === "loading") return "Loading";
+  if (state === "unavailable") return "Unknown";
+  return null;
+}
+
+export function activitySignalsDetail(state: ActivityLogState, count: number): string {
+  if (state === "loading") return "Loading activity signals...";
+  if (state === "unavailable") return "Activity signals unavailable";
+  return `${count} activity signal${count === 1 ? "" : "s"} counted today`;
+}
