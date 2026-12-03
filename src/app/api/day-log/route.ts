@@ -10,8 +10,7 @@ import {
   updateDayMealItem,
 } from "@/lib/day-log-repository";
 import { nutritionSources } from "@/lib/fuelwell-data";
-import { hasSupabaseConfig } from "@/lib/preview-session";
-import { createClient } from "@/lib/supabase/server";
+import { identityUnavailable, readApiIdentity } from "@/lib/api-identity";
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const uuidSchema = z.string().uuid();
@@ -39,12 +38,9 @@ const itemPatchSchema = mealItemSchema.omit({ id: true }).partial().refine(
 );
 
 async function authenticatedClient() {
-  if (!hasSupabaseConfig()) return null;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  return user ? { supabase, userId: user.id } : null;
+  const identity = await readApiIdentity();
+  if (identity.status !== "authenticated") return identity.status;
+  return { supabase: identity.supabase, userId: identity.user.id };
 }
 
 function failure(error: unknown) {
@@ -54,7 +50,8 @@ function failure(error: unknown) {
 
 export async function GET(request: Request) {
   const auth = await authenticatedClient();
-  if (!auth) return Response.json({ signedIn: false, meals: [] });
+  if (auth === "unavailable") return identityUnavailable();
+  if (auth === "signed-out") return Response.json({ signedIn: false, meals: [] });
 
   const url = new URL(request.url);
   let timeZone: string;
@@ -81,7 +78,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const auth = await authenticatedClient();
-  if (!auth) return Response.json({ error: "Authentication required." }, { status: 401 });
+  if (auth === "unavailable") return identityUnavailable();
+  if (auth === "signed-out") return Response.json({ error: "Authentication required." }, { status: 401 });
   const write = requestLogWrite(request);
   const conflict = rejectChangedOwner(request, auth.userId);
   if (conflict) return conflict;
@@ -106,7 +104,8 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   const auth = await authenticatedClient();
-  if (!auth) return Response.json({ error: "Authentication required." }, { status: 401 });
+  if (auth === "unavailable") return identityUnavailable();
+  if (auth === "signed-out") return Response.json({ error: "Authentication required." }, { status: 401 });
   const write = requestLogWrite(request);
   const conflict = rejectChangedOwner(request, auth.userId);
   if (conflict) return conflict;
@@ -145,7 +144,8 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   const auth = await authenticatedClient();
-  if (!auth) return Response.json({ error: "Authentication required." }, { status: 401 });
+  if (auth === "unavailable") return identityUnavailable();
+  if (auth === "signed-out") return Response.json({ error: "Authentication required." }, { status: 401 });
   const write = requestLogWrite(request);
   const conflict = rejectChangedOwner(request, auth.userId);
   if (conflict) return conflict;

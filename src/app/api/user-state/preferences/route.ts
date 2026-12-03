@@ -1,5 +1,5 @@
-import { hasSupabaseConfig } from "@/lib/preview-session";
-import { createClient } from "@/lib/supabase/server";
+import { readBoundedJson } from "@/lib/bounded-json";
+import { identityUnavailable, readApiIdentity } from "@/lib/api-identity";
 import {
   loadProfilePreferenceDocument,
   mergeOwnProfilePreferences,
@@ -35,15 +35,15 @@ function validPreferences(value: unknown): value is PreferenceState {
 }
 
 async function authenticatedClient() {
-  if (!hasSupabaseConfig()) return null;
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  return user ? { supabase, user } : null;
+  const identity = await readApiIdentity();
+  if (identity.status !== "authenticated") return identity.status;
+  return { supabase: identity.supabase, user: identity.user };
 }
 
 export async function GET() {
   const auth = await authenticatedClient();
-  if (!auth) return Response.json({ error: "Sign in to load preferences." }, { status: 401 });
+  if (auth === "unavailable") return identityUnavailable();
+  if (auth === "signed-out") return Response.json({ error: "Sign in to load preferences." }, { status: 401 });
   try {
     const document = await loadProfilePreferenceDocument(auth.supabase, auth.user.id);
     return Response.json({
@@ -61,8 +61,9 @@ export async function GET() {
 
 export async function PUT(request: Request) {
   const auth = await authenticatedClient();
-  if (!auth) return Response.json({ error: "Sign in to save preferences." }, { status: 401 });
-  const body = await request.json().catch(() => null);
+  if (auth === "unavailable") return identityUnavailable();
+  if (auth === "signed-out") return Response.json({ error: "Sign in to save preferences." }, { status: 401 });
+  const body = await readBoundedJson(request, 512 * 1024).catch(() => null) as Record<string, unknown> | null;
   if (typeof body?.expectedUserId !== "string" || !body.expectedUserId) {
     return Response.json({ error: "The expected account is required to save preferences." }, { status: 400 });
   }

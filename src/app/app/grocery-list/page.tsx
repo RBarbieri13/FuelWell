@@ -32,7 +32,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { RECIPES } from "@/lib/recipes-data";
-import { usePreferences } from "@/lib/use-preferences";
+import { documentSaveTarget, usePreferences, type StoredDocumentMode } from "@/lib/use-preferences";
 import { useMealPlan } from "@/lib/use-meal-plan";
 import { createClient } from "@/lib/supabase/client";
 import { hasSupabaseConfig } from "@/lib/preview-session";
@@ -131,7 +131,8 @@ export default function GroceryListPage() {
   const [newItemName, setNewItemName] = useState("");
   const [newItemAmount, setNewItemAmount] = useState("");
   const [history, setHistory] = useState<GroceryHistoryEntry[]>([]);
-  const [historyMode, setHistoryMode] = useState<"loading" | "preview" | "server" | "signed-out">("loading");
+  const [historyMode, setHistoryMode] = useState<StoredDocumentMode>("loading");
+  const [historyLoadAttempt, setHistoryLoadAttempt] = useState(0);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const historyUserIdRef = useRef<string | null>(null);
   const historyIdentityGenerationRef = useRef(0);
@@ -200,10 +201,10 @@ export default function GroceryListPage() {
           identityGate.isCurrent(token) &&
           !(loadError instanceof Error && loadError.name === "AbortError")
         ) {
-          setHistoryMode("server");
-          setHistoryError(
-            `${loadError instanceof Error ? loadError.message : "Unable to load grocery history."} Refresh to retry.`,
-          );
+          // Never "server" here: history is empty on this screen, and the next
+          // archive would replace the saved lists this read failed to fetch.
+          setHistoryMode("failed");
+          setHistoryError(loadError instanceof Error ? loadError.message : "Unable to load grocery history.");
         }
       }
     }
@@ -219,7 +220,7 @@ export default function GroceryListPage() {
       readController?.abort();
       unsubscribe();
     };
-  }, [preview]);
+  }, [preview, historyLoadAttempt]);
 
   const checkedCount = items.filter((item) => item.checked).length;
   const remainingCount = items.length - checkedCount;
@@ -280,9 +281,14 @@ export default function GroceryListPage() {
   async function persistHistory(next: GroceryHistoryEntry[]): Promise<boolean> {
     const previous = history;
     const generation = historyIdentityGenerationRef.current;
+    const saveTarget = documentSaveTarget(historyMode);
+    if (historyMode === "failed" || historyMode === "loading") {
+      setHistoryError("Your past lists have not loaded, so this list was not cleared.");
+      return false;
+    }
     setHistory(next);
     setHistoryError(null);
-    if (historyMode === "preview") {
+    if (saveTarget === "browser") {
       try {
         window.localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
       } catch {
@@ -290,7 +296,7 @@ export default function GroceryListPage() {
       }
       return true;
     }
-    if (historyMode !== "server") {
+    if (saveTarget !== "server") {
       setHistory(previous);
       setHistoryError("Sign in again before changing grocery history.");
       return false;
@@ -679,7 +685,17 @@ export default function GroceryListPage() {
                   {historyError}
                 </p>
               )}
-              {history.length === 0 ? (
+              {historyMode === "failed" ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setHistoryLoadAttempt((attempt) => attempt + 1)}
+                >
+                  <RotateCcw className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
+                  Try again
+                </Button>
+              ) : history.length === 0 ? (
                 <p className="rounded-[1.15rem] bg-surface-muted px-4 py-3 text-sm font-semibold leading-6 text-ink-muted ring-1 ring-inset ring-hairline">
                   {historyMode === "loading"
                     ? "Loading your saved grocery history…"

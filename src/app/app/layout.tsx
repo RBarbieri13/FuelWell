@@ -32,7 +32,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         >
           Skip to content
         </a>
-        <Sidebar />
+        <Sidebar session={identity.mode} />
         {/* min-w-0 stops a wide child (tables, chart rows) from forcing the whole
             shell wider than the viewport on 320px devices. */}
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -43,8 +43,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             // the moment a page grows past one viewport on desktop.
             className="flex-1 overflow-y-auto overscroll-y-contain pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-0 md:[scrollbar-gutter:stable]"
             // Anchor jumps (Settings deep links) otherwise land underneath the
-            // sticky mobile header.
-            style={{ scrollPaddingTop: "4rem" }}
+            // sticky mobile header, which is taller while it carries the sample label.
+            style={{ scrollPaddingTop: identity.mode === "preview" ? "5.5rem" : "4rem" }}
           >
             {children}
           </main>
