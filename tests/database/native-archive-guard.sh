@@ -41,7 +41,9 @@ for file in ios/supabase/archive/*.sql; do
   # past errors) sends the same statements, but the file's own ON_ERROR_STOP
   # cannot stop it; strip that line to feed that statement stream.
   grep -v '^\\set ON_ERROR_STOP' "$file" >"$tmp/continue.sql"
-  for mode in plain on_error_stop single_transaction stdin include include_in_transaction continue_past_errors; do
+  # A common ~/.psqlrc sets ON_ERROR_ROLLBACK, which would roll back only the
+  # refused guard and let the file's transaction commit everything after it.
+  for mode in plain on_error_stop single_transaction stdin include include_in_transaction continue_past_errors continue_with_error_rollback; do
     case "$mode" in
       plain) out=$(psql -X -q -f "$file" 2>&1) ;;
       on_error_stop) out=$(psql -X -q -v ON_ERROR_STOP=1 -f "$file" 2>&1) ;;
@@ -50,6 +52,7 @@ for file in ios/supabase/archive/*.sql; do
       include) out=$(psql -X -q -f "$tmp/include.sql" 2>&1) ;;
       include_in_transaction) out=$(psql -X -q -f "$tmp/include-in-transaction.sql" 2>&1) ;;
       continue_past_errors) out=$(psql -X -q -v ON_ERROR_STOP=0 <"$tmp/continue.sql" 2>&1) ;;
+      continue_with_error_rollback) out=$(psql -X -q -v ON_ERROR_STOP=0 -v ON_ERROR_ROLLBACK=on <"$tmp/continue.sql" 2>&1) ;;
     esac
     status=$?
     # psql does not treat a failed \i as an error of the including script, so
@@ -61,7 +64,7 @@ for file in ios/supabase/archive/*.sql; do
         *) echo "FAIL $file ($mode) the caller's next statement ran outside an aborted transaction: $out"; fail=1 ;;
       esac
     fi
-    if [ "$mode" != continue_past_errors ] && [ "$status" -eq 0 ]; then
+    if [ "${mode#continue_}" = "$mode" ] && [ "$status" -eq 0 ]; then
       echo "FAIL $file ($mode) psql exited 0 on the web chain"; fail=1
     fi
     case "$out" in
