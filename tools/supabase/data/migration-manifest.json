@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-03T18:45:45.775Z",
+  "generatedAt": "2026-12-03T19:23:39.980Z",
   "source": "supabase/migrations",
-  "migrationCount": 40,
+  "migrationCount": 42,
   "duplicateVersions": [],
   "migrations": [
     {
@@ -488,8 +488,8 @@
       "file": "20261203090100_coach_spend_survives_account_deletion.sql",
       "version": "20261203090100",
       "name": "coach_spend_survives_account_deletion",
-      "sha256": "717b59842aaa825b673fa1d8d304f45d9c685ae09d7051e99f60ce71b940a35d",
-      "bytes": 4359,
+      "sha256": "a0068cb162937c3b0801ebaa13c28c7a9ea2d23a958a423c93347511e905d4fd",
+      "bytes": 4698,
       "hasTrackingInsert": false,
       "hasIdempotencySignals": false,
       "riskNotes": [
@@ -504,8 +504,8 @@
       "file": "20261203090200_drop_redundant_single_column_fks.sql",
       "version": "20261203090200",
       "name": "drop_redundant_single_column_fks",
-      "sha256": "49471c0d74e7637b903a16813943244a791dd5cb45bc71a023fec34193522f4f",
-      "bytes": 1340,
+      "sha256": "9274dfdb746eb8978ad6ad0f75ad2f301d8c10d8aefbef1e2412c3fd0340caa3",
+      "bytes": 3986,
       "hasTrackingInsert": false,
       "hasIdempotencySignals": false,
       "riskNotes": [
@@ -564,6 +564,34 @@
       "hasIdempotencySignals": true,
       "riskNotes": [
         "delete statement present",
+        "security definer function"
+      ]
+    },
+    {
+      "order": 41,
+      "file": "20261203110000_coach_release_keeps_the_hold.sql",
+      "version": "20261203110000",
+      "name": "coach_release_keeps_the_hold",
+      "sha256": "7f2d1a07a1d98f23df40eb65252f558901488b23445c2fe5cefbe638dc5dfcc9",
+      "bytes": 13606,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": true,
+      "riskNotes": [
+        "delete statement present",
+        "alters table",
+        "security definer function"
+      ]
+    },
+    {
+      "order": 42,
+      "file": "20261203110100_unlink_detached_coach_holds.sql",
+      "version": "20261203110100",
+      "name": "unlink_detached_coach_holds",
+      "sha256": "5322480efaf5f8d25bbab535159efec20e0d228595385b1f0379021f77f30e07",
+      "bytes": 3914,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": false,
+      "riskNotes": [
         "security definer function"
       ]
     }
