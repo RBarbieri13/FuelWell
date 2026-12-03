@@ -5,16 +5,16 @@
 -- the card itself unused, and the Cancel recorded its use through
 -- commit_coach_confirmation after looking for the save. Nothing was held between the two
 -- requests, so Yes and Cancel arriving together could record "cancelled" and then save the
--- meal. Two cards issued for the same photo could also each save their own copy.
+-- meal. Two cards issued for the same meal from the same photo could also each save a copy.
 --
 -- commit_coach_photo_review answers one card in one transaction. It takes the account's
 -- Coach revision row first, as every Coach commit does, so two answers to one card, or to
--- two cards for one photo, run one after the other:
+-- two cards for one meal, run one after the other:
 --
 --   Yes     the card's own receipt exists        -> 'replayed' with the stored result
 --           the card is past its time            -> 'unavailable'
 --           the card was cancelled               -> 'used'
---           another card saved this photo        -> 'other_card' (this card is used up)
+--           another card saved this meal         -> 'other_card' (this card is used up)
 --           otherwise                            -> the card and the photo are recorded as
 --                                                   used and commit_coach_tool saves the
 --                                                   meal: 'saved' with the stored result
@@ -23,11 +23,12 @@
 --           the card was already used            -> 'used'
 --           otherwise                            -> the card is recorded as used with a
 --                                                   'cancelled-confirmation' audit row:
---                                                   'cancelled'. The photo stays open, so
---                                                   another card for it can still save.
+--                                                   'cancelled'. Another card for the same
+--                                                   meal can still save.
 --
--- The photo is recorded in coach_confirmation_uses under 'photo-review:' and the id of the
--- message row that carried the image. The save itself, its receipt, its audit row and its
+-- The meal is recorded in coach_confirmation_uses under 'photo-review:' and p_photo, an id
+-- the server derives from the photo's message row and the meal on the card, so each other
+-- meal from one photo needs and gets its own card. The save itself, its receipt, its audit row and its
 -- revision check are commit_coach_tool's, unchanged. A failed save rolls the uses back.
 --
 -- Created inside one block under the five second lock timeout the other migrations of this

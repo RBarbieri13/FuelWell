@@ -4,7 +4,7 @@
 # account's revision row first decides; the other waits for it and is told what happened.
 # Before commit_coach_photo_review the cancel could be recorded and the meal saved as well.
 set -euo pipefail
-[[ "${PGDATABASE:-}" == fuelwell_test && "${PGHOST:-}" == 127.0.0.1 ]]
+[[ "${PGDATABASE:-}" == fuelwell_test && "${PGHOST:-}" == 127.0.0.1 ]] || exit 1
 work_dir=$(mktemp -d)
 trap 'rm -rf -- "$work_dir"' EXIT
 db() { psql -XqAt -v ON_ERROR_STOP=1 "$@"; }
@@ -52,12 +52,15 @@ race() {
   echo "$(sed '/^$/d' "$work_dir/first") $(sed '/^$/d' "$work_dir/second")"
 }
 
+# macOS bash 3.2 does not stop on a failed [[ ]] under set -e, so every check exits itself.
+expect() { [[ "$3" == "$2" ]] || { echo "$1: expected '$2', got '$3'" >&2; exit 1; }; }
+
 # Yes first: the meal is saved once and the Cancel is told so. No cancel is recorded.
-[[ $(race 1 yes cancel) == "saved replayed" ]]
-[[ $(meals) == 1 && $(cancels) == 0 ]]
+expect "Yes then Cancel" "saved replayed" "$(race 1 yes cancel)"
+expect "meals and cancels after Yes then Cancel" "1 0" "$(meals) $(cancels)"
 # Cancel first: the cancel is recorded and the Yes saves nothing.
-[[ $(race 2 cancel yes) == "cancelled used" ]]
-[[ $(meals) == 1 && $(cancels) == 1 ]]
+expect "Cancel then Yes" "cancelled used" "$(race 2 cancel yes)"
+expect "meals and cancels after Cancel then Yes" "1 1" "$(meals) $(cancels)"
 # Two Yes taps of one card: one save, and the other is given the same result.
-[[ $(race 3 yes yes) == "saved replayed" ]]
-[[ $(meals) == 2 ]]
+expect "Yes then Yes" "saved replayed" "$(race 3 yes yes)"
+expect "meals after Yes then Yes" "2" "$(meals)"

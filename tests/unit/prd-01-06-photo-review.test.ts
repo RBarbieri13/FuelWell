@@ -167,10 +167,10 @@ const saves = () => mocks.commitTool.mock.calls.map(([, result]) => result as To
 // History as the route saved it, turn by turn, with the row ids saveMessages gives the rows.
 const saved = () => ({
   messages: mocks.saveMessages.mock.calls.flatMap(([rows, key]) =>
-    (rows as Array<{ role: string; content: string; image?: boolean; photoReviewed?: string }>)
-      .map(({ role, content, image, photoReviewed }) => ({
+    (rows as Array<{ role: string; content: string; image?: boolean }>)
+      .map(({ role, content, image }) => ({
         id: actionId("conversation-1", key as string, role), role, content, artifacts: [],
-        ...(image ? { image: true as const } : {}), ...(photoReviewed ? { photoReviewed } : {}),
+        ...(image ? { image: true as const } : {}),
       }))),
 });
 function savedMeal(index = 0) {
@@ -245,8 +245,8 @@ describe("PRD-01.06 a meal that comes from an image is held for review and saved
 
     await tap(next.cards[0]);
     expect(savedMeal()!.items[0].nutritionSource).toBe("photo_estimate");
-    // The tap carries no image either. It names the photo it saved, which closes that photo.
-    expect(mocks.saveMessages.mock.calls[2][0][0]).toEqual({ role: "user", content: "Yes — go ahead.", photoReviewed: "photo-row" });
+    // The tap carries no image either: what follows it is an ordinary turn.
+    expect(mocks.saveMessages.mock.calls[2][0][0]).toEqual({ role: "user", content: "Yes — go ahead." });
   });
 
   it("a button tap is held on the turn after a photo; a meal typed with its own calories is the member's and saved at once", async () => {
@@ -572,6 +572,50 @@ describe("PRD-01.06 a photo stays open until a review card for it is saved", () 
     expect(again.cards).toHaveLength(1);
     expect((await tapNow(again.cards[0])).text).toBe(PHOTO_REVIEW.saved);
     expect(savedMeal()!.items[0].nutritionSource).toBe("photo_estimate");
+  });
+
+  it("a second food on the photo turn is refused there, and after the first card is saved it still needs its own card", async () => {
+    const rice = { name: "log_meal", input: { food_id: "white rice", portion: 150, meal_slot: "lunch" } };
+    modelCalls(chicken, rice);
+    const plate = await turn("log this plate", { attachments: [PHOTO] });
+    expect(plate.cards).toHaveLength(1);
+    expect(plate.toolResults[1]).toMatchObject({ is_error: true, content: JSON.stringify({ saved: false, error: PHOTO_REVIEW.oneAtATime }) });
+    expect((await tapNow(plate.cards[0])).text).toBe(PHOTO_REVIEW.saved);
+
+    modelCalls(rice);
+    const next = await turn("now log the rice");
+    expect(saves()).toHaveLength(1);
+    expect(next.cards).toHaveLength(1);
+    expect(next.artifacts).toEqual([]);
+    expect((await tapNow(next.cards[0])).text).toBe(PHOTO_REVIEW.saved);
+    expect(saves()).toHaveLength(2);
+    expect([savedMeal(0), savedMeal(1)].map((meal) => meal!.items[0].nutritionSource)).toEqual(["photo_estimate", "photo_estimate"]);
+  });
+
+  it("a saved card for another meal does not release the photo: the plate still needs its own card", async () => {
+    answer("Chicken and rice.");
+    await turn("what is on this plate?", { attachments: [PHOTO] });
+    modelCalls({ name: "log_custom_meal", input: { name: "Oatmeal", kcal: 300, protein: 10, carbs: 54, fat: 6, meal_slot: "breakfast" } });
+    const oatmeal = await turn("log my oatmeal from this morning");
+    expect(oatmeal.cards).toHaveLength(1);
+    expect((await tapNow(oatmeal.cards[0])).text).toBe(PHOTO_REVIEW.saved);
+
+    modelCalls(chicken);
+    const plate = await turn("now log the plate");
+    expect(saves()).toHaveLength(1);
+    expect(plate.cards).toHaveLength(1);
+    expect(plate.artifacts).toEqual([]);
+    expect(JSON.stringify(plate.events)).not.toMatch(/food database/i);
+  });
+
+  it("a custom meal the model fills in beyond the numbers the member typed is still held while a photo is in view", async () => {
+    answer("Chicken and rice.");
+    await turn("what is on this plate?", { attachments: [PHOTO] });
+    modelCalls({ name: "log_custom_meal", input: { name: "Oatmeal", kcal: 300, protein: 10, carbs: 54, fat: 6, meal_slot: "breakfast", macros_source: "user_stated" } });
+    const typed = await turn("breakfast was oatmeal, 300 calories, 10g protein");
+
+    expect(saves()).toEqual([]);
+    expect(typed.cards).toHaveLength(1);
   });
 
   it("a meal the member types with its own calories after a photo is theirs: saved at once, not as a photo estimate", async () => {

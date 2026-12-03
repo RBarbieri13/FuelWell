@@ -62,9 +62,10 @@ import {
   logCoachReplayAuditFailure,
 } from "@/lib/coach/action-failure";
 import {
-  PHOTO_REVIEW, openPhotoReview, photoReviewCardInput, photoReviewPrompt, photoReviewRequestKey, photoReviewTarget,
+  PHOTO_REVIEW, openPhotoReview, photoMealUse, photoReviewCardInput, photoReviewPrompt, photoReviewRequestKey, photoReviewTarget,
 } from "@/lib/coach/photo-review";
 import type { MealRecord } from "@/lib/fuelwell-data";
+import { resolveCustomMealMacroSource } from "@/lib/coach/meal-macro-source";
 import { actionId } from "@/lib/coach/action-id";
 import { normalizeGroceryInput } from "@/lib/grocery-normalization";
 import {
@@ -488,13 +489,9 @@ export async function POST(request: Request) {
     if (!preview.success) return Response.json({ error: "Invalid preview day." }, { status: 400 });
     snapshot = preview.data;
   }
-  // A turn that itself carries an image is saved with that fact. A tap that saves a photo
-  // review card is saved with the photo it saved, which is what closes that photo. A cancel
-  // leaves the photo open, so a later "log it" still gets a card.
+  // A turn that itself carries an image is saved with that fact, so later turns are held for it.
   const ownImage = submission.attachments?.some((item) => item.kind === "image") ?? false;
-  const userRow: { role: "user"; content: string; image?: true; photoReviewed?: string } = {
-    role: "user", content: submission.content, ...(ownImage ? { image: true as const } : {}),
-  };
+  const userRow = { role: "user" as const, content: submission.content, ...(ownImage ? { image: true } : {}) };
   const lastUserText = body.messages
     .slice()
     .reverse()
@@ -525,7 +522,8 @@ export async function POST(request: Request) {
   // it is a hash because the client key is not ours to write into logs.
   const traceId = turnKey === correlationId ? correlationId : actionId(userId, "coach-trace", turnKey);
   // The photo a meal the model proposes on this turn would come from: this turn's own image,
-  // or the newest photo in the history the model is given that no review card has saved. A preview client keeps its own history, so any image it sends counts.
+  // or the newest photo in the history the model is given. A preview client keeps its own
+  // history, so any image it sends counts.
   const reviewPhoto = ownImage && conversationId ? actionId(conversationId, turnKey, "user") : openPhoto;
   const fromPhoto = ownImage || reviewPhoto !== null
     || (!user && body.messages.some((message) => message.attachments?.some((item) => item.kind === "image")));
@@ -656,8 +654,14 @@ export async function POST(request: Request) {
         def: CoachToolDef, input: unknown, source: string, approval?: VerifiedCoachAction, review?: PhotoReviewTap, typed = false,
       ): Promise<ToolOutcome> => {
         // A review card exists only for a meal that came from an image. What the user typed
-        // comes from an image only when this turn carries one.
-        const fromImage = review ? true : typed ? ownImage : fromPhoto;
+        // comes from an image only when this turn carries one. A custom meal whose every number
+        // the user typed on this turn is theirs too, whoever wrote the call.
+        const custom = def.name === "log_custom_meal" ? input as { kcal: number; protein: number; carbs: number; fat: number } : null;
+        const ownNumbers = typed || (!review && !!custom && resolveCustomMealMacroSource({
+          declared: "user_stated", macros: { kcal: custom.kcal, protein: custom.protein, carbs: custom.carbs, fat: custom.fat },
+          turn: { hasImage: false, userText: submission.content },
+        }) === "user_stated");
+        const fromImage = review ? true : ownNumbers ? ownImage : fromPhoto;
         // The save a review card makes is keyed by the card, so a second tap or a retry
         // finds the first save's receipt whatever request it arrives on.
         const tx = user && conversationId && !approval
@@ -679,6 +683,7 @@ export async function POST(request: Request) {
         };
         let result = prior ?? await def.run(input, context);
         let savedBefore = prior !== null;
+        let photoUse: string | undefined;
         const draft = structuredClone(before);
         let mutations = result.mutations ?? [];
         if (approval && mutations.length !== 1) throw new Error("Changed action target.");
@@ -689,6 +694,7 @@ export async function POST(request: Request) {
             if (!added || mutations.length !== 1 || !review.matches(added.meal, before.date)) {
               throw new CoachConfirmationOutcome("stale", "The action changed or expired. Request a fresh card.");
             }
+            photoUse = photoMealUse(review.card.photoId, added.meal);
           } else if (fromImage && added) {
             return holdForPhotoReview(def, input, added.meal, before.date);
           }
@@ -711,7 +717,7 @@ export async function POST(request: Request) {
             try {
               if (review) {
                 // One transaction uses the card and saves the meal.
-                const answer = await commitCoachPhotoReview(tx, review.card, timeZone, traceId,
+                const answer = await commitCoachPhotoReview(tx, { ...review.card, photoId: photoUse ?? review.card.photoId }, timeZone, traceId,
                   { revision, result, ctx: context, goalContext: draft.goalContext });
                 if (answer.outcome === "used") {
                   throw new CoachConfirmationOutcome("used", "That confirmation was already used.", "cancelled");
@@ -999,8 +1005,6 @@ export async function POST(request: Request) {
                   assistantText = "I couldn't apply that action to your current data.";
                 } else if (review) {
                   assistantText = result.replayed ? PHOTO_REVIEW.alreadySaved : PHOTO_REVIEW.saved;
-                  // The photo is answered: a later meal the model proposes is no longer held for it.
-                  userRow.photoReviewed = review.card.photoId;
                 } else {
                   assistantText = summarizeConfirmedTool(def.name, result.modelResult, input);
                 }

@@ -1,4 +1,5 @@
 import type { MealRecord } from "@/lib/fuelwell-data";
+import { actionId } from "@/lib/coach/action-id";
 
 /**
  * A meal whose foods, portions or numbers come from an image is never saved by the turn
@@ -42,17 +43,22 @@ export function photoReviewCardInput(toolName: string, input: unknown): unknown 
 }
 
 /**
- * The photo a meal the model proposes would come from: the newest turn in the history that
- * carried an image and that no review card has saved. The tap that saves a card records its
- * photo on the tap's own row; a cancel does not, so the photo stays open. Null when every
- * photo in the history has been saved.
+ * The photo a meal the model proposes would come from: the newest turn in the history the
+ * model is given that carried an image. A saved card does not release it, because any further
+ * meal could still be read from it; it holds until it leaves that history. Null when none.
  */
 export function openPhotoReview(
-  history: ReadonlyArray<{ role: string; id?: string; image?: boolean; photoReviewed?: string }>,
+  history: ReadonlyArray<{ role: string; id?: string; image?: boolean }>,
 ): string | null {
-  const answered = new Set(history.flatMap((message) => message.photoReviewed ? [message.photoReviewed] : []));
-  const open = history.findLast((message) => message.role === "user" && message.image === true && !!message.id && !answered.has(message.id));
-  return open?.id ?? null;
+  return history.findLast((message) => message.role === "user" && message.image === true && !!message.id)?.id ?? null;
+}
+
+/**
+ * The one save a photo allows for one meal: a second card for the same meal from the same
+ * photo saves nothing, a card for any other meal from it saves its own.
+ */
+export function photoMealUse(photoId: string, meal: MealRecord): string {
+  return actionId(photoId, "photo-meal", JSON.stringify(photoReviewTarget("", meal).state));
 }
 
 /** The receipt key of the one save a review card can make, so a second tap finds the first. */

@@ -37,6 +37,7 @@ export async function loadWorkoutDraft(tx: Transaction): Promise<WorkoutDraft> {
   return data?.state ?? { plans: [] };
 }
 
+/** photoId: the photo the card belongs to, or for a save the use of one meal from it (photoMealUse). */
 export type PhotoReviewCard = { nonceHash: string; expiresAt: number; photoId: string };
 
 /**
