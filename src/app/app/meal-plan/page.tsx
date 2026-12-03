@@ -29,6 +29,8 @@ import { RECIPES, type Recipe } from "@/lib/recipes-data";
 import { todayIsoDate, type MealType } from "@/lib/fuelwell-data";
 import { useDayLog } from "@/lib/use-day-log";
 import {
+  initializeMealPlan,
+  mealPlanView,
   plannedMealFromRecipe,
   suggestRecipeForSlot,
   useMealPlan,
@@ -36,6 +38,7 @@ import {
   type PlanSlot,
   type PlannedMeal,
 } from "@/lib/use-meal-plan";
+import MealPlanLoading from "./loading";
 
 const slotTone: Record<PlanSlot, { bg: string; text: string; label: string }> = {
   Breakfast: { bg: "bg-lemon-100", text: "text-lemon-700", label: "Morning" },
@@ -149,6 +152,32 @@ export default function MealPlanPage() {
     }
     return names.size;
   }, [days]);
+
+  const loadView = mealPlanView(days, persistence);
+  if (loadView === "loading") return <MealPlanLoading />;
+
+  if (loadView === "unavailable") {
+    return (
+      <div className="fw-app-surface">
+        <header className="fw-page-header">
+          <div className="fw-page-inner py-5 md:py-7">
+            <h1 className="fw-heading text-2xl md:text-4xl">Meal plan</h1>
+          </div>
+        </header>
+        <main className="fw-page-inner py-6 md:py-8">
+          <Card className="mx-auto max-w-2xl p-6 text-center md:p-10">
+            <h2 className="fw-heading text-xl md:text-2xl">Meal plan unavailable</h2>
+            <p className="fw-muted mx-auto mt-2 max-w-md text-sm md:text-base" role="alert">
+              We could not load your meal plan, so nothing is shown. Your saved plan has not been changed.
+            </p>
+            <Button type="button" className="mt-5 min-h-11" onClick={() => { void initializeMealPlan(); }}>
+              Try again
+            </Button>
+          </Card>
+        </main>
+      </div>
+    );
+  }
 
   if (!selectedDay) {
     return (

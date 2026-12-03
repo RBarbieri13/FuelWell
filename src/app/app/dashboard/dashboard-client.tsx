@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, useTransition, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import {
   Activity,
   ArrowRight,
@@ -50,6 +51,18 @@ function getTimeGreeting(now: Date) {
   if (hour < 12) return { salutation: "Good morning", tagline: `${weekday} · fuel up for the day` };
   if (hour < 17) return { salutation: "Good afternoon", tagline: `${weekday} · keep the momentum` };
   return { salutation: "Good evening", tagline: `${weekday} · time to wind down` };
+}
+
+// router.refresh re-runs the dashboard's server reads; a link to the URL the
+// user is already on is not guaranteed to.
+export function DashboardRetryButton() {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  return (
+    <Button type="button" className="mt-5 min-h-11" disabled={pending} onClick={() => startTransition(() => router.refresh())}>
+      {pending ? "Trying again…" : "Try again"}
+    </Button>
+  );
 }
 
 interface DashboardClientProps {
