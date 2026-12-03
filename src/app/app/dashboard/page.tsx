@@ -2,16 +2,33 @@ import { serverCalendarDay } from "@/lib/server-calendar-day";
 import { loadDayMeals } from "@/lib/day-log-repository";
 import type { Metadata } from "next";
 import { resolveAppIdentity } from "@/lib/app-identity";
-import { DashboardClient } from "./dashboard-client";
-import { DEFAULT_TARGETS, sumMeals } from "@/lib/fuelwell-data";
+import { DashboardClient, DashboardRetryButton } from "./dashboard-client";
+import { Card } from "@/components/ui/card";
+import { sumMeals } from "@/lib/fuelwell-data";
+import { loadDashboardGoalContext, resolveDashboardInputs } from "./dashboard-data";
 import { getSampleDay } from "@/lib/preview-session";
-import { loadServerDailyGoalContext } from "@/lib/server-goal-context";
 
 // Route-level chrome: the tab / iOS webview title said "FuelWell — AI Nutrition
 // Coach" on every screen, so nothing identified where you actually were.
 export const metadata: Metadata = {
   title: "Today · FuelWell",
 };
+
+function DashboardUnavailable() {
+  return (
+    <div className="fw-app-surface min-h-full">
+      <main className="fw-page-inner py-8">
+        <Card className="mx-auto max-w-2xl p-6 text-center md:p-10">
+          <h1 className="fw-heading text-xl md:text-2xl">Today is unavailable</h1>
+          <p className="fw-muted mx-auto mt-2 max-w-md text-sm md:text-base" role="alert">
+            We could not load your targets and totals, so none are shown. Nothing was changed.
+          </p>
+          <DashboardRetryButton />
+        </Card>
+      </main>
+    </div>
+  );
+}
 
 export default async function DashboardPage() {
   const identity = await resolveAppIdentity();
@@ -52,22 +69,11 @@ export default async function DashboardPage() {
     loadDayMeals(supabase, user.id, today, timeZone),
   ]);
 
-  const profile = profileResult.data;
-  const log = logResult.data;
-  const profileTargets = {
-    calories: profile?.calorie_target ?? DEFAULT_TARGETS.calories,
-    protein: profile?.protein_target ?? DEFAULT_TARGETS.protein,
-    carbs: profile?.carbs_target ?? DEFAULT_TARGETS.carbs,
-    fat: profile?.fat_target ?? DEFAULT_TARGETS.fat,
-  };
-  const fallbackTotals = {
-    calories: Number(log?.calories_consumed ?? 0),
-    protein: Number(log?.protein_consumed ?? 0),
-    carbs: Number(log?.carbs_consumed ?? 0),
-    fat: Number(log?.fat_consumed ?? 0),
-  };
+  const inputs = resolveDashboardInputs(profileResult, logResult);
+  if (inputs.unavailable) return <DashboardUnavailable />;
+  const { profile, profileTargets, fallbackTotals } = inputs;
   const mealTotals = sumMeals(meals);
-  const goalContext = await loadServerDailyGoalContext(supabase, {
+  const goalResult = await loadDashboardGoalContext(supabase, {
     userId: user.id,
     date: today,
     meals,
@@ -75,6 +81,8 @@ export default async function DashboardPage() {
     targets: profileTargets,
     profile: { goal: profile?.goal },
   });
+  if (goalResult.unavailable) return <DashboardUnavailable />;
+  const { goalContext } = goalResult;
 
   return (
     <DashboardClient
