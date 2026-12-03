@@ -17,14 +17,29 @@ import {
   Star,
   Crown,
 } from "lucide-react";
-import { FOUNDERS_PAGE_OFFER_TERM, FOUNDERS_PRICING_TERM } from "@/lib/campaign-copy";
+import {
+  FOUNDERS_BENEFIT_TITLE,
+  FOUNDERS_FINAL_CTA_LINE,
+  FOUNDERS_HERO_OFFER_LINE,
+  FOUNDERS_PAGE_OFFER_TERM,
+  FOUNDERS_PREVIEW_ANNUAL_TERM,
+  FOUNDERS_PREVIEW_GUARANTEE_LINE,
+  FOUNDERS_PREVIEW_PRICE_PERIOD,
+  FOUNDERS_PRICING_TERM,
+  FOUNDERS_SAVINGS_LABEL,
+  FOUNDERS_SCARCITY_LINE,
+  PREMIUM_FOUNDERS_ANNUAL_PRICE,
+  PREMIUM_FOUNDERS_MONTHLY_PRICE,
+  PRO_FOUNDERS_ANNUAL_PRICE,
+  PRO_FOUNDERS_MONTHLY_PRICE,
+} from "@/lib/campaign-copy";
 
 /* ───── Data ───── */
 
 const benefits = [
   {
     icon: Lock,
-    title: "Lifetime Discounted Pricing",
+    title: FOUNDERS_BENEFIT_TITLE,
     description: FOUNDERS_PAGE_OFFER_TERM,
     emoji: "🔒",
   },
@@ -179,9 +194,7 @@ export default function V2Founders100Page() {
               <span className="v2-gradient-text">FuelWell.</span>
             </h1>
             <p className="mt-6 text-lg md:text-xl text-[#3c4a42] leading-relaxed">
-              A limited group of early supporters who get lifetime pricing, early
-              access to every feature, and a direct feedback channel with the
-              founders.
+              {FOUNDERS_HERO_OFFER_LINE}
             </p>
 
             {/* Counter + Ring */}
@@ -288,18 +301,18 @@ export default function V2Founders100Page() {
                 <div className="mb-6 p-4 rounded-2xl bg-[#006c49]/5 border border-[#006c49]/15">
                   <div className="flex items-baseline gap-1">
                     <span className="text-4xl font-bold text-[#191c1d]">
-                      $6.49
+                      {PRO_FOUNDERS_MONTHLY_PRICE}
                     </span>
-                    <span className="text-[#6c7a71]">/month for life</span>
+                    <span className="text-[#6c7a71]">{FOUNDERS_PREVIEW_PRICE_PERIOD}</span>
                   </div>
                   <p className="text-sm text-[#6c7a71] mt-1">
                     or{" "}
                     <span className="text-[#191c1d] font-semibold">
-                      $59.50/year
+                      {PRO_FOUNDERS_ANNUAL_PRICE}/year
                     </span>{" "}
-                    for life —{" "}
+                    {FOUNDERS_PREVIEW_ANNUAL_TERM} —{" "}
                     <span className="text-[#006c49] font-semibold">
-                      save 50%
+                      {FOUNDERS_SAVINGS_LABEL}
                     </span>
                   </p>
                 </div>
@@ -350,18 +363,18 @@ export default function V2Founders100Page() {
                 <div className="mb-6 p-4 rounded-2xl bg-[#006c49]/5 border border-[#006c49]/15">
                   <div className="flex items-baseline gap-1">
                     <span className="text-4xl font-bold text-[#191c1d]">
-                      $9.49
+                      {PREMIUM_FOUNDERS_MONTHLY_PRICE}
                     </span>
-                    <span className="text-[#6c7a71]">/month for life</span>
+                    <span className="text-[#6c7a71]">{FOUNDERS_PREVIEW_PRICE_PERIOD}</span>
                   </div>
                   <p className="text-sm text-[#6c7a71] mt-1">
                     or{" "}
                     <span className="text-[#191c1d] font-semibold">
-                      $89.50/year
+                      {PREMIUM_FOUNDERS_ANNUAL_PRICE}/year
                     </span>{" "}
-                    for life —{" "}
+                    {FOUNDERS_PREVIEW_ANNUAL_TERM} —{" "}
                     <span className="text-[#006c49] font-semibold">
-                      save 50%
+                      {FOUNDERS_SAVINGS_LABEL}
                     </span>
                   </p>
                 </div>
@@ -400,7 +413,7 @@ export default function V2Founders100Page() {
             <div className="inline-flex items-center gap-2 rounded-full bg-white border border-[#e7e8e8] px-5 py-2.5 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
               <Shield className="h-4 w-4 text-[#006c49]" />
               <span className="text-sm text-[#6c7a71]">
-                30-day money-back guarantee · No questions asked
+                {FOUNDERS_PREVIEW_GUARANTEE_LINE}
               </span>
             </div>
           </AnimatedSection>
@@ -416,14 +429,13 @@ export default function V2Founders100Page() {
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
                 <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-white" />
               </span>
-              Limited to {founders100TotalSpots} founding members
+              {FOUNDERS_SCARCITY_LINE}
             </div>
             <h2 className="text-3xl md:text-4xl font-bold text-white">
               Secure Your Spot
             </h2>
             <p className="text-white/80 leading-relaxed">
-              Secure your lifetime rate and help shape the future of AI-powered
-              wellness coaching. Only {founders100TotalSpots} founding spots will be available.
+              {FOUNDERS_FINAL_CTA_LINE}
             </p>
             <Link
               href="/founders-100/signup"

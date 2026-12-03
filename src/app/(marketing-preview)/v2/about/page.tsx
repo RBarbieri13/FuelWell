@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { FOUNDERS_FAQ_OFFER_SENTENCE } from "@/lib/campaign-copy";
 
 /* ───── Data ───── */
 
@@ -44,7 +45,7 @@ const faqItems = [
   {
     question: "What is the Founders 100 program?",
     answer:
-      "The Founders 100 is a limited early access program for our first 100 members. You get lifetime pricing locked in at the early access rate, a direct feedback channel to the founding team, and the ability to shape the product from day one.",
+      `The Founders 100 is a limited early access program for our first 100 members. ${FOUNDERS_FAQ_OFFER_SENTENCE}`,
   },
   {
     question: "Is my data safe?",
