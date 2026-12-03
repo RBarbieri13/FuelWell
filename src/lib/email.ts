@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { FOUNDERS_ACCESS_NOTICE, FOUNDERS_EMAIL_OFFER_TERM } from "@/lib/campaign-copy";
 
 type WelcomeEmailArgs = { email: string; deliveryId: string };
 
@@ -38,13 +39,13 @@ export function buildFoundersWelcomeEmail(): {
                 </p>
 
                 <p style="margin:0 0 14px 0;">
-                  We&rsquo;ll email you when Founders 100 access opens.
+                  ${FOUNDERS_ACCESS_NOTICE.replace("’", "&rsquo;")}
                 </p>
 
                 <p style="margin:0 0 8px 0;">When that opens up, you&rsquo;ll be one of the first to:</p>
                 <ul style="margin:0 0 14px 24px;padding:0;">
                   <li style="margin-bottom:4px;">get full access to the app</li>
-                  <li style="margin-bottom:4px;">lock in discounted pricing (50 percent off) for life</li>
+                  <li style="margin-bottom:4px;">${FOUNDERS_EMAIL_OFFER_TERM}</li>
                   <li style="margin-bottom:4px;">have a direct hand in shaping how we build and improve it</li>
                 </ul>
 
@@ -96,11 +97,11 @@ export function buildFoundersWelcomeEmail(): {
 
 Thank you for joining FuelWell! We really appreciate you signing up for the FuelWell Founders 100. It means a lot to have you involved this early.
 
-We’ll email you when Founders 100 access opens.
+${FOUNDERS_ACCESS_NOTICE}
 
 When that opens up, you'll be one of the first to:
 - get full access to the app
-- lock in discounted pricing (50 percent off) for life
+- ${FOUNDERS_EMAIL_OFFER_TERM}
 - have a direct hand in shaping how we build and improve it
 
 More than anything, this group is important to us because we're not trying to build just another tracking app. The whole goal with FuelWell is to help people make better decisions throughout the day — the moments where consistency usually breaks down.

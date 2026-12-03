@@ -22,13 +22,17 @@ import { AnimatedSection } from "@/components/animated-section";
 import { CountUp } from "@/components/count-up";
 import { GradientButton } from "@/components/ui/gradient-button";
 import { Badge } from "@/components/ui/badge";
+import {
+  FOUNDERS_PAGE_OFFER_TERM,
+  FOUNDERS_PRICE_PERIOD,
+  FOUNDERS_PRICING_TERM,
+} from "@/lib/campaign-copy";
 
 const benefits = [
   {
     icon: Lock,
     title: "Lifetime Discounted Pricing",
-    description:
-      "Lock in founding member rates for as long as you stay subscribed. Your price never goes up.",
+    description: FOUNDERS_PAGE_OFFER_TERM,
   },
   {
     icon: Sparkles,
@@ -201,8 +205,7 @@ export function Founders100Content({ spotsClaimed }: Founders100ContentProps) {
           </Badge>
           <h2>Founders 100 Pricing</h2>
           <p className="mt-4 text-muted-foreground leading-relaxed">
-            Lock in these rates for life. Once all 100 spots are filled,
-            pricing moves to standard launch rates.
+            {FOUNDERS_PRICING_TERM}
           </p>
         </AnimatedSection>
 
@@ -228,7 +231,7 @@ export function Founders100Content({ spotsClaimed }: Founders100ContentProps) {
               <div className="mb-6 p-4 rounded-2xl bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-100">
                 <div className="flex items-baseline gap-2 flex-wrap">
                   <span className="text-4xl font-bold">$6.49</span>
-                  <span className="text-muted-foreground">/mo for life</span>
+                  <span className="text-muted-foreground">{FOUNDERS_PRICE_PERIOD}</span>
                   <span className="text-sm line-through text-muted-foreground/60 ml-auto">
                     Regular $12.99/mo
                   </span>
@@ -283,7 +286,7 @@ export function Founders100Content({ spotsClaimed }: Founders100ContentProps) {
               <div className="mb-6 p-4 rounded-2xl bg-gradient-to-r from-violet-100/80 to-purple-50 border border-violet-200 relative">
                 <div className="flex items-baseline gap-2 flex-wrap">
                   <span className="text-4xl font-bold">$9.49</span>
-                  <span className="text-muted-foreground">/mo for life</span>
+                  <span className="text-muted-foreground">{FOUNDERS_PRICE_PERIOD}</span>
                   <span className="text-sm line-through text-muted-foreground/60 ml-auto">
                     Regular $18.99/mo
                   </span>

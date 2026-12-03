@@ -17,6 +17,7 @@ import {
   Star,
   Crown,
 } from "lucide-react";
+import { FOUNDERS_PAGE_OFFER_TERM, FOUNDERS_PRICING_TERM } from "@/lib/campaign-copy";
 
 /* ───── Data ───── */
 
@@ -24,8 +25,7 @@ const benefits = [
   {
     icon: Lock,
     title: "Lifetime Discounted Pricing",
-    description:
-      "Lock in founding member rates for as long as you stay subscribed. Your price never goes up.",
+    description: FOUNDERS_PAGE_OFFER_TERM,
     emoji: "🔒",
   },
   {
@@ -265,8 +265,7 @@ export default function V2Founders100Page() {
             </h2>
             <span className="v2-underline-bar mx-auto" />
             <p className="mt-4 text-[#3c4a42] leading-relaxed">
-              Lock in these rates for life. Once all 100 spots are filled,
-              pricing moves to standard launch rates.
+              {FOUNDERS_PRICING_TERM}
             </p>
           </AnimatedSection>
 

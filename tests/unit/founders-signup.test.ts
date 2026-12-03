@@ -8,7 +8,9 @@ vi.mock("@/lib/supabase/service", () => ({ createServiceClient: vi.fn() }));
 
 const capture = vi.fn();
 const saveOutcome = vi.fn();
-const submit = (body: string) => POST(new Request("http://localhost/api/signup", { method: "POST", body }));
+const submit = (body: string) => POST(new Request("http://localhost/api/signup", {
+  method: "POST", body, headers: { "content-type": "application/json" },
+}));
 const signup = (email: string, source = "founders-100") => submit(JSON.stringify({ email, source, firstName: "Taylor" }));
 
 describe("marketing signup", () => {
