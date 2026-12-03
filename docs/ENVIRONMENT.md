@@ -65,6 +65,18 @@ These names are read by the repository's scripts, operator tools and test config
 | `DASHBOARD_USER`, `DASHBOARD_PASSWORD` | Dashboard owner, dashboard server secrets | Password has no default and gates access. User defaults to `fuelwell`. See [dashboard setup](../tools/build-dashboard/README.md). |
 | `GITHUB_TOKEN` | Dashboard owner, dashboard server secret | Unset reads public data only. Use a read-scoped token. |
 | `FW_REPO_OWNER`, `FW_REPO_NAME`, `FW_REPO_BRANCH`, `FW_PLAN_PATH` | Dashboard owner, dashboard server | Default to the project's own repository on its main branch. The plan path has no default. |
+| `FUELWELL_APP_REVIEW_CONTACT_FIRST_NAME`, `FUELWELL_APP_REVIEW_CONTACT_LAST_NAME`, `FUELWELL_APP_REVIEW_CONTACT_EMAIL`, `FUELWELL_APP_REVIEW_CONTACT_PHONE` | Release owner, `tools/release/generate-app-store-readiness.mjs` | No default. Named by the `*Ref` fields in `tools/release/data/app-store-submission.json` and read by name. Unset values make the App Review contact gate a blocker. Set them outside the repository. |
+| `FUELWELL_APP_REVIEW_DEMO_USERNAME`, `FUELWELL_APP_REVIEW_DEMO_PASSWORD` | Release owner, `tools/release/generate-app-store-readiness.mjs`, secret | No default. Named by the demo account `*Ref` fields in the same file. Unset values make the App Review demo account gate a blocker. Never commit or log them. |
+| `FUELWELL_SUPABASE_TARGET` | Database owner, `tools/supabase/apply-migrations.sh` | `staging` or `production`. Defaults to `staging`. |
+| `FUELWELL_SUPABASE_ALLOW_PRODUCTION_APPLY` | Database owner, `tools/supabase/apply-migrations.sh` | Unset. The runner refuses to apply to production unless it is `1`. |
+| `FUELWELL_SUPABASE_MIGRATIONS_DIR`, `FUELWELL_SUPABASE_MANIFEST_FILE` | Database owner, `tools/supabase/apply-migrations.sh` | Default to `supabase/migrations` and `tools/supabase/data/migration-manifest.json` in the repository. |
+| `FUELWELL_COVERAGE_FLOOR_PERCENT` | QA owner, `tools/release/check-coverage-floor.sh` | Defaults to 70. |
+| `IOS_CI_DESTINATION` | QA owner, `tools/release/check-phase4-readiness.sh` | Defaults to the iPhone 17 simulator. |
+| `FUELWELL_UI_TEST_ALLOW_ANONYMOUS` | QA owner, `tools/release/test-ios-candidate-ui.sh` | Defaults to `0`. `1` lets the UI tests run without accounts and disqualifies the run as a TestFlight candidate. |
+| `FUELWELL_POSTHOG_API_KEY` | Product analytics owner, `tools/operate/check-operate-readiness.sh`, secret | No default. Only checked for presence. Unset reports the analytics check as blocked. |
+| `FUELWELL_REVENUECAT_API_KEY`, `REVENUECAT_API_KEY`, `FUELWELL_FOUNDING100_PRICE_ID` | Billing owner, `tools/release/check-phase7-founding100.sh`, secret key | No defaults. Only checked for presence. Either key name satisfies the key check. Unset values report the check as blocked. |
+| `FUELWELL_LIVE_ROOT`, `FUELWELL_LIVE_BRANCH`, `FUELWELL_WATCH_INTERVAL_SECONDS` | Mac operator, `tools/simulator-live/watch-main.sh` | Default to a `FuelWell-live` folder beside the source checkout, `main` and 60 seconds. |
+| `FUELWELL_SIMULATOR_NAME`, `FUELWELL_SCHEME`, `FUELWELL_BUNDLE_ID`, `FUELWELL_DERIVED_DATA_PATH` | Mac operator, `tools/simulator-live/rebuild-and-launch.sh` | Default to iPhone 17, `FuelWellApp`, `com.fuelwell.app` and `/tmp/fuelwell-live-derived`. |
 
 ## Environments and migration targets
 
