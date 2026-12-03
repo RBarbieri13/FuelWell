@@ -7,8 +7,8 @@ import {
   estimateFromImage,
   type PhotoEstimateResult,
 } from "@/lib/food/photo-estimate";
+import { identityUnavailable, readApiIdentity } from "@/lib/api-identity";
 import { hasSupabaseConfig } from "@/lib/preview-session";
-import { createClient } from "@/lib/supabase/server";
 
 const MAX_IMAGE_DATA_URL_LENGTH = 7_000_000;
 const MAX_REQUEST_BYTES = MAX_IMAGE_DATA_URL_LENGTH + 10_000;
@@ -81,14 +81,15 @@ export async function POST(request: Request) {
     return Response.json({ error: "Photo analysis is temporarily unavailable. Try again later." }, { status: 503 });
   }
 
-  try {
-    const supabase = await createClient();
-    const { data, error } = await supabase.auth.getUser();
-    const user = error ? null : data.user;
-    if (!user) {
-      return Response.json({ error: "Sign in to analyze a meal photo." }, { status: 401 });
-    }
+  // Identity is settled before the network limit, the usage reservation and the provider.
+  const identity = await readApiIdentity();
+  if (identity.status === "unavailable") return identityUnavailable();
+  if (identity.status === "signed-out") {
+    return Response.json({ error: "Sign in to analyze a meal photo." }, { status: 401 });
+  }
+  const { user } = identity;
 
+  try {
     await checkPhotoNetworkLimit(request.headers, user.id);
     const result = await estimateFromImage({ dataUrl: imageDataUrl, description }, user.id, request.headers.get("idempotency-key"));
     return resultResponse(result);

@@ -41,7 +41,7 @@ describe("photo route (SEC-03)", () => {
   });
   it("auth lookup failure is treated as anonymous (401), not as allowed", async () => {
     vi.stubEnv("PHOTO_LOGGING_ENABLED", "true");
-    m.createClient.mockResolvedValue({ auth: { getUser: async () => ({ data: { user: { id: "u" } }, error: { message: "bad jwt" } }) } });
+    m.createClient.mockResolvedValue({ auth: { getUser: async () => ({ data: { user: null }, error: { name: "AuthApiError", status: 403, code: "bad_jwt", message: "bad jwt" } }) } });
     const POST = await load();
     expect((await POST(req(JSON.stringify({ imageDataUrl: img })))).status).toBe(401);
     expect(m.est).not.toHaveBeenCalled();
