@@ -1,6 +1,6 @@
 # Supabase Migration Manifest
 
-Generated: 2026-12-03T19:46:55.660Z
+Generated: 2026-12-03T20:54:10.430Z
 Source: `supabase/migrations`
 Migration count: 42
 
@@ -45,12 +45,12 @@ This manifest is the review artifact for the W2 schema apply path. It records mi
 | 33 | `20261120121500` | `release_probe_observations` | `d6be27df99bcd3b687a84fb96ed89bc34f3e4326dc86140cfc5dca09dff1648a` | missing tracking insert; idempotency signals; alters table |
 | 34 | `20261203090000` | `coach_release_usage` | `1cd94c72d2c352c66bda5fbb1c6cd17b402269d1c9c39533bd708a0b1e0da2db` | missing tracking insert; review idempotency; delete statement present; security definer function |
 | 35 | `20261203090100` | `coach_spend_survives_account_deletion` | `a0068cb162937c3b0801ebaa13c28c7a9ea2d23a958a423c93347511e905d4fd` | missing tracking insert; review idempotency; touches founders_100; delete statement present; alters table; security definer function |
-| 36 | `20261203090200` | `drop_redundant_single_column_fks` | `9274dfdb746eb8978ad6ad0f75ad2f301d8c10d8aefbef1e2412c3fd0340caa3` | missing tracking insert; review idempotency; alters table |
-| 37 | `20261203100000` | `owner_keys_for_remaining_references` | `e7441f474283b9e838ece7d742999473d5f1251a26d096ab79354505c4323e41` | missing tracking insert; idempotency signals; alters table |
-| 38 | `20261203100100` | `goal_macro_energy_rule` | `f41c2cda9ccaaa96cac558e65b07dd601432521360d987bdffaea225f98b44e1` | missing tracking insert; review idempotency; standard schema migration |
+| 36 | `20261203090200` | `drop_redundant_single_column_fks` | `a62423a6552b845daf2daba9a66a480e3e17ef7fe77a6d6984a401b08fa0a40b` | missing tracking insert; review idempotency; alters table |
+| 37 | `20261203100000` | `owner_keys_for_remaining_references` | `df204d5e768eaadd863f3f7f965f203e68e2c4acb6e59b5c61b714a21bd3000d` | missing tracking insert; idempotency signals; alters table |
+| 38 | `20261203100100` | `goal_macro_energy_rule` | `3c0275e85c23edb180a4b0f539db59da02c7aa7c56142bcb09bce4fbb42c4d46` | missing tracking insert; review idempotency; standard schema migration |
 | 39 | `20261203100200` | `purge_detached_coach_spend` | `f1d52e065bbab99fc735d675a423f643611d35ee2c834b24d022cee145628f76` | missing tracking insert; review idempotency; delete statement present; security definer function |
 | 40 | `20261203100300` | `audit_coach_receipt_replays` | `8f815f1f94b0c486f9697d01aa746df663ec26d5fe2b5da2bc25f7eb0129b52e` | missing tracking insert; idempotency signals; delete statement present; security definer function |
-| 41 | `20261203110000` | `coach_release_keeps_the_hold` | `7f2d1a07a1d98f23df40eb65252f558901488b23445c2fe5cefbe638dc5dfcc9` | missing tracking insert; idempotency signals; delete statement present; alters table; security definer function |
+| 41 | `20261203110000` | `coach_release_keeps_the_hold` | `b3eb30cbbd864db06ec2e8367fa6dc90ee4c74e6dd93d038391247b301908e81` | missing tracking insert; idempotency signals; delete statement present; alters table; security definer function |
 | 42 | `20261203110100` | `unlink_detached_coach_holds` | `5322480efaf5f8d25bbab535159efec20e0d228595385b1f0379021f77f30e07` | missing tracking insert; review idempotency; security definer function |
 
 ## Apply Guardrails

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T19:46:55.660Z",
+  "generatedAt": "2026-12-03T20:54:10.430Z",
   "source": "supabase/migrations",
   "migrationCount": 42,
   "duplicateVersions": [],
@@ -504,8 +504,8 @@
       "file": "20261203090200_drop_redundant_single_column_fks.sql",
       "version": "20261203090200",
       "name": "drop_redundant_single_column_fks",
-      "sha256": "9274dfdb746eb8978ad6ad0f75ad2f301d8c10d8aefbef1e2412c3fd0340caa3",
-      "bytes": 3986,
+      "sha256": "a62423a6552b845daf2daba9a66a480e3e17ef7fe77a6d6984a401b08fa0a40b",
+      "bytes": 4286,
       "hasTrackingInsert": false,
       "hasIdempotencySignals": false,
       "riskNotes": [
@@ -517,8 +517,8 @@
       "file": "20261203100000_owner_keys_for_remaining_references.sql",
       "version": "20261203100000",
       "name": "owner_keys_for_remaining_references",
-      "sha256": "e7441f474283b9e838ece7d742999473d5f1251a26d096ab79354505c4323e41",
-      "bytes": 9232,
+      "sha256": "df204d5e768eaadd863f3f7f965f203e68e2c4acb6e59b5c61b714a21bd3000d",
+      "bytes": 11066,
       "hasTrackingInsert": false,
       "hasIdempotencySignals": true,
       "riskNotes": [
@@ -530,8 +530,8 @@
       "file": "20261203100100_goal_macro_energy_rule.sql",
       "version": "20261203100100",
       "name": "goal_macro_energy_rule",
-      "sha256": "f41c2cda9ccaaa96cac558e65b07dd601432521360d987bdffaea225f98b44e1",
-      "bytes": 6014,
+      "sha256": "3c0275e85c23edb180a4b0f539db59da02c7aa7c56142bcb09bce4fbb42c4d46",
+      "bytes": 6793,
       "hasTrackingInsert": false,
       "hasIdempotencySignals": false,
       "riskNotes": [
@@ -571,8 +571,8 @@
       "file": "20261203110000_coach_release_keeps_the_hold.sql",
       "version": "20261203110000",
       "name": "coach_release_keeps_the_hold",
-      "sha256": "7f2d1a07a1d98f23df40eb65252f558901488b23445c2fe5cefbe638dc5dfcc9",
-      "bytes": 13606,
+      "sha256": "b3eb30cbbd864db06ec2e8367fa6dc90ee4c74e6dd93d038391247b301908e81",
+      "bytes": 13736,
       "hasTrackingInsert": false,
       "hasIdempotencySignals": true,
       "riskNotes": [
