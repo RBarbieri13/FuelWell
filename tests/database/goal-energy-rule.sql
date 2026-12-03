@@ -86,4 +86,101 @@ begin
   if (select row(calorie_target,protein_target,carbs_target,fat_target) from public.profiles where id='e5000000-0000-4000-8000-00000000000a')
       is distinct from row(null::int,null::int,null::int,null::int) then raise exception 'the last accepted profile update is not stored'; end if;
 end $$;
+-- Rows stored before the rule existed. Triggers do not fire in replica mode, which is how
+-- these two get in; the limit rule is a CHECK and both satisfy it. Such a row must keep
+-- accepting edits to its other columns, and only a write that sets its targets is judged.
+insert into auth.users(id,email) values ('e5000000-0000-4000-8000-00000000000b','energy-stored@example.invalid');
+set local session_replication_role = replica;
+update public.profiles set calorie_target=1200, protein_target=400, carbs_target=800, fat_target=250
+  where id='e5000000-0000-4000-8000-00000000000b';
+insert into public.goal_plans(id,user_id,primary_goal,status,calorie_floor,calorie_ceiling,macro_targets)
+  values ('e5100000-0000-4000-8000-000000000002','e5000000-0000-4000-8000-00000000000b','maintain','active',1200,7000,
+    '{"calories":7000,"protein":40,"carbs":40,"fat":20}');
+set local session_replication_role = origin;
+create temp table stored_cases(ord int generated always as identity, label text, expected text, statement text);
+create temp table stored_results(label text, outcome text, expected text);
+grant all on stored_cases, stored_results to authenticated;
+insert into stored_cases(label,expected,statement) values
+ ('stored profile: name edit','ok',$q$update public.profiles set display_name='Renamed' where id=auth.uid()$q$),
+ ('stored profile: preferences edit','ok',$q$update public.profiles set preferences_jsonb='{"units":"metric"}' where id=auth.uid()$q$),
+ ('stored profile: onboarding flag with the same targets sent again','ok',
+   $q$update public.profiles set onboarding_complete=true, calorie_target=1200, protein_target=400, carbs_target=800, fat_target=250 where id=auth.uid()$q$),
+ ('stored profile: one target changed and still contradictory','profiles_target_macro_energy',$q$update public.profiles set fat_target=249 where id=auth.uid()$q$),
+ ('stored profile: calories changed and still contradictory','profiles_target_macro_energy',$q$update public.profiles set calorie_target=1300 where id=auth.uid()$q$),
+ ('stored profile: targets corrected','ok',$q$update public.profiles set calorie_target=2000, protein_target=150, carbs_target=250, fat_target=65 where id=auth.uid()$q$),
+ ('corrected profile: contradictory targets again','profiles_target_macro_energy',
+   $q$update public.profiles set calorie_target=1200, protein_target=400, carbs_target=800, fat_target=250 where id=auth.uid()$q$),
+ ('stored plan: reason edit','ok',$q$update public.goal_plans set goal_reason='edited' where id='e5100000-0000-4000-8000-000000000002'$q$),
+ ('stored plan: status edit with the same macros sent again','ok',
+   $q$update public.goal_plans set status='paused', macro_targets='{"fat":20,"carbs":40,"protein":40,"calories":7000}' where id='e5100000-0000-4000-8000-000000000002'$q$),
+ ('stored plan: saved through save_goal_with_history with the same macros','ok',
+   $q$select public.save_goal_with_history(auth.uid(), '{"id":"e5100000-0000-4000-8000-000000000002","primaryGoal":"maintain","goalReason":"saved","proteinStrategy":"standard","trainingPriority":"general","calorieFloor":1200,"calorieCeiling":7000,"macroTargets":{"calories":7000,"protein":40,"carbs":40,"fat":20},"adaptationPolicy":"conservative","status":"active"}', 'fixture', 'e5200000-0000-4000-8000-000000000001')$q$),
+ ('stored plan: one macro changed and still contradictory','goal_plans_target_macro_energy',
+   $q$update public.goal_plans set macro_targets='{"calories":7000,"protein":41,"carbs":40,"fat":20}' where id='e5100000-0000-4000-8000-000000000002'$q$),
+ ('stored plan: save_goal_with_history with changed, contradictory macros','goal_plans_target_macro_energy',
+   $q$select public.save_goal_with_history(auth.uid(), '{"id":"e5100000-0000-4000-8000-000000000002","primaryGoal":"maintain","goalReason":"saved","proteinStrategy":"standard","trainingPriority":"general","calorieFloor":1200,"calorieCeiling":7000,"macroTargets":{"calories":6900,"protein":40,"carbs":40,"fat":20},"adaptationPolicy":"conservative","status":"active"}', 'fixture', 'e5200000-0000-4000-8000-000000000002')$q$),
+ ('stored plan: save_goal_with_history with corrected macros','ok',
+   $q$select public.save_goal_with_history(auth.uid(), '{"id":"e5100000-0000-4000-8000-000000000002","primaryGoal":"maintain","goalReason":"corrected","proteinStrategy":"standard","trainingPriority":"general","calorieFloor":1200,"calorieCeiling":7000,"macroTargets":{"calories":2000,"protein":150,"carbs":250,"fat":65},"adaptationPolicy":"conservative","status":"active"}', 'fixture', 'e5200000-0000-4000-8000-000000000003')$q$),
+ ('corrected plan: contradictory macros again','goal_plans_target_macro_energy',
+   $q$update public.goal_plans set macro_targets='{"calories":7000,"protein":40,"carbs":40,"fat":20}' where id='e5100000-0000-4000-8000-000000000002'$q$),
+ ('new plan saved through save_goal_with_history with contradictory macros','goal_plans_target_macro_energy',
+   $q$select public.save_goal_with_history(auth.uid(), '{"id":"e5100000-0000-4000-8000-000000000003","primaryGoal":"maintain","goalReason":"new","proteinStrategy":"standard","trainingPriority":"general","calorieFloor":1200,"calorieCeiling":7000,"macroTargets":{"calories":7000,"protein":40,"carbs":40,"fat":20},"adaptationPolicy":"conservative","status":"paused"}', 'fixture', 'e5200000-0000-4000-8000-000000000004')$q$);
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"e5000000-0000-4000-8000-00000000000b","role":"authenticated"}', true) \gset
+do $$
+declare
+  k record; outcome text;
+begin
+  for k in select * from stored_cases order by ord loop
+    begin
+      execute k.statement;
+      outcome := 'ok';
+    exception when check_violation then
+      get stacked diagnostics outcome = constraint_name;
+    end;
+    insert into stored_results values (k.label, outcome, k.expected);
+  end loop;
+end $$;
+reset role;
+do $$
+declare bad text; outcome text;
+begin
+  select string_agg(format('%s: got %s, expected %s', label, s.outcome, expected), E'\n') into bad
+    from stored_results s where s.outcome <> expected;
+  if bad is not null then raise exception E'a row stored before the energy rule is handled wrongly:\n%', bad; end if;
+  if (select count(*) from stored_results) <> 15 then raise exception 'expected 15 stored-row writes, ran %', (select count(*) from stored_results); end if;
+  if (select row(display_name,preferences_jsonb,onboarding_complete,calorie_target,protein_target,carbs_target,fat_target)
+        from public.profiles where id='e5000000-0000-4000-8000-00000000000b')
+      is distinct from row('Renamed'::text,'{"units":"metric"}'::jsonb,true,2000,150,250,65)
+    then raise exception 'the stored profile does not hold its accepted edits'; end if;
+  if (select row(goal_reason,status,macro_targets) from public.goal_plans where id='e5100000-0000-4000-8000-000000000002')
+      is distinct from row('corrected'::text,'active'::text,'{"calories":2000,"protein":150,"carbs":250,"fat":65}'::jsonb)
+    then raise exception 'the stored plan does not hold its accepted edits'; end if;
+  if exists(select from public.goal_plans where id='e5100000-0000-4000-8000-000000000003')
+    then raise exception 'a contradictory plan was stored through save_goal_with_history'; end if;
+  -- The rule does not depend on the writing role: the Coach preference patch and an
+  -- account's first profile row are written by definer functions, as this superuser.
+  set local session_replication_role = replica;
+  update public.profiles set calorie_target=7000, protein_target=40, carbs_target=40, fat_target=20 where id='e5000000-0000-4000-8000-00000000000b';
+  insert into auth.users(id,email) values ('e5000000-0000-4000-8000-00000000000c','energy-insert@example.invalid');
+  set local session_replication_role = origin;
+  update public.profiles set preferences_jsonb=preferences_jsonb||'{"likes":["oats"]}' where id='e5000000-0000-4000-8000-00000000000b';
+  begin
+    update public.profiles set protein_target=41 where id='e5000000-0000-4000-8000-00000000000b';
+    raise exception 'a target changed on a stored contradictory profile and it stayed contradictory';
+  exception when check_violation then
+    get stacked diagnostics outcome = constraint_name;
+    if outcome <> 'profiles_target_macro_energy' then raise; end if;
+  end;
+  begin
+    insert into public.profiles(id,calorie_target,protein_target,carbs_target,fat_target)
+      values ('e5000000-0000-4000-8000-00000000000c',1200,400,800,250);
+    raise exception 'a profile was inserted with contradictory targets';
+  exception when check_violation then
+    get stacked diagnostics outcome = constraint_name;
+    if outcome <> 'profiles_target_macro_energy' then raise; end if;
+  end;
+  insert into public.profiles(id,calorie_target,protein_target,carbs_target,fat_target)
+    values ('e5000000-0000-4000-8000-00000000000c',2000,150,250,65);
+end $$;
 rollback;
