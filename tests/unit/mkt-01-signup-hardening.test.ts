@@ -78,22 +78,44 @@ describe("MKT-01.04 signup content type and body bounds", () => {
     expect((await post(valid, { "content-type": "Application/JSON; charset=utf-8" })).status).toBe(200);
   });
 
-  it("rejects a body larger than a lying small content-length", async () => {
-    const body = JSON.stringify({ email: "a@example.com", name: "x".repeat(6000) });
-    expect((await post(body, { ...json, "content-length": "20" })).status).toBe(400);
-    noDatabase();
+  // Valid JSON and a schema-valid email, so the byte bound is the only reason to reject.
+  const padded = (bytes: number) => valid + " ".repeat(bytes - valid.length);
+  const chunked = (body: string) => new ReadableStream({
+    start(controller) {
+      const bytes = new TextEncoder().encode(body);
+      for (let i = 0; i < bytes.length; i += 1024) controller.enqueue(bytes.slice(i, i + 1024));
+      controller.close();
+    },
   });
 
-  it("rejects a chunked body over the limit", async () => {
-    const chunk = new TextEncoder().encode(" ".repeat(1024));
-    const body = new ReadableStream({
-      start(controller) {
-        for (let i = 0; i < 6; i++) controller.enqueue(chunk);
-        controller.close();
-      },
+  it("accepts a padded body of exactly 4096 bytes", async () => {
+    capture.mockResolvedValue({ data: { limited: false, delivery_id: null } });
+    expect((await post(padded(4096), { ...json, "content-length": "4096" })).status).toBe(200);
+    expect((await post(chunked(padded(4096)), json)).status).toBe(200);
+    expect(capture).toHaveBeenCalledTimes(2);
+  });
+
+  describe("rejects a valid body that is one byte over the limit", () => {
+    beforeEach(() => capture.mockResolvedValue({ data: { limited: false, delivery_id: null } }));
+
+    it("with an honest content-length", async () => {
+      const request = new Request("http://localhost/api/signup", {
+        method: "POST", body: padded(4097), headers: { ...json, "content-length": "4097" },
+      });
+      expect(request.headers.get("content-length")).toBe("4097");
+      expect((await POST(request)).status).toBe(400);
+      noDatabase();
     });
-    expect((await post(body, json)).status).toBe(400);
-    noDatabase();
+
+    it("with a lying small content-length", async () => {
+      expect((await post(padded(4097), { ...json, "content-length": "20" })).status).toBe(400);
+      noDatabase();
+    });
+
+    it("chunked with no content-length", async () => {
+      expect((await post(chunked(padded(4097)), json)).status).toBe(400);
+      noDatabase();
+    });
   });
 
   it.each([
