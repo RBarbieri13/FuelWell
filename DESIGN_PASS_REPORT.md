@@ -1,3 +1,5 @@
+> Historical document, dated 2026-07-15. Not current instructions. Use the [current setup and release index](README.md) for setup, migration and release decisions.
+
 # Design pass — app-wide UI & design improvement (2026-07-15)
 
 Request: a front-end-consultant pass over the whole app — layout, visual

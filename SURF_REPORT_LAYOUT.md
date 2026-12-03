@@ -1,3 +1,5 @@
+> Historical document, dated 2026-07-14. Not current instructions. Use the [current setup and release index](README.md) for setup, migration and release decisions.
+
 # Surf Report — Layout Campaign (`surf/parallel-layout`)
 
 Autonomous layout/structure improvement pass over every FuelWell iOS screen

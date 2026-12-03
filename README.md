@@ -36,3 +36,5 @@ Copy `.env.local.example` to `.env.local` to use a dedicated development backend
 | Run the separately deployed private build dashboard | [Dashboard setup](tools/build-dashboard/README.md) |
 
 Dated audits, iOS handoffs and design reports preserve the evidence available when written. The March memory, historical app map, August candidate report and November 18 [integration review](docs/ALPHA-STABILIZATION.md) describe earlier snapshots. Use the current guides above for setup, migration and release decisions.
+
+The June 2026 handoffs, plans and runbooks, `DESIGN_PASS_REPORT.md`, the `SURF_REPORT_*.md` files, the Alpha stabilization review and the April 2026 video planning documents open with a historical banner. Their setup, migration and deploy steps are not current.
