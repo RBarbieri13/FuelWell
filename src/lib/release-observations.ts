@@ -26,6 +26,8 @@ function scope() {
 
 const columns = "id, checked_at, database_ok, provider_ok, failure_class, workflow_at";
 
+export type ReleaseEvidence = ReturnType<typeof releaseEvidence>;
+
 export function releaseEvidence(row: ProbeObservation | null, now = Date.now()) {
   const checked = Date.parse(row?.checked_at ?? "");
   const fresh = Number.isFinite(checked) && checked <= now && now - checked < freshnessMs;

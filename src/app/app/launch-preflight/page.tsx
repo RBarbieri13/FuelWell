@@ -15,7 +15,16 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { getLaunchPreflight, type PreflightCheck, type PreflightState } from "@/lib/launch-preflight";
+import { resolveCoachProviderConfig } from "@/lib/coach/provider-client";
+import {
+  deriveLiveAreas,
+  getLaunchPreflight,
+  type LiveArea,
+  type LiveAreaState,
+  type PreflightCheck,
+  type PreflightState,
+} from "@/lib/launch-preflight";
+import { latestObservation, releaseEvidence } from "@/lib/release-observations";
 import { isPreviewHost } from "@/lib/preview-session";
 import { cn } from "@/lib/utils/cn";
 
@@ -43,8 +52,30 @@ const stateConfig: Record<
   },
 };
 
-function CheckCard({ check }: { check: PreflightCheck }) {
-  const config = stateConfig[check.state];
+const liveStateConfig: Record<LiveAreaState, { label: string; icon: LucideIcon; badge: string }> = {
+  verified: { label: "Verified live", icon: CheckCircle2, badge: "bg-primary-100 text-primary-700" },
+  failed: { label: "Failed", icon: XCircle, badge: "bg-accent-100 text-accent-700" },
+  unknown: { label: "Unknown", icon: AlertTriangle, badge: "bg-lemon-100 text-lemon-700" },
+};
+
+// Configuration is not health: a present credential is shown as staged until a live check passes.
+const configuredOnly = {
+  label: "Configured, not verified",
+  icon: AlertTriangle,
+  badge: "bg-lemon-100 text-lemon-700",
+  card: "border-lemon-200 bg-lemon-50/35",
+};
+
+function formatTime(iso: string | null) {
+  const time = Date.parse(iso ?? "");
+  return Number.isFinite(time) ? `${new Date(time).toISOString().slice(0, 16).replace("T", " ")} UTC` : "Never";
+}
+
+function CheckCard({ check, providerVerified }: { check: PreflightCheck; providerVerified: boolean }) {
+  const config =
+    check.id === "coach-provider" && check.state === "pass" && !providerVerified
+      ? configuredOnly
+      : stateConfig[check.state];
   const Icon = config.icon;
 
   return (
@@ -64,6 +95,22 @@ function CheckCard({ check }: { check: PreflightCheck }) {
   );
 }
 
+function LiveAreaCard({ area }: { area: LiveArea }) {
+  const config = liveStateConfig[area.state];
+  const Icon = config.icon;
+
+  return (
+    <Card className="rounded-[1.35rem] px-5 py-5 shadow-[0_10px_26px_rgba(20,90,75,0.05)]">
+      <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-black", config.badge)}>
+        <Icon className="h-3.5 w-3.5" />
+        {config.label}
+      </span>
+      <h3 className="mt-4 text-xl font-black text-[#16302a]">{area.label}</h3>
+      <p className="mt-2 text-sm font-semibold leading-6 text-[#54635d]">{area.summary}</p>
+    </Card>
+  );
+}
+
 export default async function LaunchPreflightPage() {
   // Internal release tooling: only preview contexts (localhost or deployments
   // that opt in with FUELWELL_PREVIEW_MODE) may render it; production users 404.
@@ -71,6 +118,8 @@ export default async function LaunchPreflightPage() {
   if (!isPreviewHost(host)) notFound();
 
   const preflight = getLaunchPreflight();
+  const live = deriveLiveAreas(releaseEvidence(await latestObservation()), Boolean(resolveCoachProviderConfig()));
+  const providerVerified = live.areas.find((area) => area.id === "provider")?.state === "verified";
   const productionFailures = preflight.checks.filter(
     (check) => check.requiredForProduction && check.state !== "pass"
   );
@@ -148,8 +197,23 @@ export default async function LaunchPreflightPage() {
 
         <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {preflight.checks.map((check) => (
-            <CheckCard key={check.id} check={check} />
+            <CheckCard key={check.id} check={check} providerVerified={providerVerified} />
           ))}
+        </section>
+
+        <section className="space-y-3">
+          <div>
+            <h2 className="text-2xl font-black text-[#16302a]">Live checks</h2>
+            <p className="mt-1 text-sm font-semibold text-[#6e8981]">
+              Last checked: {formatTime(live.checkedAt)}. {live.checkedAt ? `${live.expired ? "Expired" : "Expires"}: ${formatTime(live.expiresAt)}.` : "No live check on record."}{" "}
+              Expired or missing checks show as unknown.
+            </p>
+          </div>
+          <div className="grid gap-4 md:grid-cols-3">
+            {live.areas.map((area) => (
+              <LiveAreaCard key={area.id} area={area} />
+            ))}
+          </div>
         </section>
 
         <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
