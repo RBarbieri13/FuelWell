@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { createChunks } from "@supabase/ssr";
 import { IDENTITY_UNAVAILABLE_HEADER } from "@/lib/api-identity";
 import { updateSession } from "@/lib/supabase/middleware";
 
@@ -78,6 +79,20 @@ describe("proxy session handling", () => {
     stubAuthServer({ user: () => json(200, { id: userId, aud: "authenticated" }) });
     for (const path of ["/app/dashboard", "/api/day-log"]) {
       const result = read(await updateSession(request(path, { [COOKIE]: sessionCookie(3600) })));
+      expect(result).toMatchObject({ status: 200, passedThrough: true, forwardedUnavailable: null, setCookies: [] });
+    }
+  });
+
+  it("passes a verified session split across cookie chunks through untouched", async () => {
+    stubAuthServer({ user: () => json(200, { id: userId, aud: "authenticated" }) });
+    // Long enough for the real chunker to cut it, with multi-byte characters so
+    // a chunk decoded on its own would not be valid.
+    const stored = { ...session(3600), user: { id: userId, aud: "authenticated", user_metadata: { name: "Zoë Åström ".repeat(400) } } };
+    const chunks = createChunks(COOKIE, "base64-" + b64u(JSON.stringify(stored)));
+    expect(chunks.length).toBeGreaterThan(1);
+    const cookies = Object.fromEntries(chunks.map(({ name, value }) => [name, value]));
+    for (const path of ["/app/dashboard", "/api/day-log"]) {
+      const result = read(await updateSession(request(path, cookies)));
       expect(result).toMatchObject({ status: 200, passedThrough: true, forwardedUnavailable: null, setCookies: [] });
     }
   });
