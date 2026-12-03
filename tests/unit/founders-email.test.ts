@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FOUNDERS_ACCESS_NOTICE, LAUNCH_STATUS_LINE } from "@/lib/campaign-copy";
 import { buildFoundersWelcomeEmail, sendFoundersWelcomeEmail } from "@/lib/email";
 
 const { send } = vi.hoisted(() => ({ send: vi.fn() }));
@@ -21,6 +22,15 @@ describe("Founders welcome email", () => {
       expect(body).toContain("when Founders 100 access opens");
       expect(body).not.toMatch(/early May|June 30/i);
     }
+  });
+
+  it("pins the shared campaign copy that the pages and email read", () => {
+    expect({ LAUNCH_STATUS_LINE, FOUNDERS_ACCESS_NOTICE }).toMatchInlineSnapshot(`
+      {
+        "FOUNDERS_ACCESS_NOTICE": "We’ll email you when Founders 100 access opens.",
+        "LAUNCH_STATUS_LINE": "Founders 100 spots are open — lock in your spot now",
+      }
+    `);
   });
 
   it("only addresses the signup recipient by default", async () => {
