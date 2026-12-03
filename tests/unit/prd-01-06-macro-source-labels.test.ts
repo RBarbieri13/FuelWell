@@ -177,4 +177,23 @@ describe("PRD-01.06 the review card states the foods, the portions and the four 
     expect(markup).toContain("Cancel");
     expect(markup).not.toMatch(/user_stated|user-entered|Manual entry|Verified match|food database/);
   });
+
+  it("keeps Yes and Cancel outside the part of the card that scrolls, so a long card cannot push them off screen", () => {
+    const markup = renderToStaticMarkup(createElement(ConfirmCard, {
+      toolName: "log_custom_meal", input: { name: "Plate" }, prompt: photoReviewPrompt(meal), token: "t", onAction: () => {},
+    }));
+    const [before, buttons] = markup.split("fw-artifact-actions");
+    const scrolling = before.slice(before.indexOf('role="region"'));
+
+    expect(before).toContain('role="region"');
+    expect(scrolling).toContain("overflow-y-auto");
+    expect(scrolling).toContain("Save this photo estimate to lunch?");
+    expect(scrolling).toContain("Plate");
+    // Every element opened inside the scrolling part is closed again before the buttons:
+    // what is still open is the buttons' own two wrappers, less the scrolling part itself.
+    expect((scrolling.match(/<div/g) ?? []).length - (scrolling.match(/<\/div>/g) ?? []).length).toBe(1);
+    expect(buttons).toContain("Yes, do it");
+    expect(buttons).toContain("Cancel");
+    expect(markup).toMatch(/class="flex max-h-\[[^"]*flex-col overflow-hidden/);
+  });
 });
