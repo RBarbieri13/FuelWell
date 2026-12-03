@@ -13,7 +13,7 @@ type GoalStored = { plan: GoalPlan };
 type IntegrationStored = { summary: IntegrationDailySummary };
 type GoalWriter = (plan: GoalPlan) => Promise<GoalPlan>;
 type IntegrationWriter = (summary: IntegrationDailySummary) => Promise<IntegrationDailySummary>;
-type StoreMode = "preview" | "signed-in" | "signed-out";
+type StoreMode = "preview" | "signed-in" | "signed-out" | "not-loaded";
 
 const GOAL_KEY_PREFIX = "fuelwell-goal-plan-v1";
 const INTEGRATION_KEY_PREFIX = "fuelwell-integration-summary-v1";
@@ -67,6 +67,8 @@ let persistenceError: string | null = null;
 // False while integrationSummary is still the disconnected placeholder of an
 // identity whose stored state has not been read.
 let integrationLoaded = false;
+// False while goalPlan is a placeholder and not a plan read for this identity.
+let goalPlanLoaded = false;
 let goalWriter: GoalWriter | null = null;
 let integrationWriter: IntegrationWriter | null = null;
 let identityGeneration = 0;
@@ -89,12 +91,14 @@ let storeSnapshot: {
   integrationSummary: IntegrationDailySummary;
   persistenceError: string | null;
   integrationLoaded: boolean;
+  goalPlanLoaded: boolean;
   pending: boolean;
 } = {
   goalPlan,
   integrationSummary,
   persistenceError,
   integrationLoaded,
+  goalPlanLoaded,
   pending: false,
 };
 const listeners = new Set<() => void>();
@@ -105,6 +109,7 @@ function notify() {
     integrationSummary,
     persistenceError,
     integrationLoaded,
+    goalPlanLoaded,
     pending: goalProcessing || integrationProcessing || goalPending.length > 0 || integrationPending.length > 0,
   };
   listeners.forEach((listener) => listener());
@@ -223,7 +228,9 @@ export function setGoalPlan(plan: GoalPlan): Promise<boolean> {
     return Promise.resolve(true);
   }
   if (mode !== "signed-in" || !goalWriter) {
-    persistenceError = "Sign in again before changing your goal plan.";
+    persistenceError = mode === "not-loaded"
+      ? "Your goal plan did not load, so this change was not saved. Refresh to retry."
+      : "Sign in again before changing your goal plan.";
     notify();
     return Promise.resolve(false);
   }
@@ -250,7 +257,9 @@ export function setIntegrationSummary(summary: IntegrationDailySummary): Promise
     return Promise.resolve(true);
   }
   if (mode !== "signed-in" || !integrationWriter) {
-    persistenceError = "Sign in again before changing integration data.";
+    persistenceError = mode === "not-loaded"
+      ? "Your activity connection did not load, so this change was not saved. Refresh to retry."
+      : "Sign in again before changing integration data.";
     notify();
     return Promise.resolve(false);
   }
@@ -293,13 +302,14 @@ export function configurePreviewGoalContext() {
   integrationSummary = acknowledgedIntegration;
   persistenceError = null;
   integrationLoaded = true;
+  goalPlanLoaded = true;
   notify();
 }
 
-export function configureSignedOutGoalContext() {
+function configureWithoutAccount(nextMode: "signed-out" | "not-loaded", notice: string | null) {
   identityGeneration += 1;
-  mode = "signed-out";
-  activeScope = "signed-out";
+  mode = nextMode;
+  activeScope = nextMode;
   goalWriter = null;
   integrationWriter = null;
   goalPending.splice(0).forEach((operation) => operation.resolve(false));
@@ -308,9 +318,21 @@ export function configureSignedOutGoalContext() {
   acknowledgedIntegration = disconnectedIntegrationSummary();
   goalPlan = acknowledgedGoal;
   integrationSummary = acknowledgedIntegration;
-  persistenceError = null;
+  persistenceError = notice;
   integrationLoaded = false;
+  goalPlanLoaded = false;
   notify();
+}
+
+export function configureSignedOutGoalContext() {
+  configureWithoutAccount("signed-out", null);
+}
+
+// The account could not be confirmed, which is not the same as signed out:
+// nothing was read, so the placeholder plan is nobody's and an edit is refused
+// without asking for a new sign-in.
+export function configureGoalContextNotLoaded(notice: string) {
+  configureWithoutAccount("not-loaded", notice);
 }
 
 export function configureGoalContextPersistence(
@@ -330,6 +352,7 @@ export function configureGoalContextPersistence(
   integrationSummary = acknowledgedIntegration;
   persistenceError = null;
   integrationLoaded = false;
+  goalPlanLoaded = false;
   notify();
 }
 
@@ -344,6 +367,7 @@ export function hydrateGoalContextFromServer(values: {
   integrationSummary = integrationPending.at(-1)?.value ?? acknowledgedIntegration;
   persistenceError = null;
   integrationLoaded = true;
+  goalPlanLoaded = true;
   notify();
 }
 

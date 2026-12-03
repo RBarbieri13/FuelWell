@@ -173,17 +173,37 @@ describe("persistGoalPlan checks the plan it is about to write against the energ
     const rpc = vi.fn().mockResolvedValue({ data: "saved-id", error: null });
     return { rpc, supabase: { rpc } as unknown as SupabaseClient };
   };
+  const before = {
+    profile: { calories: 2000, protein: 150, carbs: 250, fat: 65 }, onboardingComplete: true, plan: null, firstTargetWrite: false,
+  };
+  const write = (key: string) => ({ before, confirmed: false, key });
 
   it("writes a consistent plan", async () => {
     const { rpc, supabase } = client();
-    await expect(persistGoalPlan(supabase, "user-1", consistent, "test", "key-1")).resolves.toEqual({ ...consistent, id: "saved-id" });
+    await expect(persistGoalPlan(supabase, "user-1", consistent, "test", write("key-1"))).resolves.toEqual({ ...consistent, id: "saved-id" });
     expect(rpc).toHaveBeenCalledWith("save_goal_with_history", expect.objectContaining({ p_owner: "user-1", p_goal: consistent }));
+    expect(rpc).toHaveBeenCalledWith("save_goal_with_history", {
+      p_owner: "user-1", p_goal: consistent, p_before: before, p_confirmed: false, p_reason: "test", p_key: "key-1",
+    });
+  });
+
+  it("reports the database's two refusals as such, and any other failure as before", async () => {
+    const refusing = (code?: string) => {
+      const rpc = vi.fn().mockResolvedValue({ data: null, error: { code, message: "refused" } });
+      return { rpc } as unknown as SupabaseClient;
+    };
+    await expect(persistGoalPlan(refusing("FWG01"), "user-1", consistent, "test", write("key-1")))
+      .rejects.toMatchObject({ name: "GoalWriteRefusedError", refusal: "changed" });
+    await expect(persistGoalPlan(refusing("FWG02"), "user-1", consistent, "test", { before, confirmed: true, key: "key-1" }))
+      .rejects.toMatchObject({ name: "GoalWriteRefusedError", refusal: "used" });
+    await expect(persistGoalPlan(refusing("42501"), "user-1", consistent, "test", write("key-1")))
+      .rejects.toThrow("Unable to save the goal and its history.");
   });
 
   it("refuses a contradictory plan with the rule's own message and makes no database call", async () => {
     const { rpc, supabase } = client();
     const contradictory = plan({ calories: 1200, protein: 400, carbs: 800, fat: 250 });
-    await expect(persistGoalPlan(supabase, "user-1", contradictory, "test", "key-1"))
+    await expect(persistGoalPlan(supabase, "user-1", contradictory, "test", write("key-1")))
       .rejects.toThrow(/add up to the daily calorie target/);
     expect(rpc).not.toHaveBeenCalled();
   });
@@ -191,12 +211,12 @@ describe("persistGoalPlan checks the plan it is about to write against the energ
   it("refuses an older plan resubmitted with one field changed until its targets agree", async () => {
     const { rpc, supabase } = client();
     const stillInconsistent = { ...legacy, macroTargets: { ...legacy.macroTargets, protein: 120 } };
-    await expect(persistGoalPlan(supabase, "user-1", stillInconsistent, "test", "key-1"))
+    await expect(persistGoalPlan(supabase, "user-1", stillInconsistent, "test", write("key-1")))
       .rejects.toThrow(/add up to the daily calorie target/);
     expect(rpc).not.toHaveBeenCalled();
 
     const repaired = { ...legacy, macroTargets: { ...legacy.macroTargets, calories: 2000 } };
-    await expect(persistGoalPlan(supabase, "user-1", repaired, "test", "key-2")).resolves.toMatchObject({ id: "saved-id" });
+    await expect(persistGoalPlan(supabase, "user-1", repaired, "test", write("key-2"))).resolves.toMatchObject({ id: "saved-id" });
     expect(rpc).toHaveBeenCalledTimes(1);
   });
 

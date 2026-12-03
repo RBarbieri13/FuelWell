@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { SERVER_SAVED_PROFILE_COLUMNS } from "@/lib/profile-preferences";
 
 // tests/database/app-queries.sql executes each query against the migrated schema.
 // This keeps it complete: a table or RPC named under src/ must appear there, and so must
@@ -612,8 +613,13 @@ describe("application query coverage in the database fixture", () => {
     expect(missing).toEqual([]);
   });
 
+  // updateProfileAndVerify is handed these columns by its callers, takes them out of the
+  // browser's update and sends them to the server, which saves them with the service key.
+  const serverSaved = (use: ColumnUse) => use.where.startsWith("src/lib/profile-preferences.ts:")
+    && use.table === "profiles" && (SERVER_SAVED_PROFILE_COLUMNS as readonly string[]).includes(use.column);
+
   it("writes every column the application writes, to the same table", () => {
-    const missing = uses.filter((use) => use.verb === "write" && !written.get(use.table)?.has(use.column))
+    const missing = uses.filter((use) => use.verb === "write" && !serverSaved(use) && !written.get(use.table)?.has(use.column))
       .map((use) => `${use.table}.${use.column} (${use.where})`);
     expect(missing).toEqual([]);
   });
@@ -639,5 +645,18 @@ describe("application query coverage in the database fixture", () => {
       .map((call) => `rpc:${call.rpc}(${call.args.join(", ")}) (${call.where}); fixture calls it with `
         + `${[...rpcArguments.get(call.rpc) ?? []].map((args) => `(${args})`).join(" or ") || "no named arguments"}`);
     expect(missing).toEqual([]);
+  });
+
+  it("saves the server-only profile columns through the service key's functions, never with a table write", () => {
+    // Callers still hand over all five, so the exemption above is used and is not wider than its use.
+    expect([...new Set(uses.filter(serverSaved).map((use) => use.column))].sort()).toEqual([...SERVER_SAVED_PROFILE_COLUMNS].sort());
+    // No statement of the fixture writes them to the table: the member's role would be refused.
+    expect(SERVER_SAVED_PROFILE_COLUMNS.filter((column) => written.get("profiles")?.has(column))).toEqual([]);
+    const roleOf = (label: string) =>
+      [...fixture.matchAll(/^\s*\('([a-z_0-9:]+)','(authenticated|anon|service_role)'/gm)].filter((match) => match[1] === label).map((match) => match[2]);
+    for (const rpc of ["goal_target_state", "save_goal_with_history", "save_profile_targets_with_history"]) {
+      expect(rpcs).toContain(rpc);
+      expect(roleOf(`rpc:${rpc}`)).toEqual(["service_role"]);
+    }
   });
 });

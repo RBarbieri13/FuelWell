@@ -58,6 +58,14 @@ import {
   type Goal,
 } from "@/lib/macros";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Logo } from "@/components/ui/logo";
 import { cn } from "@/lib/utils/cn";
@@ -75,6 +83,8 @@ import {
   splitHeightInches,
   toggleAllergySelection,
   updateProfileAndVerify,
+  GoalChangeConfirmationRequiredError,
+  type GoalChangeConfirmation,
   type ProfileUpdateClient,
 } from "@/lib/profile-preferences";
 
@@ -308,6 +318,8 @@ export default function OnboardingPage() {
   const [data, setData] = useState<OnboardingData>(INITIAL_DATA);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [goalConfirmation, setGoalConfirmation] = useState<GoalChangeConfirmation | null>(null);
+  const [goalConfirmationRenewed, setGoalConfirmationRenewed] = useState(false);
   const [resumed, setResumed] = useState(false);
   const [isNewUserPreview, setIsNewUserPreview] = useState(false);
   const [draftStorageKey, setDraftStorageKey] = useState<string | null>(null);
@@ -669,7 +681,7 @@ export default function OnboardingPage() {
     if (step > 0) setStep(step - 1);
   }
 
-  async function handleComplete() {
+  async function handleComplete(confirmation?: GoalChangeConfirmation) {
     if (!data.gender || !data.heightIn || !data.weightLb || !data.activityLevel || !data.goal || !data.dateOfBirth) {
       setError("Please complete all required fields.");
       return;
@@ -681,7 +693,8 @@ export default function OnboardingPage() {
     const age = calculateAge(data.dateOfBirth);
     const heightCm = inchesToCm(Number(data.heightIn));
     const weightKg = poundsToKg(Number(data.weightLb));
-    const macros = calculateMacroTargets({
+    // A confirmed save reuses the exact targets the confirmation was issued for.
+    const macros = confirmation?.targets ?? calculateMacroTargets({
       gender: data.gender as Gender,
       weightKg,
       heightCm,
@@ -713,6 +726,7 @@ export default function OnboardingPage() {
     const owner = await confirmSessionOwner(expectedOwner, supabase);
 
     if (!owner.ok) {
+      setGoalConfirmation(null);
       setError(owner.reason === "unavailable" ? IDENTITY_UNAVAILABLE_MESSAGE : "Your session changed. Please log in again.");
       setSaving(false);
       return;
@@ -742,13 +756,24 @@ export default function OnboardingPage() {
       await updateProfileAndVerify(
         supabase as unknown as ProfileUpdateClient,
         owner.userId,
-        profileValues
+        profileValues,
+        undefined,
+        confirmation?.token ?? undefined
       );
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Profile save failed.");
+      if (saveError instanceof GoalChangeConfirmationRequiredError) {
+        // Nothing was saved. A second request while confirming means the first
+        // confirmation expired or the stored targets moved, so show the new one.
+        setGoalConfirmation(saveError.confirmation);
+        setGoalConfirmationRenewed(confirmation !== undefined);
+      } else {
+        setGoalConfirmation(null);
+        setError(saveError instanceof Error ? saveError.message : "Profile save failed.");
+      }
       setSaving(false);
       return;
     }
+    setGoalConfirmation(null);
 
     const cleared = await clearProgress();
     if (!cleared) {
@@ -1607,7 +1632,7 @@ export default function OnboardingPage() {
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               ) : (
-                <Button onClick={handleComplete} loading={saving} size="lg">
+                <Button onClick={() => handleComplete()} loading={saving} size="lg">
                   {isNewUserPreview ? "Complete preview setup" : "Complete setup"}
                 </Button>
               )}
@@ -1615,6 +1640,67 @@ export default function OnboardingPage() {
           </section>
         </section>
       </div>
+
+      <Dialog
+        open={goalConfirmation !== null}
+        onOpenChange={(open) => {
+          if (!open && !saving) setGoalConfirmation(null);
+        }}
+      >
+        <DialogContent
+          aria-label="Confirm target change"
+          className="rounded-[1.75rem] bg-surface p-0 text-ink shadow-e4 ring-1 ring-inset ring-hairline sm:max-w-lg"
+        >
+          <div className="p-5 md:p-6">
+            <DialogHeader className="gap-3">
+              <div className="flex items-start gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[1rem] bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100">
+                  <Target className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
+                </span>
+                <div className="min-w-0">
+                  <DialogTitle className="text-lg font-black text-ink">
+                    Confirm target change
+                  </DialogTitle>
+                  <DialogDescription className="mt-1 text-sm font-semibold leading-6 text-ink-muted">
+                    Finishing setup with these answers makes a large change to your daily targets.
+                    Nothing is saved until you confirm.
+                  </DialogDescription>
+                </div>
+              </div>
+            </DialogHeader>
+
+            <ul className="mt-5 divide-y divide-hairline rounded-[1.15rem] bg-surface-muted ring-1 ring-inset ring-hairline">
+              {(goalConfirmation?.changes ?? []).map((change) => {
+                const [label, value] = change.split(": ");
+                return (
+                  <li key={change} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
+                    <span className="text-sm font-bold text-ink-muted">{label}</span>
+                    <span className="text-sm font-black tabular-nums text-ink">{value}</span>
+                  </li>
+                );
+              })}
+            </ul>
+            {goalConfirmationRenewed && (
+              <p role="status" className="mt-4 text-sm font-semibold leading-6 text-ink-muted">
+                That confirmation is no longer valid. Review the change again.
+              </p>
+            )}
+          </div>
+
+          {/* The shared footer bleeds past padded content; this dialog has none. */}
+          <DialogFooter className="mx-0 mb-0 rounded-b-[1.75rem] border-hairline bg-surface-muted/80">
+            <Button
+              onClick={() => goalConfirmation && handleComplete(goalConfirmation)}
+              loading={saving}
+            >
+              Confirm change
+            </Button>
+            <Button variant="secondary" onClick={() => setGoalConfirmation(null)} disabled={saving}>
+              Cancel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }

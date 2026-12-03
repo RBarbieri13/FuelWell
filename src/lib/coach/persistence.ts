@@ -1,5 +1,6 @@
 import { actionId } from "./action-id";
 import { goalPlanWriteSchema } from "@/lib/goal-target-policy";
+import { goalWriteError, type GoalWrite } from "@/lib/goal-change-confirmation";
 import { createCoachServiceClient } from "./service-client";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Buffer } from "buffer";
@@ -337,13 +338,15 @@ export async function insertSupabaseAudit(
   if (error) throw failed(error);
 }
 
+// save_goal_with_history may be executed by the service key only (20261203130000).
 export async function persistGoalPlan(
-  supabase: SupabaseClient, userId: string, plan: GoalPlan, reason: string, key: string = crypto.randomUUID(),
+  service: SupabaseClient, userId: string, plan: GoalPlan, reason: string, write: GoalWrite,
 ): Promise<GoalPlan> {
-  const { data, error } = await supabase.rpc("save_goal_with_history", {
-    p_owner: userId, p_goal: goalPlanWriteSchema.parse(plan), p_reason: reason, p_key: key,
+  const { data, error } = await service.rpc("save_goal_with_history", {
+    p_owner: userId, p_goal: goalPlanWriteSchema.parse(plan), p_before: write.before, p_confirmed: write.confirmed,
+    p_reason: reason, p_key: write.key ?? crypto.randomUUID(),
   });
-  if (error || !data) throw new Error("Unable to save the goal and its history.");
+  if (error || !data) throw goalWriteError(error, "Unable to save the goal and its history.");
   return { ...plan, id: data };
 }
 

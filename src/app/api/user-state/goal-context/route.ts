@@ -10,13 +10,17 @@ import { assessGoalChange, dailyTargets, planTargets, type GoalTargets } from "@
 import {
   goalChangeApprovalReason,
   goalChangeSession,
+  GoalWriteRefusedError,
   hasGoalChangeSecret,
   issueGoalChangeConfirmation,
-  loadStoredGoalTargets,
+  loadGoalTargetState,
   saveProfileTargets,
+  storedGoalTargets,
   verifyGoalChangeConfirmation,
   type GoalChangeScope,
+  type StoredGoalState,
 } from "@/lib/goal-change-confirmation";
+import { createServiceClient } from "@/lib/supabase/service";
 
 // A goal plan or an integration summary is under 2 KB.
 const MAX_BODY_BYTES = 64 * 1024;
@@ -26,32 +30,55 @@ const profileTargetsSchema = z.strictObject(targetSchemas).superRefine((targets,
   if (!plan.success) plan.error.issues.forEach((issue) => context.addIssue({ code: "custom", message: issue.message }));
 });
 
+type Change = {
+  scope: GoalChangeScope; state: StoredGoalState; previous: GoalTargets | null; proposed: GoalTargets;
+  // The whole change as it will be written; the confirmation is bound to all of it.
+  input: unknown;
+};
+
 // A null response means the change may be written: it is not high-impact, or the
-// request carries a confirmation the server issued for exactly this change.
+// request carries a confirmation the server issued for exactly this change from
+// exactly this stored state. `key` is set for a confirmed change.
 async function gateGoalChange(
-  supabase: SupabaseClient, userId: string, scope: GoalChangeScope,
-  previous: GoalTargets | null, proposed: GoalTargets, token: unknown,
-): Promise<{ confirmed: boolean; response: Response | null }> {
-  const impact = assessGoalChange(previous, proposed);
-  if (!impact.requiresConfirmation) return { confirmed: false, response: null };
-  const unavailable = (error: string) => ({ confirmed: false, response: Response.json({ error }, { status: 503 }) });
+  supabase: SupabaseClient, userId: string, change: Change, token: unknown,
+): Promise<{ key: string | null; response: Response | null }> {
+  const impact = assessGoalChange(change.previous, change.proposed);
+  if (!impact.requiresConfirmation) return { key: null, response: null };
+  const unavailable = (error: string) => ({ key: null, response: Response.json({ error }, { status: 503 }) });
   if (!hasGoalChangeSecret()) {
     return unavailable("Goal change confirmation is not configured on the server, so this change was not saved.");
   }
-  const bindings = { userId, sessionId: await goalChangeSession(supabase, userId), scope, current: previous, proposed };
-  if (typeof token === "string" && verifyGoalChangeConfirmation({ ...bindings, token })) {
-    return { confirmed: true, response: null };
-  }
+  const bindings = {
+    userId, sessionId: await goalChangeSession(supabase, userId), scope: change.scope, current: change.state, proposed: change.input,
+  };
+  const key = typeof token === "string" ? verifyGoalChangeConfirmation({ ...bindings, token }) : null;
+  if (key) return { key, response: null };
   const issued = issueGoalChangeConfirmation(bindings);
   if (!issued) return unavailable("This change needs a confirmation that could not be prepared. Sign in again and retry.");
   return {
-    confirmed: false,
+    key: null,
     response: Response.json({
       error: "This is a large change to your daily targets. Confirm it to save it.",
       confirmationRequired: true, confirmationToken: issued.token, expiresAt: issued.expiresAt,
       summary: impact.summary, changes: impact.changes,
     }, { status: 409 }),
   };
+}
+
+// Goal targets are written with the service key only. Without it nothing is read or written.
+function goalStorage(): SupabaseClient | null {
+  try { return createServiceClient(); } catch { return null; }
+}
+
+const storageUnavailable = () =>
+  Response.json({ error: "Goal storage is unavailable right now, so this change was not saved." }, { status: 503 });
+
+// The database refused the write. A change of the stored state since it was read is told
+// plainly; a confirmation that was already used is answered like a missing one.
+async function refusedWrite(error: unknown, supabase: SupabaseClient, userId: string, change: Change): Promise<Response | null> {
+  if (!(error instanceof GoalWriteRefusedError)) return null;
+  if (error.refusal === "changed") return Response.json({ error: error.message }, { status: 409 });
+  return (await gateGoalChange(supabase, userId, change, undefined)).response;
 }
 
 export async function PUT(request: Request) {
@@ -72,22 +99,56 @@ export async function PUT(request: Request) {
   try {
     if (body.goalPlan !== undefined) {
       const goalPlan = goalPlanWriteSchema.parse(body.goalPlan);
-      const stored = await loadStoredGoalTargets(supabase, user.id);
-      const previous = stored.plan ?? stored.profile;
-      const gate = await gateGoalChange(supabase, user.id, "goal-plan", previous, planTargets(goalPlan), body.confirmationToken);
+      const service = goalStorage();
+      if (!service) return storageUnavailable();
+      const state = await loadGoalTargetState(service, user.id);
+      const stored = storedGoalTargets(state);
+      // What counts is the targets in force after the write. A plan that is not active
+      // has none of its own: taking the active plan out of force leaves the profile's
+      // daily targets, and writing any other plan leaves things as they are.
+      const leavesActivePlan = state.plan !== null && (goalPlan.id === state.plan.id || goalPlan.id.startsWith("goal-default"));
+      const proposed = goalPlan.status === "active" ? planTargets(goalPlan)
+        : leavesActivePlan ? stored.profile : stored.previous ?? stored.profile;
+      const input = Object.fromEntries(Object.entries(goalPlan).filter(([field]) => field !== "updatedAt"));
+      const change: Change = { scope: "goal-plan", state, previous: stored.previous, proposed, input };
+      const gate = await gateGoalChange(supabase, user.id, change, body.confirmationToken);
       if (gate.response) return gate.response;
-      const saved = await persistGoalPlan(supabase, user.id, goalPlan,
-        gate.confirmed ? goalChangeApprovalReason("goal-plan", previous) : "User goal context update",
-        request.headers.get("idempotency-key") ?? undefined);
-      return Response.json({ goalPlan: saved, userId: user.id });
+      try {
+        const saved = await persistGoalPlan(service, user.id, goalPlan,
+          gate.key ? goalChangeApprovalReason("goal-plan", stored.previous) : "User goal context update",
+          { before: state, confirmed: gate.key !== null, key: gate.key ?? request.headers.get("idempotency-key") ?? undefined });
+        return Response.json({ goalPlan: saved, userId: user.id });
+      } catch (error) {
+        const refused = await refusedWrite(error, supabase, user.id, change);
+        if (refused) return refused;
+        throw error;
+      }
     }
     if (body.profileTargets !== undefined) {
       const profileTargets = profileTargetsSchema.parse(body.profileTargets);
-      const previous = (await loadStoredGoalTargets(supabase, user.id)).profile;
-      const gate = await gateGoalChange(supabase, user.id, "profile-targets", previous, dailyTargets(profileTargets), body.confirmationToken);
+      const completeOnboarding = body.completeOnboarding === true;
+      const service = goalStorage();
+      if (!service) return storageUnavailable();
+      const state = await loadGoalTargetState(service, user.id);
+      // An active plan's targets are the ones in force, but these columns are what is
+      // changed here, so they are what the change is measured against.
+      const previous = state.firstTargetWrite ? null : storedGoalTargets(state).profile;
+      const change: Change = {
+        scope: "profile-targets", state, previous, proposed: dailyTargets(profileTargets),
+        input: { targets: profileTargets, completeOnboarding },
+      };
+      const gate = await gateGoalChange(supabase, user.id, change, body.confirmationToken);
       if (gate.response) return gate.response;
-      await saveProfileTargets(supabase, user.id, profileTargets, gate.confirmed ? { previous } : undefined);
-      return Response.json({ profileTargets, userId: user.id });
+      try {
+        await saveProfileTargets(service, user.id, profileTargets,
+          gate.key ? goalChangeApprovalReason("profile-targets", previous) : "User daily targets update",
+          { before: state, confirmed: gate.key !== null, key: gate.key ?? undefined, completeOnboarding });
+        return Response.json({ profileTargets, userId: user.id });
+      } catch (error) {
+        const refused = await refusedWrite(error, supabase, user.id, change);
+        if (refused) return refused;
+        throw error;
+      }
     }
     if (body.integrationSummary !== undefined) {
       const integrationSummary = integrationSummarySchema.parse(body.integrationSummary);

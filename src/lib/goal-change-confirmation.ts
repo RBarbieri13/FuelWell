@@ -1,11 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  hashCoachConfirmationNonce,
   issueCoachConfirmationToken,
   resolveCoachConfirmationSecret,
   verifyCoachConfirmationToken,
 } from "@/lib/coach/confirmation";
 import { DEFAULT_TARGETS, type MacroTargets } from "@/lib/fuelwell-data";
-import { dailyTargets, type GoalTargets } from "@/lib/goal-change-impact";
+import { dailyTargets, planTargets, type GoalTargets } from "@/lib/goal-change-impact";
 
 export type GoalChangeScope = "goal-plan" | "profile-targets";
 type Env = Record<string, string | undefined>;
@@ -15,7 +16,19 @@ type Env = Record<string, string | undefined>;
 const TOKEN_CONVERSATION = "goal-context";
 export const GOAL_CHANGE_APPROVAL_PREFIX = "User-confirmed high-impact goal change";
 
-function tokenBindings(scope: GoalChangeScope, current: GoalTargets | null, proposed: GoalTargets) {
+// What public.goal_target_state returns: everything the server decides a goal change on,
+// read with the service key from columns the member's role cannot write.
+export type StoredGoalState = {
+  profile: { calories: number | null; protein: number | null; carbs: number | null; fat: number | null };
+  onboardingComplete: boolean;
+  plan: { id: string; macroTargets?: Partial<MacroTargets>; calorieFloor: number; calorieCeiling: number } | null;
+  // True only while the account has default targets, no plan, no goal history and an unfinished onboarding.
+  firstTargetWrite: boolean;
+};
+
+// `proposed` is the whole change as it will be written, not only its numbers: a token
+// issued for one plan must not confirm another plan with the same six targets.
+function tokenBindings(scope: GoalChangeScope, current: StoredGoalState, proposed: unknown) {
   return { conversationId: TOKEN_CONVERSATION, toolName: "goal-context:" + scope, target: current, input: proposed };
 }
 
@@ -24,10 +37,10 @@ export function hasGoalChangeSecret(env?: Env): boolean {
 }
 
 // The token is the Coach confirmation token: an HMAC over the user, the login
-// session, the stored targets, the proposed targets and a 10 minute expiry.
+// session, the stored goal state, the proposed change and a 10 minute expiry.
 export function issueGoalChangeConfirmation(params: {
   userId: string; sessionId: string | null; scope: GoalChangeScope;
-  current: GoalTargets | null; proposed: GoalTargets; now?: number; env?: Env;
+  current: StoredGoalState; proposed: unknown; now?: number; env?: Env;
 }): { token: string; expiresAt: string } | null {
   const token = issueCoachConfirmationToken({
     userId: params.userId, sessionId: params.sessionId, now: params.now, env: params.env,
@@ -38,14 +51,20 @@ export function issueGoalChangeConfirmation(params: {
   return { token, expiresAt: new Date(exp).toISOString() };
 }
 
+// Returns the key the confirmed write is stored under, or null for a token that does not
+// confirm this change. The key is derived from the token's nonce, so the database refuses
+// a second write made with the same confirmation.
 export function verifyGoalChangeConfirmation(params: {
   token: string; userId: string; sessionId: string | null; scope: GoalChangeScope;
-  current: GoalTargets | null; proposed: GoalTargets; now?: number; env?: Env;
-}): boolean {
-  return verifyCoachConfirmationToken({
+  current: StoredGoalState; proposed: unknown; now?: number; env?: Env;
+}): string | null {
+  const verified = verifyCoachConfirmationToken({
     token: params.token, userId: params.userId, sessionId: params.sessionId, now: params.now, env: params.env,
     ...tokenBindings(params.scope, params.current, params.proposed),
-  }).ok;
+  });
+  if (!verified.ok) return null;
+  const hex = hashCoachConfirmationNonce(verified.nonce);
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20, 32)].join("-");
 }
 
 export async function goalChangeSession(supabase: SupabaseClient, userId: string): Promise<string | null> {
@@ -61,38 +80,26 @@ export async function goalChangeSession(supabase: SupabaseClient, userId: string
 
 // A read that fails must stop the write: treating it as "no stored targets"
 // would let any change through as a first plan.
-export async function loadStoredGoalTargets(
-  supabase: SupabaseClient, userId: string,
-): Promise<{ plan: GoalTargets | null; profile: GoalTargets | null }> {
-  const [profileResult, planResult] = await Promise.all([
-    supabase.from("profiles")
-      .select("calorie_target, protein_target, carbs_target, fat_target, onboarding_complete")
-      .eq("id", userId).maybeSingle(),
-    supabase.from("goal_plans").select("calorie_floor, calorie_ceiling, macro_targets")
-      .eq("user_id", userId).eq("status", "active").maybeSingle(),
-  ]);
-  if (profileResult.error || planResult.error) throw new Error("Unable to read the stored goal targets.");
-  const row = profileResult.data;
-  const profileTargets: MacroTargets = {
-    calories: row?.calorie_target ?? DEFAULT_TARGETS.calories,
-    protein: row?.protein_target ?? DEFAULT_TARGETS.protein,
-    carbs: row?.carbs_target ?? DEFAULT_TARGETS.carbs,
-    fat: row?.fat_target ?? DEFAULT_TARGETS.fat,
-  };
-  const plan = planResult.data;
-  const macros = (plan?.macro_targets ?? {}) as Partial<MacroTargets>;
-  return {
-    // The target columns have defaults, so only a finished onboarding marks them as the user's own.
-    profile: row?.onboarding_complete === true ? dailyTargets(profileTargets) : null,
-    plan: plan ? {
-      calories: Number(macros.calories ?? profileTargets.calories),
-      protein: Number(macros.protein ?? profileTargets.protein),
-      carbs: Number(macros.carbs ?? profileTargets.carbs),
-      fat: Number(macros.fat ?? profileTargets.fat),
-      calorieFloor: plan.calorie_floor,
-      calorieCeiling: plan.calorie_ceiling,
-    } : null,
-  };
+export async function loadGoalTargetState(service: SupabaseClient, userId: string): Promise<StoredGoalState> {
+  const { data, error } = await service.rpc("goal_target_state", { p_owner: userId });
+  if (error || !data) throw new Error("Unable to read the stored goal targets.");
+  return data as StoredGoalState;
+}
+
+// The targets a change is measured against. Only a true first write has none: the stored
+// profile targets count as soon as anything was saved, whether or not onboarding finished.
+export function storedGoalTargets(state: StoredGoalState): { plan: GoalTargets | null; profile: GoalTargets; previous: GoalTargets | null } {
+  const profile = dailyTargets({
+    calories: state.profile.calories ?? DEFAULT_TARGETS.calories,
+    protein: state.profile.protein ?? DEFAULT_TARGETS.protein,
+    carbs: state.profile.carbs ?? DEFAULT_TARGETS.carbs,
+    fat: state.profile.fat ?? DEFAULT_TARGETS.fat,
+  });
+  // A plan stored before the limit rule can lack a macro; the profile's value stands in, as it does when the plan is read.
+  const plan = state.plan ? planTargets({
+    ...state.plan, macroTargets: { ...profile, ...state.plan.macroTargets },
+  }) : null;
+  return { plan, profile, previous: plan ?? (state.firstTargetWrite ? null : profile) };
 }
 
 export function goalChangeApprovalReason(scope: GoalChangeScope, previous: GoalTargets | null): string {
@@ -100,31 +107,33 @@ export function goalChangeApprovalReason(scope: GoalChangeScope, previous: GoalT
   return `${GOAL_CHANGE_APPROVAL_PREFIX} (${what}). Before: ${JSON.stringify(previous)}`;
 }
 
-// profiles has no history function, so a confirmed change is two statements.
-// The approval goes first: a record with no change behind it is withdrawn
-// below, while a change with no record could not be detected afterwards.
+export class GoalWriteRefusedError extends Error {
+  constructor(readonly refusal: "changed" | "used") {
+    super(refusal === "changed"
+      ? "Your stored targets changed while this was being saved, so nothing was saved. Review the change and try again."
+      : "This confirmation was already used.");
+    this.name = "GoalWriteRefusedError";
+  }
+}
+
+// FWG01 and FWG02 are raised by the goal write functions of 20261203130000.
+export function goalWriteError(error: { code?: string } | null, fallback: string): Error {
+  if (error?.code === "FWG01") return new GoalWriteRefusedError("changed");
+  if (error?.code === "FWG02") return new GoalWriteRefusedError("used");
+  return new Error(fallback);
+}
+
+export type GoalWrite = { before: StoredGoalState; confirmed: boolean; key?: string };
+
+// One database transaction: the targets, onboarding_complete when asked for, and the
+// history row are written together or not at all.
 export async function saveProfileTargets(
-  supabase: SupabaseClient, userId: string, targets: MacroTargets, approval?: { previous: GoalTargets | null },
+  service: SupabaseClient, userId: string, targets: MacroTargets, reason: string,
+  write: GoalWrite & { completeOnboarding: boolean },
 ): Promise<void> {
-  const eventId = crypto.randomUUID();
-  if (approval) {
-    const before = approval.previous;
-    const { error } = await supabase.from("goal_events").insert({
-      id: eventId, user_id: userId, goal_plan_id: null, event_type: "updated",
-      reason: goalChangeApprovalReason("profile-targets", before),
-      before_jsonb: before
-        ? { calories: before.calories, protein: before.protein, carbs: before.carbs, fat: before.fat }
-        : {},
-      after_jsonb: targets,
-    });
-    if (error) throw new Error("Unable to record the approval for this target change.");
-  }
-  const { data, error } = await supabase.from("profiles").update({
-    calorie_target: targets.calories, protein_target: targets.protein,
-    carbs_target: targets.carbs, fat_target: targets.fat,
-  }).eq("id", userId).select("id").maybeSingle();
-  if (error || !data) {
-    if (approval) await supabase.from("goal_events").delete().eq("id", eventId).eq("user_id", userId);
-    throw new Error("Unable to save the daily targets.");
-  }
+  const { error } = await service.rpc("save_profile_targets_with_history", {
+    p_owner: userId, p_targets: targets, p_before: write.before, p_confirmed: write.confirmed,
+    p_complete_onboarding: write.completeOnboarding, p_reason: reason, p_key: write.key ?? crypto.randomUUID(),
+  });
+  if (error) throw goalWriteError(error, "Unable to save the daily targets.");
 }

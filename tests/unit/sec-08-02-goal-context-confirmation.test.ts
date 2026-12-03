@@ -1,14 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fakeSupabase, goalPlan, onboardedProfile, planRow, putRequest, type Stored } from "./sec-08-02-goal-gate-fixture";
+import {
+  fakeSupabase, goalPlan, goalState, newProfile, onboardedProfile, planInput, planRow, putRequest, type Stored,
+} from "./sec-08-02-goal-gate-fixture";
 
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
+  createServiceClient: vi.fn(),
   persistGoalPlan: vi.fn(),
   persistIntegrationSummary: vi.fn(),
 }));
 
 vi.mock("@/lib/preview-session", () => ({ hasSupabaseConfig: () => true }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
+vi.mock("@/lib/supabase/service", () => ({ createServiceClient: mocks.createServiceClient }));
 vi.mock("@/lib/coach/persistence", () => ({
   persistGoalPlan: mocks.persistGoalPlan,
   persistIntegrationSummary: mocks.persistIntegrationSummary,
@@ -17,7 +21,6 @@ vi.mock("@/lib/coach/persistence", () => ({
 import * as goalContextRoute from "@/app/api/user-state/goal-context/route";
 import { PUT } from "@/app/api/user-state/goal-context/route";
 import { verifyGoalChangeConfirmation } from "@/lib/goal-change-confirmation";
-import { planTargets } from "@/lib/goal-change-impact";
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
 const USER_B = "22222222-2222-4222-8222-222222222222";
@@ -25,6 +28,7 @@ const USER_B = "22222222-2222-4222-8222-222222222222";
 function signIn(userId: string, stored: Stored, options?: Parameters<typeof fakeSupabase>[2]) {
   const session = fakeSupabase(userId, stored, options);
   mocks.createClient.mockResolvedValue(session.client);
+  mocks.createServiceClient.mockReturnValue(session.storage.client);
   return session;
 }
 
@@ -70,6 +74,7 @@ describe("PUT /api/user-state/goal-context asks for confirmation before a high-i
     expect(expiresAt - before).toBeLessThanOrEqual(10 * 60_000 + 1000);
     expect(mocks.persistGoalPlan).not.toHaveBeenCalled();
     expect(session.writes).toEqual([]);
+    expect(session.storage.writes).toEqual([]);
   });
 
   it("refuses a token minted for another user", async () => {
@@ -172,18 +177,20 @@ describe("PUT /api/user-state/goal-context asks for confirmation before a high-i
   });
 
   it("writes a change that is not high-impact with no extra step", async () => {
-    signIn(USER_A, storedPlan());
+    const stored = storedPlan();
+    const session = signIn(USER_A, stored);
     const plan = goalPlan(2250, 165, 225, 72, 1850, 2600);
     const result = await put(USER_A, { goalPlan: plan });
 
     expect(result.status).toBe(200);
     expect(result.body.confirmationRequired).toBeUndefined();
     expect(mocks.persistGoalPlan).toHaveBeenCalledTimes(1);
-    expect(mocks.persistGoalPlan).toHaveBeenCalledWith(expect.anything(), USER_A, plan, "User goal context update", undefined);
+    expect(mocks.persistGoalPlan).toHaveBeenCalledWith(session.storage.client, USER_A, plan, "User goal context update",
+      { before: goalState(stored), confirmed: false, key: undefined });
   });
 
   it("writes the first plan of an account that has none without confirmation", async () => {
-    signIn(USER_A, { profile: { ...onboardedProfile(2000, 150, 250, 65), onboarding_complete: false }, plan: null });
+    signIn(USER_A, { profile: newProfile(), plan: null });
     const result = await put(USER_A, { goalPlan: goalPlan(3200, 200, 380, 100) });
 
     expect(result.status).toBe(200);
@@ -197,6 +204,7 @@ describe("PUT /api/user-state/goal-context asks for confirmation before a high-i
     expect(result.status).toBe(400);
     expect(String(result.body.error)).toContain("add up to the daily calorie target");
     expect(session.from).not.toHaveBeenCalled();
+    expect(session.storage.rpc).not.toHaveBeenCalled();
     expect(mocks.persistGoalPlan).not.toHaveBeenCalled();
   });
 
@@ -222,6 +230,7 @@ describe("PUT /api/user-state/goal-context asks for confirmation before a high-i
     expect(oversized.status).toBe(413);
     expect(chunked.status).toBe(413);
     expect(session.from).not.toHaveBeenCalled();
+    expect(session.storage.rpc).not.toHaveBeenCalled();
     expect(mocks.persistGoalPlan).not.toHaveBeenCalled();
   });
 });
@@ -236,6 +245,7 @@ describe("PUT /api/user-state/goal-context gates profile daily targets the same 
     expect(result.status).toBe(409);
     expect(result.body.confirmationRequired).toBe(true);
     expect(session.writes).toEqual([]);
+    expect(session.storage.writes).toEqual([]);
   });
 
   it("does not accept a goal plan token for a profile target change", async () => {
@@ -246,21 +256,26 @@ describe("PUT /api/user-state/goal-context gates profile daily targets the same 
 
     expect(result.status).toBe(409);
     expect(session.writes).toEqual([]);
+    expect(session.storage.writes).toEqual([]);
   });
 
   it("writes first-run targets and small changes without confirmation", async () => {
-    const firstRun = signIn(USER_A, { profile: { ...onboardedProfile(2000, 150, 250, 65), onboarding_complete: false }, plan: null });
+    const account = { profile: newProfile(), plan: null };
+    const firstRun = signIn(USER_A, account);
     expect((await put(USER_A, { profileTargets: targets })).status).toBe(200);
-    expect(firstRun.writes).toEqual([{
-      table: "profiles", op: "update",
-      payload: { calorie_target: 1700, protein_target: 150, carbs_target: 170, fat_target: 55 },
+    expect(firstRun.storage.writes).toEqual([{
+      rpc: "save_profile_targets_with_history",
+      args: expect.objectContaining({ p_owner: USER_A, p_targets: targets, p_confirmed: false, p_complete_onboarding: false }),
     }]);
+    expect(account.profile).toMatchObject({ calorie_target: 1700, protein_target: 150, carbs_target: 170, fat_target: 55 });
+    expect(firstRun.writes).toEqual([]);
 
     const small = signIn(USER_A, { profile: onboardedProfile(), plan: null });
     const result = await put(USER_A, { profileTargets: { calories: 2150, protein: 165, carbs: 215, fat: 68 } });
     expect(result.status).toBe(200);
     expect(result.body).toMatchObject({ userId: USER_A, profileTargets: { calories: 2150 } });
-    expect(small.writes.map((write) => write.table + ":" + write.op)).toEqual(["profiles:update"]);
+    expect(small.storage.writes.map((call) => call.rpc)).toEqual(["save_profile_targets_with_history"]);
+    expect(small.writes).toEqual([]);
   });
 
   it("rejects targets outside the limits or contradicting their calories with 400 and no database call", async () => {
@@ -276,6 +291,7 @@ describe("PUT /api/user-state/goal-context gates profile daily targets the same 
     expect(String(responses[1].body.error)).toContain("add up to the daily calorie target");
     expect(String(responses[2].body.error)).toContain("fat");
     expect(session.from).not.toHaveBeenCalled();
+    expect(session.storage.rpc).not.toHaveBeenCalled();
   });
 });
 
@@ -288,6 +304,8 @@ describe("PUT /api/user-state/goal-context takes its identity from the shared lo
     expect(session.from).not.toHaveBeenCalled();
     expect(session.client.auth.getClaims).not.toHaveBeenCalled();
     expect(session.writes).toEqual([]);
+    expect(session.storage.rpc).not.toHaveBeenCalled();
+    expect(mocks.createServiceClient).not.toHaveBeenCalled();
     expect(mocks.persistGoalPlan).not.toHaveBeenCalled();
     expect(mocks.persistIntegrationSummary).not.toHaveBeenCalled();
   }
@@ -316,23 +334,27 @@ describe("PUT /api/user-state/goal-context takes its identity from the shared lo
     const asked = await put(USER_A, { goalPlan: drastic, userId: USER_B });
     const bindings = {
       token: asked.body.confirmationToken as string, scope: "goal-plan" as const,
-      current: planTargets(goalPlan(2200) as never), proposed: planTargets(drastic as never),
+      current: goalState(stored)!, proposed: planInput(drastic),
     };
 
     expect(asked.status).toBe(409);
     expect(session.client.auth.getUser).toHaveBeenCalledTimes(1);
     expect(session.client.auth.getClaims).toHaveBeenCalledTimes(1);
-    expect(verifyGoalChangeConfirmation({ ...bindings, userId: USER_A, sessionId: "login-session-1" })).toBe(true);
-    expect(verifyGoalChangeConfirmation({ ...bindings, userId: USER_B, sessionId: "login-session-1" })).toBe(false);
-    expect(verifyGoalChangeConfirmation({ ...bindings, userId: USER_A, sessionId: "login-session-2" })).toBe(false);
-    expect(verifyGoalChangeConfirmation({ ...bindings, userId: USER_A, sessionId: null })).toBe(false);
+    // A token that confirms the change answers with the key its write is stored under.
+    expect(verifyGoalChangeConfirmation({ ...bindings, userId: USER_A, sessionId: "login-session-1" })).toEqual(expect.any(String));
+    expect(verifyGoalChangeConfirmation({ ...bindings, userId: USER_B, sessionId: "login-session-1" })).toBeNull();
+    expect(verifyGoalChangeConfirmation({ ...bindings, userId: USER_A, sessionId: "login-session-2" })).toBeNull();
+    expect(verifyGoalChangeConfirmation({ ...bindings, userId: USER_A, sessionId: null })).toBeNull();
 
     const confirmed = await put(USER_A, { goalPlan: drastic, confirmationToken: bindings.token, userId: USER_B });
     expect(confirmed.status).toBe(200);
     expect(confirmed.body.userId).toBe(USER_A);
     expect(mocks.persistGoalPlan).toHaveBeenCalledTimes(1);
-    expect(mocks.persistGoalPlan.mock.calls[0][0]).toBe(session.client);
+    // The write goes out with the service key; the member's session cannot write goal targets.
+    expect(mocks.persistGoalPlan.mock.calls[0][0]).toBe(session.storage.client);
+    expect(mocks.persistGoalPlan.mock.calls[0][0]).not.toBe(session.client);
     expect(mocks.persistGoalPlan.mock.calls[0][1]).toBe(USER_A);
+    expect(mocks.persistGoalPlan.mock.calls[0][4]).toMatchObject({ before: goalState(stored), confirmed: true });
     expect(String(mocks.persistGoalPlan.mock.calls[0][3])).toContain("User-confirmed high-impact goal change");
   });
 

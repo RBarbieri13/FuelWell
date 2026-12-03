@@ -1,8 +1,10 @@
--- A signed-in client can write goal_plans and profiles straight through the Data API, so the
--- rule the app applies in src/lib/goal-target-policy.ts (macro energy at 4, 4 and 9 kcal per
+-- The rule the app applies in src/lib/goal-target-policy.ts (macro energy at 4, 4 and 9 kcal per
 -- gram may differ from the calorie target by at most 0.7 of the larger of the two) must hold
--- in the database too. Every write below is made as role authenticated on the user's own
--- rows; a rejection counts only when it names the expected constraint.
+-- in the database too. Since 20261203130000 a signed-in member can no longer write these
+-- tables, so each case is written through the server's function (save_goal_with_history or
+-- save_profile_targets_with_history), which is how targets are written now, and straight to the
+-- table as the fixture owner, which shows the rule does not depend on the path. A rejection
+-- counts only when it names the expected constraint.
 begin;
 insert into auth.users(id,email) values ('e5000000-0000-4000-8000-00000000000a','energy-rule@example.invalid');
 insert into public.goal_plans(id,user_id,primary_goal,calorie_floor,calorie_ceiling)
@@ -49,7 +51,6 @@ insert into cases(label,kind,calories,protein,carbs,fat,expected) values
  ('profile without any target','profile',null,null,null,null,'ok'),
  ('profile calories above the limit and contradicting the macros','profile',7001,40,40,20,'profiles_target_limits');
 
-set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"e5000000-0000-4000-8000-00000000000a","role":"authenticated"}', true) \gset
 -- A plan written without macros takes the column default, which satisfies the rule.
 insert into public.goal_plans(user_id,primary_goal,status) values ('e5000000-0000-4000-8000-00000000000a','maintain','paused');
@@ -60,10 +61,18 @@ begin
   for k in select * from cases order by ord loop
     macros := format('jsonb_strip_nulls(jsonb_build_object(''calories'',%L::numeric,''protein'',%L::numeric,''carbs'',%L::numeric,''fat'',%L::numeric))',
       k.calories, k.protein, k.carbs, k.fat);
-    foreach write in array case k.kind when 'plan' then array['insert','update'] else array['update'] end loop
+    -- The profile function takes four whole targets, so a case that leaves one out has no function write.
+    foreach write in array case when k.kind = 'plan' then array['function','insert','update']
+        when num_nulls(k.calories, k.protein, k.carbs, k.fat) = 0 then array['function','update'] else array['update'] end loop
       statement := case
+        when k.kind = 'profile' and write = 'function' then 'select public.save_profile_targets_with_history(auth.uid(), ' || macros
+          || ', public.goal_target_state(auth.uid()), false, false, ''fixture'', gen_random_uuid())'
         when k.kind = 'profile' then format('update public.profiles set calorie_target=%L, protein_target=%L, carbs_target=%L, fat_target=%L where id=auth.uid()',
           k.calories, k.protein, k.carbs, k.fat)
+        when write = 'function' then 'select public.save_goal_with_history(auth.uid(), jsonb_build_object('
+          || '''id'',''e5100000-0000-4000-8000-000000000004'',''primaryGoal'',''maintain'',''goalReason'',''fixture'',''proteinStrategy'',''standard'','
+          || '''trainingPriority'',''general'',''adaptationPolicy'',''conservative'',''status'',''paused'',''calorieFloor'',1200,''calorieCeiling'',7000,'
+          || '''macroTargets'',' || macros || '), public.goal_target_state(auth.uid()), false, ''fixture'', gen_random_uuid())'
         when write = 'insert' then 'insert into public.goal_plans(user_id,primary_goal,status,calorie_floor,calorie_ceiling,macro_targets) '
           || 'values (auth.uid(),''maintain'',''paused'',1200,7000,' || macros || ')'
         else 'update public.goal_plans set macro_targets=' || macros || ' where id=''e5100000-0000-4000-8000-000000000001''' end;
@@ -77,14 +86,21 @@ begin
     end loop;
   end loop;
 end $$;
-reset role;
 do $$
 declare bad text;
 begin
   select string_agg(format('%s (%s): got %s, expected %s', label, write, outcome, expected), E'\n') into bad
     from results where outcome <> expected;
   if bad is not null then raise exception E'goal energy rule differs from the app rule:\n%', bad; end if;
-  if (select count(*) from results) <> 46 then raise exception 'expected 46 writes, ran %', (select count(*) from results); end if;
+  if (select count(*) from results where write <> 'function') <> 46 then raise exception 'expected 46 direct writes, ran %', (select count(*) from results where write <> 'function'); end if;
+  if (select count(*) from results where write = 'function') <> 21 then raise exception 'expected 21 writes through the server functions, ran %', (select count(*) from results where write = 'function'); end if;
+  -- An accepted function write is stored with its history row and a refused one leaves neither.
+  -- One accepted profile call sends the targets already stored, which changes nothing and so writes no row.
+  if (select count(*) from public.goal_events where user_id='e5000000-0000-4000-8000-00000000000a')
+      <> (select count(*) from results where write = 'function' and outcome = 'ok') - 1
+    then raise exception 'history rows do not match the accepted function writes'; end if;
+  if (select macro_targets from public.goal_plans where id='e5100000-0000-4000-8000-000000000004')
+      <> '{"calories":1200,"protein":400,"carbs":555,"fat":20}'::jsonb then raise exception 'the last accepted function write of the plan is not stored'; end if;
   -- Rejected writes left nothing behind, and the last accepted update is what is stored.
   if exists(select from public.goal_plans where user_id='e5000000-0000-4000-8000-00000000000a'
       and (macro_targets->>'calories')::numeric = 1200 and (macro_targets->>'protein')::numeric = 400 and (macro_targets->>'carbs')::numeric = 800)
@@ -111,6 +127,10 @@ grant all on stored_cases, stored_results to authenticated;
 insert into stored_cases(label,expected,statement) values
  ('stored profile: name edit','ok',$q$update public.profiles set display_name='Renamed' where id=auth.uid()$q$),
  ('stored profile: preferences edit','ok',$q$update public.profiles set preferences_jsonb='{"units":"metric"}' where id=auth.uid()$q$),
+ ('stored profile: onboarding completed through save_profile_targets_with_history with the same targets','ok',
+   $q$select public.save_profile_targets_with_history(auth.uid(), '{"calories":1200,"protein":400,"carbs":800,"fat":250}', public.goal_target_state(auth.uid()), false, true, 'fixture', 'e5200000-0000-4000-8000-000000000005')$q$),
+ ('stored profile: save_profile_targets_with_history with one target changed and still contradictory','profiles_target_macro_energy',
+   $q$select public.save_profile_targets_with_history(auth.uid(), '{"calories":1200,"protein":400,"carbs":800,"fat":249}', public.goal_target_state(auth.uid()), false, false, 'fixture', 'e5200000-0000-4000-8000-000000000006')$q$),
  ('stored profile: onboarding flag with the same targets sent again','ok',
    $q$update public.profiles set onboarding_complete=true, calorie_target=1200, protein_target=400, carbs_target=800, fat_target=250 where id=auth.uid()$q$),
  ('stored profile: one target changed and still contradictory','profiles_target_macro_energy',$q$update public.profiles set fat_target=249 where id=auth.uid()$q$),
@@ -122,18 +142,17 @@ insert into stored_cases(label,expected,statement) values
  ('stored plan: status edit with the same macros sent again','ok',
    $q$update public.goal_plans set status='paused', macro_targets='{"fat":20,"carbs":40,"protein":40,"calories":7000}' where id='e5100000-0000-4000-8000-000000000002'$q$),
  ('stored plan: saved through save_goal_with_history with the same macros','ok',
-   $q$select public.save_goal_with_history(auth.uid(), '{"id":"e5100000-0000-4000-8000-000000000002","primaryGoal":"maintain","goalReason":"saved","proteinStrategy":"standard","trainingPriority":"general","calorieFloor":1200,"calorieCeiling":7000,"macroTargets":{"calories":7000,"protein":40,"carbs":40,"fat":20},"adaptationPolicy":"conservative","status":"active"}', 'fixture', 'e5200000-0000-4000-8000-000000000001')$q$),
+   $q$select public.save_goal_with_history(auth.uid(), '{"id":"e5100000-0000-4000-8000-000000000002","primaryGoal":"maintain","goalReason":"saved","proteinStrategy":"standard","trainingPriority":"general","calorieFloor":1200,"calorieCeiling":7000,"macroTargets":{"calories":7000,"protein":40,"carbs":40,"fat":20},"adaptationPolicy":"conservative","status":"active"}', public.goal_target_state(auth.uid()), false, 'fixture', 'e5200000-0000-4000-8000-000000000001')$q$),
  ('stored plan: one macro changed and still contradictory','goal_plans_target_macro_energy',
    $q$update public.goal_plans set macro_targets='{"calories":7000,"protein":41,"carbs":40,"fat":20}' where id='e5100000-0000-4000-8000-000000000002'$q$),
  ('stored plan: save_goal_with_history with changed, contradictory macros','goal_plans_target_macro_energy',
-   $q$select public.save_goal_with_history(auth.uid(), '{"id":"e5100000-0000-4000-8000-000000000002","primaryGoal":"maintain","goalReason":"saved","proteinStrategy":"standard","trainingPriority":"general","calorieFloor":1200,"calorieCeiling":7000,"macroTargets":{"calories":6900,"protein":40,"carbs":40,"fat":20},"adaptationPolicy":"conservative","status":"active"}', 'fixture', 'e5200000-0000-4000-8000-000000000002')$q$),
+   $q$select public.save_goal_with_history(auth.uid(), '{"id":"e5100000-0000-4000-8000-000000000002","primaryGoal":"maintain","goalReason":"saved","proteinStrategy":"standard","trainingPriority":"general","calorieFloor":1200,"calorieCeiling":7000,"macroTargets":{"calories":6900,"protein":40,"carbs":40,"fat":20},"adaptationPolicy":"conservative","status":"active"}', public.goal_target_state(auth.uid()), false, 'fixture', 'e5200000-0000-4000-8000-000000000002')$q$),
  ('stored plan: save_goal_with_history with corrected macros','ok',
-   $q$select public.save_goal_with_history(auth.uid(), '{"id":"e5100000-0000-4000-8000-000000000002","primaryGoal":"maintain","goalReason":"corrected","proteinStrategy":"standard","trainingPriority":"general","calorieFloor":1200,"calorieCeiling":7000,"macroTargets":{"calories":2000,"protein":150,"carbs":250,"fat":65},"adaptationPolicy":"conservative","status":"active"}', 'fixture', 'e5200000-0000-4000-8000-000000000003')$q$),
+   $q$select public.save_goal_with_history(auth.uid(), '{"id":"e5100000-0000-4000-8000-000000000002","primaryGoal":"maintain","goalReason":"corrected","proteinStrategy":"standard","trainingPriority":"general","calorieFloor":1200,"calorieCeiling":7000,"macroTargets":{"calories":2000,"protein":150,"carbs":250,"fat":65},"adaptationPolicy":"conservative","status":"active"}', public.goal_target_state(auth.uid()), false, 'fixture', 'e5200000-0000-4000-8000-000000000003')$q$),
  ('corrected plan: contradictory macros again','goal_plans_target_macro_energy',
    $q$update public.goal_plans set macro_targets='{"calories":7000,"protein":40,"carbs":40,"fat":20}' where id='e5100000-0000-4000-8000-000000000002'$q$),
  ('new plan saved through save_goal_with_history with contradictory macros','goal_plans_target_macro_energy',
-   $q$select public.save_goal_with_history(auth.uid(), '{"id":"e5100000-0000-4000-8000-000000000003","primaryGoal":"maintain","goalReason":"new","proteinStrategy":"standard","trainingPriority":"general","calorieFloor":1200,"calorieCeiling":7000,"macroTargets":{"calories":7000,"protein":40,"carbs":40,"fat":20},"adaptationPolicy":"conservative","status":"paused"}', 'fixture', 'e5200000-0000-4000-8000-000000000004')$q$);
-set local role authenticated;
+   $q$select public.save_goal_with_history(auth.uid(), '{"id":"e5100000-0000-4000-8000-000000000003","primaryGoal":"maintain","goalReason":"new","proteinStrategy":"standard","trainingPriority":"general","calorieFloor":1200,"calorieCeiling":7000,"macroTargets":{"calories":7000,"protein":40,"carbs":40,"fat":20},"adaptationPolicy":"conservative","status":"paused"}', public.goal_target_state(auth.uid()), false, 'fixture', 'e5200000-0000-4000-8000-000000000004')$q$);
 select set_config('request.jwt.claims', '{"sub":"e5000000-0000-4000-8000-00000000000b","role":"authenticated"}', true) \gset
 do $$
 declare
@@ -149,14 +168,17 @@ begin
     insert into stored_results values (k.label, outcome, k.expected);
   end loop;
 end $$;
-reset role;
 do $$
 declare bad text; outcome text;
 begin
   select string_agg(format('%s: got %s, expected %s', label, s.outcome, expected), E'\n') into bad
     from stored_results s where s.outcome <> expected;
   if bad is not null then raise exception E'a row stored before the energy rule is handled wrongly:\n%', bad; end if;
-  if (select count(*) from stored_results) <> 15 then raise exception 'expected 15 stored-row writes, ran %', (select count(*) from stored_results); end if;
+  if (select count(*) from stored_results) <> 17 then raise exception 'expected 17 stored-row writes, ran %', (select count(*) from stored_results); end if;
+  -- The function write that completed onboarding on the stored contradictory targets left its history row.
+  if not exists(select from public.goal_events where id='e5200000-0000-4000-8000-000000000005'
+      and after_jsonb = '{"calories":1200,"protein":400,"carbs":800,"fat":250,"onboardingComplete":true}'::jsonb)
+    then raise exception 'completing onboarding on stored targets left no history row'; end if;
   if (select row(display_name,preferences_jsonb,onboarding_complete,calorie_target,protein_target,carbs_target,fat_target)
         from public.profiles where id='e5000000-0000-4000-8000-00000000000b')
       is distinct from row('Renamed'::text,'{"units":"metric"}'::jsonb,true,2000,150,250,65)
