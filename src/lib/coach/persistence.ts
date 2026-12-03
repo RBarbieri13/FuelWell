@@ -1,5 +1,5 @@
 import { actionId } from "./action-id";
-import { goalPlanSchema } from "@/lib/goal-target-policy";
+import { goalPlanWriteSchema } from "@/lib/goal-target-policy";
 import { createCoachServiceClient } from "./service-client";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Buffer } from "buffer";
@@ -322,7 +322,7 @@ export async function persistGoalPlan(
   supabase: SupabaseClient, userId: string, plan: GoalPlan, reason: string, key: string = crypto.randomUUID(),
 ): Promise<GoalPlan> {
   const { data, error } = await supabase.rpc("save_goal_with_history", {
-    p_owner: userId, p_goal: goalPlanSchema.parse(plan), p_reason: reason, p_key: key,
+    p_owner: userId, p_goal: goalPlanWriteSchema.parse(plan), p_reason: reason, p_key: key,
   });
   if (error || !data) throw new Error("Unable to save the goal and its history.");
   return { ...plan, id: data };
