@@ -22,8 +22,30 @@ function logSanitized(event: string, failure: CoachActionFailure): void {
   });
 }
 
+/**
+ * A confirm card that was already used, or that no longer matches the saved data.
+ * Both are answers for the member, so neither is logged as a failed commit.
+ */
+export class CoachConfirmationOutcome extends Error {
+  readonly name = "CoachConfirmationOutcome";
+  constructor(readonly outcome: "used" | "stale", message: string) {
+    super(message);
+  }
+}
+
+// Matched by name so it holds across separately loaded copies of this module.
+export function confirmationOutcome(error: unknown): "used" | "stale" | null {
+  return error instanceof Error && error.name === "CoachConfirmationOutcome"
+    ? (error as CoachConfirmationOutcome).outcome : null;
+}
+
 export function logCoachActionFailure(failure: CoachActionFailure): void {
   logSanitized("coach action commit failed", failure);
+}
+
+/** The audit row that must precede a commit could not be written, so nothing was committed. */
+export function logCoachAuditFailure(failure: CoachActionFailure): void {
+  logSanitized("coach action audit failed", failure);
 }
 
 /** The action itself was saved by an earlier attempt; only its replay trace row is missing. */

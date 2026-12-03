@@ -54,7 +54,9 @@ import { parseDirectMealLog } from "@/lib/coach/direct-meal-log";
 import { parseDirectWorkoutLog } from "@/lib/coach/direct-workout-log";
 import { enforceVoice, redactPii } from "@/lib/coach/voice-filter";
 import { writeAudit } from "@/lib/coach/audit";
-import { logCoachActionFailure, logCoachReplayAuditFailure } from "@/lib/coach/action-failure";
+import {
+  confirmationOutcome, logCoachActionFailure, logCoachAuditFailure, logCoachReplayAuditFailure,
+} from "@/lib/coach/action-failure";
 import { actionId } from "@/lib/coach/action-id";
 import { normalizeGroceryInput } from "@/lib/grocery-normalization";
 import {
@@ -570,7 +572,7 @@ export async function POST(request: Request) {
       };
 
       const failCommit = (tool: string, error: unknown): never => {
-        logCoachActionFailure({ traceId, attemptId: correlationId, tool, error });
+        if (!confirmationOutcome(error)) logCoachActionFailure({ traceId, attemptId: correlationId, tool, error });
         throw error;
       };
 
@@ -600,7 +602,12 @@ export async function POST(request: Request) {
               failCommit(def.name, error);
             }
           } else if (tx && revision && (mutations.length || (tx.workout && !asRecord(result.modelResult).error))) {
-            await audit(def.name, { source }, "mutation-requested");
+            try {
+              await audit(def.name, { source }, "mutation-requested");
+            } catch (error) {
+              logCoachAuditFailure({ traceId, attemptId: correlationId, tool: def.name, error });
+              throw error;
+            }
             try {
               result = await commitCoachTool(tx, revision, timeZone, traceId, result, context, mutations.length ? draft.goalContext : undefined);
             } catch (error) {
@@ -753,7 +760,11 @@ export async function POST(request: Request) {
                 };
                 await checkCoachConfirmationUnused(approval);
                 if (cancel) {
-                  await commitCoachConfirmation(approval, null, snapshot, snapshot);
+                  try {
+                    await commitCoachConfirmation(approval, null, snapshot, snapshot);
+                  } catch (error) {
+                    failCommit(def.name, error);
+                  }
                   emit({ type: "text_delta", text: "Cancelled. Your saved data is unchanged." });
                   emit({ type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "deterministic-tool-action" }, conversationId: conversationId ?? undefined });
                   return;
@@ -768,7 +779,7 @@ export async function POST(request: Request) {
               emit({ type: "text_delta", text: assistantText });
             } catch (error) {
               if (assistantText.length === 0) {
-                assistantText = error instanceof Error && error.message === "That confirmation was already used."
+                assistantText = confirmationOutcome(error) === "used" && error instanceof Error
                   ? error.message
                   : "I couldn't apply that action. Refresh your data and try again.";
                 emit({ type: "text_delta", text: assistantText });

@@ -28,10 +28,14 @@ vi.mock("@/lib/coach/atomic-confirmation", () => ({
   saveCoachGroceryChange: vi.fn(async (...args) => mocks.persistCoachMutations(...args)),
   readCoachUndo: vi.fn(async () => null),
   checkCoachConfirmationUnused: vi.fn(async (action) => {
-    if (mocks.consumedConfirmationNonces.has(action.nonceHash)) throw new Error("That confirmation was already used.");
+    if (mocks.consumedConfirmationNonces.has(action.nonceHash)) {
+      throw new (await import("@/lib/coach/action-failure")).CoachConfirmationOutcome("used", "That confirmation was already used.");
+    }
   }),
   commitCoachConfirmation: vi.fn(async (action, mutation, snapshot) => {
-    if (mocks.consumedConfirmationNonces.has(action.nonceHash)) throw new Error("That confirmation was already used.");
+    if (mocks.consumedConfirmationNonces.has(action.nonceHash)) {
+      throw new (await import("@/lib/coach/action-failure")).CoachConfirmationOutcome("used", "That confirmation was already used.");
+    }
     mocks.consumedConfirmationNonces.add(action.nonceHash);
     if (mutation) mocks.persistCoachMutations(null, action.userId, [mutation], snapshot.goalContext);
   }),
@@ -218,6 +222,72 @@ describe("OPS-03.02 a failed action commit leaves a sanitized server record", ()
     expect(record).toMatchObject({ tool: "delete_meal", errorClass: "Error" });
     expect(JSON.stringify(log.mock.calls)).not.toContain("SECRET detail");
   });
+
+  async function confirmDelete(options: { mode?: "cancel"; reject: unknown; key?: string }) {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const run = vi.fn(async () => ({ modelResult: {}, persisted: true, mutations: [{ kind: "remove_meal", mealId: "meal-1" }] }));
+    mocks.getTool.mockReturnValue({
+      name: "delete_meal", destructive: true, schema: z.object({}),
+      confirmationTarget: () => ({ state: "meal-1", label: "Delete lunch?" }), run,
+    });
+    const { commitCoachConfirmation } = await import("@/lib/coach/atomic-confirmation");
+    vi.mocked(commitCoachConfirmation).mockRejectedValueOnce(options.reject);
+    const { issueCoachConfirmationToken } = await import("@/lib/coach/confirmation");
+    const token = issueCoachConfirmationToken({
+      sessionId: "session-first", userId: "user-1", conversationId: "conversation-1", toolName: "delete_meal", input: {},
+      target: { date: new Date().toISOString().slice(0, 10), state: "meal-1", revision: "revision-1" },
+      env: { ANTHROPIC_API_KEY: "test-confirm-secret" },
+    });
+    const { POST } = await import("@/app/api/coach/turn/route");
+    const text = await (await POST(new Request("https://fuelwell.test/api/coach/turn", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json", "x-fuelwell-expected-owner": "user-1",
+        ...(options.key ? { "idempotency-key": options.key } : {}),
+      },
+      body: JSON.stringify({
+        conversationId: "conversation-1", messages: [{ role: "user", content: "PRIVATE MESSAGE yes" }],
+        confirmedTool: { name: "delete_meal", input: {}, token, mode: options.mode },
+      }),
+    }))).text();
+    return { text, failures: log.mock.calls.filter(([message]) => message === "coach action commit failed"), logged: JSON.stringify(log.mock.calls) };
+  }
+
+  it("keeps the SQLSTATE of a failed confirmation commit in the record", async () => {
+    const reject = Object.assign(new Error("Could not commit this change. Refresh Coach and check the saved data."), { code: "23514" });
+    const { failures, logged } = await confirmDelete({ reject, key: RAW_KEY });
+
+    expect(failures).toHaveLength(1);
+    expect(failures[0][1]).toEqual({
+      traceId: expect.stringMatching(UUID), attemptId: expect.stringMatching(UUID), tool: "delete_meal", errorClass: "sqlstate_23514",
+    });
+    for (const secret of ["PRIVATE MESSAGE", RAW_KEY, "Could not commit", "user-1"]) expect(logged).not.toContain(secret);
+  });
+
+  it.each([
+    ["used", "That confirmation was already used."],
+    ["stale", "The action changed or expired. Request a fresh card."],
+  ] as const)("does not record a card that was %s as a failed commit", async (outcome, message) => {
+    const { CoachConfirmationOutcome } = await import("@/lib/coach/action-failure");
+    const { text, failures } = await confirmDelete({ reject: new CoachConfirmationOutcome(outcome, message) });
+
+    expect(failures).toEqual([]);
+    expect(text).not.toContain("Done.");
+    expect(mocks.persistCoachMutations).not.toHaveBeenCalled();
+  });
+
+  it("records a failed cancel commit with the action's trace id", async () => {
+    const reject = Object.assign(new Error("rpc down with SECRET detail"), { code: "57014" });
+    const { text, failures, logged } = await confirmDelete({ mode: "cancel", reject, key: RAW_KEY });
+
+    expect(text).not.toContain("Cancelled");
+    expect(failures).toHaveLength(1);
+    expect(failures[0][1]).toEqual({
+      traceId: expect.stringMatching(UUID), attemptId: expect.stringMatching(UUID), tool: "delete_meal", errorClass: "sqlstate_57014",
+    });
+    expect(failures[0][1].traceId).not.toBe(failures[0][1].attemptId);
+    for (const secret of ["SECRET detail", "PRIVATE MESSAGE", RAW_KEY, "user-1"]) expect(logged).not.toContain(secret);
+  });
 });
 
 describe("OPS-03.05 retries of one idempotency key share a trace id", () => {
@@ -334,10 +404,22 @@ describe("OPS-03.05 an audit failure changes the outcome only when nothing was s
   });
 
   it("a first commit whose audit row fails saves nothing and reports the failure", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
     stubGroceryTool();
     failAuditRow("mutation-requested");
     const { POST } = await import("@/app/api/coach/turn/route");
     const text = await (await POST(submit(RAW_KEY))).text();
+
+    const records = log.mock.calls.filter(([message]) => message === "coach action audit failed");
+    expect(records).toHaveLength(1);
+    expect(records[0][1]).toEqual({
+      traceId: expect.stringMatching(UUID), attemptId: expect.stringMatching(UUID), tool: "add_grocery_item", errorClass: "Error",
+    });
+    expect(records[0][1].traceId).not.toBe(records[0][1].attemptId);
+    const logged = JSON.stringify(log.mock.calls);
+    for (const secret of ["SECRET OATS", "PRIVATE MESSAGE", RAW_KEY, "audit insert failed", "user-1"]) {
+      expect(logged).not.toContain(secret);
+    }
 
     expect(text).toContain("couldn't apply");
     expect(text).not.toContain("Done. I added");

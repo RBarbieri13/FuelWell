@@ -31,10 +31,14 @@ vi.mock("@/lib/coach/atomic-confirmation", () => ({
   saveCoachGroceryChange: vi.fn(async (...args) => mocks.persistCoachMutations(...args)),
   readCoachUndo: vi.fn(async () => null),
   checkCoachConfirmationUnused: vi.fn(async (action) => {
-    if (mocks.consumedConfirmationNonces.has(action.nonceHash)) throw new Error("That confirmation was already used.");
+    if (mocks.consumedConfirmationNonces.has(action.nonceHash)) {
+      throw new (await import("@/lib/coach/action-failure")).CoachConfirmationOutcome("used", "That confirmation was already used.");
+    }
   }),
   commitCoachConfirmation: vi.fn(async (action, mutation, snapshot) => {
-    if (mocks.consumedConfirmationNonces.has(action.nonceHash)) throw new Error("That confirmation was already used.");
+    if (mocks.consumedConfirmationNonces.has(action.nonceHash)) {
+      throw new (await import("@/lib/coach/action-failure")).CoachConfirmationOutcome("used", "That confirmation was already used.");
+    }
     mocks.consumedConfirmationNonces.add(action.nonceHash);
     if (mutation) mocks.persistCoachMutations(null, action.userId, [mutation], snapshot.goalContext);
   }),

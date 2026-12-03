@@ -315,7 +315,7 @@ export async function insertSupabaseAudit(
     args_jsonb: row.args ?? {},
     result_summary: row.resultSummary,
   });
-  if (error) throw new Error("Unable to record Coach activity.");
+  if (error) throw Object.assign(new Error("Unable to record Coach activity."), { code: error.code });
 }
 
 export async function persistGoalPlan(
