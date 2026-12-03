@@ -189,6 +189,57 @@ describe("authenticated user-state routes", () => {
     expect(mocks.persistGoalPlan).not.toHaveBeenCalled();
   });
 
+  it("writes a goal through the session's own client and user id", async () => {
+    const client = supabaseFor("session-user");
+    mocks.createClient.mockResolvedValue(client);
+    const goalPlan = { ...buildDefaultGoalPlan({ goal: "maintain" }), id: "goal-1" };
+    const response = await putGoalContext(jsonRequest({ goalPlan, expectedUserId: "session-user" }));
+
+    expect(response.status).toBe(200);
+    expect(client.auth.getUser).toHaveBeenCalledTimes(1);
+    expect(mocks.persistGoalPlan).toHaveBeenCalledTimes(1);
+    expect(mocks.persistGoalPlan.mock.calls[0][0]).toBe(client);
+    expect(mocks.persistGoalPlan.mock.calls[0][1]).toBe("session-user");
+  });
+
+  it("rejects a signed-out goal write with 401 before any read or write", async () => {
+    const client = { ...supabaseFor(null), from: vi.fn() };
+    mocks.createClient.mockResolvedValue(client);
+    const goalPlan = { ...buildDefaultGoalPlan({ goal: "maintain" }), id: "goal-1" };
+    const response = await putGoalContext(jsonRequest({ goalPlan, expectedUserId: "session-user" }));
+
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toEqual({ error: "Sign in to save goal context." });
+    expect(client.from).not.toHaveBeenCalled();
+    expect(mocks.persistGoalPlan).not.toHaveBeenCalled();
+    expect(mocks.persistIntegrationSummary).not.toHaveBeenCalled();
+  });
+
+  it("answers a goal write with the shared 503 when identity is unavailable, before any read or write", async () => {
+    const goalPlan = { ...buildDefaultGoalPlan({ goal: "maintain" }), id: "goal-1" };
+    const outage = { name: "AuthRetryableFetchError", status: 503 };
+    const lookups = [
+      vi.fn(async () => ({ data: { user: null }, error: outage })),
+      vi.fn(async () => { throw new TypeError("fetch failed"); }),
+    ];
+    for (const getUser of lookups) {
+      const client = { auth: { getUser }, from: vi.fn() };
+      mocks.createClient.mockResolvedValue(client);
+      for (const body of [{ goalPlan }, { integrationSummary: { provider: "garmin", status: "connected", date: "2026-12-03", sourceLabel: "Garmin Connect" } }]) {
+        const response = await putGoalContext(jsonRequest({ ...body, expectedUserId: "session-user" }));
+
+        expect(response.status).toBe(503);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        await expect(response.json()).resolves.toEqual({
+          error: "Account identity is unavailable right now. Try again shortly.",
+        });
+      }
+      expect(client.from).not.toHaveBeenCalled();
+    }
+    expect(mocks.persistGoalPlan).not.toHaveBeenCalled();
+    expect(mocks.persistIntegrationSummary).not.toHaveBeenCalled();
+  });
+
   it("rejects every signed-out write before a repository mutation", async () => {
     mocks.createClient.mockResolvedValue(supabaseFor(null));
     const response = await putOnboarding(jsonRequest({ draft: { step: 1, data: {} } }));

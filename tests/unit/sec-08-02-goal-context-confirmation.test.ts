@@ -14,7 +14,10 @@ vi.mock("@/lib/coach/persistence", () => ({
   persistIntegrationSummary: mocks.persistIntegrationSummary,
 }));
 
+import * as goalContextRoute from "@/app/api/user-state/goal-context/route";
 import { PUT } from "@/app/api/user-state/goal-context/route";
+import { verifyGoalChangeConfirmation } from "@/lib/goal-change-confirmation";
+import { planTargets } from "@/lib/goal-change-impact";
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
 const USER_B = "22222222-2222-4222-8222-222222222222";
@@ -273,5 +276,117 @@ describe("PUT /api/user-state/goal-context gates profile daily targets the same 
     expect(String(responses[1].body.error)).toContain("add up to the daily calorie target");
     expect(String(responses[2].body.error)).toContain("fat");
     expect(session.from).not.toHaveBeenCalled();
+  });
+});
+
+describe("PUT /api/user-state/goal-context takes its identity from the shared lookup (DAT-09.01)", () => {
+  const IDENTITY_UNAVAILABLE = { error: "Account identity is unavailable right now. Try again shortly." };
+  const targets = { calories: 1700, protein: 150, carbs: 170, fat: 55 };
+  const summary = { provider: "garmin", status: "connected", date: "2026-12-03", sourceLabel: "Garmin Connect" };
+
+  function expectNothingTouched(session: ReturnType<typeof signIn>) {
+    expect(session.from).not.toHaveBeenCalled();
+    expect(session.client.auth.getClaims).not.toHaveBeenCalled();
+    expect(session.writes).toEqual([]);
+    expect(mocks.persistGoalPlan).not.toHaveBeenCalled();
+    expect(mocks.persistIntegrationSummary).not.toHaveBeenCalled();
+  }
+
+  const outages: Array<[string, (session: ReturnType<typeof signIn>) => void]> = [
+    ["the auth server cannot be reached", (session) => {
+      session.client.auth.getUser.mockResolvedValue(
+        { data: { user: null }, error: { name: "AuthRetryableFetchError", status: 503 } } as never,
+      );
+    }],
+    ["the lookup throws", (session) => {
+      session.client.auth.getUser.mockRejectedValue(new TypeError("fetch failed"));
+    }],
+    ["the session client cannot be built", () => {
+      mocks.createClient.mockRejectedValue(new Error("cookies unavailable"));
+    }],
+  ];
+
+  it("exposes PUT only, so there is no read to answer for a signed-out or unavailable identity", () => {
+    expect(Object.keys(goalContextRoute)).toEqual(["PUT"]);
+  });
+
+  it("binds the token to the session's user and login session, whatever the request names", async () => {
+    const stored = storedPlan();
+    const session = signIn(USER_A, stored);
+    const asked = await put(USER_A, { goalPlan: drastic, userId: USER_B });
+    const bindings = {
+      token: asked.body.confirmationToken as string, scope: "goal-plan" as const,
+      current: planTargets(goalPlan(2200) as never), proposed: planTargets(drastic as never),
+    };
+
+    expect(asked.status).toBe(409);
+    expect(session.client.auth.getUser).toHaveBeenCalledTimes(1);
+    expect(session.client.auth.getClaims).toHaveBeenCalledTimes(1);
+    expect(verifyGoalChangeConfirmation({ ...bindings, userId: USER_A, sessionId: "login-session-1" })).toBe(true);
+    expect(verifyGoalChangeConfirmation({ ...bindings, userId: USER_B, sessionId: "login-session-1" })).toBe(false);
+    expect(verifyGoalChangeConfirmation({ ...bindings, userId: USER_A, sessionId: "login-session-2" })).toBe(false);
+    expect(verifyGoalChangeConfirmation({ ...bindings, userId: USER_A, sessionId: null })).toBe(false);
+
+    const confirmed = await put(USER_A, { goalPlan: drastic, confirmationToken: bindings.token, userId: USER_B });
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.userId).toBe(USER_A);
+    expect(mocks.persistGoalPlan).toHaveBeenCalledTimes(1);
+    expect(mocks.persistGoalPlan.mock.calls[0][0]).toBe(session.client);
+    expect(mocks.persistGoalPlan.mock.calls[0][1]).toBe(USER_A);
+    expect(String(mocks.persistGoalPlan.mock.calls[0][3])).toContain("User-confirmed high-impact goal change");
+  });
+
+  it.each([
+    ["no session", { data: { user: null } }],
+    ["a session the auth server has ruled missing", { data: { user: null }, error: { name: "AuthSessionMissingError" } }],
+    ["a token the auth server rejects", { data: { user: null }, error: { name: "AuthApiError", status: 403 } }],
+  ])("keeps the 401 for %s and touches nothing", async (_name, lookup) => {
+    const token = await tokenFor(USER_A, storedPlan());
+    vi.clearAllMocks();
+    const session = signIn(USER_A, storedPlan());
+    session.client.auth.getUser.mockResolvedValue(lookup as never);
+
+    for (const body of [
+      { goalPlan: drastic }, { goalPlan: drastic, confirmationToken: token },
+      { profileTargets: targets }, { integrationSummary: summary },
+    ]) {
+      const result = await put(USER_A, body);
+      expect(result.status).toBe(401);
+      expect(result.body).toEqual({ error: "Sign in to save goal context." });
+    }
+    expectNothingTouched(session);
+  });
+
+  it.each(outages)("answers the shared 503 when %s, with no token and no read or write", async (_name, breakLookup) => {
+    const session = signIn(USER_A, storedPlan());
+    breakLookup(session);
+
+    for (const body of [{ goalPlan: drastic }, { profileTargets: targets }, { integrationSummary: summary }]) {
+      const response = await PUT(putRequest({ expectedUserId: USER_A, ...body }));
+      expect(response.status).toBe(503);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.get("retry-after")).toBe("5");
+      expect(await response.json()).toEqual(IDENTITY_UNAVAILABLE);
+    }
+    expectNothingTouched(session);
+  });
+
+  it.each(outages)("does not spend a valid token when %s", async (_name, breakLookup) => {
+    const stored = storedPlan();
+    const token = await tokenFor(USER_A, stored);
+    vi.clearAllMocks();
+    const session = signIn(USER_A, stored);
+    breakLookup(session);
+
+    const result = await put(USER_A, { goalPlan: drastic, confirmationToken: token });
+    expect(result.status).toBe(503);
+    expect(result.body).toEqual(IDENTITY_UNAVAILABLE);
+    expectNothingTouched(session);
+
+    // The same token still confirms the change once identity is back.
+    signIn(USER_A, stored);
+    mocks.persistGoalPlan.mockImplementation(async (_client, _userId, plan) => plan);
+    expect((await put(USER_A, { goalPlan: drastic, confirmationToken: token })).status).toBe(200);
+    expect(mocks.persistGoalPlan).toHaveBeenCalledTimes(1);
   });
 });
