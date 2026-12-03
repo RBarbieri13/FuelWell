@@ -20,6 +20,10 @@ describe("MKT-03 launch and campaign copy", () => {
     expect(LAUNCH_STATUS_LINE).not.toMatch(/fall 2026/i);
   });
 
+  it("makes no availability claim that the Founders 100 count could falsify", () => {
+    expect(LAUNCH_STATUS_LINE).not.toMatch(/\bspots?\b|\bopen\b|available|remaining|left|lock in|\bnow\b|only \d+/i);
+  });
+
   it("renders the shared lines in the home page and the welcome email", () => {
     const home = readFileSync(join(marketingRoot, "page.tsx"), "utf8");
     expect(home).toContain("{LAUNCH_STATUS_LINE}");

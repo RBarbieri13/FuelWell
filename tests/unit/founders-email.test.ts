@@ -28,7 +28,7 @@ describe("Founders welcome email", () => {
     expect({ LAUNCH_STATUS_LINE, FOUNDERS_ACCESS_NOTICE }).toMatchInlineSnapshot(`
       {
         "FOUNDERS_ACCESS_NOTICE": "We’ll email you when Founders 100 access opens.",
-        "LAUNCH_STATUS_LINE": "Founders 100 spots are open — lock in your spot now",
+        "LAUNCH_STATUS_LINE": "Pre-launch — sign up to hear when access opens",
       }
     `);
   });
