@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { GOAL_ENERGY_TOLERANCE, macroEnergy } from "@/lib/goal-target-policy";
 
 // The database repeats the goal energy rule that src/lib/goal-target-policy.ts applies to
 // a goal plan. This reads the numbers back out of the migration so the two cannot drift
@@ -14,6 +15,12 @@ const checks = [...executed.matchAll(/ADD CONSTRAINT (\w+) CHECK \(([\s\S]*?)\) 
 }));
 const factors = (body: string, operand: RegExp) =>
   [...body.matchAll(new RegExp(`${operand.source}::numeric \\* (\\d+(?:\\.\\d+)?)`, "g"))].map((match) => Number(match[1]));
+// The app's kcal per gram, read from the function the app rule uses.
+const appFactor = {
+  protein: macroEnergy({ protein: 1, carbs: 0, fat: 0 }),
+  carbs: macroEnergy({ protein: 0, carbs: 1, fat: 0 }),
+  fat: macroEnergy({ protein: 0, carbs: 0, fat: 1 }),
+};
 
 describe("goal energy rule in the database matches the app rule", () => {
   it("adds one unvalidated check on each table that stores goal targets", () => {
@@ -23,12 +30,11 @@ describe("goal energy rule in the database matches the app rule", () => {
   it("uses the app's tolerance", () => {
     for (const { body } of checks) {
       const tolerance = [...body.matchAll(/<=\s*(\d+(?:\.\d+)?)\s*\*\s*greatest\(/g)].map((match) => Number(match[1]));
-      // The orchestrator will tie this literal to GOAL_ENERGY_TOLERANCE from
-      // src/lib/goal-target-policy.ts after the branches merge; the constant does not
-      // exist on this branch, so it cannot be imported here.
       expect(tolerance).toEqual([0.7]);
+      expect(tolerance).toEqual([GOAL_ENERGY_TOLERANCE]);
       // No other fractional number can change the comparison.
       expect(body.match(/\d+\.\d+/g)).toEqual(["0.7"]);
+      expect(body.match(/\d+\.\d+/g)).toEqual([String(GOAL_ENERGY_TOLERANCE)]);
     }
   });
 
@@ -40,11 +46,23 @@ describe("goal energy rule in the database matches the app rule", () => {
     expect(factors(profiles.body, /protein_target/)).toEqual([4, 4]);
     expect(factors(profiles.body, /carbs_target/)).toEqual([4, 4]);
     expect(factors(profiles.body, /fat_target/)).toEqual([9, 9]);
+    expect(appFactor).toEqual({ protein: 4, carbs: 4, fat: 9 });
+    const columns: Array<[string, Record<keyof typeof appFactor, RegExp>]> = [
+      [plans.body, { protein: /\(macro_targets->>'protein'\)/, carbs: /\(macro_targets->>'carbs'\)/, fat: /\(macro_targets->>'fat'\)/ }],
+      [profiles.body, { protein: /protein_target/, carbs: /carbs_target/, fat: /fat_target/ }],
+    ];
+    for (const [body, operands] of columns) {
+      for (const macro of ["protein", "carbs", "fat"] as const) {
+        expect(factors(body, operands[macro])).toEqual([appFactor[macro], appFactor[macro]]);
+      }
+    }
   });
 
   it("compares the absolute gap with the tolerance times the larger of energy and calories", () => {
     for (const { body } of checks) {
       expect(body.replace(/\s+/g, " ")).toMatch(/abs\(.+ - .*calorie.*\) <= 0\.7 \* greatest\(.+, .*calorie.*\)/);
+      const tolerance = String(GOAL_ENERGY_TOLERANCE).replace(".", "\\.");
+      expect(body.replace(/\s+/g, " ")).toMatch(new RegExp(`abs\\(.+ - .*calorie.*\\) <= ${tolerance} \\* greatest\\(.+, .*calorie.*\\)`));
     }
   });
 });
