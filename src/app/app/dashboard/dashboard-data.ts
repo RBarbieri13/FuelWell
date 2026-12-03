@@ -43,14 +43,48 @@ export function resolveDashboardInputs<Profile extends ProfileTargets>(
   };
 }
 
+// Garmin is optional, so its read error is reported to onError and handed to
+// the strict loader as no row; a reply that is any error would blank Today.
+function optionalGarmin(supabase: SupabaseClient, onError: () => void): SupabaseClient {
+  const quiet = <T extends object>(target: T): T => new Proxy(target, {
+    get(object, key) {
+      const value = Reflect.get(object, key);
+      if (typeof value !== "function") return value;
+      if (key === "then") {
+        return (resolve: (result: unknown) => unknown, reject: (reason: unknown) => unknown) =>
+          value.call(object, (result: ReadResult<unknown>) => {
+            if (!result.error) return resolve(result);
+            onError();
+            return resolve({ ...result, data: null, error: null });
+          }, reject);
+      }
+      return (...args: unknown[]) => {
+        const next = value.apply(object, args);
+        return next && typeof next === "object" ? quiet(next) : next;
+      };
+    },
+  });
+  return new Proxy(supabase, {
+    get(client, key) {
+      if (key !== "from") return Reflect.get(client, key);
+      return (table: string) => table === "integration_daily_summaries" ? quiet(client.from(table)) : client.from(table);
+    },
+  });
+}
+
 // A goal_plans read error must not fall back to profile targets; a missing
 // active plan still does, because that read succeeds with no row.
 export async function loadDashboardGoalContext(
   supabase: SupabaseClient,
   input: Omit<Parameters<typeof loadServerDailyGoalContext>[1], "requireSuccessfulReads">,
 ) {
+  let garmin: "available" | "unavailable" = "available";
   try {
-    return { unavailable: false as const, goalContext: await loadServerDailyGoalContext(supabase, { ...input, requireSuccessfulReads: true }) };
+    const goalContext = await loadServerDailyGoalContext(
+      optionalGarmin(supabase, () => { garmin = "unavailable"; }),
+      { ...input, requireSuccessfulReads: true },
+    );
+    return { unavailable: false as const, goalContext, garmin };
   } catch {
     return { unavailable: true as const };
   }
