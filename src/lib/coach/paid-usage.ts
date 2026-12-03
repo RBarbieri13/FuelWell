@@ -1,5 +1,6 @@
 import { actionId } from "./action-id";
 import { BUDGET_EXCEEDED_MESSAGE, HARD_CAP_USD } from "./cost";
+import { providerErrorStatus } from "./provider-health";
 import { createCoachServiceClient } from "./service-client";
 
 export class MeteringError extends Error {
@@ -16,6 +17,20 @@ export class MeteringError extends Error {
     if (this.reason === "duplicate") return 409;
     return this.reason === "ineligible" ? 403 : this.reason === "unavailable" ? 503 : 429;
   }
+}
+
+/** Thrown by a call that failed before any request left the process. */
+export class ProviderNotDispatched extends Error {}
+
+// Statuses where the provider rejected the request before doing billable work.
+// The client runs with maxRetries 0, so the status belongs to the only attempt.
+// 408, 409 and every 5xx stay out: the provider may have started work.
+const DEFINITIVE_REFUSALS = new Set([400, 401, 402, 403, 404, 413, 422, 429]);
+
+function costFree(error: unknown) {
+  if (error instanceof ProviderNotDispatched) return true;
+  const status = providerErrorStatus(error);
+  return status !== undefined && DEFINITIVE_REFUSALS.has(status);
 }
 
 type TokenUsage = {
@@ -60,9 +75,18 @@ export async function meteredProviderCall<T extends { usage: TokenUsage }>(
     throw new MeteringError(reason === "budget" || reason === "ineligible" || reason === "rate" ? reason : "unavailable");
   }
 
-  // Once dispatched, failure or disconnect leaves the full durable hold in place.
+  // Once dispatched, an ambiguous failure or disconnect leaves the full durable hold in place.
   // Settlement uses the tariff captured by the reservation, even if prices change.
-  const message = await call({ headers: { "X-Client-Request-Id": id } });
+  let message: T;
+  try {
+    message = await call({ headers: { "X-Client-Request-Id": id } });
+  } catch (error) {
+    if (costFree(error)) {
+      // Best effort: a failed release only keeps the hold, and the caller still sees the original error.
+      await client.rpc("coach_release_usage", { p_id: id, p_user: userId }).then(() => undefined, () => undefined);
+    }
+    throw error;
+  }
   const usage = message.usage;
   const counts = [usage?.input_tokens, usage?.output_tokens, usage?.cache_creation_input_tokens ?? 0,
     usage?.cache_read_input_tokens ?? 0, usage?.server_tool_use?.web_search_requests ?? 0];
