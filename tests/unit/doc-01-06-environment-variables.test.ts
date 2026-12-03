@@ -34,10 +34,22 @@ function filesUnder(dir: string, pattern: RegExp): string[] {
   });
 }
 
+// In a file that touches process.env, an `env` identifier, or any name a
+// declaration or default parameter binds to process.env, is read as the
+// environment: callers inject it so tests can pass their own.
+function envObjects(text: string): string {
+  const objects = [String.raw`\bprocess\.env`, String.raw`\(\s*process\.env\s+as\s+[^()]*\)`];
+  if (!/\bprocess\.env\b/.test(text)) return objects.join("|");
+  const aliases = new Set(["env"]);
+  for (const m of text.matchAll(/([A-Za-z_$][\w$]*)\s*(?::[^=;{}()]+?)?=\s*(?:[\w$.?]+\s*(?:\?\?|\|\|)\s*)?process\.env\b(?!\s*(?:\?\.|\.|\[))/g)) aliases.add(m[1]);
+  return [...objects, ...[...aliases].map((alias) => String.raw`(?<![\w$.])${alias}`)].join("|");
+}
+
 function jsEnvReads(text: string): string[] {
+  const object = envObjects(text);
   const names = [
-    ...[...text.matchAll(/\bprocess\.env\.([A-Z][A-Z0-9_]*)/g)].map((m) => m[1]),
-    ...[...text.matchAll(/\bprocess\.env\[\s*(["'`])([A-Z][A-Z0-9_]*)\1\s*\]/g)].map((m) => m[2]),
+    ...[...text.matchAll(new RegExp(String.raw`(?:${object})\s*\??\.\s*([A-Z][A-Z0-9_]*)`, "g"))].map((m) => m[1]),
+    ...[...text.matchAll(new RegExp(String.raw`(?:${object})\s*(?:\?\.)?\[\s*(["'\`])([A-Z][A-Z0-9_]*)\1\s*\]`, "g"))].map((m) => m[2]),
   ];
   for (const match of text.matchAll(/\{([^{}]*)\}\s*=\s*process\.env\b/g)) {
     for (const part of match[1].split(",")) {
@@ -60,6 +72,14 @@ function shellEnvReads(text: string): string[] {
   for (const m of text.matchAll(/\$\{([A-Z][A-Z0-9_]*):?[-?=+]/g)) reads.add(m[1]);
   for (const m of text.matchAll(/\$\{?([A-Z][A-Z0-9_]*)\b/g)) if (!assigned.has(m[1])) reads.add(m[1]);
   return [...reads].filter((name) => !isShellIgnored(name));
+}
+
+// Python reads, in *.py files and in Python embedded in shell scripts.
+function pythonEnvReads(text: string): string[] {
+  return [
+    ...text.matchAll(/\bos\.environ\s*\[\s*(["'])([A-Z][A-Z0-9_]*)\1\s*\]/g),
+    ...text.matchAll(/\bos\.(?:environ\.get|getenv)\(\s*(["'])([A-Z][A-Z0-9_]*)\1/g),
+  ].map((m) => m[2]);
 }
 
 it("documents every environment name read by the app, scripts, tools, tests, root config and shell scripts", () => {
@@ -85,6 +105,9 @@ it("documents every environment name read by the app, scripts, tools, tests, roo
   for (const file of SCANNED_ROOTS.flatMap((root) => filesUnder(root, /\.sh$/))) {
     for (const name of shellEnvReads(readFileSync(file, "utf8"))) if (!documented(name)) missing.set(name, file);
   }
+  for (const file of SCANNED_ROOTS.flatMap((root) => filesUnder(root, /\.(?:sh|py)$/))) {
+    for (const name of pythonEnvReads(readFileSync(file, "utf8"))) if (!documented(name)) missing.set(name, file);
+  }
   for (const workflow of readdirSync(".github/workflows").filter((name) => /\.ya?ml$/.test(name))) {
     for (const match of readFileSync(join(".github/workflows", workflow), "utf8").matchAll(/\bvars\.([A-Z][A-Z0-9_]*)/g)) {
       if (!documented(match[1])) missing.set(match[1], workflow);
@@ -96,5 +119,10 @@ it("documents every environment name read by the app, scripts, tools, tests, roo
 it("recognises bracket, destructured and shell reads", () => {
   expect(jsEnvReads('const a = process.env["FW_A"]; const b = process.env[\'FW_B\'];')).toEqual(["FW_A", "FW_B"]);
   expect(jsEnvReads("const { FW_C, FW_D: d, FW_E = 'x' } = process.env;")).toEqual(["FW_C", "FW_D", "FW_E"]);
+  expect(jsEnvReads('const env = process.env; env.FW_ALIAS; process.env?.FW_OPTCHAIN; (process.env as Record<string,string>).FW_CAST;')).toEqual(["FW_ALIAS", "FW_OPTCHAIN", "FW_CAST"]);
+  expect(jsEnvReads('function f(env = process.env) { return env?.FW_I ?? env["FW_J"] ?? process.env?.["FW_K"]; }')).toEqual(["FW_I", "FW_J", "FW_K"]);
+  expect(jsEnvReads("function f(environment: Env = process.env) { return environment.FW_L; }")).toEqual(["FW_L"]);
+  expect(jsEnvReads("const env = { FW_M: 1 }; env.FW_M;")).toEqual([]);
+  expect(pythonEnvReads(`os.environ["FW_N"]; os.environ['FW_O']; os.environ.get("FW_P", "x"); os.getenv('FW_Q')`)).toEqual(["FW_N", "FW_O", "FW_P", "FW_Q"]);
   expect(shellEnvReads('a="${FW_F:-1}"\necho "$FW_G ${FW_H}"\nLOCAL_X=1\necho "$LOCAL_X $PATH $GITHUB_SHA $PGHOST"')).toEqual(["FW_F", "FW_G", "FW_H"]);
 });

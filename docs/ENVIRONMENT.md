@@ -58,6 +58,7 @@ These names are read by the repository's scripts, operator tools and test config
 | `FUELWELL_STAGING_BASE_URL` | QA owner, GitHub staging environment variable | No default. Read from the protected `staging` environment by the manual Web staging verification workflow and passed as the Playwright base URL. Supply a staging origin only. |
 | `FUELWELL_SUPABASE_ENV_FILE` | Database owner, operator tools and the migration runner | Defaults to `~/.fuelwell/supabase-staging.env`. Names the local file that holds staging credentials. The file stays outside the repository. |
 | `FUELWELL_SUPABASE_SERVICE_ROLE_KEY` | Database owner, operator tool `tools/operate/triage-feedback.js` | No default. Operator-only secret, read from the process or the env file above. Never place it in a browser bundle, log or receipt. |
+| `FUELWELL_KILL_SWITCH_FLAG` | Database owner, `tools/supabase/kill-switch-drill.sh` | Defaults to `ai_meal_plan`. Names the `feature_flags` row the drill reads, or disables and restores in `drill` mode. Read from the process or the env file above. |
 | `FUELWELL_SHOT_INTERVAL_MS` | Mac operator, `tools/simulator-live/server.js` | Defaults to 750 milliseconds between simulator screenshots. |
 | `PORT`, `HOST` | Mac operator, `tools/simulator-live/server.js` | Default to 8787 and 127.0.0.1. Keep the host on loopback. |
 | `HOME` | Operating system, operator tools | Platform-managed. Locates `~/.fuelwell/supabase-staging.env` in the staging evidence and feedback triage tools. |
