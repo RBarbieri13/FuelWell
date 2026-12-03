@@ -5,17 +5,20 @@
  */
 type CoachActionFailure = { traceId: string; attemptId: string; tool: string; error: unknown };
 
-function logSanitized(event: string, failure: CoachActionFailure): void {
-  const { error } = failure;
+/** A SQLSTATE or an error class name: the only parts of an error that are safe to log. */
+export function coachErrorClass(error: unknown): string {
   const code = typeof (error as { code?: unknown })?.code === "string" ? (error as { code: string }).code : "";
-  const errorClass = /^[0-9A-Z]{5}$/.test(code)
+  return /^[0-9A-Z]{5}$/.test(code)
     ? `sqlstate_${code}`
     : error instanceof Error && /^[A-Za-z]{1,40}$/.test(error.name) ? error.name : "UnknownError";
+}
+
+function logSanitized(event: string, failure: CoachActionFailure): void {
   console.error(event, {
     traceId: failure.traceId,
     attemptId: failure.attemptId,
     tool: failure.tool,
-    errorClass,
+    errorClass: coachErrorClass(failure.error),
   });
 }
 
