@@ -2,6 +2,7 @@ import { expect, test, type Page } from "./helpers/test";
 import { calendarDate, TIME_ZONE_HEADER } from "../src/lib/calendar-day";
 import { sumMeals, type MealRecord } from "../src/lib/fuelwell-data";
 import type { WorkoutEntry } from "../src/lib/coach/types";
+import { ACTIVITY_SOURCE_LABELS, activitySourceLabel } from "../src/app/app/activity/timeline-source";
 import { authenticateCandidate } from "./helpers/authenticate";
 
 /**
@@ -312,7 +313,9 @@ test("320px uses compact, readable controls instead of clipped desktop patterns"
     } else {
       for (const workout of log.workouts) {
         const rows = timeline.getByRole("listitem").filter({ hasText: workout.name });
-        await expect(rows.getByText("Logged", { exact: true }).first()).toBeVisible();
+        const label = activitySourceLabel(workout);
+        expect(ACTIVITY_SOURCE_LABELS).toContain(label);
+        await expect(rows.getByText(label, { exact: true }).first()).toBeVisible();
       }
     }
     await expect(timeline.getByText("Sample", { exact: true })).toHaveCount(0);

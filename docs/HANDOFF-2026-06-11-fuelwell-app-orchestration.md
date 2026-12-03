@@ -1,3 +1,5 @@
+> Historical document, dated 2026-06-11. Not current instructions. Use the [current setup and release index](../README.md) for setup, migration and release decisions.
+
 # FuelWell Autonomous Improvement Session — Handoff (2026-06-11)
 
 **Release:** **v1.3** (current shipped). Next release is **v1.4** — version lives in `package.json` (single source; Settings → About reads it).

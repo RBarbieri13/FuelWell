@@ -1,3 +1,5 @@
+> Historical document, dated 2026-07-14. Not current instructions. Use the [current setup and release index](README.md) for setup, migration and release decisions.
+
 # SURF report — component detail, design, and structure
 
 Campaign: fully autonomous component-level refinement across every app page.

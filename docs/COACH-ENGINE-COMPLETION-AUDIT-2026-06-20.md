@@ -1,3 +1,6 @@
+> Historical document, dated 2026-06-20. Not current instructions. Use the [current setup and release index](../README.md) for setup, migration and release decisions.
+> For database changes use the [migration manifest](SUPABASE-MIGRATION-MANIFEST.md).
+
 # FuelWell Coach Engine Completion Audit
 
 Date: 2026-06-20

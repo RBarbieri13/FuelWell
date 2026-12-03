@@ -1,3 +1,5 @@
+> Historical document, dated 2026-06-12. Not current instructions. Use the [current setup and release index](../../README.md) for setup, migration and release decisions.
+
 # FuelWell UI Sprint — Tickets (2026-06-12)
 
 Deduped from per-route audit findings. 12 tickets, ranked by user impact / effort.

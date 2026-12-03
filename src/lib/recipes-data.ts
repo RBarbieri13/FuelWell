@@ -33,6 +33,13 @@ export type Recipe = {
   steps: string[];
 };
 
+/** Energy implied by the macros at 4/4/9 kcal per gram of protein/carbs/fat. */
+export const recipeMacroEnergy = (n: Pick<RecipeNutrition, "protein" | "carbs" | "fat">) =>
+  4 * n.protein + 4 * n.carbs + 9 * n.fat;
+
+/** Allowed gap between stated calories and macro energy (fibre and rounding). */
+export const RECIPE_CALORIE_TOLERANCE = 0.1;
+
 const CURATED_RECIPES: Recipe[] = [
   {
     id: "greek-yogurt-power-bowl",
@@ -611,7 +618,9 @@ function generatedRecipes(): Recipe[] {
           diets: veganDiets,
           allergens: Array.from(new Set([...(template.allergens ?? []), ...protein.allergens])),
           perServing: {
-            calories: Math.max(120, template.baseCalories + format.calorieDelta + (protein.id === "salmon" ? 70 : protein.id === "tofu" ? -60 : 0)),
+            // Protein calorie offsets match the 4/4/9 energy of the macro offsets below
+            // (tofu +2 g protein and fat = +26 kcal; yogurt -4 g protein = -16 kcal).
+            calories: Math.max(120, template.baseCalories + format.calorieDelta + (protein.id === "salmon" ? 70 : protein.id === "tofu" ? 26 : protein.id === "yogurt" ? -16 : 0)),
             protein: Math.max(8, template.protein + format.proteinDelta + (protein.id === "yogurt" ? -4 : protein.id === "lentil" ? -8 : 2)),
             carbs: Math.max(4, template.carbs + format.carbDelta + (protein.id === "lentil" ? 8 : 0)),
             fat: Math.max(2, template.fat + format.fatDelta + (protein.id === "salmon" ? 7 : protein.id === "tofu" ? 2 : 0)),

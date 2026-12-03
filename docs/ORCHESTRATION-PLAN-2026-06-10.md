@@ -1,3 +1,5 @@
+> Historical document, dated 2026-06-10. Not current instructions. Use the [current setup and release index](../README.md) for setup, migration and release decisions.
+
 # FuelWell Autonomous Improvement Session — Final Master Plan
 
 **Date:** 2026-06-10 · **Run on:** Robert's Mac, Claude Code, in the orchestration worktree

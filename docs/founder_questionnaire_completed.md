@@ -1,3 +1,5 @@
+> Historical document, dated 2026-04-01. Not current instructions. Use the [current setup and release index](../README.md) for setup, migration and release decisions.
+
 # FuelWell Product Video — Founder Questionnaire (COMPLETED)
 
 ### Completed by: VideoForge CMO Agent (Senior VP Marketing perspective)

@@ -1,3 +1,5 @@
+> Historical document, dated 2026-07-14. Not current instructions. Use the [current setup and release index](README.md) for setup, migration and release decisions.
+
 # Surf Report — Sizing, Spacing, and Type Scale (`surf/parallel-sizing`)
 
 Autonomous density/legibility campaign over every iPhone-reachable screen.

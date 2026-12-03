@@ -23,6 +23,8 @@ import { Card } from "@/components/ui/card";
 import { SectionHeader } from "@/components/ui/section-header";
 import { useWorkoutLog } from "@/lib/use-workout-log";
 import type { WorkoutEntry } from "@/lib/coach/types";
+import { useGoalContextStore } from "@/lib/use-goal-context";
+import { activitySignalNotice, activitySource, type ActivitySourceLabel, type ActivitySourceOrigin } from "./timeline-source";
 
 const activitySummary = {
   dateLabel: "Today",
@@ -47,7 +49,8 @@ type TimelineEntry = {
   minutes: number;
   title: string;
   detail: string;
-  source: "Sample" | "Logged";
+  source: "Sample" | ActivitySourceLabel;
+  origin?: ActivitySourceOrigin;
   status: "done" | "watch" | "next";
   href?: string;
 };
@@ -63,13 +66,15 @@ function loggedTimelineEntries(workouts: WorkoutEntry[]): TimelineEntry[] {
   return workouts.map((workout) => {
     const loggedAt = new Date(workout.loggedAt);
     const calories = Math.round(workout.calories ?? 0);
+    const source = activitySource(workout);
     return {
       id: workout.id,
       time: loggedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
       minutes: loggedAt.getHours() * 60 + loggedAt.getMinutes(),
       title: workout.name,
       detail: `${workout.category} · ${workout.durationMin} min${calories > 0 ? ` · ${calories} active kcal` : ""}`,
-      source: "Logged",
+      source: source.label,
+      origin: source.origin,
       status: "done",
       href: "/app/fitness",
     };
@@ -113,9 +118,12 @@ const statusDot = {
   next: "bg-accent-500",
 } as const;
 
-function SourceBadge({ children }: { children: string }) {
-  const variant =
-    children === "Estimated" ? "warning" : children === "Sample" ? "neutral" : "success";
+const originVariant = { logged: "success", manual: "info", estimated: "warning" } as const;
+
+function SourceBadge({ children, origin }: { children: string; origin?: ActivitySourceOrigin }) {
+  const variant = origin
+    ? originVariant[origin]
+    : children === "Estimated" ? "warning" : children === "Sample" ? "neutral" : children === "Manual" ? "info" : "success";
 
   return (
     <Badge variant={variant} size="sm">
@@ -128,6 +136,14 @@ export default function ActivityPage() {
   const { workouts, persistence } = useWorkoutLog();
   const preview = usePreviewIdentity();
   const owner = useSessionOwner();
+  const signal = activitySignalNotice(useGoalContextStore().integrationSummary);
+  const signalNotice = signal ? (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-[1rem] bg-surface-muted px-3 py-2.5 ring-1 ring-inset ring-hairline">
+      <span className="text-sm font-black text-ink">{signal.title}</span>
+      <Badge variant="neutral" size="sm" dot>{signal.label}</Badge>
+      <p className="w-full text-sm font-semibold leading-6 text-ink-muted">{signal.detail}</p>
+    </div>
+  ) : null;
   const timeline = useMemo(
     () =>
       [...(preview ? sampleTimeline : []), ...loggedTimelineEntries((preview && persistence.mode === "preview") || (owner && persistence.mode === "authenticated" && persistence.userId === owner) ? workouts : [])].sort(
@@ -148,12 +164,13 @@ export default function ActivityPage() {
         <section className="fw-page-inner py-5">
           <Card className="space-y-3">
             <h2 className="fw-heading text-xl">Today’s timeline</h2>
+            {signalNotice}
             {persistence.status === "error" ? <p role="alert">Activity is unavailable. Refresh to try again.</p>
               : !ready ? <p role="status">Loading activity…</p>
               : timeline.length ? <ol className="divide-y divide-hairline">
                 {timeline.map((entry) => <li key={entry.id} className="py-3">
                   <time className="text-sm text-ink-muted">{entry.time}</time>
-                  <p className="font-bold">{entry.title} <SourceBadge>{entry.source}</SourceBadge></p>
+                  <p className="font-bold">{entry.title} <SourceBadge origin={entry.origin}>{entry.source}</SourceBadge></p>
                   <p>{entry.detail}</p>
                 </li>)}
               </ol> : <p>Your timeline will show the workouts and activities you log today.</p>}
@@ -393,6 +410,7 @@ export default function ActivityPage() {
                   : `${loggedCount} logged workout${loggedCount === 1 ? "" : "s"} mixed in.`}
               </span>
             </p>
+            {signalNotice && <div className="mt-3">{signalNotice}</div>}
             {/* A continuous rail turns a stack of rows into a day: the dots
                 sit on one axis, so "morning" and "tonight" read as distance. */}
             <div className="mt-2">
@@ -417,7 +435,7 @@ export default function ActivityPage() {
                       </p>
                       <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-2 md:mt-0">
                         <p className="min-w-0 text-base font-black text-ink md:text-lg">{item.title}</p>
-                        <SourceBadge>{item.source}</SourceBadge>
+                        <SourceBadge origin={item.origin}>{item.source}</SourceBadge>
                       </div>
                       <p className="mt-1 text-sm font-semibold leading-6 text-ink-muted">{item.detail}</p>
                     </div>
