@@ -74,6 +74,8 @@ export function PhotoEstimateReview({
         }),
       });
       const data = (await res.json()) as PhotoEstimateResult | { error?: string };
+      // Only a photo the model actually analyzed keeps its key; any other answer makes the next tap a new attempt.
+      if (!res.ok || !("enabled" in data) || data.enabled !== true) requestKey.current = null;
       if (!res.ok && "error" in data) {
         setError(data.error ?? "Photo estimate failed.");
       } else {
