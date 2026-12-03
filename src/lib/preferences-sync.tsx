@@ -1,8 +1,13 @@
 "use client";
 
-import { usePreviewIdentity } from "@/components/auth/preview-identity";
+import { usePreviewIdentity, useSessionOwner } from "@/components/auth/preview-identity";
 import { useEffect } from "react";
-import { subscribeAuthenticatedUserIds, type IdentityEventSource } from "@/lib/client-identity";
+import {
+  IDENTITY_UNAVAILABLE_MESSAGE,
+  IDENTITY_UNCONFIRMED_NOTICE,
+  subscribeAuthenticatedUserIds,
+  type IdentityEventSource,
+} from "@/lib/client-identity";
 import { createClient } from "@/lib/supabase/client";
 import { hasSupabaseConfig } from "@/lib/preview-session";
 import {
@@ -68,6 +73,7 @@ async function responseJson<T>(response: Response): Promise<T> {
 
 export function PreferencesSync() {
   const preview = usePreviewIdentity();
+  const owner = useSessionOwner();
   const preferences = usePreferences();
   const units = useUnits();
 
@@ -144,9 +150,26 @@ export function PreferencesSync() {
       }
     }
 
+    // The auth client could not say who is signed in. Nothing is fetched or
+    // saved: the stores go read-only for the account the server resolved,
+    // without the sign-in prompt, until an auth event confirms the session and
+    // syncUser loads the document.
+    function holdUntilConfirmed() {
+      if (cancelled || activeUserId !== undefined) return;
+      const message = `${IDENTITY_UNCONFIRMED_NOTICE}, so your saved preferences were not loaded. Refresh to retry.`;
+      if (owner) {
+        const refuse = async (): Promise<never> => { throw new Error(IDENTITY_UNAVAILABLE_MESSAGE); };
+        configurePreferencesPersistence(owner, refuse);
+        configureUnitsPersistence(owner, refuse);
+      }
+      reportPreferencesPersistenceError(message);
+      reportUnitsPersistenceError(message);
+    }
+
     const unsubscribe = subscribeAuthenticatedUserIds(
       supabase as unknown as IdentityEventSource,
       (userId) => { void syncUser(userId); },
+      holdUntilConfirmed,
     );
     return () => {
       cancelled = true;
@@ -156,7 +179,7 @@ export function PreferencesSync() {
       configureSignedOutPreferences();
       configureSignedOutUnits();
     };
-  }, [preview]);
+  }, [preview, owner]);
 
   const message = preferences.persistenceError ?? units.persistenceError;
   if (!message) return null;

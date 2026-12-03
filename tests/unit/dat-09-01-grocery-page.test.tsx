@@ -5,12 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type AuthCallback = (event: string, session: { user: { id: string } } | null) => void;
 
+// `down` is the browser auth client failing to reach the auth server: the
+// lookup errors and auth-js reports the session it could not load as none.
+const auth = vi.hoisted(() => ({ down: false }));
+
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
     auth: {
-      getUser: async () => ({ data: { user: { id: "user-a" } }, error: null }),
+      getUser: async () => auth.down
+        ? { data: { user: null }, error: Object.assign(new Error("fetch failed"), { name: "AuthRetryableFetchError", status: 0 }) }
+        : { data: { user: { id: "user-a" } }, error: null },
       onAuthStateChange: (callback: AuthCallback) => {
-        void Promise.resolve().then(() => callback("INITIAL_SESSION", { user: { id: "user-a" } }));
+        void Promise.resolve().then(() => callback("INITIAL_SESSION", auth.down ? null : { user: { id: "user-a" } }));
         return { data: { subscription: { unsubscribe: () => {} } } };
       },
     },
@@ -89,6 +95,7 @@ const listedNames = () =>
   within(screen.getByTestId("mobile-grocery-list")).getAllByTestId("mobile-grocery-name").map((node) => (node as HTMLInputElement).value);
 
 beforeEach(() => {
+  auth.down = false;
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "test-anon-key");
 });
@@ -191,6 +198,34 @@ describe("DAT-09.01 grocery list page while past lists are unavailable", () => {
     expect(archived.history.map((entry) => entry.itemCount)).toEqual([3, 1]);
     expect(archived.history[1].id).toBe("list-old");
     expect(api.writes.at(-1)).toMatchObject({ path: "/api/grocery-list", body: { items: [] } });
+  });
+
+  it("does not read or archive past lists while the browser cannot confirm the account, and does not ask for a new sign-in", async () => {
+    const api = server();
+    const historyReads = () => vi.mocked(fetch).mock.calls
+      .filter(([input]) => String(input).includes("/api/user-state/grocery-history")).length;
+    auth.down = true;
+    await openPage();
+
+    expect(document.documentElement.style.visibility).not.toBe("hidden");
+    expect(listedNames()).toEqual(["Eggs", "Oats", "Spinach"]);
+    expect(historyReads()).toBe(0);
+    const alerts = screen.getAllByRole("alert").map((node) => node.textContent).join(" ");
+    expect(alerts).toMatch(/could not confirm your account/);
+    expect(alerts).not.toMatch(/sign in|expired/i);
+    expect(button(/Restore list/)).toBeNull();
+
+    await clearList();
+    expect(api.writes).toEqual([]);
+    expect(listedNames()).toEqual(["Eggs", "Oats", "Spinach"]);
+    expect(screen.getByText("Your past lists have not loaded, so this list was not cleared.")).toBeTruthy();
+
+    auth.down = false;
+    fireEvent.click(button(/^Try again$/)!);
+    await settle();
+    expect(historyReads()).toBe(1);
+    expect(button(/Restore list of 1 items/)).toBeTruthy();
+    expect(api.writes).toEqual([]);
   });
 
   it("does not archive while past lists are still loading", async () => {

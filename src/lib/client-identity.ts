@@ -1,9 +1,11 @@
 import { createClient } from "@/lib/supabase/client";
 
-// The one place browser code learns who is signed in. It starts from the
-// account the server resolved for this page (IdentityStoreBoundary seeds it),
-// follows the auth client's events, and keeps a lookup that failed apart from
-// a lookup that found no session: "unavailable" is never read as signed out.
+// The one place browser code asks the auth client who is signed in. It keeps
+// a lookup that failed apart from a lookup that found no session:
+// "unavailable" is never read as signed out, and never as signed in either,
+// because the browser then has no token and its reads would come back empty.
+// The account the server resolved for the page is a different thing: read it
+// with useSessionOwner(), and compare the two with confirmSessionOwner().
 export type ClientIdentity =
   | { status: "authenticated"; userId: string }
   | { status: "signed-out" }
@@ -25,15 +27,8 @@ export type SessionOwnerCheck =
   | { ok: true; userId: string }
   | { ok: false; reason: "unavailable" | "signed-out" | "changed" };
 
-export const IDENTITY_UNAVAILABLE_MESSAGE =
-  "We could not confirm your account just now, so nothing was saved. Try again.";
-
-// undefined outside the signed-in app layout, where nothing has been resolved.
-let serverResolvedUserId: string | null | undefined;
-
-export function seedClientIdentity(userId: string | null | undefined): void {
-  serverResolvedUserId = userId;
-}
+export const IDENTITY_UNCONFIRMED_NOTICE = "We could not confirm your account just now";
+export const IDENTITY_UNAVAILABLE_MESSAGE = `${IDENTITY_UNCONFIRMED_NOTICE}, so nothing was saved. Try again.`;
 
 // Narrower than classifyIdentityLookupFailure in api-identity.ts, which cannot
 // be bundled for the browser. Here a session is over only when the auth client
@@ -69,23 +64,37 @@ export async function confirmSessionOwner(
   return { ok: true, userId: identity.userId };
 }
 
+// onUserId hears only what the auth client is sure of: a user id, or null for
+// signed out. When the first answer is "unavailable" it hears nothing, and
+// onUnavailable runs so the caller can pause without showing a sign-in prompt.
+// A later auth event still reaches onUserId.
 export function subscribeAuthenticatedUserIds(
   source: IdentityEventSource,
   onUserId: (userId: string | null) => void,
+  onUnavailable?: () => void,
 ) {
   let active = true;
   let eventsRuled = 0;
+  let lookingSince: number | undefined;
   let lastUserId: string | null | undefined;
   const publish = (userId: string | null) => {
     if (!active || userId === lastUserId) return;
     lastUserId = userId;
     onUserId(userId);
   };
-  // A lookup only speaks when it is sure, and never over a later auth event.
+  // A lookup never speaks over a later auth event, and one already under way
+  // for the current state is not repeated.
   const lookUp = () => {
     const startedAt = eventsRuled;
+    if (lookingSince === startedAt) return;
+    lookingSince = startedAt;
     void readClientIdentity(source).then((identity) => {
-      if (!active || startedAt !== eventsRuled || identity.status === "unavailable") return;
+      if (lookingSince === startedAt) lookingSince = undefined;
+      if (!active || startedAt !== eventsRuled) return;
+      if (identity.status === "unavailable") {
+        if (lastUserId === undefined) onUnavailable?.();
+        return;
+      }
       publish(identity.status === "authenticated" ? identity.userId : null);
     });
   };
@@ -101,8 +110,7 @@ export function subscribeAuthenticatedUserIds(
     eventsRuled += 1;
     publish(session?.user.id ?? null);
   });
-  if (typeof serverResolvedUserId === "string") publish(serverResolvedUserId);
-  else lookUp();
+  lookUp();
   return () => {
     active = false;
     subscription.unsubscribe();

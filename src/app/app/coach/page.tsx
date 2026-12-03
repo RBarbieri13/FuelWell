@@ -9,7 +9,7 @@ import { coachImageTypes, coachTextTypes, MAX_COACH_ATTACHMENT_BYTES } from "@/l
  */
 
 import Link from "next/link";
-import { usePreviewIdentity, useSessionOwner } from "@/components/auth/preview-identity";
+import { usePreviewIdentity } from "@/components/auth/preview-identity";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -42,6 +42,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { SectionHeader } from "@/components/ui/section-header";
 import { cn } from "@/lib/utils/cn";
+import { readClientIdentity } from "@/lib/client-identity";
 import { createClient } from "@/lib/supabase/client";
 import { SAMPLE_USER } from "@/lib/preview-session";
 import { readPreviewOnboardingOverride } from "@/lib/preview-onboarding";
@@ -171,7 +172,6 @@ function latestActionDrawer(
 
 export default function CoachPage() {
   const preview = usePreviewIdentity();
-  const owner = useSessionOwner();
   const { totals, targets } = useDayLog();
   const [profile, setProfile] = useState<CoachProfile>(INITIAL_PROFILE);
   const {
@@ -211,25 +211,28 @@ export default function CoachPage() {
         return;
       }
 
-      // The account the server resolved for this page. Row security still
-      // decides what the read returns.
-      if (!owner) return;
-      const { data } = await createClient()
+      const supabase = createClient();
+      // Without a confirmed session the read would go out with no token and
+      // come back empty, and the defaults below would pass for a profile.
+      const identity = await readClientIdentity(supabase);
+      if (identity.status !== "authenticated") return;
+      const { data, error } = await supabase
         .from("profiles")
         .select("display_name, goal, activity_level, dietary_preference, weight_kg, height_cm")
-        .eq("id", owner)
+        .eq("id", identity.userId)
         .single();
+      if (error || !data) return;
       setProfile({
-        displayName: data?.display_name ?? undefined,
-        goal: data?.goal ?? "lose",
-        activityLevel: data?.activity_level ?? undefined,
-        dietaryPreference: data?.dietary_preference ?? "none",
-        weightKg: data?.weight_kg ?? undefined,
-        heightCm: data?.height_cm ?? undefined,
+        displayName: data.display_name ?? undefined,
+        goal: data.goal ?? "lose",
+        activityLevel: data.activity_level ?? undefined,
+        dietaryPreference: data.dietary_preference ?? "none",
+        weightKg: data.weight_kg ?? undefined,
+        heightCm: data.height_cm ?? undefined,
       });
     }
     void loadProfile();
-  }, [preview, owner]);
+  }, [preview]);
 
   // Follow the newest message only. Keying on the LAST item's signature (not
   // the whole array) keeps "show earlier" prepends from yanking the viewport

@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, type ReactNode } from "react";
-import { seedClientIdentity, subscribeAuthenticatedUserIds, type IdentityEventSource } from "@/lib/client-identity";
+import { subscribeAuthenticatedUserIds, type IdentityEventSource } from "@/lib/client-identity";
 import { synchronizeIdentityScope } from "@/lib/profile-preferences";
 import { createClient } from "@/lib/supabase/client";
 import { PreviewIdentityProvider } from "./preview-identity";
@@ -13,11 +13,10 @@ export function IdentityStoreBoundary({ children, initialUserId, preview, observ
   observeAuth: boolean;
 }) {
   useLayoutEffect(() => {
-    seedClientIdentity(initialUserId);
     synchronizeIdentityScope(initialUserId
       ? { mode: "authenticated", userId: initialUserId }
       : { mode: preview ? "preview" : "anonymous" });
-    if (!observeAuth) return () => seedClientIdentity(undefined);
+    if (!observeAuth) return;
 
     // Server-rendered content and unsaved form inputs belong to the original
     // session too. A document navigation clears them and the router cache.
@@ -40,7 +39,6 @@ export function IdentityStoreBoundary({ children, initialUserId, preview, observ
     return () => {
       unsubscribe();
       window.removeEventListener("pageshow", restore);
-      seedClientIdentity(undefined);
     };
   }, [initialUserId, observeAuth, preview]);
 

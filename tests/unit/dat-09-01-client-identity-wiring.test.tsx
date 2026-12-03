@@ -16,6 +16,7 @@ const auth = vi.hoisted(() => ({
   initial: null as Session,
   lookup: (): Lookup => ({ data: { user: null }, error: null }),
   lookups: 0,
+  listeners: [] as ((event: string, session: Session) => void)[],
   signOut: 0,
   profileWrites: 0,
 }));
@@ -26,6 +27,7 @@ vi.mock("@/lib/supabase/client", () => ({
     auth: {
       getUser: async () => { auth.lookups += 1; return auth.lookup(); },
       onAuthStateChange: (callback: (event: string, session: Session) => void) => {
+        auth.listeners.push(callback);
         void Promise.resolve().then(() => callback("INITIAL_SESSION", auth.initial));
         return { data: { subscription: { unsubscribe: () => {} } } };
       },
@@ -47,7 +49,7 @@ vi.mock("next/link", () => ({
 import { ProfileClient } from "@/app/app/profile/profile-client";
 import { IdentityStoreBoundary } from "@/components/auth/identity-store-boundary";
 import { UserMenu } from "@/components/layout/user-menu";
-import { IDENTITY_UNAVAILABLE_MESSAGE } from "@/lib/client-identity";
+import { IDENTITY_UNAVAILABLE_MESSAGE, IDENTITY_UNCONFIRMED_NOTICE } from "@/lib/client-identity";
 import { todayIsoDate } from "@/lib/fuelwell-data";
 import { PreferencesSync } from "@/lib/preferences-sync";
 import { preferenceStorageKey, synchronizeIdentityScope } from "@/lib/profile-preferences";
@@ -98,6 +100,7 @@ beforeEach(() => {
   auth.initial = { user: { id: "user-a" } };
   auth.lookup = () => ({ data: { user: { id: "user-a" } }, error: null });
   auth.lookups = 0;
+  auth.listeners = [];
   auth.signOut = 0;
   auth.profileWrites = 0;
   router.pushed = [];
@@ -113,7 +116,7 @@ afterEach(() => {
 });
 
 describe("DAT-09.01 a failed browser lookup inside the signed-in app", () => {
-  it("keeps the stores on the server-resolved account and does not say the session expired", async () => {
+  it("reads and saves nothing, adopts no local data and does not say the session expired", async () => {
     const api = server();
     localStorage.setItem(preferenceStorageKey("user-a"), JSON.stringify({ likes: ["LOCAL ONLY"] }));
     auth.initial = null;
@@ -122,15 +125,26 @@ describe("DAT-09.01 a failed browser lookup inside the signed-in app", () => {
 
     expect(auth.lookups).toBeGreaterThan(0);
     expect(leftThePage()).toBe(false);
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(getPreferencesStoreSnapshot().persistenceError).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(getPreferences()).toEqual({ likes: [], dislikes: [], diets: [], allergies: [] });
+    expect(screen.getByRole("alert").textContent).toContain(IDENTITY_UNCONFIRMED_NOTICE);
+
+    await act(async () => { expect(await toggleLike("tofu")).toBe(false); });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(api.writes).toEqual([]);
+    expect(getPreferences().likes).toEqual([]);
+    expect(screen.getByRole("alert").textContent).not.toMatch(/sign in|session|expired/i);
+    expect(leftThePage()).toBe(false);
+
+    // The auth client recovers: the document loads and saves go through again.
+    auth.lookup = () => ({ data: { user: { id: "user-a" } }, error: null });
+    await act(async () => { auth.listeners.forEach((listener) => listener("TOKEN_REFRESHED", { user: { id: "user-a" } })); });
+    await settle();
     expect(api.reads()).toBe(1);
     expect(getPreferences()).toEqual(SAVED);
-
-    // A save still goes to the API, which verifies the session itself.
+    expect(screen.queryByRole("alert")).toBeNull();
     await act(async () => { expect(await toggleLike("tofu")).toBe(true); });
     expect(api.writes).toEqual([{ preferences: { ...SAVED, likes: ["salmon", "tofu"] }, expectedUserId: "user-a" }]);
-    expect(getPreferencesStoreSnapshot().persistenceError).toBeNull();
   });
 
   it("signs the stores out and leaves the page when the browser has no session at all", async () => {

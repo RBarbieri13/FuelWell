@@ -42,7 +42,7 @@ import {
   resolveStorageAuthorityMode,
   type GroceryHistoryEntry as GroceryHistoryDocument,
 } from "@/lib/authenticated-storage-types";
-import { subscribeAuthenticatedUserIds } from "@/lib/client-identity";
+import { IDENTITY_UNCONFIRMED_NOTICE, subscribeAuthenticatedUserIds } from "@/lib/client-identity";
 
 import { historyModeAfterLoad } from "./history-mode";
 
@@ -218,6 +218,11 @@ export default function GroceryListPage() {
     const unsubscribe = subscribeAuthenticatedUserIds(
       supabase as unknown as Parameters<typeof subscribeAuthenticatedUserIds>[0],
       (userId) => { void syncUser(userId); },
+      () => {
+        if (cancelled) return;
+        setHistoryMode(historyModeAfterLoad(false));
+        setHistoryError(`${IDENTITY_UNCONFIRMED_NOTICE}, so your past lists were not loaded.`);
+      },
     );
     return () => {
       cancelled = true;

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => { throw new Error("pass a source in unit tests"); } }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
@@ -8,7 +8,6 @@ import {
   classifyClientLookupFailure,
   confirmSessionOwner,
   readClientIdentity,
-  seedClientIdentity,
   subscribeAuthenticatedUserIds,
 } from "@/lib/client-identity";
 import { subscribeAuthenticatedUserIds as fromPreferencesSync } from "@/lib/preferences-sync";
@@ -56,15 +55,12 @@ function authClient(lookup: () => Promise<Lookup>) {
 
 function watch(client: ReturnType<typeof authClient>) {
   const seen: (string | null)[] = [];
-  const stop = subscribeAuthenticatedUserIds(client.source, (userId) => seen.push(userId));
-  return { seen, stop };
+  const unavailable = vi.fn();
+  const stop = subscribeAuthenticatedUserIds(client.source, (userId) => seen.push(userId), unavailable);
+  return { seen, stop, unavailable };
 }
 
 const flush = async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve(); };
-
-afterEach(() => {
-  seedClientIdentity(undefined);
-});
 
 describe("DAT-09.01 client identity: one lookup rule", () => {
   it("reads a verified user, a missing session and a failed lookup as three different things", async () => {
@@ -128,53 +124,69 @@ describe("DAT-09.01 client identity: what the stores are told", () => {
     expect(seen).toEqual([null]);
   });
 
-  it("starts from the account the server resolved, without a lookup", async () => {
-    seedClientIdentity("user-a");
-    const client = authClient(async () => failed(authError("AuthRetryableFetchError", 0)));
-    const { seen } = watch(client);
-    expect(seen).toEqual(["user-a"]);
+  it.each(FAILURES)("reports %s as unavailable once, and only to the caller that asked", async (_label, error) => {
+    const client = authClient(async () => failed(error));
+    const { seen, unavailable } = watch(client);
+    const quiet: (string | null)[] = [];
+    subscribeAuthenticatedUserIds(client.source, (userId) => quiet.push(userId));
     await flush();
-    expect(client.getUser).not.toHaveBeenCalled();
-    expect(seen).toEqual(["user-a"]);
+    expect(unavailable).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual([]);
+    expect(quiet).toEqual([]);
   });
 
-  it("keeps the server-resolved account when the auth client could not load its session", async () => {
-    seedClientIdentity("user-a");
+  it("does not look twice when the auth client also reports it could not load its session", async () => {
     const client = authClient(async () => failed(authError("AuthRetryableFetchError", 0)));
-    const { seen } = watch(client);
+    const { seen, unavailable } = watch(client);
     client.emit("INITIAL_SESSION", null);
     await flush();
     expect(client.getUser).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual([]);
+    expect(unavailable).toHaveBeenCalledTimes(1);
+  });
+
+  it("publishes the account as soon as a later auth event confirms it", async () => {
+    const client = authClient(async () => failed(authError("AuthRetryableFetchError", 0)));
+    const { seen, unavailable } = watch(client);
+    client.emit("INITIAL_SESSION", null);
+    await flush();
+    client.emit("TOKEN_REFRESHED", "user-a");
     expect(seen).toEqual(["user-a"]);
+
+    // A failed check after that is not news: the account is already known.
+    client.emit("INITIAL_SESSION", null);
+    await flush();
+    expect(client.getUser).toHaveBeenCalledTimes(2);
+    expect(seen).toEqual(["user-a"]);
+    expect(unavailable).toHaveBeenCalledTimes(1);
   });
 
   it("signs the stores out when the auth client has no session at all", async () => {
-    seedClientIdentity("user-a");
     const client = authClient(async () => failed(SESSION_MISSING));
-    const { seen } = watch(client);
+    const { seen, unavailable } = watch(client);
     client.emit("INITIAL_SESSION", null);
     await flush();
-    expect(seen).toEqual(["user-a", null]);
+    expect(seen).toEqual([null]);
+    expect(unavailable).not.toHaveBeenCalled();
   });
 
   it("still takes an explicit sign-out and an ended session at their word", () => {
-    seedClientIdentity("user-a");
     const client = authClient(() => new Promise(() => {}));
     const { seen } = watch(client);
+    client.emit("SIGNED_IN", "user-a");
     client.emit("SIGNED_OUT", null);
     client.emit("SIGNED_IN", "user-a");
     client.emit("TOKEN_REFRESHED", null);
     expect(seen).toEqual(["user-a", null, "user-a", null]);
-    expect(client.getUser).not.toHaveBeenCalled();
   });
 
   it("follows an account switch and stops when unsubscribed", async () => {
-    seedClientIdentity("user-a");
     const client = authClient(async () => found("user-a"));
     const { seen, stop } = watch(client);
     client.emit("INITIAL_SESSION", "user-a");
     client.emit("SIGNED_IN", "user-b");
     client.emit("TOKEN_REFRESHED", "user-b");
+    await flush();
     expect(seen).toEqual(["user-a", "user-b"]);
 
     stop();
@@ -183,19 +195,23 @@ describe("DAT-09.01 client identity: what the stores are told", () => {
     expect(seen).toEqual(["user-a", "user-b"]);
   });
 
-  it("does not let a slow check overrule a later auth event", async () => {
-    seedClientIdentity("user-a");
+  it.each([
+    ["no session", failed(SESSION_MISSING)],
+    ["a failure", failed(authError("AuthRetryableFetchError", 0))],
+    ["another account", found("user-z")],
+  ])("does not let a slow check that ends in %s overrule a later auth event", async (_label, lookup) => {
     let answer!: (lookup: Lookup) => void;
     const client = authClient(() => new Promise<Lookup>((resolve) => { answer = resolve; }));
-    const { seen } = watch(client);
+    const { seen, unavailable } = watch(client);
     client.emit("INITIAL_SESSION", null);
     client.emit("SIGNED_IN", "user-b");
-    answer(failed(SESSION_MISSING));
+    answer(lookup);
     await flush();
-    expect(seen).toEqual(["user-a", "user-b"]);
+    expect(seen).toEqual(["user-b"]);
+    expect(unavailable).not.toHaveBeenCalled();
   });
 
-  it("looks the account up when no server-resolved account is known", async () => {
+  it("publishes the account a lookup confirms", async () => {
     const client = authClient(async () => found("user-a"));
     const { seen } = watch(client);
     await flush();

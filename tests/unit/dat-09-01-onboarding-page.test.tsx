@@ -5,12 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type AuthCallback = (event: string, session: { user: { id: string } } | null) => void;
 
+// `down` is the browser auth client failing to reach the auth server: the
+// lookup errors and auth-js reports the session it could not load as none.
+const auth = vi.hoisted(() => ({ down: false }));
+
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
     auth: {
-      getUser: async () => ({ data: { user: { id: "user-a" } }, error: null }),
+      getUser: async () => auth.down
+        ? { data: { user: null }, error: Object.assign(new Error("fetch failed"), { name: "AuthRetryableFetchError", status: 0 }) }
+        : { data: { user: { id: "user-a" } }, error: null },
       onAuthStateChange: (callback: AuthCallback) => {
-        void Promise.resolve().then(() => callback("INITIAL_SESSION", { user: { id: "user-a" } }));
+        void Promise.resolve().then(() => callback("INITIAL_SESSION", auth.down ? null : { user: { id: "user-a" } }));
         return { data: { subscription: { unsubscribe: () => {} } } };
       },
     },
@@ -71,6 +77,7 @@ async function openPage() {
 }
 
 beforeEach(() => {
+  auth.down = false;
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "test-anon-key");
 });
@@ -113,6 +120,27 @@ describe("DAT-09.01 onboarding page while saved progress is unavailable", () => 
       expect(write.method).toBe("PUT");
       expect(write.draft!.data.dateOfBirth).toBe("1990-04-02");
     }
+  });
+
+  it("reads and saves nothing while the browser cannot confirm the account, and does not say the session expired", async () => {
+    const api = server();
+    auth.down = true;
+    await openPage();
+
+    expect(document.documentElement.style.visibility).not.toBe("hidden");
+    expect(screen.getByRole("heading", { name: "Your setup progress did not load" })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toMatch(/could not confirm your account/);
+    expect(screen.getByRole("alert").textContent).not.toMatch(/sign in|expired/i);
+    expect(screen.queryByPlaceholderText("Maya")).toBeNull();
+    await settle(AUTOSAVE_WINDOW_MS);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(api.writes).toEqual([]);
+
+    auth.down = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await settle();
+    expect((screen.getByPlaceholderText("Maya") as HTMLInputElement).value).toBe("Sam");
+    expect(api.writes).toEqual([]);
   });
 
   it("saves nothing while the first load is still in flight", async () => {

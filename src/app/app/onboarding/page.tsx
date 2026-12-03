@@ -44,6 +44,7 @@ import {
 import {
   confirmSessionOwner,
   IDENTITY_UNAVAILABLE_MESSAGE,
+  IDENTITY_UNCONFIRMED_NOTICE,
   subscribeAuthenticatedUserIds,
 } from "@/lib/client-identity";
 import { documentSaveTarget, type StoredDocumentMode } from "@/lib/use-preferences";
@@ -466,6 +467,11 @@ export default function OnboardingPage() {
     const unsubscribe = subscribeAuthenticatedUserIds(
       supabase as unknown as Parameters<typeof subscribeAuthenticatedUserIds>[0],
       (userId) => { void syncUser(userId); },
+      () => {
+        if (cancelled) return;
+        setDraftMode(draftModeAfterLoad(false));
+        setError(`${IDENTITY_UNCONFIRMED_NOTICE}.`);
+      },
     );
     return () => {
       cancelled = true;
