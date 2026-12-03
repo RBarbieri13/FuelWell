@@ -18,7 +18,8 @@ const NO_ROW = "PGRST116";
 
 export function resolveDashboardInputs<Profile extends ProfileTargets>(
   profileResult: ReadResult<Profile>,
-  logResult: ReadResult<DailyLogTotals>,
+  // Pages that read no daily_logs row pass only the profile read.
+  logResult: ReadResult<DailyLogTotals> = { data: null, error: null },
 ) {
   if ((profileResult.error && profileResult.error.code !== NO_ROW) || logResult.error) {
     return { unavailable: true as const };

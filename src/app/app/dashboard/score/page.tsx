@@ -7,12 +7,12 @@ import { ProgressMeter } from "@/components/ui/progress-meter";
 import {
   buildScoreContributors,
   calculateHealthScore,
-  DEFAULT_TARGETS,
   type MacroTotals,
 } from "@/lib/fuelwell-data";
 import { getSampleDay } from "@/lib/preview-session";
-import { loadServerDailyGoalContext } from "@/lib/server-goal-context";
 import { serverCalendarDay } from "@/lib/server-calendar-day";
+import { loadDashboardGoalContext, resolveDashboardInputs } from "../dashboard-data";
+import { DashboardUnavailable } from "../dashboard-unavailable";
 
 /** One glyph plate treatment, matched to the dashboard's contributor rows. */
 const ICON_PLATE =
@@ -49,28 +49,21 @@ export default async function ScoreDetailPage() {
       .maybeSingle(),
   ]);
 
-  const targets = {
-    calories: profileResult.data?.calorie_target ?? DEFAULT_TARGETS.calories,
-    protein: profileResult.data?.protein_target ?? DEFAULT_TARGETS.protein,
-    carbs: profileResult.data?.carbs_target ?? DEFAULT_TARGETS.carbs,
-    fat: profileResult.data?.fat_target ?? DEFAULT_TARGETS.fat,
-  };
-  const totals: MacroTotals = {
-    calories: Number(logResult.data?.calories_consumed ?? 0),
-    protein: Number(logResult.data?.protein_consumed ?? 0),
-    carbs: Number(logResult.data?.carbs_consumed ?? 0),
-    fat: Number(logResult.data?.fat_consumed ?? 0),
-  };
+  const inputs = resolveDashboardInputs(profileResult, logResult);
+  if (inputs.unavailable) return <DashboardUnavailable />;
+  const totals: MacroTotals = inputs.fallbackTotals;
 
   const mealCount = totals.calories > 0 ? 1 : 0;
-  const goalContext = await loadServerDailyGoalContext(supabase, {
+  const goalResult = await loadDashboardGoalContext(supabase, {
     userId: user.id,
     date: today,
     meals: [],
     totals,
-    targets,
-    profile: { goal: profileResult.data?.goal },
+    targets: inputs.profileTargets,
+    profile: { goal: inputs.profile?.goal },
   });
+  if (goalResult.unavailable) return <DashboardUnavailable />;
+  const { goalContext } = goalResult;
   const contributors = buildScoreContributors(totals, goalContext.targets, mealCount);
   const healthScore = calculateHealthScore(contributors);
 
