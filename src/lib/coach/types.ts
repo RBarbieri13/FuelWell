@@ -142,6 +142,11 @@ export type CoachToolDef<S extends z.ZodTypeAny = z.ZodTypeAny> = {
    * "yes" turn before firing — enforced in the route, not by the model.
    */
   destructive?: boolean;
+  /**
+   * The input the confirm card carries and the user's tap sends back, when the server
+   * has to add a fact of its own to it. It is signed into the card.
+   */
+  confirmationInput?: (input: z.infer<S>, ctx: ToolContext) => z.infer<S>;
   /** The persisted record(s) whose state the user is approving. */
   // A refusal is a user-safe sentence the model may repeat; null means there is nothing to confirm.
   confirmationTarget?: (input: z.infer<S>, ctx: ToolContext) => { state: unknown; label: string } | { refusal: string } | null;

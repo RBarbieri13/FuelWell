@@ -5,6 +5,7 @@ import { newEntityId } from "../ids";
 import type { CoachToolDef, GroceryItem } from "../types";
 import { groceryItemKey, normalizeGroceryInput } from "@/lib/grocery-normalization";
 import { remaining, sumMeals, type MealRecord } from "@/lib/fuelwell-data";
+import { mealLoggedResult } from "./meal-tools";
 import {
   RECIPES,
   applyRecipeFilters,
@@ -179,7 +180,9 @@ registerTools([
           {
             id: newEntityId("coach-item"),
             name: recipe.title,
-            nutritionSource: recipeNutritionSource(recipe),
+            // On a turn that came with an image the recipe and the servings were read
+            // off the photo, so the meal is a photo estimate.
+            nutritionSource: ctx.turn?.hasImage ? "photo_estimate" : recipeNutritionSource(recipe),
             servings,
             ...macros,
           },
@@ -195,6 +198,9 @@ registerTools([
         calories: remaining(totals.calories, targets.calories),
         protein: remaining(totals.protein, targets.protein),
       };
+      const photo = ctx.turn?.hasImage
+        ? mealLoggedResult(ctx, meal, { macroSource: "photo_estimate", remainingOverride: remainingAfter, totalsAfter: totals })
+        : null;
       return {
         persisted: true,
         mutations: [{ kind: "add_meal", meal }],
@@ -204,8 +210,9 @@ registerTools([
           slot: meal.mealType,
           macros,
           remaining: remainingAfter,
+          ...(photo ? { macro_source: photo.modelResult.macro_source, meal_goal_impact: photo.modelResult.meal_goal_impact } : {}),
         },
-        artifact: {
+        artifact: photo?.artifact ?? {
           id: ctx.newArtifactId(),
           type: "meal_logged",
           meal: { id: meal.id, slot: meal.mealType, name: meal.name, macros },

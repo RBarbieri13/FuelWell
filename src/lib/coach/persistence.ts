@@ -52,6 +52,8 @@ export async function saveMessages(
   rows: Array<{
     role: "user" | "assistant";
     content: string;
+    /** The turn came with an image. Kept on the row so the next turn can be told. */
+    image?: boolean;
     toolCalls?: unknown[];
     artifacts?: ArtifactSpec[];
     model?: string;
@@ -65,7 +67,7 @@ export async function saveMessages(
       id: actionId(conversationId, requestKey, r.role),
       conversation_id: conversationId,
       role: r.role,
-      content_jsonb: { text: r.content },
+      content_jsonb: { text: r.content, ...(r.image ? { image: true } : {}) },
       tool_calls_jsonb: r.toolCalls ?? [],
       artifacts_jsonb: r.artifacts ?? [],
       model: r.model,
@@ -82,7 +84,7 @@ export async function loadRecentMessages(
   options?: { limit?: number; before?: string; conversationId?: string }
 ): Promise<{
   conversationId: string | null;
-  messages: Array<{ role: "user" | "assistant"; content: string; artifacts: ArtifactSpec[] }>;
+  messages: Array<{ role: "user" | "assistant"; content: string; artifacts: ArtifactSpec[]; image?: true }>;
   hasMore: boolean;
   nextBefore: string | null;
 }> {
@@ -123,6 +125,7 @@ export async function loadRecentMessages(
         role: r.role as "user" | "assistant",
         content: (r.content_jsonb as { text?: string })?.text ?? "",
         artifacts: (r.artifacts_jsonb as ArtifactSpec[]) ?? [],
+        ...((r.content_jsonb as { image?: unknown })?.image === true ? { image: true as const } : {}),
       })),
   };
 }
