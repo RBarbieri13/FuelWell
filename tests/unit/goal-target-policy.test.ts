@@ -24,7 +24,8 @@ describe("daily goal targets", () => {
     expect(() => update.confirmationTarget?.(input, ctx)).toThrow(/floor and ceiling/);
     await expect(async () => update.run(input, ctx)).rejects.toThrow(/floor and ceiling/);
     expect(update.destructive).toBe(true);
-    expect(update.confirmationTarget?.({ ...input, calorie_floor: 1200 }, ctx)?.label).toContain("1300");
+    const proposal = update.confirmationTarget?.({ ...input, calorie_floor: 1200 }, ctx);
+    expect(proposal && "label" in proposal ? proposal.label : undefined).toContain("1300");
   });
 
   it("keeps the saved base target separate from the daily activity adjustment", () => {

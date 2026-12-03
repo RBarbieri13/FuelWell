@@ -348,6 +348,18 @@ describe("signed-in Coach turns", () => {
     expect(mocks.persistCoachMutations).not.toHaveBeenCalled();
   });
 
+  it("shows a tool's explained refusal and issues no card", async () => {
+    mocks.getTool.mockReturnValue({
+      name: "update_goal_plan", destructive: true, schema: z.object({}),
+      confirmationTarget: () => ({ refusal: "Not saved, because these targets do not agree." }), run: vi.fn(),
+    });
+    const { POST } = await import("@/app/api/coach/turn/route");
+    const body = await (await POST(submit({ name: "update_goal_plan", input: {}, mode: "propose" }))).text();
+    expect(body).toContain("Not saved, because these targets do not agree.");
+    expect(body).not.toContain("confirm_required");
+    expect(mocks.persistCoachMutations).not.toHaveBeenCalled();
+  });
+
   it("binds proposals to the current target and durably consumes cancellations", async () => {
     let target = "first version";
     const run = vi.fn();

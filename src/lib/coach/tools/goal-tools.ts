@@ -119,7 +119,8 @@ registerTools([
     confirmationTarget: (input, ctx) => {
       const goal = activeGoal(ctx);
       const updated = updatedGoal(goal, input);
-      if (energyRefusal(updated)) return null;
+      const refusal = energyRefusal(updated);
+      if (refusal) return { refusal };
       const changes = Object.entries(input).map(([field, value]) => field.replaceAll("_", " ") + " → " + String(value));
       if (!changes.length) return null;
       const state = goal.id.startsWith("goal-default") ? { ...goal, updatedAt: undefined } : goal;

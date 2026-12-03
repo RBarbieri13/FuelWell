@@ -143,7 +143,8 @@ export type CoachToolDef<S extends z.ZodTypeAny = z.ZodTypeAny> = {
    */
   destructive?: boolean;
   /** The persisted record(s) whose state the user is approving. */
-  confirmationTarget?: (input: z.infer<S>, ctx: ToolContext) => { state: unknown; label: string } | null;
+  // A refusal is a user-safe sentence the model may repeat; null means there is nothing to confirm.
+  confirmationTarget?: (input: z.infer<S>, ctx: ToolContext) => { state: unknown; label: string } | { refusal: string } | null;
   run: (input: z.infer<S>, ctx: ToolContext) => Promise<ToolRunResult> | ToolRunResult;
 };
 

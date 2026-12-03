@@ -645,6 +645,7 @@ export async function POST(request: Request) {
         const savedUndo = def.name === "undo_last_action" ? await readCoachUndo(userId, conversationId, revision) : null;
         const target = def.confirmationTarget?.(input, { ...toolCtx, snapshot: current, savedUndo });
         if (!target) return false;
+        if ("refusal" in target) return target.refusal;
         const token = issueCoachConfirmationToken({
           sessionId: await verifiedConfirmationSession(),
           userId, conversationId, toolName: def.name, input,
@@ -722,14 +723,15 @@ export async function POST(request: Request) {
                 }
                 if (body.confirmedTool.mode === "propose") {
                   const proposed = await proposeAction(def, input);
-                  if (!proposed) emit({ type: "text_delta", text: "That action is no longer available." });
+                  if (proposed !== true) emit({ type: "text_delta", text: proposed || "That action is no longer available." });
                   emit({ type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "deterministic-tool-action" }, conversationId: conversationId ?? undefined });
                   return;
                 }
                 if (def.name === "undo_last_action" && conversationId && actionRevision) {
                   toolCtx.savedUndo = await readCoachUndo(userId, conversationId, actionRevision);
                 }
-                const target = def.confirmationTarget?.(input, toolCtx);
+                const found = def.confirmationTarget?.(input, toolCtx);
+                const target = found && "state" in found ? found : null;
                 const cancel = body.confirmedTool.mode === "cancel";
                 const confirmation = verifyCoachConfirmationToken({
                   sessionId: await verifiedConfirmationSession(),
@@ -951,10 +953,11 @@ export async function POST(request: Request) {
                 });
                 continue;
               }
-              if (!(await proposeAction(def, parsedInput))) {
+              const proposed = await proposeAction(def, parsedInput);
+              if (proposed !== true) {
                 toolResults.push({
                   type: "tool_result", tool_use_id: tu.id,
-                  content: "This action has no available target or could not be confirmed.", is_error: true,
+                  content: proposed || "This action has no available target or could not be confirmed.", is_error: true,
                 });
                 continue;
               }

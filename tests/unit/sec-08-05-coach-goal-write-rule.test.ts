@@ -45,19 +45,22 @@ function expectExplained(message: string | undefined, numbers: number[]) {
 describe("update_goal_plan checks the merged plan against the energy rule", () => {
   const propose1 = (stored: GoalPlan, input: Record<string, unknown>) =>
     update.confirmationTarget?.(update.schema.parse(input), makeCtx({ goalPlan: stored }).ctx);
+  type Proposal = ReturnType<typeof propose1>;
+  const labelOf = (proposal: Proposal) => (proposal && "label" in proposal ? proposal.label : undefined);
+  const refusalOf = (proposal: Proposal) => (proposal && "refusal" in proposal ? proposal.refusal : undefined);
   const run = async (stored: GoalPlan, input: Record<string, unknown>) =>
     update.run(update.schema.parse(input), makeCtx({ goalPlan: stored }).ctx);
 
   it("accepts a consistent plan for review and for saving", async () => {
     const input = { target_calories: 2400, target_protein: 180, target_carbs: 260, target_fat: 80 };
-    expect(propose1(consistent, input)?.label).toContain("Apply goal changes?");
+    expect(labelOf(propose1(consistent, input))).toContain("Apply goal changes?");
     const result = await run(consistent, input);
     expect(result.persisted).toBe(true);
     expect(savedPlan(result)?.macroTargets).toEqual({ calories: 2400, protein: 180, carbs: 260, fat: 80 });
   });
 
   it("refuses a contradictory full plan with the numbers, before review and before saving", async () => {
-    expect(propose1(consistent, contradiction)).toBeNull();
+    expectExplained(refusalOf(propose1(consistent, contradiction)), [400, 800, 250, 7050, 1200, 5850]);
     const result = await run(consistent, contradiction);
     expect(result.persisted).toBe(false);
     expect(result.mutations).toBeUndefined();
@@ -65,15 +68,15 @@ describe("update_goal_plan checks the merged plan against the energy rule", () =
     expectExplained(errorOf(result), [400, 800, 250, 7050, 1200, 5850]);
   });
 
-  // The turn route gives the model a fixed line when review has no target, so
-  // the description names the tool whose result carries the numbers.
+  // A refused review carries the numbers itself. The description still names
+  // the tool that takes all four targets, which is how the model repairs them.
   it("tells the model where a refused review gets its numbers", () => {
     expect(update.description).toMatch(/propose_target_change with all four targets/);
   });
 
   it("refuses a partial edit that leaves an older inconsistent plan inconsistent", async () => {
     for (const input of [{ target_protein: 120 }, { goal_reason: "Only the reason changes." }]) {
-      expect(propose1(legacy, input)).toBeNull();
+      expect(refusalOf(propose1(legacy, input))).toContain("Not saved, because these targets do not agree.");
       const result = await run(legacy, input);
       expect(result.persisted).toBe(false);
       expect(result.mutations).toBeUndefined();
@@ -84,13 +87,13 @@ describe("update_goal_plan checks the merged plan against the energy rule", () =
   });
 
   it("accepts a partial edit that makes the merged plan consistent and leaves the other targets alone", async () => {
-    expect(propose1(legacy, { target_calories: 2000 })?.label).toContain("2000");
+    expect(labelOf(propose1(legacy, { target_calories: 2000 }))).toContain("2000");
     const calories = await run(legacy, { target_calories: 2000 });
     expect(calories.persisted).toBe(true);
     expect(savedPlan(calories)?.macroTargets).toEqual({ calories: 2000, protein: 100, carbs: 250, fat: 45 });
 
     // Protein alone can be enough: 2205 kcal against 7000 is a gap of 0.685.
-    expect(propose1(legacy, { target_protein: 200 })?.label).toContain("200");
+    expect(labelOf(propose1(legacy, { target_protein: 200 }))).toContain("200");
     const protein = await run(legacy, { target_protein: 200 });
     expect(savedPlan(protein)?.macroTargets).toEqual({ calories: 7000, protein: 200, carbs: 250, fat: 45 });
   });
