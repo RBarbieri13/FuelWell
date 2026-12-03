@@ -9,19 +9,20 @@
 -- shared recipe: that reference gets a trigger that accepts the writer's own recipe or a
 -- shared one.
 --
--- Existing rows are not scanned (NOT VALID keys, and the trigger looks at new values only),
--- so applying this cannot fail on stored data and changes no row. A stored cross-owner row
--- is still judged afterwards in one case: PostgreSQL re-checks a key, valid or not, when a
--- row version written earlier in the same transaction is updated again. One UPDATE that
--- leaves the reference alone succeeds; a second UPDATE of that row inside the same
--- transaction fails with 23503, even when it does not touch the reference either. Run the
--- audit queries below before applying and repair what the first four report (set the
--- reference to NULL or to the owner's own parent). Validation is a later owner step: once
--- each query returns no rows, run
---   ALTER TABLE public.meals VALIDATE CONSTRAINT meals_daily_log_owner_fk;
---   ALTER TABLE public.goal_events VALIDATE CONSTRAINT goal_events_goal_plan_owner_fk;
---   ALTER TABLE public.daily_goal_contexts VALIDATE CONSTRAINT daily_goal_contexts_goal_plan_owner_fk;
---   ALTER TABLE public.integration_daily_summaries VALIDATE CONSTRAINT integration_daily_summaries_account_owner_fk;
+-- A row stored before this file can already point at another user's parent: the
+-- single-column keys allowed it. Such a row would keep no working key once its
+-- single-column key is dropped, so this file refuses to apply over one. After adding the
+-- owner keys, and before it validates them or drops anything, it counts the rows the first
+-- four audit queries below report, and stops with the table, the column and the count when
+-- any is found. It prints no row and no user id, and it changes nothing: the block rolls
+-- back. List the rows with the audit queries, repair each (set the reference to NULL or to
+-- the owner's own parent) and apply again. With no such row it validates the four owner
+-- keys, which reads meals, goal_events, daily_goal_contexts and integration_daily_summaries
+-- once more under the locks described below, and only then drops the single-column keys.
+--
+-- The fifth query is for review and stops nothing. grocery_items.source_recipe_id keeps
+-- its key, and the query cannot tell a forged row from an item written while the recipe
+-- was shared, which is allowed to stay.
 --
 -- Audit queries for existing violations (read-only):
 --   SELECT c.id, c.user_id, c.daily_log_id FROM public.meals c
@@ -41,12 +42,11 @@
 --     WHERE c.source_recipe_id IS NOT NULL AND p.user_id IS DISTINCT FROM c.user_id AND p.is_public IS NOT TRUE;
 --
 -- The single-column keys go, as 20261203090200 requires of any key repeated inside a
--- longer one. A stored row the first four queries report is therefore no longer deleted
--- or detached when the other user's parent is deleted: it keeps an id that matches
--- nothing until it is corrected, and the same query still reports it.
+-- longer one.
 DO $$
 DECLARE
   redundant record;
+  stored text;
 BEGIN
   -- This block takes ACCESS EXCLUSIVE on seven tables (daily_logs, goal_plans,
   -- connected_accounts, meals, goal_events, daily_goal_contexts and
@@ -83,6 +83,36 @@ BEGIN
       FOREIGN KEY(connected_account_id,user_id)
       REFERENCES public.connected_accounts(id,user_id) ON DELETE SET NULL (connected_account_id) NOT VALID;
   END IF;
+
+  -- New writes are already held to the keys above, so the counts are final. Counted here
+  -- rather than left to VALIDATE, whose error prints the ids of the first row it meets and
+  -- names one table only.
+  SELECT string_agg(format('%s: %s', reference, forged), ', ' ORDER BY reference) INTO stored FROM (
+    SELECT 'meals.daily_log_id' AS reference, count(*) AS forged FROM public.meals c
+      LEFT JOIN public.daily_logs p ON p.id = c.daily_log_id
+      WHERE c.daily_log_id IS NOT NULL AND p.user_id IS DISTINCT FROM c.user_id
+    UNION ALL
+    SELECT 'goal_events.goal_plan_id', count(*) FROM public.goal_events c
+      LEFT JOIN public.goal_plans p ON p.id = c.goal_plan_id
+      WHERE c.goal_plan_id IS NOT NULL AND p.user_id IS DISTINCT FROM c.user_id
+    UNION ALL
+    SELECT 'daily_goal_contexts.goal_plan_id', count(*) FROM public.daily_goal_contexts c
+      LEFT JOIN public.goal_plans p ON p.id = c.goal_plan_id
+      WHERE c.goal_plan_id IS NOT NULL AND p.user_id IS DISTINCT FROM c.user_id
+    UNION ALL
+    SELECT 'integration_daily_summaries.connected_account_id', count(*) FROM public.integration_daily_summaries c
+      LEFT JOIN public.connected_accounts p ON p.id = c.connected_account_id
+      WHERE c.connected_account_id IS NOT NULL AND p.user_id IS DISTINCT FROM c.user_id
+  ) audit WHERE forged > 0;
+  IF stored IS NOT NULL THEN
+    RAISE EXCEPTION 'Stored rows point at a parent row of another user, so their owner keys cannot be validated (table.column: rows): %', stored
+      USING ERRCODE = '23503',
+        HINT = 'Nothing was changed. List the rows with the audit queries at the top of 20261203100000_owner_keys_for_remaining_references.sql, set each reference to NULL or to the owner''s own parent row, then apply again.';
+  END IF;
+  ALTER TABLE public.meals VALIDATE CONSTRAINT meals_daily_log_owner_fk;
+  ALTER TABLE public.goal_events VALIDATE CONSTRAINT goal_events_goal_plan_owner_fk;
+  ALTER TABLE public.daily_goal_contexts VALIDATE CONSTRAINT daily_goal_contexts_goal_plan_owner_fk;
+  ALTER TABLE public.integration_daily_summaries VALIDATE CONSTRAINT integration_daily_summaries_account_owner_fk;
 
   -- Same catalog rule as 20261203090200, limited to the four keys added above.
   FOR redundant IN
