@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CoachMutation, CoachSseEvent, ToolRunResult } from "@/lib/coach/types";
 import { PHOTO_REVIEW, photoReviewTarget } from "@/lib/coach/photo-review";
 import { makeSnapshot } from "./helpers";
@@ -141,6 +141,9 @@ const tap = (card: Card, extra: Record<string, unknown> = {}) => post({
   confirmedTool: { name: card.toolName, input: card.input, token: card.token, ...extra },
 });
 
+// The first import of the route compiles it; on a busy machine that alone can pass a test's time limit.
+beforeAll(async () => { await import("@/app/api/coach/turn/route"); }, 60_000);
+
 describe("PRD-01.06 a meal that comes from an image is held for review and saved only on the tap", () => {
   it.each([
     ["log_meal", { food_id: "chicken breast", portion: 150, meal_slot: "lunch" }, "Chicken breast, grilled (150 g): 248 kcal, 47 g protein, 0 g carbs, 6 g fat"],
@@ -201,8 +204,8 @@ describe("PRD-01.06 a meal that comes from an image is held for review and saved
 
     await tap(next.cards[0]);
     expect(savedMeal()!.items[0].nutritionSource).toBe("photo_estimate");
-    // The tap is not a turn of its own, so the turn after it is still the turn after the photo.
-    expect(mocks.saveMessages.mock.calls[2][0][0]).toEqual({ role: "user", content: "Yes — go ahead.", image: true });
+    // The tap carries no image either: what follows it is an ordinary turn.
+    expect(mocks.saveMessages.mock.calls[2][0][0]).toEqual({ role: "user", content: "Yes — go ahead." });
   });
 
   it("the typed fast path and a button tap are held too on the turn after a photo", async () => {
@@ -429,6 +432,28 @@ describe("PRD-01.06 a turn with no image saves as before", () => {
     expect(savedMeal(0)!.items[0].nutritionSource).toBe("description_estimate");
     expect(savedMeal(1)!.items[0].nutritionSource).toBe("food_database");
     expect(typed.text).not.toBe(PHOTO_REVIEW.replyCard);
+  });
+
+  it("a meal typed after a photo meal was reviewed and saved is the member's own, saved at once", async () => {
+    // History as the route saved it, turn by turn.
+    const saved = () => ({
+      messages: mocks.saveMessages.mock.calls.flatMap(([rows]) => rows as Array<{ role: string; content: string; image?: boolean }>)
+        .map(({ role, content, image }) => ({ role, content, artifacts: [], ...(image ? { image: true as const } : {}) })),
+    });
+    modelCalls({ name: "log_meal", input: { food_id: "chicken breast", portion: 150, meal_slot: "lunch" } });
+    const { cards: [card] } = await post({ messages: [{ role: "user", content: "log this", attachments: [PHOTO] }] });
+    mocks.history.mockResolvedValue(saved());
+    await tap(card);
+    expect(saves()).toHaveLength(1);
+
+    mocks.history.mockResolvedValue(saved());
+    modelCalls({ name: "log_custom_meal", input: { name: "Lasagna", kcal: 620, protein: 32, carbs: 48, fat: 30, meal_slot: "dinner", macros_source: "user_stated" } });
+    const typed = await post({ messages: [{ role: "user", content: "Dinner was lasagna: 620 calories, 32g protein, 48g carbs, 30g fat" }] });
+
+    expect(typed.cards).toEqual([]);
+    expect(saves()).toHaveLength(2);
+    expect(savedMeal(1)!.items[0]).toMatchObject({ nutritionSource: "manual", calories: 620, protein: 32, carbs: 48, fat: 30 });
+    expect(typed.artifacts).toHaveLength(1);
   });
 
   it("an image two turns back does not hold a typed log", async () => {

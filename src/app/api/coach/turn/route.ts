@@ -487,14 +487,14 @@ export async function POST(request: Request) {
     snapshot = preview.data;
   }
   // A meal logged on a turn that came with an image, or on the turn right after one, takes
-  // its foods, portions or numbers from that image. A card tap is not a turn of its own
-  // for this purpose, so it passes the fact on to the turn that follows it.
+  // its foods, portions or numbers from that image. Only a turn that itself carries an
+  // image is saved with the fact, so it reaches the next turn and no further.
   const imageDerived = previousTurnHadImage
     || body.messages.some((message) => message.attachments?.some((item) => item.kind === "image"));
   const userRow = {
     role: "user" as const,
     content: submission.content,
-    ...((body.confirmedTool ? imageDerived : submission.attachments?.some((item) => item.kind === "image")) ? { image: true } : {}),
+    ...(submission.attachments?.some((item) => item.kind === "image") ? { image: true } : {}),
   };
   const lastUserText = body.messages
     .slice()
