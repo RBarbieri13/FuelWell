@@ -42,10 +42,13 @@ import {
   resolveStorageAuthorityMode,
   type GroceryHistoryEntry as GroceryHistoryDocument,
 } from "@/lib/authenticated-storage-types";
-import { subscribeAuthenticatedUserIds } from "@/lib/preferences-sync";
+import { IDENTITY_UNCONFIRMED_NOTICE, subscribeAuthenticatedUserIds } from "@/lib/client-identity";
+
+import { historyModeAfterLoad } from "./history-mode";
 
 import {
   useGroceryList,
+  initializeGroceryList,
   setGroceryItems,
   inferGroceryDetails,
   inferGroceryCategory,
@@ -126,7 +129,12 @@ function groupByCategory(rows: RichGroceryItem[]) {
 export default function GroceryListPage() {
   const preview = usePreviewIdentity();
   // Shared persisted store — the same list Coach reads and mutates (D-gate).
-  const { items } = useGroceryList();
+  const { items, persistence } = useGroceryList();
+  // Until the list has loaded, `items` is empty because nothing is known yet,
+  // not because the list is empty. Every write here sends a whole list built
+  // from `items`, so none is offered before then.
+  const listLoaded = persistence.mode !== "unknown";
+  const listLoadFailed = !listLoaded && persistence.status === "error";
   const { likes } = usePreferences();
   const [newItemName, setNewItemName] = useState("");
   const [newItemAmount, setNewItemAmount] = useState("");
@@ -192,7 +200,7 @@ export default function GroceryListPage() {
         assertAuthenticatedResponseOwner(body, userId);
         if (!cancelled && identityGate.isCurrent(token)) {
           setHistory(Array.isArray(body.history) ? body.history.slice(0, 4) : []);
-          setHistoryMode("server");
+          setHistoryMode(historyModeAfterLoad(true));
           setHistoryError(null);
         }
       } catch (loadError) {
@@ -201,9 +209,7 @@ export default function GroceryListPage() {
           identityGate.isCurrent(token) &&
           !(loadError instanceof Error && loadError.name === "AbortError")
         ) {
-          // Never "server" here: history is empty on this screen, and the next
-          // archive would replace the saved lists this read failed to fetch.
-          setHistoryMode("failed");
+          setHistoryMode(historyModeAfterLoad(false));
           setHistoryError(loadError instanceof Error ? loadError.message : "Unable to load grocery history.");
         }
       }
@@ -212,6 +218,11 @@ export default function GroceryListPage() {
     const unsubscribe = subscribeAuthenticatedUserIds(
       supabase as unknown as Parameters<typeof subscribeAuthenticatedUserIds>[0],
       (userId) => { void syncUser(userId); },
+      () => {
+        if (cancelled) return;
+        setHistoryMode(historyModeAfterLoad(false));
+        setHistoryError(`${IDENTITY_UNCONFIRMED_NOTICE}, so your past lists were not loaded.`);
+      },
     );
     return () => {
       cancelled = true;
@@ -482,7 +493,7 @@ export default function GroceryListPage() {
               type="button"
               size="lg"
               onClick={() => setConfirmAction({ type: "markAll" })}
-              disabled={items.length === 0 || remainingCount === 0}
+              disabled={!listLoaded || items.length === 0 || remainingCount === 0}
               className="min-w-0 whitespace-nowrap rounded-full px-3 text-center text-sm sm:px-5 sm:text-base"
             >
               <CheckCheck className="hidden h-[1.125rem] w-[1.125rem] shrink-0 sm:block" strokeWidth={2.25} />
@@ -493,7 +504,7 @@ export default function GroceryListPage() {
               size="lg"
               variant="secondary"
               onClick={() => setConfirmAction({ type: "clear" })}
-              disabled={items.length === 0}
+              disabled={!listLoaded || items.length === 0}
               className="min-w-0 whitespace-nowrap rounded-full px-3 text-center text-sm sm:px-5 sm:text-base"
             >
               <History className="hidden h-[1.125rem] w-[1.125rem] shrink-0 sm:block" strokeWidth={2.25} />
@@ -540,13 +551,34 @@ export default function GroceryListPage() {
                   This week
                 </div>
                 <h2 className="mt-3 break-words font-heading text-[22px] font-black leading-snug tracking-tight text-ink md:text-2xl">
-                  {items.length === 0
+                  {listLoadFailed
+                    ? "Your grocery list did not load."
+                    : !listLoaded
+                    ? "Loading your grocery list…"
+                    : items.length === 0
                     ? "List cleared."
                     : remainingCount === 0
                       ? "All shopped for this week."
                       : `${remainingCount} items left for ${planDays.length} planned days`}
                 </h2>
-                {items.length === 0 ? (
+                {listLoadFailed ? (
+                  <div role="alert" className="mt-3 max-w-xl">
+                    <p className="text-sm font-semibold leading-6 text-primary-900/75 md:text-[15px]">
+                      {persistence.error ?? "Grocery list request failed."} Nothing was changed. Adding
+                      and editing are paused so your saved list is not overwritten.
+                    </p>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="mt-3"
+                      onClick={() => { void initializeGroceryList(); }}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
+                      Try again
+                    </Button>
+                  </div>
+                ) : !listLoaded ? null : items.length === 0 ? (
                   <p className="mt-3 max-w-xl text-sm font-semibold leading-6 text-primary-900/75 md:text-[15px]">
                     Restore a past list below, or add items manually.
                   </p>
@@ -588,7 +620,7 @@ export default function GroceryListPage() {
                   {items.length === 0 ? "—" : `${checkedCount}/${items.length}`}
                 </p>
                 <p className="mt-1 text-sm font-bold text-ink-muted">
-                  {items.length === 0 ? "no items yet" : "checked off"}
+                  {listLoadFailed ? "not loaded" : !listLoaded ? "loading" : items.length === 0 ? "no items yet" : "checked off"}
                 </p>
                 <ProgressMeter
                   className="mt-2.5 w-full bg-primary-100"
@@ -627,6 +659,13 @@ export default function GroceryListPage() {
         <aside className="min-w-0 space-y-5 max-lg:order-3">
           <Card className="min-w-0 px-4 py-5 sm:px-6 sm:py-6">
             <SectionHeader as="h3" icon={ListPlus} title="Add custom item" />
+            {!listLoaded ? (
+              <p className="mt-5 rounded-[1.15rem] bg-surface-muted px-4 py-3 text-sm font-semibold leading-6 text-ink-muted ring-1 ring-inset ring-hairline">
+                {listLoadFailed
+                  ? "You can add items once your grocery list has loaded."
+                  : "Loading your grocery list…"}
+              </p>
+            ) : (
             <form onSubmit={addItem} className="mt-5 space-y-4">
               <div>
                 <label htmlFor="item-name" className="text-sm font-black text-ink-muted">
@@ -662,6 +701,7 @@ export default function GroceryListPage() {
                 Add item
               </Button>
             </form>
+            )}
           </Card>
         </aside>
 
@@ -737,6 +777,7 @@ export default function GroceryListPage() {
                         variant="secondary"
                         size="sm"
                         className="shrink-0"
+                        disabled={!listLoaded}
                         onClick={() => requestRestore(entry)}
                         aria-label={`Restore list of ${entry.itemCount} items`}
                       >
@@ -1283,7 +1324,7 @@ export default function GroceryListPage() {
             </div>
           </Card>
           )}
-          {filteredItems.length === 0 && (
+          {listLoaded && filteredItems.length === 0 && (
             <Card variant="tinted" padding="none">
               <EmptyState
                 icon={ShoppingBasket}

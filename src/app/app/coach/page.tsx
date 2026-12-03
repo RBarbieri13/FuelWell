@@ -42,6 +42,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { SectionHeader } from "@/components/ui/section-header";
 import { cn } from "@/lib/utils/cn";
+import { readClientIdentity } from "@/lib/client-identity";
 import { createClient } from "@/lib/supabase/client";
 import { SAMPLE_USER } from "@/lib/preview-session";
 import { readPreviewOnboardingOverride } from "@/lib/preview-onboarding";
@@ -211,22 +212,23 @@ export default function CoachPage() {
       }
 
       const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) return;
-      const { data } = await supabase
+      // Without a confirmed session the read would go out with no token and
+      // come back empty, and the defaults below would pass for a profile.
+      const identity = await readClientIdentity(supabase);
+      if (identity.status !== "authenticated") return;
+      const { data, error } = await supabase
         .from("profiles")
         .select("display_name, goal, activity_level, dietary_preference, weight_kg, height_cm")
-        .eq("id", user.id)
+        .eq("id", identity.userId)
         .single();
+      if (error || !data) return;
       setProfile({
-        displayName: data?.display_name ?? undefined,
-        goal: data?.goal ?? "lose",
-        activityLevel: data?.activity_level ?? undefined,
-        dietaryPreference: data?.dietary_preference ?? "none",
-        weightKg: data?.weight_kg ?? undefined,
-        heightCm: data?.height_cm ?? undefined,
+        displayName: data.display_name ?? undefined,
+        goal: data.goal ?? "lose",
+        activityLevel: data.activity_level ?? undefined,
+        dietaryPreference: data.dietary_preference ?? "none",
+        weightKg: data.weight_kg ?? undefined,
+        heightCm: data.height_cm ?? undefined,
       });
     }
     void loadProfile();
