@@ -1,3 +1,5 @@
+> Historical document, dated 2026-08-09. Not current instructions. Use the [current setup and release index](../../README.md) for setup, migration and release decisions.
+
 # FuelWell iPhone Refinement Acceptance
 
 This pass treats the shipping iOS product as the SwiftUI release shell plus the responsive web app loaded by `WKWebView`. A candidate is acceptable only when both layers satisfy the checks below.

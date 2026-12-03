@@ -1,3 +1,5 @@
+> Historical document, dated 2026-06-12. Not current instructions. Use the [current setup and release index](../../README.md) for setup, migration and release decisions.
+
 # FuelWell Autonomous UI/UX Loop Chain — Report (2026-06-12)
 
 Branch: `feature/coach-agentic-overhaul` · Executed fully autonomously per playbook

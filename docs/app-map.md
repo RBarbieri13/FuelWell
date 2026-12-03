@@ -1,3 +1,5 @@
+> Historical document, dated 2026-04-04. Not current instructions. Use the [current setup and release index](../README.md) for setup, migration and release decisions.
+
 > Historical snapshot. Use the [current setup and release index](../README.md) for operational instructions.
 
 # FuelWell App Map — Screen Inventory
