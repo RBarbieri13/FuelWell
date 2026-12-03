@@ -299,7 +299,11 @@ export async function mergeProfilePreferences(
 
 export async function insertSupabaseAudit(
   _supabase: SupabaseClient,
-  row: { userId: string; tool: string; args: unknown; resultSummary: string; correlationId: string }
+  row: {
+    userId: string; tool: string; args: unknown; resultSummary: string; correlationId: string;
+    /** Set for a row that records a repeat of one request: the request it repeats. */
+    replayOf?: string;
+  }
 ): Promise<void> {
   if (row.tool === "provider_incident") {
     const { error } = await createCoachServiceClient().rpc("queue_coach_incident", {
@@ -308,14 +312,26 @@ export async function insertSupabaseAudit(
     if (error) throw new Error("Unable to queue provider telemetry.");
     return;
   }
-  const { error } = await createCoachServiceClient().from("coach_audit").insert({
+  const db = createCoachServiceClient();
+  const failed = (error: { code?: string }) =>
+    Object.assign(new Error("Unable to record Coach activity."), { code: error.code });
+  if (row.replayOf) {
+    // A client can resend one request without limit and audit rows stay for the life of the
+    // account, so one request leaves at most one replay row a minute, as commit_coach_tool does.
+    const { data, error } = await db.from("coach_audit").select("id")
+      .eq("user_id", row.userId).eq("tool", row.tool).eq("result_summary", row.resultSummary)
+      .eq("args_jsonb->>request_id", row.replayOf).gt("ts", new Date(Date.now() - 60_000).toISOString()).limit(1);
+    if (error) throw failed(error);
+    if (data?.length) return;
+  }
+  const { error } = await db.from("coach_audit").insert({
     user_id: row.userId,
     correlation_id: row.correlationId,
     tool: row.tool,
-    args_jsonb: row.args ?? {},
+    args_jsonb: row.replayOf ? { ...(row.args as Record<string, unknown> | null), request_id: row.replayOf } : row.args ?? {},
     result_summary: row.resultSummary,
   });
-  if (error) throw Object.assign(new Error("Unable to record Coach activity."), { code: error.code });
+  if (error) throw failed(error);
 }
 
 export async function persistGoalPlan(

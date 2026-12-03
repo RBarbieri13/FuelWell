@@ -28,7 +28,12 @@ function logSanitized(event: string, failure: CoachActionFailure): void {
  */
 export class CoachConfirmationOutcome extends Error {
   readonly name = "CoachConfirmationOutcome";
-  constructor(readonly outcome: "used" | "stale", message: string) {
+  constructor(
+    readonly outcome: "used" | "stale",
+    message: string,
+    /** What the earlier use of the card did, when the database could say. */
+    readonly firstUse?: "saved" | "cancelled",
+  ) {
     super(message);
   }
 }
@@ -37,6 +42,10 @@ export class CoachConfirmationOutcome extends Error {
 export function confirmationOutcome(error: unknown): "used" | "stale" | null {
   return error instanceof Error && error.name === "CoachConfirmationOutcome"
     ? (error as CoachConfirmationOutcome).outcome : null;
+}
+
+export function confirmationFirstUse(error: unknown): "saved" | "cancelled" | undefined {
+  return confirmationOutcome(error) === "used" ? (error as CoachConfirmationOutcome).firstUse : undefined;
 }
 
 export function logCoachActionFailure(failure: CoachActionFailure): void {

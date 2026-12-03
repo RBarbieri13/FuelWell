@@ -22,10 +22,19 @@ export type VerifiedCoachAction = {
 };
 
 export async function checkCoachConfirmationUnused(action: VerifiedCoachAction) {
-  const { data, error } = await createCoachServiceClient().from("coach_confirmation_uses")
-    .select("nonce_hash").eq("user_id", action.userId).eq("nonce_hash", action.nonceHash).maybeSingle();
+  const db = createCoachServiceClient();
+  const { data, error } = await db.from("coach_confirmation_uses")
+    .select("consumed_at").eq("user_id", action.userId).eq("nonce_hash", action.nonceHash).maybeSingle();
   if (error) throw new Error("Unable to check this action.");
-  if (data) throw new CoachConfirmationOutcome("used", "That confirmation was already used.");
+  if (!data) return;
+  // commit_coach_confirmation writes the use and its audit row in one transaction, so both
+  // carry that transaction's timestamp. Anything other than exactly one match stays unknown.
+  const { data: rows } = await db.from("coach_audit").select("result_summary")
+    .eq("user_id", action.userId).eq("tool", action.toolName).eq("ts", data.consumed_at)
+    .in("result_summary", ["mutation-saved", "cancelled-confirmation"]).limit(2);
+  const firstUse = rows?.length !== 1 ? undefined
+    : rows[0].result_summary === "mutation-saved" ? "saved" as const : "cancelled" as const;
+  throw new CoachConfirmationOutcome("used", "That confirmation was already used.", firstUse);
 }
 
 export async function readCoachUndo(userId: string, conversationId: string, revision: string): Promise<SavedCoachUndo | null> {

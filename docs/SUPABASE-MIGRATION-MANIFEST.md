@@ -1,8 +1,8 @@
 # Supabase Migration Manifest
 
-Generated: 2026-12-03T19:23:39.980Z
+Generated: 2026-12-03T20:22:21.440Z
 Source: `supabase/migrations`
-Migration count: 42
+Migration count: 43
 
 This manifest is the review artifact for the W2 schema apply path. It records migration order and SHA-256 checksums without containing credentials or live database data.
 
@@ -52,6 +52,7 @@ This manifest is the review artifact for the W2 schema apply path. It records mi
 | 40 | `20261203100300` | `audit_coach_receipt_replays` | `8f815f1f94b0c486f9697d01aa746df663ec26d5fe2b5da2bc25f7eb0129b52e` | missing tracking insert; idempotency signals; delete statement present; security definer function |
 | 41 | `20261203110000` | `coach_release_keeps_the_hold` | `7f2d1a07a1d98f23df40eb65252f558901488b23445c2fe5cefbe638dc5dfcc9` | missing tracking insert; idempotency signals; delete statement present; alters table; security definer function |
 | 42 | `20261203110100` | `unlink_detached_coach_holds` | `5322480efaf5f8d25bbab535159efec20e0d228595385b1f0379021f77f30e07` | missing tracking insert; review idempotency; security definer function |
+| 43 | `20261203120000` | `coach_incident_trace_and_edited_meal_source` | `3d916ad85440e8ec5671c487b4f27c8848f50a9f7c2def059c6e53cdc8eff04c` | missing tracking insert; idempotency signals; security definer function |
 
 ## Apply Guardrails
 

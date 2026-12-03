@@ -55,7 +55,7 @@ import { parseDirectWorkoutLog } from "@/lib/coach/direct-workout-log";
 import { enforceVoice, redactPii } from "@/lib/coach/voice-filter";
 import { writeAudit } from "@/lib/coach/audit";
 import {
-  confirmationOutcome, logCoachActionFailure, logCoachAuditFailure, logCoachReplayAuditFailure,
+  confirmationFirstUse, confirmationOutcome, logCoachActionFailure, logCoachAuditFailure, logCoachReplayAuditFailure,
 } from "@/lib/coach/action-failure";
 import { actionId } from "@/lib/coach/action-id";
 import { normalizeGroceryInput } from "@/lib/grocery-normalization";
@@ -224,6 +224,33 @@ function summarizeConfirmedTool(toolName: string, modelResult: unknown, input: u
       return "Done. I logged that meal and updated today's nutrition totals.";
     default:
       return "Done. I updated FuelWell with that action.";
+  }
+}
+
+/**
+ * What a signed-in page needs to show a change that an earlier request already saved.
+ * Meals, workouts and the grocery list are reloaded by kind, so the ids name no row.
+ */
+function savedChangeReload(toolName: string, saved: CoachDaySnapshot): CoachMutation[] {
+  const meals: CoachMutation = { kind: "remove_meal", mealId: "already-saved" };
+  const workouts: CoachMutation = { kind: "remove_workout", workoutId: "already-saved" };
+  const grocery: CoachMutation = { kind: "set_grocery", items: saved.grocery };
+  switch (toolName) {
+    case "delete_meal":
+    case "edit_meal":
+      return [meals];
+    case "delete_workout":
+      return [workouts];
+    case "clear_grocery_list":
+      return [grocery];
+    case "update_preferences":
+      return [{ kind: "set_preferences", patch: saved.preferences }];
+    case "update_goal_plan":
+      return saved.goalPlan ? [{ kind: "set_goal_plan", plan: saved.goalPlan }] : [];
+    case "undo_last_action":
+      return [meals, workouts, grocery];
+    default:
+      return [];
   }
 }
 
@@ -506,11 +533,12 @@ export async function POST(request: Request) {
             incident,
             user
               ? async (safeIncident) => {
+                  // The row is filed under the action's trace and keeps the attempt that failed.
                   await insertSupabaseAudit(storageClient, {
                     userId,
-                    correlationId,
+                    correlationId: traceId,
                     tool: "provider_incident",
-                    args: safeIncident,
+                    args: { ...safeIncident, attemptId: correlationId },
                     resultSummary: `provider_error:${safeIncident.failureClass}`,
                   });
                 }
@@ -549,9 +577,11 @@ export async function POST(request: Request) {
         });
       };
 
-      const audit = async (tool: string, args: unknown, resultSummary: string) => {
+      const audit = async (tool: string, args: unknown, resultSummary: string, replayOf?: string) => {
         if (user) {
-          await insertSupabaseAudit(storageClient, { userId, tool, args, resultSummary, correlationId: traceId });
+          await insertSupabaseAudit(storageClient, {
+            userId, tool, args, resultSummary, correlationId: traceId, ...(replayOf ? { replayOf } : {}),
+          });
         } else {
           await writeAudit({ userId, tool, args, resultSummary, isPreview });
         }
@@ -627,7 +657,7 @@ export async function POST(request: Request) {
           // The first attempt already saved this action. A missing trace row is
           // logged, never reported to the user as a failed action.
           try {
-            await audit(def.name, { source }, "receipt-replayed");
+            await audit(def.name, { source }, "receipt-replayed", tx?.request);
           } catch (error) {
             logCoachReplayAuditFailure({ traceId, attemptId: correlationId, tool: def.name, error });
           }
@@ -641,6 +671,30 @@ export async function POST(request: Request) {
         }
         if (mutations.length) emit({ type: "mutation", mutations });
         return result;
+      };
+
+      // A card that was already used is answered with what its first use did, and leaves a
+      // trace row. Nothing is applied here.
+      const answerUsedCard = async (toolName: string, card: VerifiedCoachAction, error: unknown, lostRace: boolean) => {
+        let firstUse = confirmationFirstUse(error);
+        if (!firstUse && lostRace) {
+          // Another request for this card committed between the check and this commit.
+          try { await checkCoachConfirmationUnused(card); } catch (again) { firstUse = confirmationFirstUse(again); }
+        }
+        try {
+          await audit(toolName, { first_use: firstUse ?? "unknown" }, "confirmation-replayed",
+            actionId(userId, "coach-confirmation", card.nonceHash));
+        } catch (failure) {
+          logCoachReplayAuditFailure({ traceId, attemptId: correlationId, tool: toolName, error: failure });
+        }
+        if (firstUse === "saved") {
+          const reload = savedChangeReload(toolName, snapshot);
+          if (reload.length) emit({ type: "mutation", mutations: reload });
+          return "That change was already applied, so nothing was changed again.";
+        }
+        return firstUse === "cancelled"
+          ? "That confirmation was already used: the card was cancelled, so nothing was changed. Ask again for a fresh card."
+          : "That confirmation was already used. Nothing was changed again.";
       };
 
       const proposeAction = async (def: CoachToolDef, input: unknown) => {
@@ -717,6 +771,9 @@ export async function POST(request: Request) {
             assistantText = "I couldn't find that action in FuelWell.";
             emit({ type: "text_delta", text: assistantText });
           } else {
+            // The card this request presents, once its signature, owner and session are verified.
+            let presented: VerifiedCoachAction | undefined;
+            let unusedWhenChecked = false;
             try {
               const input = def.schema.parse(body.confirmedTool.input);
               let approval: VerifiedCoachAction | undefined;
@@ -737,28 +794,39 @@ export async function POST(request: Request) {
                 if (def.name === "undo_last_action" && conversationId && actionRevision) {
                   toolCtx.savedUndo = await readCoachUndo(userId, conversationId, actionRevision);
                 }
-                const found = def.confirmationTarget?.(input, toolCtx);
-                const target = found && "state" in found ? found : null;
                 const cancel = body.confirmedTool.mode === "cancel";
-                const confirmation = verifyCoachConfirmationToken({
+                const card = {
                   sessionId: await verifiedConfirmationSession(),
                   token: body.confirmedTool.token,
                   userId, conversationId, toolName: def.name, input,
-                  target: { date: snapshot.date, state: target?.state, revision: actionRevision },
-                  cancel,
-                });
-                if (!confirmation.ok || (!cancel && !target)) {
+                };
+                const rejectCard = async (reason: string) => {
                   assistantText = "I couldn't verify that confirmation. Ask me to do it again for a fresh card.";
                   emit({ type: "text_delta", text: assistantText });
-                  await audit(def.name, { reason: confirmation.ok ? "missing_target" : confirmation.reason }, "rejected-confirmed-tool");
-                  throw new Error("confirmation rejected");
-                }
+                  await audit(def.name, { reason }, "rejected-confirmed-tool");
+                  return new Error("confirmation rejected");
+                };
+                // Everything but the saved state is checked first. Once a card has been
+                // applied the state it was issued for is gone, so a retry of that card
+                // could never be recognised after the state comparison.
+                const held = verifyCoachConfirmationToken({ ...card, target: null, cancel: true });
+                if (!held.ok) throw await rejectCard(held.reason);
                 if (!conversationId || !actionRevision) throw new Error("Action context unavailable.");
                 approval = {
-                  userId, conversationId, correlationId: traceId, toolName: def.name, nonceHash: hashCoachConfirmationNonce(confirmation.nonce),
-                  expiresAt: confirmation.expiresAt, day: snapshot.date, revision: actionRevision,
+                  userId, conversationId, correlationId: traceId, toolName: def.name, nonceHash: hashCoachConfirmationNonce(held.nonce),
+                  expiresAt: held.expiresAt, day: snapshot.date, revision: actionRevision,
                 };
+                presented = approval;
                 await checkCoachConfirmationUnused(approval);
+                unusedWhenChecked = true;
+                if (!cancel) {
+                  const found = def.confirmationTarget?.(input, toolCtx);
+                  const target = found && "state" in found ? found : null;
+                  const confirmation = verifyCoachConfirmationToken({
+                    ...card, target: { date: snapshot.date, state: target?.state, revision: actionRevision },
+                  });
+                  if (!confirmation.ok || !target) throw await rejectCard(confirmation.ok ? "missing_target" : confirmation.reason);
+                }
                 if (cancel) {
                   try {
                     await commitCoachConfirmation(approval, null, snapshot, snapshot);
@@ -779,8 +847,8 @@ export async function POST(request: Request) {
               emit({ type: "text_delta", text: assistantText });
             } catch (error) {
               if (assistantText.length === 0) {
-                assistantText = confirmationOutcome(error) === "used" && error instanceof Error
-                  ? error.message
+                assistantText = presented && confirmationOutcome(error) === "used"
+                  ? await answerUsedCard(def.name, presented, error, unusedWhenChecked)
                   : "I couldn't apply that action. Refresh your data and try again.";
                 emit({ type: "text_delta", text: assistantText });
               }
