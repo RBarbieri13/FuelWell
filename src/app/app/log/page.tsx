@@ -117,7 +117,7 @@ function LogContent() {
   const initialMode = (searchParams.get("mode") as LogMode) || "search";
   const { meals, totals, targets, addMeal, updateMealItem, removeMeal } =
     useDayLog();
-  const { goalPlan, integrationSummary } = useGoalContextStore();
+  const { goalPlan, integrationSummary, goalPlanLoaded, persistenceError: goalPlanNotice } = useGoalContextStore();
 
   const [mode, setMode] = useState<LogMode>(initialMode);
   const [mealType, setMealType] = useState<MealType>(() => defaultMealTypeForNow());
@@ -186,14 +186,18 @@ function LogContent() {
     ]);
     setRecentlyAddedFoodId(foodId ?? null);
     setConfirmation(`${name} added to ${mealTypeLabel.toLowerCase()}.`);
+    // Until the member's plan has loaded the store holds a placeholder plan, and an
+    // impact worked out against it would present targets that are nobody's.
     setGoalImpact(
-      buildMealGoalImpact({
-        totalsAfter: sumMeals(getDayLogSnapshot().meals),
-        targets: goalContext.targets,
-        confidence: source.confidence,
-        source: source.dataSource,
-        integration: integrationSummary,
-      })
+      goalPlanLoaded
+        ? buildMealGoalImpact({
+            totalsAfter: sumMeals(getDayLogSnapshot().meals),
+            targets: goalContext.targets,
+            confidence: source.confidence,
+            source: source.dataSource,
+            integration: integrationSummary,
+          })
+        : null
     );
     return true;
   }
@@ -340,12 +344,21 @@ function LogContent() {
             <PhotoEstimateReview onLogCandidate={logPhotoDraft} />
           )}
 
-          {mode === "restaurant" && (
+          {mode === "restaurant" && goalPlanLoaded && (
             <RestaurantFinder
               totals={totals}
               targets={goalContext.targets}
               onLogItem={logRestaurantItem}
             />
+          )}
+          {mode === "restaurant" && !goalPlanLoaded && (
+            <Card>
+              <p role="status" className="text-sm font-semibold leading-6 text-ink-muted">
+                {goalPlanNotice
+                  ? "Restaurant picks are ranked against your targets, which did not load. Refresh to retry."
+                  : "Loading your targets…"}
+              </p>
+            </Card>
           )}
 
           {mode === "scan" && (
@@ -482,7 +495,13 @@ function LogContent() {
             <MealTypeSelector mealType={mealType} onSelect={setMealType} />
           </div>
 
-          <TotalsSummary totals={totals} targets={goalContext.targets} meals={meals} />
+          <TotalsSummary
+            totals={totals}
+            targets={goalContext.targets}
+            meals={meals}
+            targetsLoaded={goalPlanLoaded}
+            targetsNotice={goalPlanNotice}
+          />
         </div>
       </div>
 
