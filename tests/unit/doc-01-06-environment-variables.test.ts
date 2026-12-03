@@ -38,11 +38,15 @@ function filesUnder(dir: string, pattern: RegExp): string[] {
 // declaration or default parameter binds to process.env, is read as the
 // environment: callers inject it so tests can pass their own.
 function envObjects(text: string): string {
-  const objects = [String.raw`\bprocess\.env`, String.raw`\(\s*process\.env\s+as\s+[^()]*\)`];
+  const objects = [
+    String.raw`\bprocess\.env!?`,
+    String.raw`\(\s*process\.env!?\s+(?:as|satisfies)\s+[^()]*\)`,
+    String.raw`\(\s*<[^()]*>\s*process\.env\s*\)`,
+  ];
   if (!/\bprocess\.env\b/.test(text)) return objects.join("|");
   const aliases = new Set(["env"]);
   for (const m of text.matchAll(/([A-Za-z_$][\w$]*)\s*(?::[^=;{}()]+?)?=\s*(?:[\w$.?]+\s*(?:\?\?|\|\|)\s*)?process\.env\b(?!\s*(?:\?\.|\.|\[))/g)) aliases.add(m[1]);
-  return [...objects, ...[...aliases].map((alias) => String.raw`(?<![\w$.])${alias}`)].join("|");
+  return [...objects, ...[...aliases].map((alias) => String.raw`(?<![\w$.])${alias}!?`)].join("|");
 }
 
 function jsEnvReads(text: string): string[] {
@@ -122,6 +126,7 @@ it("recognises bracket, destructured and shell reads", () => {
   expect(jsEnvReads('const env = process.env; env.FW_ALIAS; process.env?.FW_OPTCHAIN; (process.env as Record<string,string>).FW_CAST;')).toEqual(["FW_ALIAS", "FW_OPTCHAIN", "FW_CAST"]);
   expect(jsEnvReads('function f(env = process.env) { return env?.FW_I ?? env["FW_J"] ?? process.env?.["FW_K"]; }')).toEqual(["FW_I", "FW_J", "FW_K"]);
   expect(jsEnvReads("function f(environment: Env = process.env) { return environment.FW_L; }")).toEqual(["FW_L"]);
+  expect(jsEnvReads("process.env!.FW_R; (process.env satisfies Env).FW_S; (<Env>process.env).FW_T; function f(env = process.env) { return env!.FW_U; }")).toEqual(["FW_R", "FW_S", "FW_T", "FW_U"]);
   expect(jsEnvReads("const env = { FW_M: 1 }; env.FW_M;")).toEqual([]);
   expect(pythonEnvReads(`os.environ["FW_N"]; os.environ['FW_O']; os.environ.get("FW_P", "x"); os.getenv('FW_Q')`)).toEqual(["FW_N", "FW_O", "FW_P", "FW_Q"]);
   expect(shellEnvReads('a="${FW_F:-1}"\necho "$FW_G ${FW_H}"\nLOCAL_X=1\necho "$LOCAL_X $PATH $GITHUB_SHA $PGHOST"')).toEqual(["FW_F", "FW_G", "FW_H"]);
