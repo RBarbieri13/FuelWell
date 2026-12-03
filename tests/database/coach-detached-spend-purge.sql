@@ -95,4 +95,20 @@ BEGIN
       ('00000000-0000-4000-8000-00000000f205','00000000-0000-4000-8000-00000000f206')) <> 2
     THEN RAISE EXCEPTION 'A spend record that still belongs to a user was removed'; END IF;
 END $$;
+
+-- The purge is housekeeping. When it fails it warns, the reservation still goes through,
+-- and the row waits for a later call.
+CREATE FUNCTION pg_temp.refuse_delete() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'purge fixture: delete refused'; END $$;
+CREATE TRIGGER refuse_delete BEFORE DELETE ON public.coach_usage_reservations FOR EACH ROW EXECUTE FUNCTION pg_temp.refuse_delete();
+INSERT INTO public.coach_usage_reservations(id,user_id,plan_id,operation,model,reserved_cents,input_rate,output_rate,search_rate,created_at) VALUES
+  ('00000000-0000-4000-8000-00000000f105',NULL,'00000000-0000-4000-8000-0000000000f8','chat','purge-fixture',10,100,1000,0,clock_timestamp()-interval '3 days');
+SET LOCAL ROLE service_role;
+DO $$
+BEGIN
+  IF public.coach_reserve_usage(gen_random_uuid(),'00000000-0000-4000-8000-0000000000f2','chat','purge-fixture',500,0,1000) <> 'reserved'
+    THEN RAISE EXCEPTION 'A failing purge stopped a reservation'; END IF;
+  IF NOT EXISTS (SELECT FROM public.coach_usage_reservations WHERE id = '00000000-0000-4000-8000-00000000f105')
+    THEN RAISE EXCEPTION 'The purge was not made to fail, so its failure path was not exercised'; END IF;
+END $$;
+RESET ROLE;
 ROLLBACK;

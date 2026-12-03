@@ -27,8 +27,9 @@
 --
 -- Existing rows: both columns are added without a default, which changes the catalog only,
 -- and are NULL for every stored hold, so every stored hold counts exactly as before. The
--- partial index is empty until the first release; building it reads the table once while
--- writes to it wait.
+-- partial index is empty until the first release; building it reads the table once. The
+-- block holds ACCESS EXCLUSIVE on the table from ADD COLUMN until it commits, so reads of
+-- it wait as well as writes, and every reservation reads it.
 DO $$
 BEGIN
   PERFORM set_config('lock_timeout', '5s', true);
