@@ -3,8 +3,14 @@
 -- macros, at 4, 4 and 9 kcal per gram of protein, carbs and fat, may differ from the
 -- calorie target by at most 0.7 of the larger of the two. The app tests
 -- abs(energy - calories) / max(energy, calories) > 0.7; the same test is written below
--- without the division. A missing or non-numeric value leaves this rule satisfied, and
--- the limit rules from 20261120000100 decide.
+-- without the division. On goal_plans a missing or non-numeric value leaves this rule
+-- satisfied, and the limit rule from 20261120000100 refuses it.
+--
+-- On profiles a target may be NULL, the limit rule accepts NULL, and the app reads a NULL
+-- target as its default (DEFAULT_TARGETS in src/lib/fuelwell-data.ts: 2000 kcal, 150 g
+-- protein, 250 g carbs, 65 g fat). A NULL target is therefore judged as that default, so
+-- leaving one target out does not carry a contradictory set past the rule. The defaults
+-- are consistent with each other, so a row with no targets at all is accepted.
 --
 -- The rule is a trigger, not a CHECK. A CHECK is evaluated on every update of a row, so a
 -- row stored before the rule that breaks it could no longer be edited in any column. The
@@ -36,9 +42,10 @@
 --             + (macro_targets->>'fat')::numeric * 9 - (macro_targets->>'calories')::numeric)
 --         > 0.7 * greatest((macro_targets->>'protein')::numeric * 4 + (macro_targets->>'carbs')::numeric * 4
 --             + (macro_targets->>'fat')::numeric * 9, (macro_targets->>'calories')::numeric);
---   SELECT id, calorie_target, protein_target, carbs_target, fat_target FROM public.profiles
---     WHERE abs(protein_target::numeric * 4 + carbs_target::numeric * 4 + fat_target::numeric * 9 - calorie_target)
---         > 0.7 * greatest(protein_target::numeric * 4 + carbs_target::numeric * 4 + fat_target::numeric * 9, calorie_target);
+--   SELECT id, calorie_target, protein_target, carbs_target, fat_target FROM public.profiles p
+--     CROSS JOIN LATERAL (SELECT coalesce(p.calorie_target, 2000)::numeric AS calories, coalesce(p.protein_target, 150)::numeric * 4
+--       + coalesce(p.carbs_target, 250)::numeric * 4 + coalesce(p.fat_target, 65)::numeric * 9 AS energy) filled
+--     WHERE abs(filled.energy - filled.calories) > 0.7 * greatest(filled.energy, filled.calories);
 CREATE OR REPLACE FUNCTION public.enforce_goal_plan_macro_energy() RETURNS trigger
 LANGUAGE plpgsql SET search_path='' AS $$
 BEGIN
@@ -61,14 +68,19 @@ $$;
 
 CREATE OR REPLACE FUNCTION public.enforce_profile_macro_energy() RETURNS trigger
 LANGUAGE plpgsql SET search_path='' AS $$
+DECLARE
+  calorie_target numeric := coalesce(NEW.calorie_target, 2000);
+  protein_target numeric := coalesce(NEW.protein_target, 150);
+  carbs_target numeric := coalesce(NEW.carbs_target, 250);
+  fat_target numeric := coalesce(NEW.fat_target, 65);
 BEGIN
   IF TG_OP = 'UPDATE' AND (NEW.calorie_target, NEW.protein_target, NEW.carbs_target, NEW.fat_target)
       IS NOT DISTINCT FROM (OLD.calorie_target, OLD.protein_target, OLD.carbs_target, OLD.fat_target) THEN
     RETURN NULL;
   END IF;
   IF NOT (
-    abs(NEW.protein_target::numeric * 4 + NEW.carbs_target::numeric * 4 + NEW.fat_target::numeric * 9 - NEW.calorie_target)
-      <= 0.7 * greatest(NEW.protein_target::numeric * 4 + NEW.carbs_target::numeric * 4 + NEW.fat_target::numeric * 9, NEW.calorie_target)
+    abs(protein_target::numeric * 4 + carbs_target::numeric * 4 + fat_target::numeric * 9 - calorie_target)
+      <= 0.7 * greatest(protein_target::numeric * 4 + carbs_target::numeric * 4 + fat_target::numeric * 9, calorie_target)
   ) THEN
     RAISE EXCEPTION 'new row for relation "profiles" violates check constraint "profiles_target_macro_energy"'
       USING ERRCODE = '23514', SCHEMA = 'public', TABLE = 'profiles', CONSTRAINT = 'profiles_target_macro_energy';

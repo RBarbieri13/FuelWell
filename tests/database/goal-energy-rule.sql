@@ -37,7 +37,15 @@ insert into cases(label,kind,calories,protein,carbs,fat,expected) values
  ('profile one gram past the edge','profile',3000,100,79,20,'profiles_target_macro_energy'),
  ('profile calories without macros','profile',2000,null,null,null,'ok'),
  ('profile macros without calories','profile',null,150,250,65,'ok'),
- ('profile with one macro missing','profile',1200,400,800,null,'ok'),
+ -- The app reads a NULL target as its default (2000, 150, 250, 65), so a row with some
+ -- targets missing is judged with those filled in.
+ ('the reported contradiction with fat left out: 1200 against 5385','profile',1200,400,800,null,'profiles_target_macro_energy'),
+ ('contradictory profile without calories: 2000 against 7050','profile',null,400,800,250,'profiles_target_macro_energy'),
+ ('contradictory profile without protein: 1200 against 6050','profile',1200,null,800,250,'profiles_target_macro_energy'),
+ ('contradictory profile without carbs: 1200 against 4850','profile',1200,400,null,250,'profiles_target_macro_energy'),
+ ('consistent profile without protein','profile',2000,null,250,65,'ok'),
+ ('consistent profile without carbs','profile',2000,150,null,65,'ok'),
+ ('consistent profile without fat','profile',2000,150,250,null,'ok'),
  ('profile without any target','profile',null,null,null,null,'ok'),
  ('profile calories above the limit and contradicting the macros','profile',7001,40,40,20,'profiles_target_limits');
 
@@ -76,7 +84,7 @@ begin
   select string_agg(format('%s (%s): got %s, expected %s', label, write, outcome, expected), E'\n') into bad
     from results where outcome <> expected;
   if bad is not null then raise exception E'goal energy rule differs from the app rule:\n%', bad; end if;
-  if (select count(*) from results) <> 40 then raise exception 'expected 40 writes, ran %', (select count(*) from results); end if;
+  if (select count(*) from results) <> 46 then raise exception 'expected 46 writes, ran %', (select count(*) from results); end if;
   -- Rejected writes left nothing behind, and the last accepted update is what is stored.
   if exists(select from public.goal_plans where user_id='e5000000-0000-4000-8000-00000000000a'
       and (macro_targets->>'calories')::numeric = 1200 and (macro_targets->>'protein')::numeric = 400 and (macro_targets->>'carbs')::numeric = 800)

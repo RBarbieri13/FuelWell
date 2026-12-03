@@ -17,7 +17,8 @@ psql_test() { psql -XqAt -v ON_ERROR_STOP=1 "$@"; }
 stop_blocker() {
   psql_test -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = 'migration-lock-fixture'" >/dev/null
 }
-trap 'stop_blocker || true; rm -rf -- "$work_dir"' EXIT
+restore=""
+trap 'stop_blocker || true; for migration in $restore; do psql -X -q -f "$migration" >/dev/null 2>&1 || true; done; rm -rf -- "$work_dir"' EXIT
 constraints() {
   psql_test -c "SELECT conrelid::regclass, conname, pg_get_constraintdef(oid) FROM pg_constraint
     WHERE connamespace = 'public'::regnamespace ORDER BY 1, 2"
@@ -30,10 +31,23 @@ cases=(
   "auth.users:ACCESS SHARE:supabase/migrations/20261203090100_coach_spend_survives_account_deletion.sql"
   "public.coach_usage_reservations:ROW EXCLUSIVE:supabase/migrations/20261203110000_coach_release_keeps_the_hold.sql supabase/migrations/20261203110100_unlink_detached_coach_holds.sql"
   "public.profiles:ROW EXCLUSIVE:supabase/migrations/20261203100100_goal_macro_energy_rule.sql"
+  # A fourth field is a statement run first. These two files take no lock in their DO block
+  # on a schema that is already migrated, so each case first puts back something the file has
+  # to change: an older single-column key for 090200 to drop, and a missing owner key for
+  # 100000 to add. Applying the file again afterwards, with nothing in the way, must bring
+  # the schema back. On grocery_items 100000 only creates its trigger, after the DO block.
+  "public.grocery_items:ROW EXCLUSIVE:supabase/migrations/20261203090200_drop_redundant_single_column_fks.sql supabase/migrations/20261203100000_owner_keys_for_remaining_references.sql:ALTER TABLE public.grocery_items ADD CONSTRAINT zz_lock_fixture_legacy FOREIGN KEY (grocery_list_id) REFERENCES public.grocery_lists(id) ON DELETE CASCADE"
+  "public.meals:ROW EXCLUSIVE:supabase/migrations/20261203100000_owner_keys_for_remaining_references.sql:ALTER TABLE public.meals DROP CONSTRAINT meals_daily_log_owner_fk"
 )
 for entry in "${cases[@]}"; do
-  IFS=: read -r table lock_mode migrations <<<"$entry"
+  IFS=: read -r table lock_mode migrations setup <<<"$entry"
+  original=$(constraints)
+  if [[ -n "$setup" ]]; then
+    restore=$migrations
+    psql_test -c "$setup"
+  fi
   before=$(constraints)
+  [[ -z "$setup" || "$before" != "$original" ]] || { echo "The setup for $table changed nothing; nothing would be proved" >&2; exit 1; }
   PGAPPNAME=migration-lock-fixture psql_test >/dev/null 2>&1 <<SQL &
 BEGIN;
 LOCK TABLE $table IN $lock_mode MODE;
@@ -72,5 +86,8 @@ SQL
   [[ -z "$failed" ]] || exit 1
   [[ "$still_blocked" == 1 ]] || { echo "The lock on $table ended before the migrations gave up; nothing was proved" >&2; exit 1; }
   [[ "$(constraints)" == "$before" ]] || { echo "A migration changed the schema although it timed out" >&2; exit 1; }
+  for migration in $restore; do psql_test -f "$migration" >/dev/null; done
+  restore=""
+  [[ "$(constraints)" == "$original" ]] || { echo "Applying $migrations with $table free did not undo the setup" >&2; exit 1; }
 done
 echo "Migrations give up on a busy table without changing the schema."
