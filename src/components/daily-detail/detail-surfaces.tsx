@@ -50,6 +50,8 @@ import {
 } from "@/components/daily-detail/calorie-balance-chart";
 import { DailyReviewSection } from "./daily-review-section";
 import {
+  activitySignalsDetail,
+  pendingActivityValue,
   resolveActivityLogState,
   resolveActivitySource,
   type ActivityLogState,
@@ -647,6 +649,11 @@ export function DailyReviewSurface({
   const totals = sumMeals(meals);
   const netCalories = Math.max(0, totals.calories - fitnessTotals.calories);
   const calorieRoom = remaining(totals.calories, targets.calories);
+  const pendingActivity = pendingActivityValue(logState);
+  const pendingActivityDetail =
+    logState === "loading"
+      ? "Checking your saved workouts before counting activity."
+      : "Unknown until your saved workouts load.";
 
   return (
     <div className="fw-app-surface">
@@ -673,24 +680,39 @@ export function DailyReviewSurface({
           <div className="space-y-4">
             <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <TargetTile label="Food in" current={totals.calories} target={targets.calories} unit="kcal" tone="primary" icon={Flame} href="/app/nutrition" />
-              <TargetTile
-                label="Active burn"
-                current={fitnessTotals.calories}
-                target={fitnessTargets.activeCalories}
-                unit="kcal"
-                tone="accent"
-                icon={Dumbbell}
-                href="/app/fitness"
-                footnote={
-                  fitnessTotals.plannedCalories > 0
-                    ? `Completed only · ${fitnessTotals.plannedCalories.toLocaleString()} kcal still planned`
-                    : "Completed activity only"
-                }
-              />
+              {pendingActivity ? (
+                <SimpleSummaryCard
+                  label="Active burn"
+                  value={pendingActivity}
+                  detail={pendingActivityDetail}
+                  tone="accent"
+                  icon={Dumbbell}
+                  href="/app/fitness"
+                />
+              ) : (
+                <TargetTile
+                  label="Active burn"
+                  current={fitnessTotals.calories}
+                  target={fitnessTargets.activeCalories}
+                  unit="kcal"
+                  tone="accent"
+                  icon={Dumbbell}
+                  href="/app/fitness"
+                  footnote={
+                    fitnessTotals.plannedCalories > 0
+                      ? `Completed only · ${fitnessTotals.plannedCalories.toLocaleString()} kcal still planned`
+                      : "Completed activity only"
+                  }
+                />
+              )}
               <SimpleSummaryCard
                 label="Net calories"
-                value={netCalories.toLocaleString()}
-                detail={`${calorieRoom.toLocaleString()} kcal left of the food target · completed burn adds ${fitnessTotals.calories.toLocaleString()} kcal back`}
+                value={pendingActivity ?? netCalories.toLocaleString()}
+                detail={
+                  pendingActivity
+                    ? `${calorieRoom.toLocaleString()} kcal left of the food target · net waits for your activity log`
+                    : `${calorieRoom.toLocaleString()} kcal left of the food target · completed burn adds ${fitnessTotals.calories.toLocaleString()} kcal back`
+                }
                 tone="teal"
                 icon={Target}
                 href="#energy-ledger"
@@ -722,8 +744,8 @@ export function DailyReviewSurface({
               />
               <SimpleSummaryCard
                 label="Activity entries"
-                value={`${activityLog.length}`}
-                detail="Workouts and movement counted today."
+                value={pendingActivity ?? `${activityLog.length}`}
+                detail={pendingActivity ? pendingActivityDetail : "Workouts and movement counted today."}
                 tone="accent"
                 icon={Activity}
                 href="#fitness-log"
@@ -759,6 +781,7 @@ export function DailyReviewSurface({
             targets={targets}
             activityOutputSignals={activityOutputSignals}
             includeSamples={activitySource.includeSamples}
+            activityLogState={logState}
           />
         </section>
 
@@ -799,7 +822,7 @@ export function DailyReviewSurface({
                 id="fitness-log"
                 icon={Activity}
                 title="Fitness log"
-                detail={`${activityLog.length} activity signal${activityLog.length === 1 ? "" : "s"} counted today`}
+                detail={activitySignalsDetail(logState, activityLog.length)}
                 href="/app/fitness"
                 action="Edit day"
                 expanded={fitnessExpanded}

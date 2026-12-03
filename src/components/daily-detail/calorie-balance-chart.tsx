@@ -22,6 +22,7 @@ import {
   type Segment,
   type SegmentTone,
 } from "./sample-history";
+import type { ActivityLogState } from "./activity-source";
 
 type BarKind = "intake" | "output";
 type RangeOption = 1 | 3 | 7 | 14 | 30;
@@ -184,11 +185,13 @@ export function CalorieBalanceChart({
   targets,
   activityOutputSignals = [],
   includeSamples = true,
+  activityLogState = "ready",
 }: {
   meals: MealRecord[];
   targets: MacroTargets;
   activityOutputSignals?: ActivityOutputSignal[];
   includeSamples?: boolean;
+  activityLogState?: ActivityLogState;
 }) {
   const [range, setRange] = useState<RangeOption>(7);
   const [showBmr, setShowBmr] = useState(true);
@@ -234,6 +237,38 @@ export function CalorieBalanceChart({
   const windowLabel = range === 1 ? "Today only" : `Latest ${range}`;
 
   const clearPreview = useCallback(() => setPreviewBar(null), []);
+
+  // An output bar drawn before the activity log loads would show base burn
+  // with no movement, which states a zero-activity day nobody has counted.
+  if (activityLogState !== "ready") {
+    const loading = activityLogState === "loading";
+    return (
+      <Card className="px-5 py-5 md:px-6 md:py-6">
+        <p className="inline-flex items-center gap-2 text-[0.6875rem] font-black uppercase tracking-[0.14em] text-primary-700">
+          <BarChart3 className="h-4 w-4" strokeWidth={2} />
+          Energy ledger
+        </p>
+        <h2 className="mt-1.5 font-heading text-xl font-black text-ink md:text-3xl">
+          Intake and output by day
+        </h2>
+        <div
+          role="status"
+          className="mt-4 rounded-[1.35rem] border border-dashed border-primary-200 bg-primary-50/50"
+        >
+          <EmptyState
+            size="inline"
+            icon={BarChart3}
+            title={loading ? "Loading your energy ledger..." : "Energy ledger unavailable"}
+            description={
+              loading
+                ? "FuelWell is checking your saved workouts before charting calories burned."
+                : "Calories burned are unknown until your saved workouts load. Try again from the Fitness log."
+            }
+          />
+        </div>
+      </Card>
+    );
+  }
 
   // Controls make no sense with nothing charted: without a single logged
   // meal or activity signal the card explains itself and points at Log.

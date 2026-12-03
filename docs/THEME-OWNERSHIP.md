@@ -28,9 +28,9 @@ These are the reachable product components and the states each has. Product toke
 | --- | --- | --- |
 | Daily Review disclosure section (`daily-review-section.tsx`) | collapsed, expanded, keyboard focus, Space toggle | `tests/theme-ownership.spec.ts` (chevron pixels at 320 and 1280 px), `tests/daily-review-ledger.spec.ts` |
 | Energy ledger chart (`calorie-balance-chart.tsx`) | empty, today only (signed in), sample history (preview), intake and output shown or hidden | `tests/daily-review-ledger.spec.ts`, `tests/unit/prd-02-activity-source.test.ts` |
-| Activity card and empty state (`detail-surfaces.tsx`, `ui/empty-state.tsx`) | logged, estimated, planned (preview samples), empty, loading, error | `tests/unit/prd-02-activity-source.test.ts` covers empty, populated and preview; loading and error have no test |
+| Activity card and empty state (`detail-surfaces.tsx`, `ui/empty-state.tsx`) | logged, estimated, planned (preview samples), empty, loading, error | `tests/unit/prd-02-activity-source.test.ts` covers empty, populated and preview; `tests/unit/prd-02-02-loading.test.ts` and `tests/unit/trk-daily-review-load-states.test.ts` cover loading and error |
 | Workout library chips and rows (`workouts-view.tsx`) | chip pressed or not, filtered, paginated | `tests/smoke.spec.ts` (Upper plus Strength, Cardio plus Recovery) |
-| Ingredient sheet (`src/components/log`) | closed, open, modal focus, tab order | `tests/log-ingredient-drawer-accessibility.spec.ts` |
+| Ingredient sheet (`src/app/app/log/page.tsx`) | closed, open, modal focus, tab order | `tests/log-ingredient-drawer-accessibility.spec.ts` |
 | Navigation links and controls | focus-visible, one interactive element per action, readable and unclipped at phone widths | `tests/semantic-link-controls.spec.ts`, `tests/mobile-component-clipping.spec.ts` |
 | Meal card and buttons (`detail-surfaces.tsx`, `ui/button.tsx`) | meal card compact and full; button primary, secondary, tonal, ghost, danger, disabled, loading | no state-specific test |
 
