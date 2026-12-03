@@ -9,8 +9,6 @@ const EVERY_LOOKUP = new RegExp(LOOKUP.source, "g");
 // API routes that still look identity up themselves, each with the reason it
 // has not moved to readApiIdentity. Remove an entry when its route moves.
 const ALLOWED_ROUTES: Record<string, string> = {
-  "src/app/api/user-state/goal-context/route.ts":
-    "Was being changed by other work when this check landed. It still answers a lookup error as signed out and must move to readApiIdentity.",
   "src/app/api/launch-preflight/route.ts":
     "Verifies a release operator's bearer token with getUser(token), not the cookie session. A lookup error answers 403 and nothing falls back to preview or sample data.",
 };
