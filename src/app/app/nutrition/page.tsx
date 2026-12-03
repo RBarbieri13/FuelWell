@@ -3,9 +3,10 @@ import { loadDayMeals } from "@/lib/day-log-repository";
 import type { Metadata } from "next";
 import { NutritionDetailSurface } from "@/components/daily-detail/detail-surfaces";
 import { resolveAppIdentity } from "@/lib/app-identity";
-import { DEFAULT_TARGETS, sumMeals } from "@/lib/fuelwell-data";
+import { sumMeals } from "@/lib/fuelwell-data";
 import { getSampleDay } from "@/lib/preview-session";
-import { loadServerDailyGoalContext } from "@/lib/server-goal-context";
+import { loadDashboardGoalContext, resolveDashboardInputs } from "../dashboard/dashboard-data";
+import { DashboardUnavailable } from "../dashboard/dashboard-unavailable";
 
 // Route-level chrome, matching Dashboard / Progress: the tab and iOS webview
 // title is the only label for this screen once the header scrolls away.
@@ -33,20 +34,18 @@ export default async function NutritionPage() {
     loadDayMeals(supabase, user.id, today, timeZone),
   ]);
 
-  const targets = {
-    calories: profileResult.data?.calorie_target ?? DEFAULT_TARGETS.calories,
-    protein: profileResult.data?.protein_target ?? DEFAULT_TARGETS.protein,
-    carbs: profileResult.data?.carbs_target ?? DEFAULT_TARGETS.carbs,
-    fat: profileResult.data?.fat_target ?? DEFAULT_TARGETS.fat,
-  };
-  const goalContext = await loadServerDailyGoalContext(supabase, {
+  const inputs = resolveDashboardInputs(profileResult);
+  if (inputs.unavailable) return <DashboardUnavailable />;
+  const goalResult = await loadDashboardGoalContext(supabase, {
     userId: user.id,
     date: today,
     meals,
     totals: sumMeals(meals),
-    targets,
-    profile: { goal: profileResult.data?.goal },
+    targets: inputs.profileTargets,
+    profile: { goal: inputs.profile?.goal },
   });
+  if (goalResult.unavailable) return <DashboardUnavailable />;
+  const { goalContext } = goalResult;
 
   return <NutritionDetailSurface meals={meals} targets={goalContext.targets} />;
 }

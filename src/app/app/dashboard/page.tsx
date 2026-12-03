@@ -2,8 +2,8 @@ import { serverCalendarDay } from "@/lib/server-calendar-day";
 import { loadDayMeals } from "@/lib/day-log-repository";
 import type { Metadata } from "next";
 import { resolveAppIdentity } from "@/lib/app-identity";
-import { DashboardClient, DashboardRetryButton } from "./dashboard-client";
-import { Card } from "@/components/ui/card";
+import { DashboardClient } from "./dashboard-client";
+import { DashboardUnavailable } from "./dashboard-unavailable";
 import { sumMeals } from "@/lib/fuelwell-data";
 import { loadDashboardGoalContext, resolveDashboardInputs } from "./dashboard-data";
 import { getSampleDay } from "@/lib/preview-session";
@@ -13,22 +13,6 @@ import { getSampleDay } from "@/lib/preview-session";
 export const metadata: Metadata = {
   title: "Today · FuelWell",
 };
-
-function DashboardUnavailable() {
-  return (
-    <div className="fw-app-surface min-h-full">
-      <main className="fw-page-inner py-8">
-        <Card className="mx-auto max-w-2xl p-6 text-center md:p-10">
-          <h1 className="fw-heading text-xl md:text-2xl">Today is unavailable</h1>
-          <p className="fw-muted mx-auto mt-2 max-w-md text-sm md:text-base" role="alert">
-            We could not load your targets and totals, so none are shown. Nothing was changed.
-          </p>
-          <DashboardRetryButton />
-        </Card>
-      </main>
-    </div>
-  );
-}
 
 export default async function DashboardPage() {
   const identity = await resolveAppIdentity();
@@ -82,7 +66,7 @@ export default async function DashboardPage() {
     profile: { goal: profile?.goal },
   });
   if (goalResult.unavailable) return <DashboardUnavailable />;
-  const { goalContext } = goalResult;
+  const { goalContext, garmin } = goalResult;
 
   return (
     <DashboardClient
@@ -94,6 +78,7 @@ export default async function DashboardPage() {
       goal={profile?.goal || "lose"}
       dietaryPreference={profile?.dietary_preference || "none"}
       allergies={profile?.allergies || []}
+      activityUnavailable={garmin === "unavailable"}
     />
   );
 }

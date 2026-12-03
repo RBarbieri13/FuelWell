@@ -34,50 +34,28 @@ const FOODS = FOOD_DATABASE.map((food) => ({
 }));
 const byExactName = new Map(FOOD_DATABASE.map((food) => [normalizeSearchText(food.name), food]));
 
-function oneEditApart(a: string, b: string) {
-  if (Math.abs(a.length - b.length) > 1) return false;
-  let same = 0;
-  while (same < a.length && same < b.length && a[same] === b[same]) same += 1;
-  return a.slice(same + (a.length >= b.length ? 1 : 0)) === b.slice(same + (b.length >= a.length ? 1 : 0));
-}
-
 // Whole words only: "bread" is not "breaded" and "apples" is not "applesauce".
-// A typo needs six letters, so "green" is not "greek".
-function sameWord(a: string, b: string, allowTypo: boolean) {
+function sameWord(a: string, b: string) {
   if (a === b) return true;
   const [short, long] = a.length <= b.length ? [a, b] : [b, a];
-  if (long === `${short}s` || long === `${short.replace(/y$/, "i")}es`) return true;
-  return allowTypo && short.length >= 6 && oneEditApart(short, long);
+  return long === `${short}s` || long === `${short.replace(/y$/, "i")}es`;
 }
-
-const isFoodWord = (word: string) =>
-  FOODS.some(({ primary }) => primary.length === 1 && sameWord(primary[0], word, false));
 
 /**
  * Name only: category and tags would let "dragon fruit" settle on any fruit. Every word of the
  * text must be in the food's name, and the text must cover what the food is, so "beef stew" is
- * not Ground beef and "sweet potatoes" is Sweet potato, baked. A lone word may instead name a
- * kind of food by its head word: "rice" is a rice, never Rice noodles, and "cheese" is a cheese,
- * never Cheese puffs. Typos are tried only when nothing matches as spelled.
+ * not Ground beef and "sweet potatoes" is Sweet potato, baked. There is no typo correction and no
+ * lone kind word: "custard" is a real food that is not Mustard, and "soup" names no one soup.
+ * A wrong food is worse than none here; Search keeps closest-match for the member to choose.
  */
 function confidentFood(text: string): FoodItem | null {
   const exact = byExactName.get(normalizeSearchText(text));
   if (exact) return exact;
   const terms = meaningfulWords(text);
   if (terms.length === 0) return null;
-  for (const allowTypo of [false, true]) {
-    const says = (word: string) => terms.some((term) => sameWord(term, word, allowTypo));
-    const named = FOODS.filter(({ name }) => terms.every((term) => name.some((word) => sameWord(term, word, allowTypo))));
-    const whole = named.find(({ primary }) => primary.length > 0 && primary.every(says));
-    if (whole) return whole.food;
-    const kinds = terms.length === 1
-      ? named.filter(({ primary }) => primary.length > 0 && says(primary[primary.length - 1]))
-      : [];
-    // A food named after another food is a dish or a stand-in, not a variety: "rice" is not Cauliflower rice.
-    const kind = kinds.find(({ primary }) => primary.every((word) => says(word) || !isFoodWord(word))) ?? kinds[0];
-    if (kind) return kind.food;
-  }
-  return null;
+  const says = (word: string) => terms.some((term) => sameWord(term, word));
+  const named = FOODS.filter(({ name }) => terms.every((term) => name.some((word) => sameWord(term, word))));
+  return named.find(({ primary }) => primary.length > 0 && primary.every(says))?.food ?? null;
 }
 
 function candidateFromName(name: string, source: PhotoEstimateCandidate["source"]): PhotoEstimateCandidate | null {

@@ -4,6 +4,7 @@ const state = vi.hoisted(() => ({
   zoneCookie: undefined as string | undefined,
   logDates: [] as string[],
   goalDates: [] as string[],
+  mealDays: [] as Array<{ date: string; timeZone: string }>,
 }));
 
 vi.mock("next/headers", () => ({
@@ -29,6 +30,13 @@ vi.mock("@/lib/server-goal-context", () => ({
   },
 }));
 
+vi.mock("@/lib/day-log-repository", () => ({
+  loadDayMeals: async (_supabase: unknown, _userId: string, date: string, timeZone: string) => {
+    state.mealDays.push({ date, timeZone });
+    return [];
+  },
+}));
+
 function query(table: string) {
   const builder = {
     select: () => builder,
@@ -51,6 +59,10 @@ vi.mock("@/lib/app-identity", () => ({
 }));
 
 import ScoreDetailPage from "@/app/app/dashboard/score/page";
+import DashboardPage from "@/app/app/dashboard/page";
+import NutritionPage from "@/app/app/nutrition/page";
+import DailyReviewPage from "@/app/app/daily-review/page";
+import ProgressPage from "@/app/app/progress/page";
 import { serverCalendarDay } from "@/lib/server-calendar-day";
 
 const cases = [
@@ -65,6 +77,7 @@ describe("score page calendar day", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     state.logDates = [];
     state.goalDates = [];
+    state.mealDays = [];
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -82,4 +95,24 @@ describe("score page calendar day", () => {
     expect(state.logDates).toEqual([local]);
     expect(state.goalDates).toEqual([local]);
   });
+
+  const mealPages = [
+    { name: "Today", Page: DashboardPage, readsLog: true },
+    { name: "nutrition", Page: NutritionPage, readsLog: false },
+    { name: "daily review", Page: DailyReviewPage, readsLog: false },
+    { name: "progress", Page: ProgressPage, readsLog: false },
+  ];
+
+  for (const { name, Page, readsLog } of mealPages) {
+    it.each(cases)(`${name}: $zone $when reads meals, log and goals for the cookie's local day`, async ({ zone, instant, local }) => {
+      vi.setSystemTime(new Date(instant));
+      state.zoneCookie = zone;
+
+      await Page();
+
+      expect(state.mealDays).toEqual([{ date: local, timeZone: zone }]);
+      expect(state.logDates).toEqual(readsLog ? [local] : []);
+      expect(state.goalDates).toEqual([local]);
+    });
+  }
 });

@@ -26,16 +26,23 @@ function scope() {
 
 const columns = "id, checked_at, database_ok, provider_ok, failure_class, workflow_at";
 
+/** Evidence that exists but could not be read: a query error, no client, no credential or no manifest. */
+export type ObservationRead = ProbeObservation | null | "unreadable";
+
 export type ReleaseEvidence = ReturnType<typeof releaseEvidence>;
 
-export function releaseEvidence(row: ProbeObservation | null, now = Date.now()) {
+export function releaseEvidence(read: ObservationRead, now = Date.now()) {
+  const row = read === "unreadable" ? null : read;
   const checked = Date.parse(row?.checked_at ?? "");
   const fresh = Number.isFinite(checked) && checked <= now && now - checked < freshnessMs;
   const workflowTime = Date.parse(row?.workflow_at ?? "");
-  const workflowPassed = fresh && workflowTime >= checked && workflowTime <= now;
+  // The workflow vouches for a passing probe only; a later attestation of a failed one is not evidence.
+  const workflowPassed = fresh && row?.database_ok === true && row?.provider_ok === true
+    && workflowTime >= checked && workflowTime <= now;
   // Only a real boolean is evidence: a malformed value such as the string "false" stays unknown.
   const status = (value: unknown) => value === true ? "pass" : value === false ? "fail" : "unknown";
   return {
+    readable: read !== "unreadable",
     checkedAt: row?.checked_at ?? null,
     expiresAt: Number.isFinite(checked) ? new Date(checked + freshnessMs).toISOString() : null,
     database: fresh ? status(row?.database_ok) : "unknown",
@@ -60,6 +67,9 @@ export type LiveArea = {
 };
 
 export type LiveAreas = {
+  readable: boolean;
+  /** A check time was stored but the evidence rejects it, so none is shown. */
+  checkTimeInvalid: boolean;
   checkedAt: string | null;
   expiresAt: string | null;
   expired: boolean;
@@ -76,25 +86,27 @@ const evidenceState = (value: ReleaseEvidence["database"]): LiveAreaState =>
 export function deriveLiveAreas(evidence: ReleaseEvidence, providerConfigured?: boolean, now = Date.now()): LiveAreas {
   const provider = evidenceState(evidence.provider);
   const checked = Date.parse(evidence.checkedAt ?? "");
-  const expires = Date.parse(evidence.expiresAt ?? "");
   // A future or unparseable time is not a last check, so no area repeats it.
   const probe = Number.isFinite(checked) && checked <= now
     ? { checkedAt: evidence.checkedAt, expiresAt: evidence.expiresAt }
     : { checkedAt: null, expiresAt: null };
   const attested = Date.parse(evidence.workflowCheckedAt ?? "");
-  const attestation = probe.checkedAt && attested >= checked && attested <= now
+  const attestation = evidence.workflow === "pass" && probe.checkedAt && attested >= checked && attested <= now
     ? { checkedAt: evidence.workflowCheckedAt, expiresAt: evidence.expiresAt }
     : { checkedAt: null, expiresAt: null };
+  const expires = Date.parse(probe.expiresAt ?? "");
+  const unreadable = evidence.readable ? null : "Live evidence could not be read. Treat as unknown.";
   return {
-    checkedAt: evidence.checkedAt,
-    expiresAt: evidence.expiresAt,
+    readable: evidence.readable,
+    checkTimeInvalid: evidence.checkedAt !== null && probe.checkedAt === null,
+    ...probe,
     expired: Number.isFinite(expires) && expires <= now,
     areas: [
       {
         id: "database",
         label: "Deployed database",
         state: evidenceState(evidence.database),
-        summary: {
+        summary: unreadable ?? {
           verified: "A live check found the expected tables.",
           failed: "The latest live check could not confirm the expected tables.",
           unknown: "No current live check. Treat as unknown.",
@@ -106,32 +118,32 @@ export function deriveLiveAreas(evidence: ReleaseEvidence, providerConfigured?: 
         label: "Coach provider",
         state: provider,
         ...(providerConfigured === undefined ? {} : { configured: providerConfigured }),
-        summary: provider === "verified" ? "A live check reached the provider."
+        summary: unreadable ?? (provider === "verified" ? "A live check reached the provider."
           : provider === "failed" ? "The latest live check could not reach the provider."
           : providerConfigured === undefined ? "No current live check. Treat as unknown."
           : providerConfigured ? "Configured, not verified. No current live check."
-          : "Not configured and no current live check.",
+          : "Not configured and no current live check."),
         ...probe,
       },
       {
         id: "workflow",
         label: "Release workflow",
         state: evidenceState(evidence.workflow),
-        summary: evidence.workflow === "pass" ? "The release workflow attested this check."
-          : "The release workflow has not attested a current check.",
+        summary: unreadable ?? (evidence.workflow === "pass" ? "The release workflow attested this check."
+          : "The release workflow has not attested a current check."),
         ...attestation,
       },
     ],
   };
 }
 
-export async function latestObservation(): Promise<ProbeObservation | null> {
+export async function latestObservation(): Promise<ObservationRead> {
   try {
     const { data, error } = await createCoachServiceClient().from("release_probe_observations")
       .select(columns).match(scope()).order("checked_at", { ascending: false }).limit(1).maybeSingle();
-    return error ? null : data;
+    return error ? "unreadable" : data;
   } catch {
-    return null;
+    return "unreadable";
   }
 }
 
@@ -152,10 +164,10 @@ export async function recordObservation(probe: LiveLaunchPreflight): Promise<Pro
 export async function attestWorkflow(id: string) {
   const latest = await latestObservation();
   const evidence = releaseEvidence(latest);
-  if (latest?.id !== id || evidence.database !== "pass" || evidence.provider !== "pass") return null;
+  if (latest === "unreadable" || latest?.id !== id || evidence.database !== "pass" || evidence.provider !== "pass") return null;
   const { error } = await createCoachServiceClient().from("release_probe_observations")
     .update({ workflow_at: new Date().toISOString() }).eq("id", id).match(scope()).is("workflow_at", null);
   if (error) return null;
   const confirmed = await latestObservation();
-  return confirmed?.id === id && releaseEvidence(confirmed).workflow === "pass" ? confirmed : null;
+  return confirmed !== "unreadable" && confirmed?.id === id && releaseEvidence(confirmed).workflow === "pass" ? confirmed : null;
 }

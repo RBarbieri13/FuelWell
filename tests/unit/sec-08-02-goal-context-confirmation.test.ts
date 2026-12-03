@@ -361,7 +361,7 @@ describe("PUT /api/user-state/goal-context takes its identity from the shared lo
   it.each([
     ["no session", { data: { user: null } }],
     ["a session the auth server has ruled missing", { data: { user: null }, error: { name: "AuthSessionMissingError" } }],
-    ["a token the auth server rejects", { data: { user: null }, error: { name: "AuthApiError", status: 403 } }],
+    ["a token the auth server rejects", { data: { user: null }, error: { name: "AuthApiError", status: 403, code: "bad_jwt" } }],
   ])("keeps the 401 for %s and touches nothing", async (_name, lookup) => {
     const token = await tokenFor(USER_A, storedPlan());
     vi.clearAllMocks();

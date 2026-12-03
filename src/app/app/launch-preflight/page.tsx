@@ -198,7 +198,9 @@ export default async function LaunchPreflightPage() {
           <div>
             <h2 className="text-2xl font-black text-[#16302a]">Live checks</h2>
             <p className="mt-1 text-sm font-semibold text-[#6e8981]">
-              Last checked: {formatTime(live.checkedAt)}. {live.checkedAt ? `${live.expired ? "Expired" : "Expires"}: ${formatTime(live.expiresAt)}.` : "No live check on record."}{" "}
+              {!live.readable ? "Live evidence could not be read."
+                : live.checkTimeInvalid ? "The stored check time is invalid."
+                : `Last checked: ${formatTime(live.checkedAt)}. ${live.checkedAt ? `${live.expired ? "Expired" : "Expires"}: ${formatTime(live.expiresAt)}.` : "No live check on record."}`}{" "}
               Expired or missing checks show as unknown.
             </p>
           </div>

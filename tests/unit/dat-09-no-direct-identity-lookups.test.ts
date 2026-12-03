@@ -28,7 +28,6 @@ function lookupLines(file: string): number[] {
 
 describe("identity lookups in API routes", () => {
   const routes = sourceFiles("src/app/api").filter((file) => /\/route\.tsx?$/.test(file));
-  const routeSet = new Set(routes);
 
   it("finds the API routes", () => {
     expect(routes).toContain("src/app/api/coach/history/route.ts");
@@ -49,19 +48,46 @@ describe("identity lookups in API routes", () => {
     expect(direct.filter((file) => !(file in ALLOWED_ROUTES))).toEqual([]);
     for (const reason of Object.values(ALLOWED_ROUTES)) expect(reason.length).toBeGreaterThan(20);
   });
+});
 
-  // Not a gate: pages, client components, hooks and server actions resolve
-  // identity under other rules. The list is printed so a report can name them.
-  it("lists every other direct lookup under src without failing", () => {
-    const others = sourceFiles("src")
-      .filter((file) => !routeSet.has(file) && file !== "src/lib/api-identity.ts")
-      .flatMap((file) => {
-        const lines = lookupLines(file);
-        if (lines.length === 0) return [];
-        const client = /^\s*["']use client["']/.test(readFileSync(path.join(ROOT, file), "utf8"));
-        return [`${client ? "client" : "server"} ${file}:${lines.join(",")}`];
-      });
-    console.info(`Direct identity lookups outside API route files (${others.length}):\n${others.join("\n")}`);
-    expect(Array.isArray(others)).toBe(true);
+// Everything under src that is not an API route file: client components,
+// client stores and hooks, server actions, pages and shared modules. Remove an
+// entry when its file stops calling the auth client's lookup.
+const ALLOWED_ELSEWHERE: Record<string, string> = {
+  "src/lib/api-identity.ts":
+    "lookUpIdentity: the one server lookup. The proxy, pages, API routes and server actions all classify its result with the same rule.",
+  "src/lib/client-identity.ts":
+    "readClientIdentity: the one browser lookup. It keeps a failed lookup apart from a missing session for every client component and store.",
+};
+
+describe("identity lookups in client components, client stores and server actions", () => {
+  const routes = new Set(sourceFiles("src/app/api").filter((file) => /\/route\.tsx?$/.test(file)));
+  const files = sourceFiles("src").filter((file) => !routes.has(file));
+  const directive = (file: string) =>
+    /^\s*["']use (client|server)["']/.exec(readFileSync(path.join(ROOT, file), "utf8"))?.[1] ?? "none";
+
+  it("finds client components, client stores and server actions", () => {
+    expect(directive("src/components/layout/user-menu.tsx")).toBe("client");
+    expect(directive("src/lib/preferences-sync.tsx")).toBe("client");
+    expect(directive("src/lib/use-grocery-list.ts")).toBe("client");
+    expect(directive("src/app/app/update-password/actions.ts")).toBe("server");
+    expect(files).toContain("src/lib/coach/client-store.ts");
+    expect(files.filter((file) => directive(file) === "client").length).toBeGreaterThanOrEqual(50);
+  });
+
+  it("go through the shared identity sources, apart from the named exceptions", () => {
+    const direct = files.flatMap((file) => {
+      const lines = lookupLines(file);
+      if (lines.length === 0 || file in ALLOWED_ELSEWHERE) return [];
+      return [`${directive(file)} ${file}:${lines.join(",")}`];
+    });
+    expect(direct).toEqual([]);
+  });
+
+  it("names only exceptions that still look identity up, each with a reason", () => {
+    for (const [file, reason] of Object.entries(ALLOWED_ELSEWHERE)) {
+      expect(lookupLines(file).length, file).toBeGreaterThan(0);
+      expect(reason.length).toBeGreaterThan(20);
+    }
   });
 });

@@ -74,6 +74,8 @@ export function PhotoEstimateReview({
         }),
       });
       const data = (await res.json()) as PhotoEstimateResult | { error?: string };
+      // Only a photo the model actually analyzed keeps its key; any other answer makes the next tap a new attempt.
+      if (!res.ok || !("enabled" in data) || data.enabled !== true) requestKey.current = null;
       if (!res.ok && "error" in data) {
         setError(data.error ?? "Photo estimate failed.");
       } else {
@@ -116,7 +118,7 @@ export function PhotoEstimateReview({
         ref={descriptionRef}
         value={description}
         onChange={(event) => { requestKey.current = null; setDescription(event.target.value); }}
-        placeholder="Optional: describe visible foods, e.g. chicken, rice, broccoli"
+        placeholder="Optional: describe visible foods, e.g. chicken breast, white rice, broccoli"
         aria-label="Describe visible foods"
         className="min-h-24 w-full min-w-0 rounded-[1.25rem] bg-surface px-4 py-3 text-base font-semibold leading-6 text-ink ring-1 ring-inset ring-hairline-strong transition duration-200 ease-out-soft placeholder:font-semibold placeholder:text-ink-faint hover:ring-primary-200 focus:outline-none focus:ring-[3px] focus:ring-primary-500"
       />

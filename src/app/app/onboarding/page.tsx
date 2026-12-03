@@ -41,8 +41,14 @@ import {
   createIdentityRequestGate,
   resolveStorageAuthorityMode,
 } from "@/lib/authenticated-storage-types";
-import { subscribeAuthenticatedUserIds } from "@/lib/preferences-sync";
+import {
+  confirmSessionOwner,
+  IDENTITY_UNAVAILABLE_MESSAGE,
+  IDENTITY_UNCONFIRMED_NOTICE,
+  subscribeAuthenticatedUserIds,
+} from "@/lib/client-identity";
 import { documentSaveTarget, type StoredDocumentMode } from "@/lib/use-preferences";
+import { draftModeAfterLoad } from "./draft-mode";
 import {
   GOAL_AGGRESSIVENESS_OPTIONS,
   calculateAge,
@@ -444,16 +450,14 @@ export default function OnboardingPage() {
         }
         if (cancelled || !identityGate.isCurrent(token)) return;
         applySavedDraft(saved, false);
-        setDraftMode("server");
+        setDraftMode(draftModeAfterLoad(true));
       } catch (hydrateError) {
         if (
           cancelled ||
           !identityGate.isCurrent(token) ||
           (hydrateError instanceof Error && hydrateError.name === "AbortError")
         ) return;
-        // Never "server" here: the form holds blank defaults, and autosave
-        // would put them over the progress this read failed to fetch.
-        setDraftMode("failed");
+        setDraftMode(draftModeAfterLoad(false));
         setError(hydrateError instanceof Error ? hydrateError.message : "Unable to load onboarding progress.");
       } finally {
         if (!cancelled && identityGate.isCurrent(token)) hydrated.current = true;
@@ -463,6 +467,11 @@ export default function OnboardingPage() {
     const unsubscribe = subscribeAuthenticatedUserIds(
       supabase as unknown as Parameters<typeof subscribeAuthenticatedUserIds>[0],
       (userId) => { void syncUser(userId); },
+      () => {
+        if (cancelled) return;
+        setDraftMode(draftModeAfterLoad(false));
+        setError(`${IDENTITY_UNCONFIRMED_NOTICE}.`);
+      },
     );
     return () => {
       cancelled = true;
@@ -701,10 +710,10 @@ export default function OnboardingPage() {
     }
 
     const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
+    const owner = await confirmSessionOwner(expectedOwner, supabase);
 
-    if (!user || user.id !== expectedOwner) {
-      setError("Your session changed. Please log in again.");
+    if (!owner.ok) {
+      setError(owner.reason === "unavailable" ? IDENTITY_UNAVAILABLE_MESSAGE : "Your session changed. Please log in again.");
       setSaving(false);
       return;
     }
@@ -732,7 +741,7 @@ export default function OnboardingPage() {
     try {
       await updateProfileAndVerify(
         supabase as unknown as ProfileUpdateClient,
-        user.id,
+        owner.userId,
         profileValues
       );
     } catch (saveError) {

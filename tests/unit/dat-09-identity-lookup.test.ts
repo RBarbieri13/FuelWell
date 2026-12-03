@@ -74,7 +74,6 @@ describe("classifyIdentityLookupFailure", () => {
     ["AuthSessionMissingError", new AuthSessionMissingError()],
     ["a session-missing error from a test double", { name: "AuthSessionMissingError" }],
     ["AuthApiError 400 invalid grant", new AuthApiError("Invalid Refresh Token: Refresh Token Not Found", 400, "refresh_token_not_found")],
-    ["AuthApiError 401", new AuthApiError("This endpoint requires a Bearer token", 401, "no_authorization")],
     ["AuthApiError 403 bad_jwt", new AuthApiError("invalid JWT", 403, "bad_jwt")],
     ["AuthApiError 403 user_not_found", new AuthApiError("User from sub claim in JWT does not exist", 403, "user_not_found")],
     ["AuthInvalidJwtError", new AuthInvalidJwtError("Invalid JWT structure")],
@@ -87,6 +86,7 @@ describe("classifyIdentityLookupFailure", () => {
     ["AuthRetryableFetchError 502", new AuthRetryableFetchError("Bad Gateway", 502)],
     ["AuthRetryableFetchError 503", new AuthRetryableFetchError("Service Unavailable", 503)],
     ["AuthRetryableFetchError 504", new AuthRetryableFetchError("Gateway Timeout", 504)],
+    ["AuthApiError 401", new AuthApiError("This endpoint requires a Bearer token", 401, "no_authorization")],
     ["AuthApiError 500", new AuthApiError("Internal Server Error", 500, "unexpected_failure")],
     ["AuthApiError 429", new AuthApiError("Rate limit reached", 429, "over_request_rate_limit")],
     ["AuthApiError 404", new AuthApiError("no Route matched", 404, undefined)],
@@ -133,7 +133,6 @@ describe("readApiIdentity and readAppIdentity against the installed auth client"
   it.each([
     ["403 bad_jwt", () => json(403, { code: 403, error_code: "bad_jwt", msg: "invalid JWT" })],
     ["403 user_not_found", () => json(403, { code: 403, error_code: "user_not_found", msg: "User from sub claim in JWT does not exist" })],
-    ["401 with no code", () => json(401, { msg: "unauthorized" })],
     ["403 session_not_found", () => json(403, { code: 403, error_code: "session_not_found", msg: "Session does not exist" })],
   ])("agree that a token the auth server rejects with %s is signed out, not a 503", async (_name, user) => {
     jar.set(COOKIE, sessionCookie(3600));
@@ -157,6 +156,7 @@ describe("readApiIdentity and readAppIdentity against the installed auth client"
 
   it.each([
     ["500", () => json(500, { msg: "boom" })],
+    ["401 with no code", () => json(401, { msg: "unauthorized" })],
     ["429", () => json(429, { code: 429, error_code: "over_request_rate_limit", msg: "rate limit" })],
     ["a 500 with an HTML body", () => new Response("<html>oops</html>", { status: 500 })],
     ["a network failure", () => { throw new TypeError("fetch failed"); }],

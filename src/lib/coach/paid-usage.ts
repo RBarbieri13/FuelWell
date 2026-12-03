@@ -86,10 +86,14 @@ export async function meteredProviderCall<T extends { usage: TokenUsage }>(
   } catch (error) {
     if (refusedBeforeBilling(error)) {
       // Best effort: a failed release only keeps the hold, and the caller still sees the original error.
+      // A failed release is otherwise invisible: the hold just stays for 24 hours.
+      const status = (error as InstanceType<typeof Anthropic.APIError>).status;
+      const logFailedRelease = () => console.warn("coach usage release failed", { attemptId: id, operation, status });
       try {
-        await client.rpc("coach_release_usage", { p_id: id, p_user: userId });
+        const released = await client.rpc("coach_release_usage", { p_id: id, p_user: userId });
+        if (released.error || released.data !== true) logFailedRelease();
       } catch {
-        // The hold stays in place.
+        logFailedRelease(); // The hold stays in place.
       }
     }
     throw error;
