@@ -17,35 +17,40 @@ import {
 import { Card } from "@/components/ui/card";
 import { resolveCoachProviderConfig } from "@/lib/coach/provider-client";
 import {
-  deriveLiveAreas,
+  CHECK_BADGE_LABEL,
+  checkBadge,
   getLaunchPreflight,
+  previewStatusLabel,
+  type CheckBadge,
+  type PreflightCheck,
+} from "@/lib/launch-preflight";
+import {
+  deriveLiveAreas,
+  latestObservation,
+  releaseEvidence,
   type LiveArea,
   type LiveAreaState,
-  type PreflightCheck,
-  type PreflightState,
-} from "@/lib/launch-preflight";
-import { latestObservation, releaseEvidence } from "@/lib/release-observations";
+} from "@/lib/release-observations";
 import { isPreviewHost } from "@/lib/preview-session";
 import { cn } from "@/lib/utils/cn";
 
-const stateConfig: Record<
-  PreflightState,
-  { label: string; icon: LucideIcon; badge: string; card: string }
-> = {
-  pass: {
-    label: "Ready",
+const badgeConfig: Record<CheckBadge, { icon: LucideIcon; badge: string; card: string }> = {
+  verified: {
     icon: CheckCircle2,
     badge: "bg-primary-100 text-primary-700",
     card: "border-primary-100 bg-white",
   },
-  warn: {
-    label: "Staged",
+  configured: {
     icon: AlertTriangle,
     badge: "bg-lemon-100 text-lemon-700",
     card: "border-lemon-200 bg-lemon-50/35",
   },
-  fail: {
-    label: "Needs setup",
+  staged: {
+    icon: AlertTriangle,
+    badge: "bg-lemon-100 text-lemon-700",
+    card: "border-lemon-200 bg-lemon-50/35",
+  },
+  "needs-setup": {
     icon: XCircle,
     badge: "bg-accent-100 text-accent-700",
     card: "border-accent-100 bg-accent-50/35",
@@ -58,24 +63,13 @@ const liveStateConfig: Record<LiveAreaState, { label: string; icon: LucideIcon; 
   unknown: { label: "Unknown", icon: AlertTriangle, badge: "bg-lemon-100 text-lemon-700" },
 };
 
-// Configuration is not health: a present credential is shown as staged until a live check passes.
-const configuredOnly = {
-  label: "Configured, not verified",
-  icon: AlertTriangle,
-  badge: "bg-lemon-100 text-lemon-700",
-  card: "border-lemon-200 bg-lemon-50/35",
-};
-
 function formatTime(iso: string | null) {
   const time = Date.parse(iso ?? "");
   return Number.isFinite(time) ? `${new Date(time).toISOString().slice(0, 16).replace("T", " ")} UTC` : "Never";
 }
 
-function CheckCard({ check, providerVerified }: { check: PreflightCheck; providerVerified: boolean }) {
-  const config =
-    check.id === "coach-provider" && check.state === "pass" && !providerVerified
-      ? configuredOnly
-      : stateConfig[check.state];
+function CheckCard({ check, badge }: { check: PreflightCheck; badge: CheckBadge }) {
+  const config = badgeConfig[badge];
   const Icon = config.icon;
 
   return (
@@ -83,7 +77,7 @@ function CheckCard({ check, providerVerified }: { check: PreflightCheck; provide
       <div className="flex items-start justify-between gap-3">
         <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-black", config.badge)}>
           <Icon className="h-3.5 w-3.5" />
-          {config.label}
+          {CHECK_BADGE_LABEL[badge]}
         </span>
         <span className="text-[11px] font-black uppercase tracking-[0.12em] text-muted-foreground">
           {check.requiredForProduction ? "Production gate" : check.requiredForPreview ? "Preview gate" : "Review note"}
@@ -119,7 +113,6 @@ export default async function LaunchPreflightPage() {
 
   const preflight = getLaunchPreflight();
   const live = deriveLiveAreas(releaseEvidence(await latestObservation()), Boolean(resolveCoachProviderConfig()));
-  const providerVerified = live.areas.find((area) => area.id === "provider")?.state === "verified";
   const productionFailures = preflight.checks.filter(
     (check) => check.requiredForProduction && check.state !== "pass"
   );
@@ -155,7 +148,7 @@ export default async function LaunchPreflightPage() {
           <Card className="rounded-[1.5rem] px-6 py-6 shadow-[0_12px_30px_rgba(20,90,75,0.07)]">
             <Eye className="h-5 w-5 text-primary-600" />
             <p className="mt-3 text-2xl font-black text-[#16302a] md:text-3xl">
-              {preflight.previewReady ? "Ready" : "Review"}
+              {previewStatusLabel(preflight.previewReady)}
             </p>
             <p className="mt-1 text-sm font-black uppercase tracking-[0.12em] text-muted-foreground">
               Preview status
@@ -197,7 +190,7 @@ export default async function LaunchPreflightPage() {
 
         <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {preflight.checks.map((check) => (
-            <CheckCard key={check.id} check={check} providerVerified={providerVerified} />
+            <CheckCard key={check.id} check={check} badge={checkBadge(check, live)} />
           ))}
         </section>
 

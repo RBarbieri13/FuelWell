@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveLiveAreas } from "@/lib/launch-preflight";
-import { releaseEvidence, type ProbeObservation } from "@/lib/release-observations";
+import { deriveLiveAreas, releaseEvidence, type ProbeObservation } from "@/lib/release-observations";
 
 const now = Date.parse("2026-12-03T12:00:00Z");
 const row = (over: Partial<ProbeObservation> = {}): ProbeObservation => ({
@@ -54,5 +53,41 @@ describe("REL-03.03 and REL-03.05 launch preflight live areas", () => {
 
   it("does not let a credential turn missing evidence into health", () => {
     expect(areas(row({ provider_ok: null }), true).provider).toMatchObject({ state: "unknown", configured: true });
+  });
+
+  it.each([
+    ["string booleans", { database_ok: "false", provider_ok: "false" }],
+    ["truthy strings", { database_ok: "true", provider_ok: "yes" }],
+    ["numbers", { database_ok: 1, provider_ok: 1 }],
+    ["objects", { database_ok: {}, provider_ok: [] }],
+  ])("never reads malformed evidence (%s) as verified", (_label, over) => {
+    const result = areas(row(over as unknown as Partial<ProbeObservation>), true);
+    expect(result.database.state).toBe("unknown");
+    expect(result.provider.state).toBe("unknown");
+  });
+
+  it("gives each area its own last check and expiry, and none for a time the evidence rejects", () => {
+    const fresh = areas(row({ workflow_at: "2026-12-03T11:45:00Z" }), true);
+    expect(fresh.database).toMatchObject({ checkedAt: "2026-12-03T11:30:00Z", expiresAt: "2026-12-03T13:30:00.000Z" });
+    expect(fresh.provider).toMatchObject({ checkedAt: "2026-12-03T11:30:00Z", expiresAt: "2026-12-03T13:30:00.000Z" });
+    expect(fresh.workflow).toMatchObject({ checkedAt: "2026-12-03T11:45:00Z", expiresAt: "2026-12-03T13:30:00.000Z" });
+
+    const stale = areas(row({ checked_at: "2026-12-03T08:00:00Z" }), true);
+    expect(stale.database).toMatchObject({ state: "unknown", checkedAt: "2026-12-03T08:00:00Z", expiresAt: "2026-12-03T10:00:00.000Z" });
+    expect(stale.workflow).toMatchObject({ checkedAt: null, expiresAt: null });
+
+    for (const checked_at of ["2026-12-03T13:00:00Z", "yesterday-ish", ""]) {
+      for (const area of Object.values(areas(row({ checked_at, workflow_at: "2026-12-03T11:45:00Z" }), true))) {
+        expect(area).toMatchObject({ state: "unknown", checkedAt: null, expiresAt: null });
+      }
+    }
+    expect(areas(null, true).database).toMatchObject({ checkedAt: null, expiresAt: null });
+    expect(areas(row({ workflow_at: "2026-12-03T13:00:00Z" }), true).workflow).toMatchObject({ state: "unknown", checkedAt: null, expiresAt: null });
+  });
+
+  it("makes no statement about configuration when the caller does not say", () => {
+    const withoutConfig = deriveLiveAreas(releaseEvidence(null, now), undefined, now).areas;
+    expect(withoutConfig.every(area => !("configured" in area))).toBe(true);
+    expect(JSON.stringify(withoutConfig)).not.toMatch(/configured/i);
   });
 });

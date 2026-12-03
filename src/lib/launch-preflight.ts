@@ -3,7 +3,7 @@ import { resolveCoachProviderConfig } from "./coach/provider-client";
 import { existsSync } from "fs";
 import path from "path";
 import packageMetadata from "../../package.json";
-import type { ReleaseEvidence } from "./release-observations";
+import type { LiveArea, LiveAreas } from "./release-observations";
 
 export type PreflightState = "pass" | "warn" | "fail";
 
@@ -224,63 +224,33 @@ export function getLaunchPreflight(): LaunchPreflight {
   };
 }
 
-export type LiveAreaState = "verified" | "failed" | "unknown";
+export type CheckBadge = "verified" | "configured" | "staged" | "needs-setup";
 
-export type LiveArea = {
-  id: "database" | "provider" | "workflow";
-  label: string;
-  state: LiveAreaState;
-  /** Provider only: a credential is present, which says nothing about health. */
-  configured?: boolean;
-  summary: string;
+export const CHECK_BADGE_LABEL: Record<CheckBadge, string> = {
+  verified: "Ready",
+  configured: "Configured, not verified",
+  staged: "Staged",
+  "needs-setup": "Needs setup",
 };
 
-export type LiveAreas = {
-  checkedAt: string | null;
-  expiresAt: string | null;
-  expired: boolean;
-  areas: LiveArea[];
+// The only checks a live observation can vouch for. Every other check reads a flag or a
+// tracked file that no probe confirms on the deployment, so it never shows as ready.
+const LIVE_AREA_FOR_CHECK: Partial<Record<string, LiveArea["id"]>> = {
+  "coach-provider": "provider",
+  supabase: "database",
 };
 
-const evidenceState = (value: ReleaseEvidence["database"]): LiveAreaState =>
-  value === "pass" ? "verified" : value === "fail" ? "failed" : "unknown";
+/** Configuration alone never reads as healthy: a passing check is ready only when its live area is verified. */
+export function checkBadge(check: PreflightCheck, live: LiveAreas): CheckBadge {
+  if (check.state === "fail") return "needs-setup";
+  if (check.state === "warn") return "staged";
+  const area = LIVE_AREA_FOR_CHECK[check.id];
+  return area && live.areas.some((candidate) => candidate.id === area && candidate.state === "verified")
+    ? "verified"
+    : "configured";
+}
 
-/** Configuration alone never reads as healthy: only a fresh live observation does. */
-export function deriveLiveAreas(evidence: ReleaseEvidence, providerConfigured: boolean, now = Date.now()): LiveAreas {
-  const provider = evidenceState(evidence.provider);
-  const expires = Date.parse(evidence.expiresAt ?? "");
-  return {
-    checkedAt: evidence.checkedAt,
-    expiresAt: evidence.expiresAt,
-    expired: Number.isFinite(expires) && expires <= now,
-    areas: [
-      {
-        id: "database",
-        label: "Deployed database",
-        state: evidenceState(evidence.database),
-        summary: {
-          verified: "A live check found the expected tables.",
-          failed: "The latest live check could not confirm the expected tables.",
-          unknown: "No current live check. Treat as unknown.",
-        }[evidenceState(evidence.database)],
-      },
-      {
-        id: "provider",
-        label: "Coach provider",
-        state: provider,
-        configured: providerConfigured,
-        summary: provider === "verified" ? "A live check reached the provider."
-          : provider === "failed" ? "The latest live check could not reach the provider."
-          : providerConfigured ? "Configured, not verified. No current live check."
-          : "Not configured and no current live check.",
-      },
-      {
-        id: "workflow",
-        label: "Release workflow",
-        state: evidenceState(evidence.workflow),
-        summary: evidence.workflow === "pass" ? "The release workflow attested this check."
-          : "The release workflow has not attested a current check.",
-      },
-    ],
-  };
+/** The preview gates are configuration with no live check behind them, so the tile says no more than that. */
+export function previewStatusLabel(previewReady: boolean) {
+  return previewReady ? "Configured" : "Review";
 }
