@@ -41,6 +41,15 @@ describe("REL-03.03 and REL-03.05 launch preflight page as rendered", () => {
     expect(text).not.toMatch(/could not be read|invalid/i);
   });
 
+  it("shows no card as Ready without live evidence, though passing checks exist", async () => {
+    const html = await render(null);
+    const checks = html.slice(0, html.indexOf("Live checks"));
+    expect(checks).toMatch(/Configured, not verified/);
+    expect(checks).not.toMatch(/\bReady\b/);
+    expect(liveChecks(html)).toContain("No live check on record");
+    expect(liveChecks(html)).not.toMatch(/Verified live/);
+  });
+
   it("prints the last check and expiry of fresh evidence", async () => {
     expect(liveChecks(await render(observation()))).toContain("Last checked: 2026-12-03 11:30 UTC. Expires: 2026-12-03 13:30 UTC.");
   });
