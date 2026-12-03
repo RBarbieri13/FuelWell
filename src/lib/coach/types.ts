@@ -122,6 +122,8 @@ export type ToolContext = {
   workoutDraft?: import("./tools/workout-tools").WorkoutDraft;
   pendingUndo?: { label: string; inverse: CoachMutation[]; at: number };
   savedUndo?: SavedCoachUndo | null;
+  /** Set by the route from the request itself; absent means nothing was observed. */
+  turn?: import("./meal-macro-source").CoachTurnFacts;
   snapshot: CoachDaySnapshot;
   userId: string;
   isPreview: boolean;

@@ -559,6 +559,12 @@ export async function POST(request: Request) {
         snapshot,
         userId,
         isPreview,
+        // Facts about this request for tools that must not take the model's word:
+        // any image the model was shown, and only the text the user typed now.
+        turn: {
+          hasImage: body.messages.some((message) => message.attachments?.some((item) => item.kind === "image")),
+          userText: submission.content,
+        },
         applyMutation: (m: CoachMutation) => applySnapshotMutation(snapshot, m),
         newArtifactId: () => `art-${Date.now().toString(36)}-${++artifactCounter}`,
       };
