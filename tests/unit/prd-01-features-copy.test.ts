@@ -7,7 +7,15 @@ const section = features.slice(features.indexOf("Photo-Based Food Logging"), fea
 
 describe("PRD-01.06 features page food logging claims", () => {
   it("has the photo logging section under test", () => {
-    expect(section).toContain("Scan a barcode");
+    expect(section).toContain("Take a photo");
+  });
+
+  it("makes no scan or barcode claim", () => {
+    expect(section).not.toMatch(/scan|barcode/i);
+  });
+
+  it("does not claim the photo identifies every food", () => {
+    expect(section).not.toMatch(/identif(?:y|ies) everything|every (?:food|item)/i);
   });
 
   it("does not claim instant or automatic logging", () => {

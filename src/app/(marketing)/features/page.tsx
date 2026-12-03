@@ -64,10 +64,10 @@ const coreFeatures = [
     icon: Camera,
     title: "Photo-Based Food Logging",
     description:
-      "Snap a photo of your plate or scan a barcode — FuelWell suggests foods and portion estimates for you to review before anything is logged.",
+      "Snap a photo of your plate or describe it — FuelWell suggests foods and portion estimates for you to review before anything is logged.",
     bullets: [
-      "Take a photo and let AI identify everything on your plate",
-      "Scan a barcode to pull up nutrition for items in our catalog",
+      "Take a photo and get suggested foods to review",
+      "Search foods by name when you\u2019d rather type",
       "Get suggested portion estimates from the photo, ready to adjust",
       "Edit and refine entries with a single tap",
     ],
