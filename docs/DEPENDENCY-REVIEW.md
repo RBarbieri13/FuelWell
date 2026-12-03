@@ -9,7 +9,7 @@ The consultant baseline used FuelWell 1.4.0 at `edb3707908d17f974271fb3317b9817e
 | `npm audit --omit=dev` | 2 critical, 13 high, 12 moderate, 8 low | 0, across 200 production entries as reported by npm |
 | `npm audit` | 2 critical, 14 high, 21 moderate, 8 low | 0, across 679 total entries as reported by npm |
 
-The November 18 review recorded 17 high development entries through one picomatch advisory, GHSA-fc5q-39xc-vjpf. The November 20 full and production scans both returned zero. CI continues to check the full graph.
+The November 18 review recorded 17 high development entries through one picomatch advisory, GHSA-fc5q-39xc-vjpf. The November 20 full and production scans both returned zero. CI continues to check the full graph. On 3 December two advisories published after that rerun (`ws`, `cross-spawn`) were triaged in the rows below; `npm audit --omit=dev --audit-level=high` and `npm audit --audit-level=high` then exit 0.
 
 | Baseline package | Severity | Applicability and disposition in the reviewed root lock | Baseline high/critical advisories |
 | --- | --- | --- | --- |
@@ -17,6 +17,7 @@ The November 18 review recorded 17 high development entries through one picomatc
 | `body-parser` | High | No entry in root lock. Removed with the CLI dependency tree. | [GHSA-27r3-jxmh-p828](https://github.com/advisories/GHSA-27r3-jxmh-p828) |
 | `brace-expansion` | High | Updated to 1.1.22 (dev), 5.0.13 (dev). Outside the reported ranges. | [GHSA-3jxr-9vmj-r5cp](https://github.com/advisories/GHSA-3jxr-9vmj-r5cp), [GHSA-6j4f-fj2g-mc7p](https://github.com/advisories/GHSA-6j4f-fj2g-mc7p), [GHSA-mh99-v99m-4gvg](https://github.com/advisories/GHSA-mh99-v99m-4gvg), [GHSA-qhr7-859c-m2p7](https://github.com/advisories/GHSA-qhr7-859c-m2p7), [GHSA-rgw5-rvv9-x895](https://github.com/advisories/GHSA-rgw5-rvv9-x895) |
 | `browserslist` | High | Updated to 4.29.6 (dev). Outside the reported ranges. | [GHSA-73wf-gq98-2v4g](https://github.com/advisories/GHSA-73wf-gq98-2v4g), [GHSA-c83g-rgw3-j3cx](https://github.com/advisories/GHSA-c83g-rgw3-j3cx) |
+| `cross-spawn` | Critical | Added 3 December 2026, after the 20 November rerun. Development only, reached through `eslint`. Updated from 7.0.6 to 7.1.2 (dev) by a lock-only update within the existing `^7` range. Outside the reported range 7.0.0 to 7.0.6. | [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) |
 | `fast-uri` | High | No entry in root lock. Removed with the CLI dependency tree. | [GHSA-4c8g-83qw-93j6](https://github.com/advisories/GHSA-4c8g-83qw-93j6), [GHSA-7p8r-x3mc-p8w7](https://github.com/advisories/GHSA-7p8r-x3mc-p8w7), [GHSA-f65p-4m7j-42xc](https://github.com/advisories/GHSA-f65p-4m7j-42xc), [GHSA-fph4-wmhf-6fwf](https://github.com/advisories/GHSA-fph4-wmhf-6fwf), [GHSA-jqff-g426-hqxp](https://github.com/advisories/GHSA-jqff-g426-hqxp), [GHSA-qw65-cvwx-89v3](https://github.com/advisories/GHSA-qw65-cvwx-89v3), [GHSA-v2hh-gcrm-f6hx](https://github.com/advisories/GHSA-v2hh-gcrm-f6hx) |
 | `ip-address` | High | No entry in root lock. Removed with the CLI dependency tree. | [GHSA-mwp4-54f8-5fhr](https://github.com/advisories/GHSA-mwp4-54f8-5fhr) |
 | `js-yaml` | High | Updated to 4.3.2 (dev). Outside the reported ranges. | [GHSA-2883-xcg3-v3hh](https://github.com/advisories/GHSA-2883-xcg3-v3hh), [GHSA-52cp-r559-cp3m](https://github.com/advisories/GHSA-52cp-r559-cp3m), [GHSA-5p4m-2wfm-xmqj](https://github.com/advisories/GHSA-5p4m-2wfm-xmqj) |
@@ -29,6 +30,10 @@ The November 18 review recorded 17 high development entries through one picomatc
 | `source-map-js` | High | Updated to 1.2.2 (runtime). Outside the reported ranges. | [GHSA-68fv-2mgg-jv7q](https://github.com/advisories/GHSA-68fv-2mgg-jv7q) |
 | `vite` | High | Updated to 8.3.8 (dev). Outside the reported ranges. | [GHSA-587h-7wmj-h5pm](https://github.com/advisories/GHSA-587h-7wmj-h5pm) |
 | `zod` | High | Updated to 4.6.7 (runtime). Outside the reported ranges. | [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) |
+| `ws` | High | Added 3 December 2026, after the 20 November rerun. Runtime, reached through `@supabase/supabase-js` and `@supabase/realtime-js`. Updated from 8.21.0 to 8.23.1 (runtime) by a lock-only update within the existing range. Outside the reported range 8.0.0 to 8.22.2. | [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr) |
+| `jsdom` | None | Added 3 December 2026 as a new direct dependency, development only, pinned at 29.1.1, MIT. Gives Vitest a DOM for unit tests that opt in with a `// @vitest-environment jsdom` docblock; the default test environment stays node. Absent from the `.next/standalone` build. Requires Node ^22.13.0 within the repository's `>=22 <23` range; 30.x and later need Node 22.22.2 or newer. With the two packages below it adds 47 lock entries, all development, licences MIT, MIT-0, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, CC0-1.0 and BlueOak-1.0.0. | None. `npm audit --omit=dev --audit-level=high` and `npm audit --audit-level=high` exit 0 with 0 vulnerabilities after a clean `npm ci`. |
+| `@testing-library/react` | None | Added 3 December 2026 as a new direct dependency, development only, pinned at 16.3.3, MIT. Provides `renderHook`, `act` and `cleanup` for React 19.2 hook tests under jsdom. | None. Same audit result as `jsdom`. |
+| `@testing-library/dom` | None | Added 3 December 2026 as a new direct dependency, development only, pinned at 10.4.2, MIT. Required peer of `@testing-library/react`. | None. Same audit result as `jsdom`. |
 
 ## Independent tools
 

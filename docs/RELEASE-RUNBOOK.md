@@ -13,11 +13,15 @@ For this stabilization candidate, qualify the web-first product. A future migrat
 
 ## Dated release register
 
-| Evidence available on November 20, 2026 | Interpretation |
-| --- | --- |
-| The [November 18 integration record](ALPHA-STABILIZATION.md) identifies GitHub main, the App Store branch and the earlier combined candidate. | Source and package versions identify code. A shipment additionally needs the provider release and build binding. |
-| Vercel’s deployment list returned `dpl_9xQ5jCFR2qMbAH4jWmPxqZbr8Mwu`, READY, created August 16. The listing supplied no SHA. On November 20 the immutable Vercel deployment, Vercel alias and Fly app manifest each returned FuelWell JSON with HTTP 503 and Cache-Control no-store. | No verified current immutable web candidate or rollback target. Record a new six-field manifest response from its generated origin alongside the deployment record. |
-| [Apple’s invitation](https://mail.google.com/mail/u/0/#all/19ff4feae729c983) identifies 1.4.0 (202608120749) on August 12. The [August workflow](https://github.com/RBarbieri13/FuelWell/actions/runs/31574518323) was cancelled. The [July workflow](https://github.com/RBarbieri13/FuelWell/actions/runs/29476657493) succeeded. | Apple’s current build processing, group assignment, newest installable build and installation on a tester device remain unverified. |
+Each row carries the date it was observed. Rows dated 2026-11-20 are historical observations, not current evidence. Nothing here is refreshed by a test; a test only checks that every row is dated and that no private mailbox link appears.
+
+| Observed | Evidence | Interpretation |
+| --- | --- | --- |
+| 2026-11-20 (historical) | The [November 18 integration record](ALPHA-STABILIZATION.md) identifies GitHub main, the App Store branch and the earlier combined candidate. | Source and package versions identify code. A shipment additionally needs the provider release and build binding. |
+| 2026-11-20 (historical) | Vercel’s deployment list returned `dpl_9xQ5jCFR2qMbAH4jWmPxqZbr8Mwu`, READY, created August 16. The listing supplied no SHA. On November 20 the immutable Vercel deployment, Vercel alias and Fly app manifest each returned FuelWell JSON with HTTP 503 and Cache-Control no-store. | No verified current immutable web candidate or rollback target. Record a new six-field manifest response from its generated origin alongside the deployment record. |
+| 2026-11-20 (historical) | Apple’s invitation (owner’s mailbox, not linked) identifies 1.4.0 (202608120749) on August 12. The [August workflow](https://github.com/RBarbieri13/FuelWell/actions/runs/31574518323) was cancelled. The [July workflow](https://github.com/RBarbieri13/FuelWell/actions/runs/29476657493) succeeded. | Apple’s current build processing, group assignment, newest installable build and installation on a tester device remain unverified. |
+| 2026-12-03 | Local acceptance evidence for the working tree is in [docs/trello-acceptance](trello-acceptance/): the acceptance ledger and per-card notes from local unit, build, database and simulator runs. | Local checks only. It does not replace a provider observation. |
+| 2026-12-03 | Not observed: the hosted release manifest response and immutable deployment record, a current rollback target, App Store Connect build processing, group assignment and tester installation, real-iPhone OAuth and back-navigation, authenticated staging regression, and branch protection with a green pull request. | Each needs provider, Apple, device or GitHub access. Record a new dated row when it is observed. |
 
 ## Candidate verification
 
