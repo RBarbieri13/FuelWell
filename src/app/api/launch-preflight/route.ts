@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { attestWorkflow, latestObservation, recordObservation, releaseEvidence } from "@/lib/release-observations";
+import { attestWorkflow, deriveLiveAreas, latestObservation, recordObservation, releaseEvidence } from "@/lib/release-observations";
 import { getLaunchPreflight } from "@/lib/launch-preflight";
 import { getLiveLaunchPreflight } from "@/lib/live-launch-preflight";
 import { hasSupabaseConfig } from "@/lib/preview-session";
@@ -41,7 +41,9 @@ export async function GET(request: Request) {
   }
   const { generatedAt, version, previewReady, deploymentBinding } = getLaunchPreflight();
   const evidence = releaseEvidence(await latestObservation());
-  return Response.json({ generatedAt, version, previewReady, deploymentBinding, productionReady: null, evidence }, { headers });
+  // Public: no configuration flag is passed, so the areas carry live state and times only.
+  const liveAreas = deriveLiveAreas(evidence).areas;
+  return Response.json({ generatedAt, version, previewReady, deploymentBinding, productionReady: null, evidence, liveAreas }, { headers });
 }
 
 export async function POST(request: Request) {
