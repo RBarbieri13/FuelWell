@@ -38,6 +38,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ProgressMeter } from "@/components/ui/progress-meter";
@@ -48,12 +49,21 @@ import {
   type ActivityOutputSignal,
 } from "@/components/daily-detail/calorie-balance-chart";
 import { DailyReviewSection } from "./daily-review-section";
-import { resolveActivitySource, type ActivitySource } from "./activity-source";
+import {
+  resolveActivityLogState,
+  resolveActivitySource,
+  type ActivityLogState,
+  type ActivitySource,
+} from "./activity-source";
 import { usePreviewIdentity, useSessionOwner } from "@/components/auth/preview-identity";
 import { FitnessWorkoutManager } from "@/components/daily-detail/fitness-workout-manager";
 import { NutritionEditPanel } from "@/components/daily-detail/nutrition-edit-panel";
 import { useDayLog } from "@/lib/use-day-log";
-import { useWorkoutLog, type WorkoutLogPersistence } from "@/lib/use-workout-log";
+import {
+  initializeWorkoutLog,
+  useWorkoutLog,
+  type WorkoutLogPersistence,
+} from "@/lib/use-workout-log";
 import {
   formatMealType,
   percentOf,
@@ -193,7 +203,10 @@ function buildActivityLog({ workouts, includeSamples }: ActivitySource) {
   return includeSamples ? [...logged, ...baseActivityLog] : logged;
 }
 
-function useActivitySource(): ActivitySource & { persistence: WorkoutLogPersistence } {
+function useActivitySource(): ActivitySource & {
+  persistence: WorkoutLogPersistence;
+  logState: ActivityLogState;
+} {
   const { workouts, persistence } = useWorkoutLog();
   const preview = usePreviewIdentity();
   const owner = useSessionOwner();
@@ -201,7 +214,8 @@ function useActivitySource(): ActivitySource & { persistence: WorkoutLogPersiste
     () => resolveActivitySource({ preview, owner, persistence, workouts }),
     [preview, owner, persistence, workouts]
   );
-  return { ...source, persistence };
+  const logState = resolveActivityLogState({ preview, owner, persistence });
+  return { ...source, persistence, logState };
 }
 
 /**
@@ -337,9 +351,14 @@ function getServerPhoneDailyReviewSnapshot() {
 
 export function FitnessDetailSurface() {
   const activitySource = useActivitySource();
-  const { workouts } = activitySource;
+  const { workouts, logState, persistence } = activitySource;
   const activityLog = useMemo(() => buildActivityLog(activitySource), [activitySource]);
   const fitnessTotals = useMemo(() => calculateFitnessTotals(activityLog), [activityLog]);
+  const [retrying, setRetrying] = useState(false);
+  const retry = () => {
+    setRetrying(true);
+    void initializeWorkoutLog(true).finally(() => setRetrying(false));
+  };
 
   return (
     <div className="fw-app-surface">
@@ -362,10 +381,46 @@ export function FitnessDetailSurface() {
           action="Add workout"
         />
 
-        <FitnessSummaryCards totals={fitnessTotals} />
+        {logState === "ready" && <FitnessSummaryCards totals={fitnessTotals} />}
 
         <section className="space-y-4">
-          {activityLog.length === 0 ? (
+          {logState === "loading" ? (
+            <Card
+              role="status"
+              variant="tinted"
+              className="flex items-start gap-3 rounded-[1.5rem] border-primary-200/70 bg-primary-50/55"
+            >
+              <Skeleton className="mt-0.5 h-5 w-5 shrink-0 rounded-full bg-primary-100" />
+              <span className="min-w-0">
+                <p className="text-sm font-black text-primary-800">Loading your activity log...</p>
+                <p className="mt-1 text-xs font-semibold leading-5 text-primary-900/65">
+                  FuelWell is checking your saved workouts before showing today&apos;s activity.
+                </p>
+              </span>
+            </Card>
+          ) : logState === "unavailable" ? (
+            <Card
+              role="alert"
+              variant="tinted"
+              className="flex flex-col gap-4 rounded-[1.5rem] border-accent-200 bg-accent-100/55 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <span className="flex min-w-0 items-start gap-3">
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface text-accent-700 ring-1 ring-inset ring-accent-200">
+                  <Info className="h-3.5 w-3.5" strokeWidth={2.5} />
+                </span>
+                <span className="min-w-0">
+                  <p className="text-sm font-black text-accent-700">Activity log could not load</p>
+                  <p className="mt-1 text-xs font-semibold leading-5 text-accent-700/80">
+                    Today&apos;s activity is unknown until your saved workouts load.
+                    {persistence.error ? ` ${persistence.error}` : ""}
+                  </p>
+                </span>
+              </span>
+              <Button variant="secondary" size="sm" loading={retrying} onClick={retry}>
+                Try again
+              </Button>
+            </Card>
+          ) : activityLog.length === 0 ? (
             <Card className="rounded-[1.5rem]">
               <EmptyState
                 size="inline"
@@ -381,7 +436,7 @@ export function FitnessDetailSurface() {
         </section>
 
         <div id="edit-activity" className="scroll-mt-24">
-          <FitnessWorkoutManager />
+          {logState === "ready" && <FitnessWorkoutManager />}
         </div>
 
         <Card className="rounded-[1.5rem] px-5 py-5 md:px-6">
