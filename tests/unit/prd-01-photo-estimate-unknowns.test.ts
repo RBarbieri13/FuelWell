@@ -58,6 +58,12 @@ describe("PRD-01.05 estimates keep unknown foods unknown", () => {
     expect(estimateFromDescription("stew")).toEqual([]);
   });
 
+  it("lets only a lone word name a kind: a dish does not settle on another dish with the same words", () => {
+    expect(estimateFromDescription("chicken salad")).toEqual([]);
+    expect(estimateFromDescription("turkey sandwich")).toEqual([]);
+    expect(estimateFromDescription("salad").map(c => c.name)).toEqual(["Seaweed salad"]);
+  });
+
   it("splits on \"and\" only when both halves are foods", () => {
     expect(estimateFromDescription("chicken breast and broccoli").map(c => c.name)).toEqual(["Chicken breast, grilled", "Broccoli, steamed"]);
     expect(estimateFromDescription("mac and cheese").map(c => c.name)).toEqual(["Mac and cheese"]);
