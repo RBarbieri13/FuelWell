@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { Logo } from "@/components/ui/logo";
 import { UserMenu, type UserMenuSession } from "@/components/layout/user-menu";
+import { sessionModeLabel } from "@/components/layout/session-mode-label";
 
 const pageTitles: Record<string, string> = {
   "/app/dashboard": "Today",
@@ -26,6 +27,7 @@ const pageTitles: Record<string, string> = {
 
 export function MobileHeader({ session = "anonymous" }: { session?: UserMenuSession }) {
   const pathname = usePathname();
+  const modeLabel = sessionModeLabel(session);
   const title =
     pageTitles[pathname] ??
     Object.entries(pageTitles).find(([href]) => pathname.startsWith(href))?.[1] ??
@@ -54,6 +56,14 @@ export function MobileHeader({ session = "anonymous" }: { session?: UserMenuSess
           <UserMenu session={session} />
         </div>
       </div>
+      {modeLabel && (
+        <p
+          data-testid="session-mode-label-mobile"
+          className="mt-1.5 rounded-full bg-lemon-50 px-3 py-1 text-center text-xs font-bold leading-5 text-lemon-700 ring-1 ring-inset ring-lemon-100"
+        >
+          <span className="font-black">{modeLabel.text}.</span> {modeLabel.detail}
+        </p>
+      )}
     </header>
   );
 }
