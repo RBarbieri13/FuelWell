@@ -3,6 +3,7 @@
 -- else, and run with read access only. Installs the native schema inside a transaction
 -- that rolls back, like marketing-legacy-link.sql.
 begin;
+set local fuelwell.allow_native_archive = 'on';
 \ir ../../ios/supabase/archive/202605260001_phase7_founding100.sql
 \ir ../../ios/supabase/archive/202605260002_phase7_account_linkage.sql
 
