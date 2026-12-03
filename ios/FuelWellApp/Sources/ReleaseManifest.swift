@@ -69,7 +69,8 @@ struct ReleaseBinding: Equatable, Sendable {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
         let (data, response) = try await session.data(for: request)
-        guard let response = response as? HTTPURLResponse, response.statusCode == 200, response.url == manifestURL else {
+        guard let response = response as? HTTPURLResponse, response.statusCode == 200,
+              response.url == manifestURL else {
             throw ReleaseBindingError.manifestUnavailable
         }
 
