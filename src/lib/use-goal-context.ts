@@ -64,6 +64,9 @@ let acknowledgedIntegration = disconnectedIntegrationSummary();
 let goalPlan = acknowledgedGoal;
 let integrationSummary = acknowledgedIntegration;
 let persistenceError: string | null = null;
+// False while integrationSummary is still the disconnected placeholder of an
+// identity whose stored state has not been read.
+let integrationLoaded = false;
 let goalWriter: GoalWriter | null = null;
 let integrationWriter: IntegrationWriter | null = null;
 let identityGeneration = 0;
@@ -85,11 +88,13 @@ let storeSnapshot: {
   goalPlan: GoalPlan;
   integrationSummary: IntegrationDailySummary;
   persistenceError: string | null;
+  integrationLoaded: boolean;
   pending: boolean;
 } = {
   goalPlan,
   integrationSummary,
   persistenceError,
+  integrationLoaded,
   pending: false,
 };
 const listeners = new Set<() => void>();
@@ -99,6 +104,7 @@ function notify() {
     goalPlan,
     integrationSummary,
     persistenceError,
+    integrationLoaded,
     pending: goalProcessing || integrationProcessing || goalPending.length > 0 || integrationPending.length > 0,
   };
   listeners.forEach((listener) => listener());
@@ -286,6 +292,7 @@ export function configurePreviewGoalContext() {
   goalPlan = acknowledgedGoal;
   integrationSummary = acknowledgedIntegration;
   persistenceError = null;
+  integrationLoaded = true;
   notify();
 }
 
@@ -302,6 +309,7 @@ export function configureSignedOutGoalContext() {
   goalPlan = acknowledgedGoal;
   integrationSummary = acknowledgedIntegration;
   persistenceError = null;
+  integrationLoaded = false;
   notify();
 }
 
@@ -321,6 +329,7 @@ export function configureGoalContextPersistence(
   goalPlan = acknowledgedGoal;
   integrationSummary = acknowledgedIntegration;
   persistenceError = null;
+  integrationLoaded = false;
   notify();
 }
 
@@ -334,6 +343,7 @@ export function hydrateGoalContextFromServer(values: {
   goalPlan = goalPending.at(-1)?.value ?? acknowledgedGoal;
   integrationSummary = integrationPending.at(-1)?.value ?? acknowledgedIntegration;
   persistenceError = null;
+  integrationLoaded = true;
   notify();
 }
 
