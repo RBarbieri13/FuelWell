@@ -12,10 +12,21 @@ export type ApiIdentity =
 // Set by the proxy on the request it forwards to a page when it could not
 // verify the session, so the page does not repeat a lookup that just failed.
 export const IDENTITY_UNAVAILABLE_HEADER = "x-fuelwell-identity-unavailable";
+// The header's value on the pages where a visitor signs in again. They render
+// with no session at all instead of failing.
+export const IDENTITY_UNAVAILABLE_SIGN_IN = "sign-in";
 
 type LookupClient = {
   auth: { getUser: () => Promise<{ data: { user: User | null }; error?: unknown }> };
 };
+
+// The auth server's own verdicts on a session, as @supabase/auth-js reports
+// them in AuthApiError.code. A 400, 401 or 403 without one of them, such as a
+// gateway's answer to a wrong API key, says nothing about the session.
+const SESSION_VERDICT_CODES = new Set([
+  "bad_jwt", "session_not_found", "session_expired", "user_not_found", "user_banned",
+  "refresh_token_not_found", "refresh_token_already_used",
+]);
 
 // The one rule the proxy, pages and API routes share. Signed out means there is
 // no session, or the auth server has ruled the session itself invalid, so
@@ -25,9 +36,9 @@ type LookupClient = {
 export function classifyIdentityLookupFailure(error: unknown): "signed-out" | "unavailable" {
   if (error === null || error === undefined) return "signed-out";
   if (typeof error !== "object") return "unavailable";
-  const { name, status } = error as { name?: unknown; status?: unknown };
+  const { name, code } = error as { name?: unknown; code?: unknown };
   if (name === "AuthSessionMissingError" || name === "AuthInvalidJwtError") return "signed-out";
-  if (name === "AuthApiError" && (status === 400 || status === 401 || status === 403)) return "signed-out";
+  if (name === "AuthApiError" && typeof code === "string" && SESSION_VERDICT_CODES.has(code)) return "signed-out";
   return "unavailable";
 }
 
@@ -39,7 +50,12 @@ export async function lookUpIdentity(client: LookupClient): Promise<
   let failure: unknown;
   try {
     const { data: { user }, error } = await client.auth.getUser();
-    if (user) return { status: "authenticated", user };
+    if (user) {
+      // auth-js never returns a user together with an error, and a verified
+      // user always has an id. Anything else is not a verified identity.
+      if (!error && typeof user.id === "string" && user.id) return { status: "authenticated", user };
+      return { status: "unavailable", error: error ?? new Error("Identity lookup returned no usable user.") };
+    }
     failure = error;
   } catch (thrown) {
     failure = thrown ?? new Error("Identity lookup failed.");

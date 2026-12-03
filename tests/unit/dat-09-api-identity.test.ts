@@ -55,9 +55,9 @@ import { GET as mealPlanGet, PUT as mealPlanPut } from "@/app/api/meal-plan/rout
 import { GET as preferencesGet, PUT as preferencesPut } from "@/app/api/user-state/preferences/route";
 import { GET as onboardingGet, PUT as onboardingPut, DELETE as onboardingDelete } from "@/app/api/user-state/onboarding-draft/route";
 import { GET as groceryHistoryGet, PUT as groceryHistoryPut } from "@/app/api/user-state/grocery-history/route";
-import { GET as dayLogGet, POST as dayLogPost } from "@/app/api/day-log/route";
+import { GET as dayLogGet, POST as dayLogPost, PATCH as dayLogPatch, DELETE as dayLogDelete } from "@/app/api/day-log/route";
 import { GET as groceryListGet, PUT as groceryListPut } from "@/app/api/grocery-list/route";
-import { GET as workoutLogGet, POST as workoutLogPost } from "@/app/api/workout-log/route";
+import { GET as workoutLogGet, POST as workoutLogPost, DELETE as workoutLogDelete } from "@/app/api/workout-log/route";
 import { GET as exportGet } from "@/app/api/account/export/route";
 import { POST as deletePost, DELETE as deleteDelete } from "@/app/api/account/delete/route";
 
@@ -87,10 +87,13 @@ const cases: Case[] = [
     call: () => groceryHistoryPut(json({ expectedUserId: "u1", history: [] }, "PUT")) },
   { name: "day-log GET", call: () => dayLogGet(get("?date=2026-06-15")), signedOut: { status: 200, body: { signedIn: false, meals: [] } } },
   { name: "day-log POST", signedOut: { status: 401 }, call: () => dayLogPost(json({}, "POST")) },
+  { name: "day-log PATCH", signedOut: { status: 401 }, call: () => dayLogPatch(json({}, "PATCH")) },
+  { name: "day-log DELETE", signedOut: { status: 401 }, call: () => dayLogDelete(json({}, "DELETE")) },
   { name: "grocery-list GET", call: () => groceryListGet(get("?date=2026-06-15")), signedOut: { status: 200, body: { signedIn: false, items: [] } } },
   { name: "grocery-list PUT", signedOut: { status: 401 }, call: () => groceryListPut(json({ date: "2026-06-15", items: [] }, "PUT")) },
   { name: "workout-log GET", call: () => workoutLogGet(get("?date=2026-06-15")), signedOut: { status: 200, body: { signedIn: false, workouts: [] } } },
   { name: "workout-log POST", signedOut: { status: 401 }, call: () => workoutLogPost(json({}, "POST")) },
+  { name: "workout-log DELETE", signedOut: { status: 401 }, call: () => workoutLogDelete(json({}, "DELETE")) },
   { name: "account/export GET", call: () => exportGet(), signedOut: { status: 401 } },
   { name: "account/delete POST", call: () => deletePost(), signedOut: { status: 401 } },
   { name: "account/delete DELETE", signedOut: { status: 401 }, call: () => deleteDelete(json({ confirmation: "x" }, "DELETE")) },
@@ -137,10 +140,16 @@ describe("readApiIdentity", () => {
     expect(await readApiIdentity()).toEqual({ status: "unavailable" });
   });
 
-  it("trusts a returned user even if the service also sent a warning", async () => {
+  it("never treats a user that arrives with an error, or with no id, as verified", async () => {
     const { readApiIdentity } = await import("@/lib/api-identity");
-    mocks.getUser.mockResolvedValue({ data: { user: { id: "u1" } }, error: new Error("stale") });
-    expect(await readApiIdentity()).toMatchObject({ status: "authenticated" });
+    mocks.getUser.mockResolvedValueOnce({ data: { user: { id: "u1" } }, error: new Error("stale") });
+    expect(await readApiIdentity()).toEqual({ status: "unavailable" });
+    mocks.getUser.mockResolvedValueOnce({ data: { user: { id: "u1" } }, error: { name: "AuthSessionMissingError" } });
+    expect(await readApiIdentity()).toEqual({ status: "unavailable" });
+    for (const user of [{}, { id: "" }, { id: 7 }]) {
+      mocks.getUser.mockResolvedValueOnce({ data: { user }, error: null });
+      expect(await readApiIdentity()).toEqual({ status: "unavailable" });
+    }
   });
 });
 
