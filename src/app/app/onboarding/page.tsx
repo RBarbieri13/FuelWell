@@ -41,7 +41,11 @@ import {
   createIdentityRequestGate,
   resolveStorageAuthorityMode,
 } from "@/lib/authenticated-storage-types";
-import { subscribeAuthenticatedUserIds } from "@/lib/preferences-sync";
+import {
+  confirmSessionOwner,
+  IDENTITY_UNAVAILABLE_MESSAGE,
+  subscribeAuthenticatedUserIds,
+} from "@/lib/client-identity";
 import { documentSaveTarget, type StoredDocumentMode } from "@/lib/use-preferences";
 import {
   GOAL_AGGRESSIVENESS_OPTIONS,
@@ -701,10 +705,10 @@ export default function OnboardingPage() {
     }
 
     const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
+    const owner = await confirmSessionOwner(expectedOwner, supabase);
 
-    if (!user || user.id !== expectedOwner) {
-      setError("Your session changed. Please log in again.");
+    if (!owner.ok) {
+      setError(owner.reason === "unavailable" ? IDENTITY_UNAVAILABLE_MESSAGE : "Your session changed. Please log in again.");
       setSaving(false);
       return;
     }
@@ -732,7 +736,7 @@ export default function OnboardingPage() {
     try {
       await updateProfileAndVerify(
         supabase as unknown as ProfileUpdateClient,
-        user.id,
+        owner.userId,
         profileValues
       );
     } catch (saveError) {

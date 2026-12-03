@@ -9,7 +9,7 @@ import { coachImageTypes, coachTextTypes, MAX_COACH_ATTACHMENT_BYTES } from "@/l
  */
 
 import Link from "next/link";
-import { usePreviewIdentity } from "@/components/auth/preview-identity";
+import { usePreviewIdentity, useSessionOwner } from "@/components/auth/preview-identity";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -171,6 +171,7 @@ function latestActionDrawer(
 
 export default function CoachPage() {
   const preview = usePreviewIdentity();
+  const owner = useSessionOwner();
   const { totals, targets } = useDayLog();
   const [profile, setProfile] = useState<CoachProfile>(INITIAL_PROFILE);
   const {
@@ -210,15 +211,13 @@ export default function CoachPage() {
         return;
       }
 
-      const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) return;
-      const { data } = await supabase
+      // The account the server resolved for this page. Row security still
+      // decides what the read returns.
+      if (!owner) return;
+      const { data } = await createClient()
         .from("profiles")
         .select("display_name, goal, activity_level, dietary_preference, weight_kg, height_cm")
-        .eq("id", user.id)
+        .eq("id", owner)
         .single();
       setProfile({
         displayName: data?.display_name ?? undefined,
@@ -230,7 +229,7 @@ export default function CoachPage() {
       });
     }
     void loadProfile();
-  }, [preview]);
+  }, [preview, owner]);
 
   // Follow the newest message only. Keying on the LAST item's signature (not
   // the whole array) keeps "show earlier" prepends from yanking the viewport

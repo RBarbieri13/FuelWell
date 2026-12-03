@@ -15,6 +15,7 @@ import {
   User,
   UserCog,
 } from "lucide-react";
+import { useSessionOwner } from "@/components/auth/preview-identity";
 import { createClient } from "@/lib/supabase/client";
 import { clearUserScopedIdentityCaches } from "@/lib/profile-preferences";
 import { clearPreferencesForUser } from "@/lib/use-preferences";
@@ -53,6 +54,7 @@ export function UserMenu({ session = "anonymous" }: { session?: UserMenuSession 
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const router = useRouter();
+  const owner = useSessionOwner();
   const containerRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -80,12 +82,11 @@ export function UserMenu({ session = "anonymous" }: { session?: UserMenuSession 
   async function handleSignOut() {
     setSigningOut(true);
     const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (user) {
-      clearUserScopedIdentityCaches(user.id);
-      clearPreferencesForUser(user.id);
+    // The account the server resolved for this page, so the clear cannot be
+    // skipped by a lookup that fails.
+    if (owner) {
+      clearUserScopedIdentityCaches(owner);
+      clearPreferencesForUser(owner);
     }
     await supabase.auth.signOut();
     setOpen(false);

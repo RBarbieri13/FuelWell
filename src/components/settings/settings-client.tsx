@@ -5,6 +5,7 @@ import { useSessionOwner } from "@/components/auth/preview-identity";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { confirmSessionOwner, IDENTITY_UNAVAILABLE_MESSAGE } from "@/lib/client-identity";
 import { createClient } from "@/lib/supabase/client";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -458,12 +459,11 @@ export function SettingsClient({
 
     setSigningOut(true);
     const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (user) {
-      clearUserScopedIdentityCaches(user.id);
-      clearPreferencesForUser(user.id);
+    // The account the server resolved for this page, so the clear cannot be
+    // skipped by a lookup that fails.
+    if (expectedOwner) {
+      clearUserScopedIdentityCaches(expectedOwner);
+      clearPreferencesForUser(expectedOwner);
     }
     await supabase.auth.signOut();
     router.push("/login");
@@ -544,14 +544,12 @@ export function SettingsClient({
     }
 
     const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user || user.id !== expectedOwner) throw new Error("Your session changed. Please sign in again.");
+    const owner = await confirmSessionOwner(expectedOwner, supabase);
+    if (!owner.ok) throw new Error(owner.reason === "unavailable" ? IDENTITY_UNAVAILABLE_MESSAGE : "Your session changed. Please sign in again.");
 
     await updateProfileAndVerify(
       supabase as unknown as ProfileUpdateClient,
-      user.id,
+      owner.userId,
       {
         display_name: normalizeDisplayName(displayNameValue),
         date_of_birth: profileInputs.dateOfBirth,
@@ -584,15 +582,13 @@ export function SettingsClient({
     }
 
     const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user || user.id !== expectedOwner) throw new Error("Your session changed. Please sign in again.");
+    const owner = await confirmSessionOwner(expectedOwner, supabase);
+    if (!owner.ok) throw new Error(owner.reason === "unavailable" ? IDENTITY_UNAVAILABLE_MESSAGE : "Your session changed. Please sign in again.");
 
     const { data, error } = await supabase
       .from("profiles")
       .select("preferences_jsonb")
-      .eq("id", user.id)
+      .eq("id", owner.userId)
       .single();
     if (error) throw new Error(error.message);
     const current = (data?.preferences_jsonb ?? {}) as Record<string, unknown>;
@@ -607,7 +603,7 @@ export function SettingsClient({
         };
     await updateProfileAndVerify(
       supabase as unknown as ProfileUpdateClient,
-      user.id,
+      owner.userId,
       { preferences_jsonb: preferencesJsonb }
     );
   }

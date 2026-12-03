@@ -4,6 +4,7 @@ import { useSessionOwner } from "@/components/auth/preview-identity";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { confirmSessionOwner, IDENTITY_UNAVAILABLE_MESSAGE } from "@/lib/client-identity";
 import { createClient } from "@/lib/supabase/client";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -115,16 +116,16 @@ export function ProfileClient({
     setSavingName(true);
     setNameError(null);
     const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user || user.id !== expectedOwner) {
-      setNameError("Your session expired. Please sign in again.");
+    const owner = await confirmSessionOwner(expectedOwner, supabase);
+    if (!owner.ok) {
+      setNameError(owner.reason === "unavailable" ? IDENTITY_UNAVAILABLE_MESSAGE : "Your session expired. Please sign in again.");
       setSavingName(false);
       return;
     }
     try {
       await updateProfileAndVerify(
         supabase as unknown as ProfileUpdateClient,
-        user.id,
+        owner.userId,
         { display_name: normalizedName }
       );
       setCurrentDisplayName(normalizedName ?? "");
@@ -145,12 +146,11 @@ export function ProfileClient({
     }
 
     const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (user) {
-      clearUserScopedIdentityCaches(user.id);
-      clearPreferencesForUser(user.id);
+    // The account the server resolved for this page, so the clear cannot be
+    // skipped by a lookup that fails.
+    if (expectedOwner) {
+      clearUserScopedIdentityCaches(expectedOwner);
+      clearPreferencesForUser(expectedOwner);
     }
     await supabase.auth.signOut();
     router.push("/login");

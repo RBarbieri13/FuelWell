@@ -42,7 +42,7 @@ import {
   resolveStorageAuthorityMode,
   type GroceryHistoryEntry as GroceryHistoryDocument,
 } from "@/lib/authenticated-storage-types";
-import { subscribeAuthenticatedUserIds } from "@/lib/preferences-sync";
+import { subscribeAuthenticatedUserIds } from "@/lib/client-identity";
 
 import {
   useGroceryList,

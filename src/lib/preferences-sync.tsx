@@ -2,6 +2,7 @@
 
 import { usePreviewIdentity } from "@/components/auth/preview-identity";
 import { useEffect } from "react";
+import { subscribeAuthenticatedUserIds, type IdentityEventSource } from "@/lib/client-identity";
 import { createClient } from "@/lib/supabase/client";
 import { hasSupabaseConfig } from "@/lib/preview-session";
 import {
@@ -28,42 +29,8 @@ import {
 } from "@/lib/authenticated-storage-types";
 
 type PreferenceDocument = Record<string, unknown>;
-type AuthUserSource = {
-  auth: {
-    getUser: () => Promise<{ data: { user: { id: string } | null } }>;
-    onAuthStateChange: (
-      callback: (event: string, session: { user: { id: string } } | null) => void,
-    ) => { data: { subscription: { unsubscribe: () => void } } };
-  };
-};
-
-export function subscribeAuthenticatedUserIds(
-  source: AuthUserSource,
-  onUserId: (userId: string | null) => void,
-) {
-  let active = true;
-  let authEventSeen = false;
-  let lastUserId: string | null | undefined;
-  const publish = (userId: string | null) => {
-    if (!active || userId === lastUserId) return;
-    lastUserId = userId;
-    onUserId(userId);
-  };
-  const { data: { subscription } } = source.auth.onAuthStateChange((_event, session) => {
-    if (!active) return;
-    authEventSeen = true;
-    publish(session?.user.id ?? null);
-  });
-  void source.auth.getUser().then(({ data: { user } }) => {
-    if (active && !authEventSeen) publish(user?.id ?? null);
-  }).catch(() => {
-    if (active && !authEventSeen) publish(null);
-  });
-  return () => {
-    active = false;
-    subscription.unsubscribe();
-  };
-}
+// Kept here for the modules that import it from this file.
+export { subscribeAuthenticatedUserIds };
 
 function stringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
@@ -178,7 +145,7 @@ export function PreferencesSync() {
     }
 
     const unsubscribe = subscribeAuthenticatedUserIds(
-      supabase as unknown as AuthUserSource,
+      supabase as unknown as IdentityEventSource,
       (userId) => { void syncUser(userId); },
     );
     return () => {
