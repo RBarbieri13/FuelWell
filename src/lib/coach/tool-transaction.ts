@@ -46,6 +46,6 @@ export async function commitCoachTool(tx: Transaction, revision: string, zone: s
     p_workout: tx.workout ? ctx.workoutDraft : null, p_undo: ctx.pendingUndo ?? null,
     p_grocery: grocery?.items.map((item) => ({ ...item, ...quantityParts(item.quantity ?? "1 item") })) ?? null,
   }).setHeader("x-fuelwell-correlation-id", correlation);
-  if (error) throw new Error("Could not commit this action. Refresh Coach and try again.");
+  if (error) throw Object.assign(new Error("Could not commit this action. Refresh Coach and try again."), { code: error.code });
   return data as ToolRunResult;
 }

@@ -54,6 +54,8 @@ import { parseDirectMealLog } from "@/lib/coach/direct-meal-log";
 import { parseDirectWorkoutLog } from "@/lib/coach/direct-workout-log";
 import { enforceVoice, redactPii } from "@/lib/coach/voice-filter";
 import { writeAudit } from "@/lib/coach/audit";
+import { logCoachActionFailure } from "@/lib/coach/action-failure";
+import { actionId } from "@/lib/coach/action-id";
 import { normalizeGroceryInput } from "@/lib/grocery-normalization";
 import {
   hashCoachConfirmationNonce,
@@ -467,6 +469,9 @@ export async function POST(request: Request) {
   const apiMessages: Anthropic.MessageParam[] = body.messages.map(toAnthropicMessage);
 
   const turnKey = request.headers.get("idempotency-key")?.slice(0, 100) || correlationId;
+  // Retries of one action reuse the idempotency key, so they share this id;
+  // it is a hash because the client key is not ours to write into logs.
+  const traceId = turnKey === correlationId ? correlationId : actionId(userId, "coach-trace", turnKey);
   let toolOrdinal = 0;
   let artifactCounter = 0;
   const encoder = new TextEncoder();
@@ -544,7 +549,7 @@ export async function POST(request: Request) {
 
       const audit = async (tool: string, args: unknown, resultSummary: string) => {
         if (user) {
-          await insertSupabaseAudit(storageClient, { userId, tool, args, resultSummary, correlationId });
+          await insertSupabaseAudit(storageClient, { userId, tool, args, resultSummary, correlationId: traceId });
         } else {
           await writeAudit({ userId, tool, args, resultSummary, isPreview });
         }
@@ -556,6 +561,11 @@ export async function POST(request: Request) {
         isPreview,
         applyMutation: (m: CoachMutation) => applySnapshotMutation(snapshot, m),
         newArtifactId: () => `art-${Date.now().toString(36)}-${++artifactCounter}`,
+      };
+
+      const failCommit = (tool: string, error: unknown): never => {
+        logCoachActionFailure({ traceId, attemptId: correlationId, tool, error });
+        throw error;
       };
 
       const executeTool = async (def: CoachToolDef, input: unknown, source: string, approval?: VerifiedCoachAction) => {
@@ -578,10 +588,18 @@ export async function POST(request: Request) {
         if (!prior) {
           for (const mutation of mutations) applySnapshotMutation(draft, mutation);
           if (approval) {
-            await commitCoachConfirmation(approval, mutations[0], draft, before, context.savedUndo, timeZone);
+            try {
+              await commitCoachConfirmation(approval, mutations[0], draft, before, context.savedUndo, timeZone);
+            } catch (error) {
+              failCommit(def.name, error);
+            }
           } else if (tx && revision && (mutations.length || (tx.workout && !asRecord(result.modelResult).error))) {
             await audit(def.name, { source }, "mutation-requested");
-            result = await commitCoachTool(tx, revision, timeZone, correlationId, result, context, mutations.length ? draft.goalContext : undefined);
+            try {
+              result = await commitCoachTool(tx, revision, timeZone, traceId, result, context, mutations.length ? draft.goalContext : undefined);
+            } catch (error) {
+              failCommit(def.name, error);
+            }
             mutations = result.mutations ?? [];
           } else {
             if (user && mutations.length) throw new Error("No transaction is available for this action.");
@@ -592,6 +610,7 @@ export async function POST(request: Request) {
             }
           }
         }
+        if (prior) await audit(def.name, { source }, "receipt-replayed");
         savedEffects.forEach((publish) => publish());
         Object.assign(snapshot, draft);
         turnToolCalls.push({ name: def.name, input });
@@ -713,7 +732,7 @@ export async function POST(request: Request) {
                 }
                 if (!conversationId || !actionRevision) throw new Error("Action context unavailable.");
                 approval = {
-                  userId, conversationId, correlationId, toolName: def.name, nonceHash: hashCoachConfirmationNonce(confirmation.nonce),
+                  userId, conversationId, correlationId: traceId, toolName: def.name, nonceHash: hashCoachConfirmationNonce(confirmation.nonce),
                   expiresAt: confirmation.expiresAt, day: snapshot.date, revision: actionRevision,
                 };
                 await checkCoachConfirmationUnused(approval);
