@@ -43,14 +43,19 @@ export function photoReviewCardInput(toolName: string, input: unknown): unknown 
 }
 
 /**
- * The photo a meal the model proposes would come from: the newest turn in the history the
- * model is given that carried an image. A saved card does not release it, because any further
- * meal could still be read from it; it holds until it leaves that history. Null when none.
+ * The photo a meal the model proposes would come from: the newest in the history the model
+ * is given, found on the turn that carried the image or on a later row that carries the
+ * photo. A saved card does not release it, because any further meal could still be read from
+ * it; it holds until every such row has left that history. Null when none.
  */
 export function openPhotoReview(
-  history: ReadonlyArray<{ role: string; id?: string; image?: boolean }>,
+  history: ReadonlyArray<{ role: string; id?: string; image?: boolean; photo?: string }>,
 ): string | null {
-  return history.findLast((message) => message.role === "user" && message.image === true && !!message.id)?.id ?? null;
+  for (const message of history.toReversed()) {
+    if (message.photo) return message.photo;
+    if (message.role === "user" && message.image === true && message.id) return message.id;
+  }
+  return null;
 }
 
 /**

@@ -489,9 +489,7 @@ export async function POST(request: Request) {
     if (!preview.success) return Response.json({ error: "Invalid preview day." }, { status: 400 });
     snapshot = preview.data;
   }
-  // A turn that itself carries an image is saved with that fact, so later turns are held for it.
   const ownImage = submission.attachments?.some((item) => item.kind === "image") ?? false;
-  const userRow = { role: "user" as const, content: submission.content, ...(ownImage ? { image: true } : {}) };
   const lastUserText = body.messages
     .slice()
     .reverse()
@@ -527,6 +525,13 @@ export async function POST(request: Request) {
   const reviewPhoto = ownImage && conversationId ? actionId(conversationId, turnKey, "user") : openPhoto;
   const fromPhoto = ownImage || reviewPhoto !== null
     || (!user && body.messages.some((message) => message.attachments?.some((item) => item.kind === "image")));
+  // The model never sees the image again, only text. A row written while a photo holds that
+  // states a number may restate its estimate, so it carries the photo and keeps the hold for
+  // as long as it stays in the history the model is given.
+  const carried = (text: string) => reviewPhoto && /\d/.test(text) ? { photo: reviewPhoto } : {};
+  const userRow = {
+    role: "user" as const, content: submission.content, ...(ownImage ? { image: true } : carried(submission.content)),
+  };
   let toolOrdinal = 0;
   let artifactCounter = 0;
   const encoder = new TextEncoder();
@@ -580,6 +585,7 @@ export async function POST(request: Request) {
             {
               role: "assistant" as const,
               content: assistantText,
+              ...carried(assistantText),
               toolCalls: turnToolCalls,
               artifacts: turnArtifacts,
               model: "deterministic-provider-fallback",
@@ -695,7 +701,8 @@ export async function POST(request: Request) {
               throw new CoachConfirmationOutcome("stale", "The action changed or expired. Request a fresh card.");
             }
             photoUse = photoMealUse(review.card.photoId, added.meal);
-          } else if (fromImage && added) {
+          } else if (added && (fromImage || added.meal.items.some((item) => item.nutritionSource === "photo_estimate"))) {
+            // A meal stored as a photo estimate is never saved without its card, whoever released the hold.
             return holdForPhotoReview(def, input, added.meal, before.date);
           }
         }
@@ -843,6 +850,7 @@ export async function POST(request: Request) {
 	                {
 	                  role: "assistant" as const,
 	                  content: assistantText,
+	                  ...carried(assistantText),
 	                  toolCalls: turnToolCalls,
 	                  artifacts: turnArtifacts,
 	                  model: directModel,
@@ -1033,6 +1041,7 @@ export async function POST(request: Request) {
                 {
                   role: "assistant" as const,
                   content: assistantText,
+                  ...carried(assistantText),
                   toolCalls: turnToolCalls,
                   artifacts: turnArtifacts,
                   model: "deterministic-tool-action",
@@ -1258,6 +1267,7 @@ export async function POST(request: Request) {
               {
                 role: "assistant" as const,
                 content: assistantText,
+                ...carried(assistantText),
                 toolCalls: turnToolCalls,
                 artifacts: turnArtifacts,
                 model,

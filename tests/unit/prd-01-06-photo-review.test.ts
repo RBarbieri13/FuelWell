@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CoachMutation, CoachSseEvent, ToolRunResult } from "@/lib/coach/types";
-import { PHOTO_REVIEW, photoReviewTarget } from "@/lib/coach/photo-review";
+import { PHOTO_REVIEW, photoMealUse, photoReviewTarget } from "@/lib/coach/photo-review";
 import { actionId } from "@/lib/coach/action-id";
 import { makeSnapshot } from "./helpers";
 
@@ -164,14 +164,15 @@ async function post(body: Record<string, unknown>) {
 }
 
 const saves = () => mocks.commitTool.mock.calls.map(([, result]) => result as ToolRunResult);
-// History as the route saved it, turn by turn, with the row ids saveMessages gives the rows.
+// History as the route saved it, turn by turn, with the row ids saveMessages gives the rows,
+// cut to the 20 newest rows the route asks for.
 const saved = () => ({
   messages: mocks.saveMessages.mock.calls.flatMap(([rows, key]) =>
-    (rows as Array<{ role: string; content: string; image?: boolean }>)
-      .map(({ role, content, image }) => ({
+    (rows as Array<{ role: string; content: string; image?: boolean; photo?: string }>)
+      .map(({ role, content, image, photo }) => ({
         id: actionId("conversation-1", key as string, role), role, content, artifacts: [],
-        ...(image ? { image: true as const } : {}),
-      }))),
+        ...(image ? { image: true as const } : {}), ...(photo ? { photo } : {}),
+      }))).slice(-20),
 });
 function savedMeal(index = 0) {
   const added = saves()[index]?.mutations?.find((mutation): mutation is Extract<CoachMutation, { kind: "add_meal" }> => mutation.kind === "add_meal");
@@ -629,6 +630,71 @@ describe("PRD-01.06 a photo stays open until a review card for it is saved", () 
     expect(meal.mealType).toBe("breakfast");
     expect(meal.items[0]).toMatchObject({ calories: 300, nutritionSource: "description_estimate" });
     expect(JSON.stringify([typed.text, typed.artifacts, saves()[0].modelResult])).not.toMatch(/photo/i);
+  });
+});
+
+describe("PRD-01.06 the hold follows the photo's numbers through the 20 rows the model is given", () => {
+  // The reply's text reaches the route as it streams, which is what the route saves.
+  const say = (text: string) => mocks.providerStream.mockReturnValueOnce({
+    on: vi.fn((event: string, listener: (delta: string) => void) => { if (event === "text") listener(text); }),
+    finalMessage: vi.fn(async () => ({ stop_reason: "end_turn", usage: USAGE, content: [{ type: "text", text }] })),
+  });
+  async function turn(content: string, extra: Record<string, unknown> = {}) {
+    mocks.history.mockResolvedValue(saved());
+    return post({ messages: [{ role: "user", content, ...extra }] });
+  }
+  async function chat(times: number) {
+    for (let index = 0; index < times; index += 1) { say("Sure."); await turn("thanks"); }
+  }
+  const plate = { name: "log_custom_meal", input: { name: "Chicken and rice", kcal: 650, protein: 45, carbs: 70, fat: 15, meal_slot: "lunch", macros_source: "photo_estimate" } };
+  const chicken = { name: "log_meal", input: { food_id: "chicken breast", portion: 150, meal_slot: "lunch" } };
+
+  it("a reply that restates the photo's numbers keeps the hold after the image row has left the window", async () => {
+    say("Chicken and rice.");
+    await turn("what is on this plate?", { attachments: [PHOTO] });
+    await chat(4);
+    say("From your photo: chicken and rice, about 650 calories, 45 g protein, 70 g carbs, 15 g fat.");
+    await turn("what did my plate have again?");
+    await chat(5);
+    expect(saved().messages.some((message) => "image" in message)).toBe(false);
+    expect(saved().messages.find((message) => message.content.startsWith("From your photo"))).toMatchObject({ role: "assistant" });
+
+    modelCalls(plate);
+    const diary = await turn("please put that plate in my diary");
+    modelCalls(chicken);
+    const alone = await turn("and the chicken on its own too");
+
+    expect(saves()).toEqual([]);
+    expect(diary.cards).toHaveLength(1);
+    expect(alone.cards).toHaveLength(1);
+  });
+
+  it("with nothing from the photo left in the window the hold ends", async () => {
+    say("Chicken and rice.");
+    await turn("what is on this plate?", { attachments: [PHOTO] });
+    await chat(10);
+
+    modelCalls(chicken);
+    const later = await turn("log 150 g chicken breast for lunch");
+    expect(later.cards).toEqual([]);
+    expect(savedMeal()!.items[0].nutritionSource).toBe("food_database");
+  });
+
+  it("a meal the model calls a photo estimate is held even when the member typed all four numbers", async () => {
+    say("About 650 calories, 45 g protein, 70 g carbs, 15 g fat.");
+    await turn("what is on this plate?", { attachments: [PHOTO] });
+    modelCalls(plate);
+    const logged = await turn("log it: 650 calories, 45g protein, 70g carbs, 15g fat");
+
+    expect(saves()).toEqual([]);
+    expect(logged.cards).toHaveLength(1);
+  });
+
+  it("the one save a photo allows is per photo: the same meal from two photos has two keys", () => {
+    const meal = { id: "m", mealType: "lunch" as const, name: "Plate", loggedAt: "", items: [{ id: "i", name: "Chicken", servings: 1, nutritionSource: "photo_estimate" as const, calories: 248, protein: 46, carbs: 0, fat: 5 }] };
+    expect(photoMealUse("photo-1", meal)).toBe(photoMealUse("photo-1", { ...meal, id: "other", loggedAt: "later" }));
+    expect(photoMealUse("photo-1", meal)).not.toBe(photoMealUse("photo-2", meal));
+    expect(photoMealUse("photo-1", meal)).not.toBe(photoMealUse("photo-1", { ...meal, name: "Rice" }));
   });
 });
 

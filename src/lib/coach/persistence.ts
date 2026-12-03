@@ -55,6 +55,8 @@ export async function saveMessages(
     content: string;
     /** The turn came with an image. Kept on the row so later turns can be told. */
     image?: boolean;
+    /** A later row that may restate a photo's estimate: the id of that photo's row. */
+    photo?: string;
     toolCalls?: unknown[];
     artifacts?: ArtifactSpec[];
     model?: string;
@@ -68,7 +70,7 @@ export async function saveMessages(
       id: actionId(conversationId, requestKey, r.role),
       conversation_id: conversationId,
       role: r.role,
-      content_jsonb: { text: r.content, ...(r.image ? { image: true } : {}) },
+      content_jsonb: { text: r.content, ...(r.image ? { image: true } : {}), ...(r.photo ? { photo: r.photo } : {}) },
       tool_calls_jsonb: r.toolCalls ?? [],
       artifacts_jsonb: r.artifacts ?? [],
       model: r.model,
@@ -86,7 +88,7 @@ export async function loadRecentMessages(
 ): Promise<{
   conversationId: string | null;
   messages: Array<{
-    id: string; role: "user" | "assistant"; content: string; artifacts: ArtifactSpec[]; image?: true;
+    id: string; role: "user" | "assistant"; content: string; artifacts: ArtifactSpec[]; image?: true; photo?: string;
   }>;
   hasMore: boolean;
   nextBefore: string | null;
@@ -130,6 +132,8 @@ export async function loadRecentMessages(
         content: (r.content_jsonb as { text?: string })?.text ?? "",
         artifacts: (r.artifacts_jsonb as ArtifactSpec[]) ?? [],
         ...((r.content_jsonb as { image?: unknown })?.image === true ? { image: true as const } : {}),
+        ...(typeof (r.content_jsonb as { photo?: unknown })?.photo === "string"
+          ? { photo: (r.content_jsonb as { photo: string }).photo } : {}),
       })),
   };
 }
