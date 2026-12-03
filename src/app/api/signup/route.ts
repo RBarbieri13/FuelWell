@@ -12,7 +12,9 @@ const EMAIL_SHAPE = /^[\p{L}\p{M}\p{N}!#$%&'*+/=?^_`{|}~-]+(?:\.[\p{L}\p{M}\p{N}
 
 const signupBody = z.strictObject({
   email: z.string().trim().toLowerCase().max(254).regex(EMAIL_SHAPE)
-    .refine(value => value.indexOf("@") <= 64),
+    .refine(value => value.indexOf("@") <= 64)
+    // Invisible marks such as variation selectors would let one address repeat.
+    .refine(value => !/\p{Default_Ignorable_Code_Point}/u.test(value)),
   name: z.string().trim().max(201).nullish(),
   firstName: z.string().trim().max(100).nullish(),
   lastName: z.string().trim().max(100).nullish(),

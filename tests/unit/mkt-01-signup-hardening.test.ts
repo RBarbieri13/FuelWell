@@ -65,6 +65,7 @@ describe("MKT-01.02 internationalised signup email", () => {
     "jos\u00e9@@b\u00fccher.de", "jos\u00e9@b\u00fccher@de.de", "jo\u200bs\u00e9@example.com", "jos\u00e9\u0000@example.com",
     "jos\u00e9\r\nbcc@example.com", "jos\u00e9@b\u00fccher\n.de", "jos\u00e9\u2028@example.com", "jos\u00e9\uff0cx@example.com",
     "jos\u00e9\u00ab@example.com", "jos\u00e9@b\u00fccher.d\u00e90", "jos\u00e9@-b\u00fccher.de",
+    "a\ufe0f@example.com", "a\u034f@example.com", "jos\u00e9@b\u00fc\u00adcher.de",
   ])("rejects %j with 400 and no service client", async email => {
     expect((await withEmail(email)).status).toBe(400);
     expect(createServiceClient).not.toHaveBeenCalled();
