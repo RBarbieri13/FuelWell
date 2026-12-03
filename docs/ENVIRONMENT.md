@@ -45,4 +45,36 @@ The [workflow](../.github/workflows/ios-testflight.yml) and [Fastlane file](../i
 | `FUELWELL_SCREENSHOT_ATTESTATION_KEY`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | Release owner, App Store lanes. A screenshot attestation requires its private signing key. Promotion selects a reviewed build. Sentry release tagging runs only if credentials are configured. |
 | `FUELWELL_TEST_SUITE`, `FUELWELL_PLAYWRIGHT_BASE_URL`, `FUELWELL_PLAYWRIGHT_BROWSER_CHANNEL`, `FUELWELL_PLAYWRIGHT_MOBILE_WEBKIT`, `FUELWELL_PLAYWRIGHT_SERVER_COMMAND`, `FUELWELL_PLAYWRIGHT_PORT`, `FUELWELL_PLAYWRIGHT_REUSE_SERVER`, `FUELWELL_PLAYWRIGHT_OUTPUT_DIR` | QA owner, test process only. Defaults to preview, local server on port 3000, Chromium, WebKit off, npm run dev, server reuse enabled and test-results. Hosted suites require an explicit test origin. |
 
+## Scripts, tools and test runners
+
+These names are read by the repository's scripts, operator tools and test configuration, not by the deployed web app. Supply values only in the process that runs the tool. Never commit them.
+
+| Variables | Owner and scope | Default or required behavior |
+| --- | --- | --- |
+| `CI` | CI provider, Playwright config | Set by GitHub Actions. When set, Playwright refuses committed `test.only`. Unset locally. |
+| `GITHUB_STEP_SUMMARY` | CI provider, test setup helper | Set by GitHub Actions. When set, the suite status line is appended to the job summary. Unset locally, which skips it. |
+| `COACH_VERIFY_SMOKE` | Coach owner, `scripts/verify-coach-engine.mjs` | Unset runs the credential-free checks only. `1` adds the smoke checks, as does the `--smoke` flag. |
+| `FUELWELL_RUN_LIVE_COACH_BENCHMARK` | QA owner, test process only | Unset skips the live Coach benchmark. `1` runs it and needs a funded staging origin. Never set in the credential-free suites. |
+| `FUELWELL_STAGING_BASE_URL` | QA owner, GitHub staging environment variable | No default. Read from the protected `staging` environment by the manual Web staging verification workflow and passed as the Playwright base URL. Supply a staging origin only. |
+| `FUELWELL_SUPABASE_ENV_FILE` | Database owner, operator tools and the migration runner | Defaults to `~/.fuelwell/supabase-staging.env`. Names the local file that holds staging credentials. The file stays outside the repository. |
+| `FUELWELL_SUPABASE_SERVICE_ROLE_KEY` | Database owner, operator tool `tools/operate/triage-feedback.js` | No default. Operator-only secret, read from the process or the env file above. Never place it in a browser bundle, log or receipt. |
+| `FUELWELL_SHOT_INTERVAL_MS` | Mac operator, `tools/simulator-live/server.js` | Defaults to 750 milliseconds between simulator screenshots. |
+| `PORT`, `HOST` | Mac operator, `tools/simulator-live/server.js` | Default to 8787 and 127.0.0.1. Keep the host on loopback. |
+| `HOME` | Operating system, operator tools | Platform-managed. Locates `~/.fuelwell/supabase-staging.env` in the staging evidence and feedback triage tools. |
+| `NEXT_PUBLIC_FUELWELL_PREVIEW_MODE` | Web owner, unit test only | Not read by the app. A unit test clears it between cases so the storage-authority checks start clean. Use `FUELWELL_PREVIEW_MODE` above. |
+| `DASHBOARD_USER`, `DASHBOARD_PASSWORD` | Dashboard owner, dashboard server secrets | Password has no default and gates access. User defaults to `fuelwell`. See [dashboard setup](../tools/build-dashboard/README.md). |
+| `GITHUB_TOKEN` | Dashboard owner, dashboard server secret | Unset reads public data only. Use a read-scoped token. |
+| `FW_REPO_OWNER`, `FW_REPO_NAME`, `FW_REPO_BRANCH`, `FW_PLAN_PATH` | Dashboard owner, dashboard server | Default to the project's own repository on its main branch. The plan path has no default. |
+
+## Environments and migration targets
+
+Each environment has its own database target and its own migration record. Hosted credentials are named in the sections above and never appear in the repository. The [migration manifest](SUPABASE-MIGRATION-MANIFEST.md) lists the 33 reviewed migrations and their checksums. The [migration runner](../tools/supabase/apply-migrations.sh) reads `supabase_migrations.schema_migrations` and refuses to apply when that table is missing or a checksum differs.
+
+| Environment | Database target, by variable | Migration ledger source | Who applies migrations |
+| --- | --- | --- | --- |
+| Local fixture database | A throwaway Postgres 17 instance. No Supabase variable is read. The CI job `Apply migrations and check account isolation` and `tests/database` use `PG*` connection settings for a local test cluster. | None. The files in `supabase/migrations/` are replayed in name order and no `supabase_migrations.schema_migrations` table is created. | The developer or CI job, automatically, on every run. The instance is discarded. |
+| Preview | `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` unset gives the credential-free sample mode. Which hosted project, if any, a preview deployment uses: not designated, owner decision. | Not applicable in sample mode. A hosted preview database: not designated, owner decision. | No one. Sample mode has no database. A hosted preview database: not designated, owner decision. |
+| Staging | `FUELWELL_SUPABASE_DB_URL` with `FUELWELL_SUPABASE_TARGET=staging`, which is the runner default, plus the credentials in the file named by `FUELWELL_SUPABASE_ENV_FILE`. The staging project itself: not designated, owner decision. The hosted project last probed is inactive. | `supabase_migrations.schema_migrations` on the staging database. It must exist before the runner will continue. | The database owner, with `apply-migrations.sh plan` reviewed first. Which person holds that role for staging: not designated, owner decision. |
+| Production | `FUELWELL_SUPABASE_DB_URL` with `FUELWELL_SUPABASE_TARGET=production`. The production project: not designated, owner decision. | `supabase_migrations.schema_migrations` on the production database, same rule as staging. | The database owner, only after the `founders_100` export and Robert's approval, then `FUELWELL_SUPABASE_ALLOW_PRODUCTION_APPLY=1`. The runner refuses production without it. |
+
 For dashboard-specific variables and access ownership, see [dashboard setup](../tools/build-dashboard/README.md). For database apply variables, see the [runner’s usage](../tools/supabase/apply-migrations.sh). For specialized operator overrides, consult the invoked CLI’s help and its versioned source at the candidate SHA.
