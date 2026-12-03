@@ -168,6 +168,13 @@ const TARGET_COLUMNS = {
   calorie_target: "calories", protein_target: "protein", carbs_target: "carbs", fat_target: "fat",
 } as const;
 
+// The signed-in member's database role cannot write these columns (migration
+// 20261203130000). They are saved by the server, which asks for confirmation
+// before a high-impact change and records every change with its history.
+export const SERVER_SAVED_PROFILE_COLUMNS = [
+  "calorie_target", "protein_target", "carbs_target", "fat_target", "onboarding_complete",
+] as const;
+
 // A null token means the confirmation was raised in preview, where nothing is signed.
 export type GoalChangeConfirmation = {
   token: string | null;
@@ -185,13 +192,14 @@ export class GoalChangeConfirmationRequiredError extends Error {
   }
 }
 
-// Daily targets are saved by the server, which asks for confirmation before a
-// high-impact change. Writing the columns from the browser would skip that.
-async function saveDailyTargets(userId: string, targets: MacroTargets, confirmationToken?: string) {
+async function saveDailyTargets(userId: string, targets: MacroTargets, completeOnboarding: boolean, confirmationToken?: string) {
   const response = await fetch("/api/user-state/goal-context", {
     method: "PUT",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ expectedUserId: userId, profileTargets: targets, ...(confirmationToken ? { confirmationToken } : {}) }),
+    body: JSON.stringify({
+      expectedUserId: userId, profileTargets: targets,
+      ...(completeOnboarding ? { completeOnboarding } : {}), ...(confirmationToken ? { confirmationToken } : {}),
+    }),
   });
   const body = await response.json().catch(() => ({}));
   if (response.status === 409 && body.confirmationRequired === true) {
@@ -212,16 +220,22 @@ export async function updateProfileAndVerify(
   goalChangeConfirmationToken?: string
 ): Promise<Record<string, unknown>> {
   const targetColumns = Object.keys(TARGET_COLUMNS) as Array<keyof typeof TARGET_COLUMNS>;
-  if (targetColumns.some((column) => column in values)) {
+  if (SERVER_SAVED_PROFILE_COLUMNS.some((column) => column in values)) {
     if (!targetColumns.every((column) => typeof values[column] === "number")) {
       throw new Error("Daily targets must be saved together.");
+    }
+    // The server marks onboarding complete in the same write as the targets it ends with.
+    if ("onboarding_complete" in values && values.onboarding_complete !== true) {
+      throw new Error("Onboarding can only be marked complete.");
     }
     await saveDailyTargets(
       userId,
       Object.fromEntries(targetColumns.map((column) => [TARGET_COLUMNS[column], values[column]])) as MacroTargets,
+      values.onboarding_complete === true,
       goalChangeConfirmationToken
     );
-    values = Object.fromEntries(Object.entries(values).filter(([column]) => !(column in TARGET_COLUMNS)));
+    const serverSaved: readonly string[] = SERVER_SAVED_PROFILE_COLUMNS;
+    values = Object.fromEntries(Object.entries(values).filter(([column]) => !serverSaved.includes(column)));
   }
   const columns = Array.from(new Set(["id", ...Object.keys(verify)])).join(", ");
   const { data, error } = await client

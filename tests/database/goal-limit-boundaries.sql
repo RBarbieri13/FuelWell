@@ -1,8 +1,11 @@
--- Boundary writes against the goal limit CHECK constraints of 20261120000100_goal_target_policy.sql,
--- made as role authenticated on the user's own rows: one step below, at and one step above every
--- bound, floor above ceiling, and the calorie target outside floor and ceiling. Each row breaks at
--- most the one limit it names (its macro energy stays consistent with its calories), and a
--- rejection counts only when it names the limit constraint.
+-- Boundary writes against the goal limit CHECK constraints of 20261120000100_goal_target_policy.sql:
+-- one step below, at and one step above every bound, floor above ceiling, and the calorie target
+-- outside floor and ceiling. Each row breaks at most the one limit it names (its macro energy stays
+-- consistent with its calories), and a rejection counts only when it names the limit constraint.
+-- Since 20261203130000 a signed-in member can no longer write these tables, so every case is
+-- written twice: through the server's function (save_goal_with_history or
+-- save_profile_targets_with_history), which is how targets are written now, and straight
+-- to the table as the fixture owner, which shows the limit does not depend on the path.
 begin;
 insert into auth.users(id,email) values ('e7000000-0000-4000-8000-00000000000a','goal-limits@example.invalid');
 insert into public.goal_plans(id,user_id,primary_goal) values ('e7100000-0000-4000-8000-000000000001','e7000000-0000-4000-8000-00000000000a','maintain');
@@ -90,7 +93,6 @@ insert into cases(label,kind,floor,ceiling,calories,protein,carbs,fat,weight,rat
  ('profile fat 250','profile',null,null,2000,150,250,250,null,null,'ok'),
  ('profile fat 251','profile',null,null,2000,150,250,251,null,null,'profiles_target_limits');
 
-set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"e7000000-0000-4000-8000-00000000000a","role":"authenticated"}', true) \gset
 do $$
 declare
@@ -99,10 +101,17 @@ begin
   for k in select * from cases order by ord loop
     macros := format('jsonb_build_object(''calories'',%L::numeric,''protein'',%L::numeric,''carbs'',%L::numeric,''fat'',%L::numeric)',
       k.calories, k.protein, k.carbs, k.fat);
-    foreach write in array case k.kind when 'plan' then array['insert','update'] else array['update'] end loop
+    foreach write in array case k.kind when 'plan' then array['function','insert','update'] else array['function','update'] end loop
       statement := case
+        when k.kind = 'profile' and write = 'function' then 'select public.save_profile_targets_with_history(auth.uid(), ' || macros
+          || ', public.goal_target_state(auth.uid()), false, false, ''fixture'', gen_random_uuid())'
         when k.kind = 'profile' then format('update public.profiles set calorie_target=%L, protein_target=%L, carbs_target=%L, fat_target=%L where id=auth.uid()',
           k.calories, k.protein, k.carbs, k.fat)
+        when write = 'function' then format('select public.save_goal_with_history(auth.uid(), jsonb_strip_nulls(jsonb_build_object('
+          || '''id'',''e7100000-0000-4000-8000-000000000002'',''primaryGoal'',''maintain'',''goalReason'',''fixture'',''proteinStrategy'',''standard'','
+          || '''trainingPriority'',''general'',''adaptationPolicy'',''conservative'',''status'',''paused'',''calorieFloor'',%L::numeric,'
+          || '''calorieCeiling'',%L::numeric,''targetWeightKg'',%L::numeric,''weeklyRateKg'',%L::numeric,''macroTargets'',', k.floor, k.ceiling, k.weight, k.rate)
+          || macros || ')), public.goal_target_state(auth.uid()), false, ''fixture'', gen_random_uuid())'
         when write = 'insert' then format('insert into public.goal_plans(user_id,primary_goal,status,calorie_floor,calorie_ceiling,target_weight_kg,weekly_rate_kg,macro_targets) '
           || 'values (auth.uid(),''maintain'',''paused'',%L,%L,%L,%L,', k.floor, k.ceiling, k.weight, k.rate) || macros || ')'
         else format('update public.goal_plans set calorie_floor=%L, calorie_ceiling=%L, target_weight_kg=%L, weekly_rate_kg=%L, macro_targets=',
@@ -125,14 +134,18 @@ begin
   end;
   insert into results values ('protein given as text', 'update', outcome, 'goal_plans_target_limits');
 end $$;
-reset role;
 do $$
 declare bad text;
 begin
   select string_agg(format('%s (%s): got %s, expected %s', label, write, outcome, expected), E'\n') into bad
     from results where outcome <> expected;
   if bad is not null then raise exception E'goal limit boundary not enforced as written in the migration:\n%', bad; end if;
-  if (select count(*) from results) <> 129 then raise exception 'expected 129 writes, ran %', (select count(*) from results); end if;
+  if (select count(*) from results where write <> 'function') <> 129 then raise exception 'expected 129 direct writes, ran %', (select count(*) from results where write <> 'function'); end if;
+  if (select count(*) from results where write = 'function') <> 76 then raise exception 'expected 76 writes through the server functions, ran %', (select count(*) from results where write = 'function'); end if;
+  -- An accepted function write is stored with its history row; a refused one leaves neither.
+  if (select count(*) from public.goal_events where user_id='e7000000-0000-4000-8000-00000000000a')
+      <> (select count(*) from results where write = 'function' and outcome = 'ok')
+    then raise exception 'history rows do not match the accepted function writes'; end if;
   -- Nothing outside the limits is stored for this user.
   if exists(select from public.goal_plans where user_id='e7000000-0000-4000-8000-00000000000a' and not (
       calorie_floor between 1200 and 5000 and calorie_ceiling between calorie_floor and 7000

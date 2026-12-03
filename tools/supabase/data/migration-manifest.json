@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-03T19:46:55.660Z",
+  "generatedAt": "2026-12-03T20:43:43.074Z",
   "source": "supabase/migrations",
-  "migrationCount": 42,
+  "migrationCount": 43,
   "duplicateVersions": [],
   "migrations": [
     {
@@ -591,6 +591,22 @@
       "hasTrackingInsert": false,
       "hasIdempotencySignals": false,
       "riskNotes": [
+        "security definer function"
+      ]
+    },
+    {
+      "order": 43,
+      "file": "20261203130000_goal_writes_through_the_server.sql",
+      "version": "20261203130000",
+      "name": "goal_writes_through_the_server",
+      "sha256": "fb60302130dc6e5891b3186b8da6d1e6fcdedb1027a2acfd4ce9834a4e9f3ffe",
+      "bytes": 22574,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": true,
+      "riskNotes": [
+        "destructive statement present",
+        "delete statement present",
+        "alters table",
         "security definer function"
       ]
     }

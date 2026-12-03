@@ -25,6 +25,10 @@ insert into public.recipes(id,user_id,name,is_public) values('ba000000-0000-4000
 insert into public.daily_logs(id,user_id,log_date) values('ab000000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-00000000000a','2026-01-01');
 insert into public.goal_plans(id,user_id,primary_goal) values('ac000000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-00000000000a','maintain');
 insert into public.connected_accounts(id,user_id,provider) values('ad000000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-00000000000a','garmin');
+-- Since 20261203130000 only the server's functions write goal_events, so A's honest history
+-- row is seeded here and the two forged ones are judged twice below: as A, who is refused the
+-- table outright, and as the fixture owner, where the owner reference itself has to answer.
+insert into public.goal_events(id,user_id,goal_plan_id,event_type) values('ae000000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-00000000000a','ac000000-0000-4000-8000-000000000001','updated');
 -- A's own parents
 insert into public.meals(id,user_id,meal_type,name) values('a9000000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-00000000000a','lunch','A lunch');
 insert into public.recipes(id,user_id,name) values('aa000000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-00000000000a','A recipe');
@@ -49,7 +53,6 @@ insert into public.coach_messages(id,conversation_id,role) values('a7000000-0000
 -- honest writes on the five references: A's rows under A's own parents, and a recipe B shares publicly
 insert into public.meals(id,user_id,daily_log_id,meal_type,name) values('a9000000-0000-4000-8000-000000000002','a0000000-0000-4000-8000-00000000000a','ab000000-0000-4000-8000-000000000001','dinner','A dinner');
 update public.meals set daily_log_id='ab000000-0000-4000-8000-000000000001' where id='a9000000-0000-4000-8000-000000000001';
-insert into public.goal_events(id,user_id,goal_plan_id,event_type) values('ae000000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-00000000000a','ac000000-0000-4000-8000-000000000001','updated');
 insert into public.daily_goal_contexts(id,user_id,goal_plan_id,context_date,targets_jsonb,totals_jsonb,remaining_jsonb) values('af000000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-00000000000a','ac000000-0000-4000-8000-000000000001','2026-01-01','{}','{}','{}');
 insert into public.integration_daily_summaries(id,user_id,connected_account_id,provider,summary_date) values('a1100000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-00000000000a','ad000000-0000-4000-8000-000000000001','garmin','2026-01-01');
 insert into public.grocery_items(id,user_id,grocery_list_id,name,source_recipe_id) values
@@ -86,8 +89,8 @@ begin
     -- so the only thing wrong with it is the parent that belongs to B.
     ('meal: A meal in B daily log', '23503', $q$insert into public.meals(user_id,daily_log_id,meal_type,name) values('a0000000-0000-4000-8000-00000000000a','bb000000-0000-4000-8000-000000000001','snack','forged')$q$),
     ('meal: A meal repointed to B daily log (update)', '23503', $q$update public.meals set daily_log_id='bb000000-0000-4000-8000-000000000001' where id='a9000000-0000-4000-8000-000000000002'$q$),
-    ('goal event: A event on B plan', '23503', $q$insert into public.goal_events(user_id,goal_plan_id,event_type) values('a0000000-0000-4000-8000-00000000000a','bc000000-0000-4000-8000-000000000001','updated')$q$),
-    ('goal event: A event repointed to B plan (update)', '23503', $q$update public.goal_events set goal_plan_id='bc000000-0000-4000-8000-000000000001' where id='ae000000-0000-4000-8000-000000000001'$q$),
+    ('goal event: A event on B plan', '42501', $q$insert into public.goal_events(user_id,goal_plan_id,event_type) values('a0000000-0000-4000-8000-00000000000a','bc000000-0000-4000-8000-000000000001','updated')$q$),
+    ('goal event: A event repointed to B plan (update)', '42501', $q$update public.goal_events set goal_plan_id='bc000000-0000-4000-8000-000000000001' where id='ae000000-0000-4000-8000-000000000001'$q$),
     ('goal context: A context on B plan', '23503', $q$insert into public.daily_goal_contexts(user_id,goal_plan_id,context_date,targets_jsonb,totals_jsonb,remaining_jsonb) values('a0000000-0000-4000-8000-00000000000a','bc000000-0000-4000-8000-000000000001','2026-01-02','{}','{}','{}')$q$),
     ('goal context: A context repointed to B plan (update)', '23503', $q$update public.daily_goal_contexts set goal_plan_id='bc000000-0000-4000-8000-000000000001' where id='af000000-0000-4000-8000-000000000001'$q$),
     ('integration summary: A summary on B account', '23503', $q$insert into public.integration_daily_summaries(user_id,connected_account_id,provider,summary_date) values('a0000000-0000-4000-8000-00000000000a','bd000000-0000-4000-8000-000000000001','healthkit','2026-01-02')$q$),
@@ -137,6 +140,39 @@ begin
   end loop;
 end $$;
 reset role;
+-- The owner reference on goal_events, asked without the table privilege in the way: the same
+-- two forged rows written by the fixture owner, and the same plan asked for through the
+-- server's function, which must not adopt B's plan for A.
+do $$
+declare
+  attempt record;
+  named text;
+  b_plan jsonb := (select to_jsonb(g) from public.goal_plans g where id='bc000000-0000-4000-8000-000000000001');
+begin
+  for attempt in select * from (values
+    ('goal event: A event on B plan', $q$insert into public.goal_events(user_id,goal_plan_id,event_type) values('a0000000-0000-4000-8000-00000000000a','bc000000-0000-4000-8000-000000000001','updated')$q$),
+    ('goal event: A event repointed to B plan (update)', $q$update public.goal_events set goal_plan_id='bc000000-0000-4000-8000-000000000001' where id='ae000000-0000-4000-8000-000000000001'$q$)
+  ) as t(label,stmt) loop
+    begin
+      execute attempt.stmt;
+      raise exception '% was accepted from the fixture owner', attempt.label;
+    exception when foreign_key_violation then
+      get stacked diagnostics named = constraint_name;
+      if named <> 'goal_events_goal_plan_owner_fk' then raise; end if;
+    end;
+  end loop;
+  begin
+    perform public.save_goal_with_history('a0000000-0000-4000-8000-00000000000a',
+      '{"id":"bc000000-0000-4000-8000-000000000001","primaryGoal":"maintain","goalReason":"forged","proteinStrategy":"standard","trainingPriority":"general","calorieFloor":1200,"calorieCeiling":7000,"macroTargets":{"calories":2000,"protein":150,"carbs":250,"fat":65},"adaptationPolicy":"conservative","status":"paused"}',
+      public.goal_target_state('a0000000-0000-4000-8000-00000000000a'), false, 'forged', gen_random_uuid());
+    raise exception 'save_goal_with_history wrote B''s plan for A';
+  exception when raise_exception then
+    if sqlerrm <> 'Goal unavailable' then raise; end if;
+  end;
+  if (select to_jsonb(g) from public.goal_plans g where id='bc000000-0000-4000-8000-000000000001') is distinct from b_plan
+      or b_plan->>'user_id' <> 'b0000000-0000-4000-8000-00000000000b'
+    then raise exception 'B plan changed'; end if;
+end $$;
 -- B's children untouched, B session has exactly its own rows
 do $$ begin
   if (select count(*) from public.workout_exercises where workout_session_id='b1000000-0000-4000-8000-000000000001')<>1

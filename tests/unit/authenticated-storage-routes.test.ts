@@ -3,6 +3,7 @@ import { buildDefaultGoalPlan } from "@/lib/goal-context";
 
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
+  createServiceClient: vi.fn(),
   loadUserAppState: vi.fn(),
   saveUserAppState: vi.fn(),
   deleteUserAppState: vi.fn(),
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/preview-session", () => ({ hasSupabaseConfig: () => true }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
+vi.mock("@/lib/supabase/service", () => ({ createServiceClient: mocks.createServiceClient }));
 vi.mock("@/lib/authenticated-storage-repository", () => ({
   loadUserAppState: mocks.loadUserAppState,
   saveUserAppState: mocks.saveUserAppState,
@@ -42,12 +44,19 @@ import {
 import { PUT as putGoalContext } from "@/app/api/user-state/goal-context/route";
 
 function supabaseFor(userId: string | null) {
-  // The goal route reads the stored targets before a goal write; this account has none.
   const noRow = { select: () => noRow, eq: () => noRow, maybeSingle: async () => ({ data: null, error: null }) };
   return {
     auth: { getUser: vi.fn(async () => ({ data: { user: userId ? { id: userId } : null } })) },
     from: () => noRow,
   };
+}
+
+// The goal route reads the stored goal state with the service key before a goal write; this is a new account's.
+const NEW_ACCOUNT = {
+  profile: { calories: 2000, protein: 150, carbs: 250, fat: 65 }, onboardingComplete: false, plan: null, firstTargetWrite: true,
+};
+function goalStorage() {
+  return { rpc: vi.fn(async () => ({ data: NEW_ACCOUNT, error: null })) };
 }
 
 function jsonRequest(body: unknown, method = "PUT") {
@@ -61,6 +70,7 @@ function jsonRequest(body: unknown, method = "PUT") {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.createClient.mockResolvedValue(supabaseFor("session-user"));
+  mocks.createServiceClient.mockReturnValue(goalStorage());
   mocks.saveUserAppState.mockImplementation(
     async (_client, _userId, _key, state) => state,
   );
@@ -174,7 +184,7 @@ describe("authenticated user-state routes", () => {
       expect.anything(),
       "session-user",
       goalPlan,
-      "User goal context update", undefined,
+      "User goal context update", { before: NEW_ACCOUNT, confirmed: false, key: undefined },
     );
   });
 
@@ -189,16 +199,21 @@ describe("authenticated user-state routes", () => {
     expect(mocks.persistGoalPlan).not.toHaveBeenCalled();
   });
 
-  it("writes a goal through the session's own client and user id", async () => {
+  // The member's database role can no longer write goal targets (migration 20261203130000),
+  // so the write goes out with the service key, under the user the session names.
+  it("writes a goal with the service key under the session's own user id", async () => {
     const client = supabaseFor("session-user");
+    const storage = goalStorage();
     mocks.createClient.mockResolvedValue(client);
+    mocks.createServiceClient.mockReturnValue(storage);
     const goalPlan = { ...buildDefaultGoalPlan({ goal: "maintain" }), id: "goal-1" };
     const response = await putGoalContext(jsonRequest({ goalPlan, expectedUserId: "session-user" }));
 
     expect(response.status).toBe(200);
     expect(client.auth.getUser).toHaveBeenCalledTimes(1);
+    expect(storage.rpc).toHaveBeenCalledWith("goal_target_state", { p_owner: "session-user" });
     expect(mocks.persistGoalPlan).toHaveBeenCalledTimes(1);
-    expect(mocks.persistGoalPlan.mock.calls[0][0]).toBe(client);
+    expect(mocks.persistGoalPlan.mock.calls[0][0]).toBe(storage);
     expect(mocks.persistGoalPlan.mock.calls[0][1]).toBe("session-user");
   });
 
@@ -211,6 +226,7 @@ describe("authenticated user-state routes", () => {
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({ error: "Sign in to save goal context." });
     expect(client.from).not.toHaveBeenCalled();
+    expect(mocks.createServiceClient).not.toHaveBeenCalled();
     expect(mocks.persistGoalPlan).not.toHaveBeenCalled();
     expect(mocks.persistIntegrationSummary).not.toHaveBeenCalled();
   });
@@ -236,6 +252,7 @@ describe("authenticated user-state routes", () => {
       }
       expect(client.from).not.toHaveBeenCalled();
     }
+    expect(mocks.createServiceClient).not.toHaveBeenCalled();
     expect(mocks.persistGoalPlan).not.toHaveBeenCalled();
     expect(mocks.persistIntegrationSummary).not.toHaveBeenCalled();
   });
