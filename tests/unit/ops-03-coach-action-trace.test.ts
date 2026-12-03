@@ -289,3 +289,60 @@ describe("OPS-03.05 a retry answered from the saved receipt is still traceable",
     expect(mocks.persistCoachMutations).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("OPS-03.05 an audit failure changes the outcome only when nothing was saved yet", () => {
+  const failAuditRow = (summary: string) => mocks.insertSupabaseAudit.mockImplementation((row: { resultSummary: string }) => {
+    if (row.resultSummary === summary) throw new Error("audit insert failed for SECRET OATS");
+  });
+
+  it("a replay whose audit row fails still reports the saved action and leaves a sanitized record", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    stubGroceryTool();
+    const transaction = await import("@/lib/coach/tool-transaction");
+    mocks.commitCoachTool.mockImplementation(async (tx, _revision, _zone, _trace, result) => {
+      await mocks.persistCoachMutations(null, tx.owner, result.mutations);
+      return result;
+    });
+    const { POST } = await import("@/app/api/coach/turn/route");
+    const first = await (await POST(submit(RAW_KEY))).text();
+    vi.mocked(transaction.loadToolReceipt).mockResolvedValueOnce({
+      modelResult: { name: "SECRET OATS" }, persisted: true, mutations: [{ kind: "set_grocery", items: [] }],
+    });
+    failAuditRow("receipt-replayed");
+    const replay = await (await POST(submit(RAW_KEY))).text();
+
+    expect(first).toContain("Done. I added");
+    expect(replay).toContain("Done. I added");
+    expect(replay).toContain('"type":"mutation"');
+    expect(replay).not.toContain("couldn't apply");
+    expect(mocks.persistCoachMutations).toHaveBeenCalledTimes(1);
+
+    const requested = mocks.insertSupabaseAudit.mock.calls.map(([row]) => row).find((row) => row.resultSummary === "mutation-requested");
+    expect(log.mock.calls.filter(([message]) => message === "coach action commit failed")).toEqual([]);
+    const records = log.mock.calls.filter(([message]) => message === "coach replay audit failed");
+    expect(records).toHaveLength(1);
+    expect(records[0][1]).toEqual({
+      traceId: requested.correlationId,
+      attemptId: expect.stringMatching(UUID),
+      tool: "add_grocery_item",
+      errorClass: "Error",
+    });
+    const logged = JSON.stringify(log.mock.calls);
+    for (const secret of ["SECRET OATS", "PRIVATE MESSAGE", RAW_KEY, "audit insert failed", "user-1"]) {
+      expect(logged).not.toContain(secret);
+    }
+  });
+
+  it("a first commit whose audit row fails saves nothing and reports the failure", async () => {
+    stubGroceryTool();
+    failAuditRow("mutation-requested");
+    const { POST } = await import("@/app/api/coach/turn/route");
+    const text = await (await POST(submit(RAW_KEY))).text();
+
+    expect(text).toContain("couldn't apply");
+    expect(text).not.toContain("Done. I added");
+    expect(text).not.toContain('"type":"mutation"');
+    expect(mocks.commitCoachTool).not.toHaveBeenCalled();
+    expect(mocks.persistCoachMutations).not.toHaveBeenCalled();
+  });
+});

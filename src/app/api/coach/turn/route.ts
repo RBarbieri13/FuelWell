@@ -54,7 +54,7 @@ import { parseDirectMealLog } from "@/lib/coach/direct-meal-log";
 import { parseDirectWorkoutLog } from "@/lib/coach/direct-workout-log";
 import { enforceVoice, redactPii } from "@/lib/coach/voice-filter";
 import { writeAudit } from "@/lib/coach/audit";
-import { logCoachActionFailure } from "@/lib/coach/action-failure";
+import { logCoachActionFailure, logCoachReplayAuditFailure } from "@/lib/coach/action-failure";
 import { actionId } from "@/lib/coach/action-id";
 import { normalizeGroceryInput } from "@/lib/grocery-normalization";
 import {
@@ -616,7 +616,15 @@ export async function POST(request: Request) {
             }
           }
         }
-        if (prior) await audit(def.name, { source }, "receipt-replayed");
+        if (prior) {
+          // The first attempt already saved this action. A missing trace row is
+          // logged, never reported to the user as a failed action.
+          try {
+            await audit(def.name, { source }, "receipt-replayed");
+          } catch (error) {
+            logCoachReplayAuditFailure({ traceId, attemptId: correlationId, tool: def.name, error });
+          }
+        }
         savedEffects.forEach((publish) => publish());
         Object.assign(snapshot, draft);
         turnToolCalls.push({ name: def.name, input });
