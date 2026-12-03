@@ -1,0 +1,15 @@
+[
+  {
+    "id": "SEC-08.02-id-spelling",
+    "status": "fixed",
+    "commit": "f2c4ba45",
+    "files": [
+      "src/app/api/user-state/goal-context/route.ts",
+      "tests/unit/sec-08-02-plan-id-spelling.test.ts",
+      "tests/unit/authenticated-storage-routes.test.ts"
+    ],
+    "test": "tests/unit/sec-08-02-plan-id-spelling.test.ts, 13 tests: 2 controls (pause and complete under the stored spelling answer 409 confirmationRequired), 10 (pause and complete with the active plan id in upper case, without hyphens, in braces, with a hyphen after every four digits, and mixed case without hyphens in braces) that must answer 4xx with no persistGoalPlan call and no storage write, and 1 that a confirmation issued for the stored spelling is not spent on the upper-case spelling.",
+    "proof": "Before the fix: 11 failed, 2 passed (the 2 controls); each failure was 'expected 200 to be greater than or equal to 400', i.e. the route saved the pause or completion unconfirmed. After: 13 of 13. Postgres 17.12 casts all five spellings to the same uuid as the stored id (checked with a throwaway local server). Full unit suite after: Test Files 180 passed (180), Tests 1917 passed (1917); baseline before was 179 files, 1904 tests. npx tsc --noEmit exit 0. npm run lint exit 0. Database gate on port 54430: server 17.12, migrations applied: 44, fixtures passed: 36, failed: 0.",
+    "note": "Fix: the route parses goalPlan with goalPlanBodySchema, which is goalPlanWriteSchema plus a refine that accepts only an id starting with 'goal-default' (the same case-sensitive prefix the SQL LIKE uses) or a canonical lowercase 8-4-4-4-12 uuid; anything else is a ZodError answered 400 before any read or write. An allowlist was chosen over canonicalising so the route does not have to copy Postgres's uuid input grammar. The shared schema in goal-target-policy.ts is unchanged, because preview, Coach and existing tests use it with non-uuid ids that never reach the cast. Legitimate callers: plan ids come from the database (goal_plan_as_json and PostgREST emit lowercase uuid text), from buildDefaultGoalPlan ('goal-default-active') or from crypto.randomUUID in Coach; no page calls setGoalPlan. Changed existing test: tests/unit/authenticated-storage-routes.test.ts, two tests that expect a 200 ('persists a goal under the authenticated user...' and 'writes a goal with the service key...') now use a uuid instead of the id 'goal-1', which the database could never store; their assertions are unchanged. Sibling checks, none a real instance: expectedUserId !== user.id fails closed with 409; the idempotency-key header is passed to the database as p_key and never compared in the route; the profileTargets and integrationSummary paths carry no client id compared with a stored uuid; goal-target-policy.ts makes no comparisons. No migration changed or added. Not verified: next build (not run by instruction), hosted database."
+  }
+]
