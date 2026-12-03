@@ -51,13 +51,9 @@ BEGIN
   -- This block takes ACCESS EXCLUSIVE on seven tables (daily_logs, goal_plans,
   -- connected_accounts, meals, goal_events, daily_goal_contexts and
   -- integration_daily_summaries), builds three unique indexes under it and keeps every
-  -- lock until it commits, so reads and writes of all seven wait for the whole block. The
-  -- trigger at the end of the file takes SHARE ROW EXCLUSIVE on grocery_items, which holds
-  -- up writes there but not reads. Queued behind a long transaction, any of these would
-  -- block its table for everyone behind it meanwhile. Give up instead; a re-run is safe.
-  -- The setting lasts for the transaction: it covers the grocery_items trigger when the
-  -- file is applied in one transaction, as tools/supabase/apply-migrations.sh does.
-  -- Applied statement by statement, that last statement waits without a limit.
+  -- lock until it commits, so reads and writes of all seven wait for the whole block.
+  -- Queued behind a long transaction, any of these would block its table for everyone
+  -- behind it meanwhile. Give up instead; a re-run is safe.
   PERFORM set_config('lock_timeout', '5s', true);
 
   IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid='public.daily_logs'::regclass AND conname='daily_logs_id_user_key') THEN
@@ -131,5 +127,12 @@ BEGIN
 END;
 $$;
 REVOKE ALL ON FUNCTION public.require_usable_source_recipe() FROM PUBLIC,anon,authenticated;
-CREATE OR REPLACE TRIGGER require_usable_source_recipe BEFORE INSERT OR UPDATE OF source_recipe_id,user_id
-  ON public.grocery_items FOR EACH ROW EXECUTE FUNCTION public.require_usable_source_recipe();
+DO $$
+BEGIN
+  -- Creating the trigger takes SHARE ROW EXCLUSIVE on grocery_items, which holds up writes
+  -- there but not reads. The setting above ended with its block when the file is applied
+  -- statement by statement, so it is set again here.
+  PERFORM set_config('lock_timeout', '5s', true);
+  CREATE OR REPLACE TRIGGER require_usable_source_recipe BEFORE INSERT OR UPDATE OF source_recipe_id,user_id
+    ON public.grocery_items FOR EACH ROW EXECUTE FUNCTION public.require_usable_source_recipe();
+END $$;

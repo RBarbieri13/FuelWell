@@ -28,6 +28,10 @@ DO $$
 DECLARE
   redundant record;
 BEGIN
+  -- Dropping a key takes ACCESS EXCLUSIVE on the child and on the parent and keeps both
+  -- until it commits. Queued behind a long transaction, it would hold up every read and
+  -- write of both tables meanwhile. Give up instead; a re-run is safe.
+  PERFORM set_config('lock_timeout', '5s', true);
   FOR redundant IN
     SELECT DISTINCT single.conrelid::regclass AS child, single.conname
       FROM pg_constraint single
