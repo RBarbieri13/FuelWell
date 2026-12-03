@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { loadDashboardGoalContext } from "@/app/app/dashboard/dashboard-data";
 
 type Result = { data: unknown; error: { code?: string } | null };
@@ -54,6 +54,24 @@ describe("Today with an optional Garmin summary", () => {
   it("marks Garmin available when there is simply no summary for the day", async () => {
     const result = await loadDashboardGoalContext(fakeSupabase({ goal_plans: { data: plan, error: null }, integration_daily_summaries: noRow }), input);
     expect(result).toMatchObject({ unavailable: false, garmin: "available" });
+  });
+
+  it("types the marker as either state for callers", () => {
+    const states: Array<Extract<Awaited<ReturnType<typeof loadDashboardGoalContext>>, { unavailable: false }>["garmin"]> = ["available", "unavailable"];
+    expect(states).toHaveLength(2);
+  });
+
+  it("works with the real supabase-js query builder", async () => {
+    const reply = (status: number, body: unknown) =>
+      new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+    const client = (goalStatus: number) => createClient("http://127.0.0.1:9", "anon", { global: { fetch: async (url: RequestInfo | URL) =>
+      String(url).includes("goal_plans")
+        ? reply(goalStatus, goalStatus === 200 ? plan : { code: "57P01", message: "down" })
+        : reply(503, { code: "57P01", message: "down" }) } });
+    expect(await loadDashboardGoalContext(client(200), input)).toMatchObject({
+      unavailable: false, garmin: "unavailable", goalContext: { targets: plan.macro_targets },
+    });
+    expect(await loadDashboardGoalContext(client(503), input)).toEqual({ unavailable: true });
   });
 
   it("still returns unavailable when the required goal_plans read errors, with or without Garmin", async () => {

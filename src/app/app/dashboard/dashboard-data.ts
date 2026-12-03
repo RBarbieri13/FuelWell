@@ -44,7 +44,7 @@ export function resolveDashboardInputs<Profile extends ProfileTargets>(
 }
 
 // Garmin is optional, so its read error is reported to onError and handed to
-// the strict loader as no row; a reply that is any error would blank Today.
+// the strict loader as no row; passed through, it would blank all of Today.
 function optionalGarmin(supabase: SupabaseClient, onError: () => void): SupabaseClient {
   const quiet = <T extends object>(target: T): T => new Proxy(target, {
     get(object, key) {
@@ -78,7 +78,8 @@ export async function loadDashboardGoalContext(
   supabase: SupabaseClient,
   input: Omit<Parameters<typeof loadServerDailyGoalContext>[1], "requireSuccessfulReads">,
 ) {
-  let garmin: "available" | "unavailable" = "available";
+  // Widened so the callback's reassignment is not narrowed away from the result type.
+  let garmin = "available" as "available" | "unavailable";
   try {
     const goalContext = await loadServerDailyGoalContext(
       optionalGarmin(supabase, () => { garmin = "unavailable"; }),
