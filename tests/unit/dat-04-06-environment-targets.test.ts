@@ -18,3 +18,23 @@ it("names the canonical ledger and says so where a target is undecided", () => {
   expect(section).toContain("SUPABASE-MIGRATION-MANIFEST.md");
   expect(section).toContain("not designated, owner decision");
 });
+
+it("states no migration count in the maintained docs that differs from the manifest", () => {
+  const { migrationCount } = JSON.parse(readFileSync("tools/supabase/data/migration-manifest.json", "utf8"));
+  expect(migrationCount).toBeGreaterThan(0);
+  const stated = ["docs/ENVIRONMENT.md", "docs/HANDOFF-CLAUDE-CODE.md"].flatMap((file) =>
+    readFileSync(file, "utf8")
+      .split("\n")
+      // Paragraphs labelled REPORTED EARLIER quote a dated past result, not the current count.
+      .filter((line) => !line.includes("REPORTED EARLIER"))
+      .flatMap((line) => [...line.matchAll(/\b(\d+)\s+(?:[A-Za-z-]+\s+){0,2}migrations?\b/gi)])
+      .filter((m) => Number(m[1]) !== migrationCount)
+      .map((m) => `${file}: ${m[0]}`),
+  );
+  expect(stated).toEqual([]);
+});
+
+it("dates and sources any hosted project status in the environment table", () => {
+  const stale = rows.filter((row) => /\binactive\b/i.test(row) && !(/\d{4}-\d{2}-\d{2}/.test(row) && /\]\([^)]+\.md\)/.test(row)));
+  expect(stale).toEqual([]);
+});
