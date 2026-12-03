@@ -26,7 +26,7 @@ it("states no migration count in the maintained docs that differs from the manif
     readFileSync(file, "utf8")
       .split("\n")
       // Paragraphs labelled REPORTED EARLIER quote a dated past result, not the current count.
-      .filter((line) => !line.includes("REPORTED EARLIER"))
+      .filter((line) => !line.startsWith("**REPORTED EARLIER"))
       .flatMap((line) => [...line.matchAll(/\b(\d+)\s+(?:[A-Za-z-]+\s+){0,2}migrations?\b/gi)])
       .filter((m) => Number(m[1]) !== migrationCount)
       .map((m) => `${file}: ${m[0]}`),
