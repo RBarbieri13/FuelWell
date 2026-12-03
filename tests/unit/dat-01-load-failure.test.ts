@@ -204,8 +204,10 @@ describe("dashboard goal plan read", () => {
     if (!result.unavailable) expect(result.goalContext.targets.calories).toBe(1800);
   });
 
-  it("also returns unavailable when the integration summary read errors", async () => {
+  it("keeps the plan targets and marks only Garmin unavailable when the integration summary read errors", async () => {
     const supabase = fakeSupabase({ goal_plans: { data: plan, error: null }, integration_daily_summaries: { data: null, error: { code: "57P01" } } });
-    expect(await loadDashboardGoalContext(supabase, input)).toEqual({ unavailable: true });
+    expect(await loadDashboardGoalContext(supabase, input)).toMatchObject({
+      unavailable: false, garmin: "unavailable", goalContext: { targets: plan.macro_targets, integration: undefined },
+    });
   });
 });
