@@ -31,6 +31,17 @@ type PreferenceOperation = {
 };
 type StoreMode = "preview" | "signed-in" | "signed-out";
 
+export type StoredDocumentMode = "loading" | "preview" | "server" | "signed-out" | "failed";
+
+// A client must never write a document it failed to load: its state is then
+// blanks and defaults, and saving them would replace the account's copy. The
+// preview keeps its own browser copy; an account document is writable only
+// once it has been read for that account.
+export function documentSaveTarget(mode: StoredDocumentMode): "browser" | "server" | null {
+  if (mode === "preview") return "browser";
+  return mode === "server" ? "server" : null;
+}
+
 const EMPTY: PreferenceState = { likes: [], dislikes: [], diets: [], allergies: [] };
 const SERVER_SNAPSHOT: PreferenceState & {
   persistenceError: string | null;
@@ -66,6 +77,7 @@ function loadPreview(): PreferenceState {
 }
 
 let mode: StoreMode = "signed-out";
+let loadState: "loading" | "loaded" | "failed" = "loading";
 let activeScope = "signed-out";
 let acknowledgedState: PreferenceState = EMPTY;
 let state: PreferenceState = acknowledgedState;
@@ -91,6 +103,11 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
+function documentMode(): StoredDocumentMode {
+  if (mode !== "signed-in") return mode;
+  return loadState === "loaded" ? "server" : loadState;
+}
+
 function replayPending() {
   state = queue.reduce((value, operation) => normalize(operation.apply(value)), acknowledgedState);
 }
@@ -113,10 +130,10 @@ function persistPreview(next: PreferenceState) {
 }
 
 async function processQueue() {
-  if (processing || mode !== "signed-in" || !writer) return;
+  if (processing || documentSaveTarget(documentMode()) !== "server" || !writer) return;
   processing = true;
   notify();
-  while (queue.length > 0 && mode === "signed-in" && writer) {
+  while (queue.length > 0 && documentSaveTarget(documentMode()) === "server" && writer) {
     const operation = queue[0];
     const operationWriter = writer;
     const candidate = normalize(operation.apply(acknowledgedState));
@@ -158,6 +175,11 @@ function enqueue(apply: (value: PreferenceState) => PreferenceState): Promise<bo
   }
   if (mode !== "signed-in" || !writer) {
     persistenceError = "Sign in again before changing preferences.";
+    notify();
+    return Promise.resolve(false);
+  }
+  if (loadState === "failed") {
+    persistenceError = "Your saved preferences did not load, so this change was not saved. Refresh to retry.";
     notify();
     return Promise.resolve(false);
   }
@@ -209,6 +231,7 @@ export function configureSignedOutPreferences() {
 export function configurePreferencesPersistence(scope: string, nextWriter: PreferenceWriter) {
   identityGeneration += 1;
   mode = "signed-in";
+  loadState = "loading";
   activeScope = scope;
   writer = nextWriter;
   queue.splice(0).forEach((operation) => operation.resolve(false));
@@ -221,9 +244,12 @@ export function configurePreferencesPersistence(scope: string, nextWriter: Prefe
 export function hydratePreferencesFromServer(next: PreferenceState, expectedScope?: string) {
   if (mode !== "signed-in" || (expectedScope && expectedScope !== activeScope)) return;
   acknowledgedState = normalize(next);
+  loadState = "loaded";
   replayPending();
   persistenceError = null;
   notify();
+  // Edits made while the document was loading were held; they now apply to it.
+  void processQueue();
 }
 
 export function acknowledgePreferencePatch(patch: Partial<PreferenceState>) {
@@ -233,6 +259,13 @@ export function acknowledgePreferencePatch(patch: Partial<PreferenceState>) {
 }
 
 export function reportPreferencesPersistenceError(message: string) {
+  // The sync reports a failed read here. Edits held for that read are dropped
+  // and the store stays read-only until a later read succeeds.
+  if (mode === "signed-in" && loadState === "loading") {
+    loadState = "failed";
+    queue.splice(0).forEach((operation) => operation.resolve(false));
+    state = acknowledgedState;
+  }
   persistenceError = message;
   notify();
 }

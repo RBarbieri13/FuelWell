@@ -42,6 +42,7 @@ import {
   resolveStorageAuthorityMode,
 } from "@/lib/authenticated-storage-types";
 import { subscribeAuthenticatedUserIds } from "@/lib/preferences-sync";
+import { documentSaveTarget, type StoredDocumentMode } from "@/lib/use-preferences";
 import {
   GOAL_AGGRESSIVENESS_OPTIONS,
   calculateAge,
@@ -304,7 +305,8 @@ export default function OnboardingPage() {
   const [resumed, setResumed] = useState(false);
   const [isNewUserPreview, setIsNewUserPreview] = useState(false);
   const [draftStorageKey, setDraftStorageKey] = useState<string | null>(null);
-  const [draftMode, setDraftMode] = useState<"loading" | "preview" | "server" | "signed-out">("loading");
+  const [draftMode, setDraftMode] = useState<StoredDocumentMode>("loading");
+  const [draftLoadAttempt, setDraftLoadAttempt] = useState(0);
   const hydrated = useRef(false);
   const draftWriteVersion = useRef(0);
   const draftUserIdRef = useRef<string | null>(null);
@@ -449,12 +451,10 @@ export default function OnboardingPage() {
           !identityGate.isCurrent(token) ||
           (hydrateError instanceof Error && hydrateError.name === "AbortError")
         ) return;
-        setDraftMode("server");
-        setError(
-          hydrateError instanceof Error
-            ? `${hydrateError.message} Refresh to retry before continuing.`
-            : "Unable to load onboarding progress. Refresh to retry before continuing.",
-        );
+        // Never "server" here: the form holds blank defaults, and autosave
+        // would put them over the progress this read failed to fetch.
+        setDraftMode("failed");
+        setError(hydrateError instanceof Error ? hydrateError.message : "Unable to load onboarding progress.");
       } finally {
         if (!cancelled && identityGate.isCurrent(token)) hydrated.current = true;
       }
@@ -471,14 +471,15 @@ export default function OnboardingPage() {
       readController?.abort();
       unsubscribe();
     };
-  }, [preview, totalSteps]);
+  }, [preview, totalSteps, draftLoadAttempt]);
 
   // Preview progress stays browser-only. Authenticated progress is saved
   // through the user-scoped API and never falls back to localStorage.
   useEffect(() => {
     if (!hydrated.current) return;
     const payload: PersistedProgress = { step, data };
-    if (draftMode === "preview" && draftStorageKey) {
+    const saveTarget = documentSaveTarget(draftMode);
+    if (saveTarget === "browser" && draftStorageKey) {
       try {
         window.localStorage.setItem(draftStorageKey, JSON.stringify(payload));
       } catch {
@@ -486,7 +487,7 @@ export default function OnboardingPage() {
       }
       return;
     }
-    if (draftMode !== "server") return;
+    if (saveTarget !== "server") return;
     const version = ++draftWriteVersion.current;
     const timer = setTimeout(() => {
       void saveServerDraft(payload).then((saved) => {
@@ -520,7 +521,7 @@ export default function OnboardingPage() {
 
   async function clearProgress(): Promise<boolean> {
     draftWriteVersion.current += 1;
-    if (draftMode === "preview") {
+    if (documentSaveTarget(draftMode) === "browser") {
       try {
         if (draftStorageKey) window.localStorage.removeItem(draftStorageKey);
       } catch {
@@ -528,7 +529,7 @@ export default function OnboardingPage() {
       }
       return true;
     }
-    if (draftMode !== "server") return false;
+    if (documentSaveTarget(draftMode) !== "server") return false;
     const expectedUserId = draftUserIdRef.current;
     if (!expectedUserId) return false;
     try {
@@ -547,7 +548,7 @@ export default function OnboardingPage() {
   }
 
   async function handleSkip() {
-    if (draftMode === "server") {
+    if (documentSaveTarget(draftMode) === "server") {
       const saved = await saveServerDraft({ step, data });
       if (!saved) {
         setError("We couldn't save your progress. Try again before leaving setup.");
@@ -642,7 +643,7 @@ export default function OnboardingPage() {
   async function next() {
     if (step < totalSteps - 1 && canProceed()) {
       const nextStep = step + 1;
-      if (draftMode === "server") {
+      if (documentSaveTarget(draftMode) === "server") {
         const saved = await saveServerDraft({ step: nextStep, data });
         if (!saved) {
           setError("We couldn't save this step. Check your connection and try again.");
@@ -764,6 +765,31 @@ export default function OnboardingPage() {
     { label: "Training", icon: Dumbbell, done: stepReached("workouts") && data.preferredWorkoutTypes.length > 0 },
   ];
   const completedCount = completionItems.filter((item) => item.done).length;
+
+  if (draftMode === "failed") {
+    return (
+      <main className="fw-app-surface min-h-full">
+        <div className="fw-page-inner flex min-h-full max-w-3xl flex-col items-stretch justify-center gap-5 py-10">
+          <section
+            role="alert"
+            className="rounded-[2rem] border border-hairline bg-surface/95 p-6 text-center shadow-e4 md:p-10"
+          >
+            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-red-50 text-red-600 ring-1 ring-inset ring-red-200">
+              <ShieldAlert className="h-8 w-8" strokeWidth={2} aria-hidden="true" />
+            </span>
+            <h1 className="fw-heading mt-5 text-2xl md:text-4xl">Your setup progress did not load</h1>
+            <p className="mx-auto mt-3 max-w-md text-base font-semibold leading-7 text-ink-muted">
+              {error ?? "Unable to load onboarding progress."} Setup is paused so nothing saved to
+              your account is overwritten.
+            </p>
+            <Button size="lg" className="mt-8 w-full sm:w-auto" onClick={() => setDraftLoadAttempt((attempt) => attempt + 1)}>
+              Try again
+            </Button>
+          </section>
+        </div>
+      </main>
+    );
+  }
 
   if (celebration) {
     return (
