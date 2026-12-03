@@ -42,8 +42,11 @@ import {
 import { PUT as putGoalContext } from "@/app/api/user-state/goal-context/route";
 
 function supabaseFor(userId: string | null) {
+  // The goal route reads the stored targets before a goal write; this account has none.
+  const noRow = { select: () => noRow, eq: () => noRow, maybeSingle: async () => ({ data: null, error: null }) };
   return {
     auth: { getUser: vi.fn(async () => ({ data: { user: userId ? { id: userId } : null } })) },
+    from: () => noRow,
   };
 }
 
