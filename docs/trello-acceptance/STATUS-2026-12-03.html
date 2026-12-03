@@ -65,9 +65,9 @@
 <li>The app version is now 2.0.0.</li>
 <li>All ten local checks passed. See <a href="#gate">gate results</a>.</li>
 <li>Members will notice six behaviour changes. See <a href="#behaviour">the list</a>.</li>
-<li>The live app is not serving members. The hosted database is paused.</li>
-<li>The web deploy is blocked. Fly needs a card or credit on the account.</li>
-<li>TestFlight 2.0 is not uploaded. It needs the database and a bound web deployment first.</li>
+<li>The hosted database is restored. 43 of 44 migrations are applied.</li>
+<li>The web deploy is building now. Members get the new release when it finishes and the last migration is in.</li>
+<li>TestFlight 2.0 is not uploaded. It needs the finished deploy and a bound web deployment first.</li>
 <li>One Coach photo issue is still open. The fix is half written and paused.</li>
 <li>The four biggest unblockers are a staging database with two test accounts, an approved deployment, the repo visibility decision and a real iPhone.</li>
 </ol>
@@ -75,7 +75,7 @@
 <h2 id="ask">Questions for Zach</h2>
 <table>
 <tr><th>#</th><th>Question</th><th>Why it matters</th></tr>
-<tr><td>1</td><td>Do we move the FuelWell database to a paid Supabase plan, or does another project give up its free slot?</td><td>Restore was refused today. Blocks the deploy, the migrations and TestFlight.</td></tr>
+<tr><td>1</td><td>Do we move the FuelWell database to a paid Supabase plan, or does another project give up its free slot?</td><td>Grant Tracker had to be paused today to free a slot. The free plan also pauses an idle database.</td></tr>
 <tr><td>2</td><td>Who creates the staging database and the two test accounts?</td><td>Unblocks 14 items.</td></tr>
 <tr><td>3</td><td>Do we ship 2.0 to TestFlight with the known Coach photo issue, or wait for the fix?</td><td>A photo meal can save with no confirm card after a follow-up question.</td></tr>
 <tr><td>4</td><td>Does the repository stay public or go private?</td><td>Unblocks 8 items. An old low-privilege key and 3 sealed files are visible today.</td></tr>
@@ -148,10 +148,10 @@
 <tr><td>Merge</td><td class="ok">Done</td><td>Pull requests <a href="https://github.com/RBarbieri13/FuelWell/pull/112">112</a> and <a href="https://github.com/RBarbieri13/FuelWell/pull/113">113</a> merged. <code>main</code> is at <code>104e3ed8</code>.</td></tr>
 <tr><td>Version</td><td class="ok">Done</td><td>The app version is 2.0.0.</td></tr>
 <tr><td>Build on main</td><td class="ok">Passed</td><td>All seven checks passed at <code>104e3ed8</code>. See the <a href="https://github.com/RBarbieri13/FuelWell/actions/runs/47211641094">build run</a>.</td></tr>
-<tr><td>Web deploy</td><td class="bad">Blocked</td><td>The <a href="https://github.com/RBarbieri13/FuelWell/actions/runs/47213199684">Fly deploy</a> started and Fly refused to build. The Fly account needs a card or credit. Add it on the <a href="https://fly.io/dashboard">Fly dashboard</a>, then re-run the deploy. The live site still serves the old release.</td></tr>
-<tr><td>Hosted database</td><td class="bad">Blocked</td><td>The FuelWell <a href="https://supabase.com/dashboard/project/xzsftuxvnkgxtbiibvac">Supabase project</a> is paused. Restore was refused. The account already has 2 active free projects, Grant Tracker and Rover.</td></tr>
-<tr><td>Migrations</td><td class="bad">Blocked</td><td>Eleven new migrations wait on the database restore.</td></tr>
-<tr><td>TestFlight 2.0</td><td class="bad">Blocked</td><td>The upload gate needs a working hosted database and a bound web deployment.</td></tr>
+<tr><td>Web deploy</td><td class="warn">Running</td><td>The <a href="https://github.com/RBarbieri13/FuelWell/actions/runs/47213199684">Fly deploy</a> was re-run and is building. Its first try stopped because the Fly account needed a card or credit. The live site serves the old release until it finishes.</td></tr>
+<tr><td>Hosted database</td><td class="ok">Restored</td><td>The FuelWell <a href="https://supabase.com/dashboard/project/xzsftuxvnkgxtbiibvac">Supabase project</a> is active. Grant Tracker was paused to free the slot.</td></tr>
+<tr><td>Migrations</td><td class="warn">43 of 44</td><td>Checked in the hosted ledger and catalog at 4:20 PM. The last one, <code>20261203130000</code>, goes in right after the deploy succeeds.</td></tr>
+<tr><td>TestFlight 2.0</td><td class="bad">Not uploaded</td><td>It needs the finished deploy, the last migration and a bound web deployment.</td></tr>
 </table>
 
 <h2 id="open">Not finished</h2>
@@ -195,8 +195,8 @@
 <tr><td>Goal confirmation</td><td><code>67365c20</code></td><td class="ok">0</td><td>SEC-08.06 closed. SEC-08.02 closed in part.</td></tr>
 </table>
 
-<h2>Database changes that are not on the hosted database</h2>
-<p class="sub">Eleven new migrations, all named <code>20261203…</code>. None has been applied to a hosted database.</p>
+<h2>Database changes</h2>
+<p class="sub">Hosted ledger at 4:20 PM holds 43 of 44 migrations. Only <code>20261203130000</code> is pending.</p>
 <ul>
 <li><code>20261203120000</code> must be applied before the new app code runs.</li>
 <li><code>20261203130000</code> removes direct target writes. The old build cannot save targets after it. Apply it and deploy back to back.</li>
