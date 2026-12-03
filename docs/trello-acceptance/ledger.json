@@ -184,21 +184,13 @@
    "priority": "P1",
    "kind": "implementation",
    "text": "Review reachable history, artifacts, and logs with secret-scanning tools; rotate any credentials actually found to have been exposed.",
-   "state": "gap",
+   "state": "owner-blocked",
    "evidence": [
-    "No scanner installed; my regex scan of the working tree (956 files) is not a history scan"
+    "docs/trello-acceptance/CREDENTIAL-SCAN-2026-12-03.md: gitleaks 8.30.1 over all refs, 639 commits scanned, 3 findings (1 anon-role JWT, 2 false positives), no privileged credential"
    ],
-   "unblock": null,
-   "note": null,
-   "gap": {
-    "summary": "Credential history scan not yet run; the orchestrator runs gitleaks in step 7",
-    "files": [
-     "docs/trello-acceptance/ledger.json"
-    ],
-    "owner_lane": 8,
-    "priority": "P1",
-    "test_needed": "Scan report from gitleaks over all refs with any hit reported to Robert."
-   }
+   "unblock": "GitHub sign-in. Review Actions logs and build artifacts there, and decide whether to rotate the public anon key found in old fly.toml history.",
+   "note": "Local history scan done by the orchestrator in step 7. Hosted artifacts and logs cannot be read from this Mac.",
+   "gap": null
   },
   {
    "id": "GOV-01.04",
@@ -207,21 +199,13 @@
    "priority": "P1",
    "kind": "implementation",
    "text": "See the separate repository risk memo.",
-   "state": "gap",
+   "state": "owner-blocked",
    "evidence": [
-    "grep -rli 'risk memo' docs README.md tools: only ZACH-45.md, Board Register, Revision Tracker, ledger files"
+    "grep for 'risk memo' and 'visibility-proposal' over the tracked tree outside private/ found no file"
    ],
-   "unblock": null,
-   "note": null,
-   "gap": {
-    "summary": "The separate repository risk memo is not present in the tracked tree outside private/ (only referenced in the board register and tracker), so its existence is not established.",
-    "files": [
-     "docs/"
-    ],
-    "owner_lane": 8,
-    "priority": "P3",
-    "test_needed": "Locate or add the memo path; none was found by grep over docs, README and tools."
-   }
+   "unblock": "Notes from the Nov 24 call. The repository risk memo this item points to is not in the board export or the tracked tree; Robert or Zach supplies it.",
+   "note": "The item is a pointer to a document, not a code change.",
+   "gap": null
   },
   {
    "id": "GOV-01.05",
@@ -325,7 +309,8 @@
     ],
     "owner_lane": 7,
     "priority": "P1",
-    "test_needed": "`npm audit --omit=dev --audit-level=high` and `npm audit --audit-level=high` both exit 0 after reviewed upgrades (ws >= 8.23.0, cross-spawn >= 7.1.0) or each advisory has a recorded not-applicable disposition."
+    "test_needed": "`npm audit --omit=dev --audit-level=high` and `npm audit --audit-level=high` both exit 0 after reviewed upgrades (ws >= 8.23.0, cross-spawn >= 7.1.0) or each advisory has a recorded not-applicable disposition.",
+    "fix_lane": "7"
    }
   },
   {
@@ -385,7 +370,8 @@
     ],
     "owner_lane": 7,
     "priority": "P1",
-    "test_needed": "Root Web CI web-security job passes on the regenerated lock; deployed version check needs the approved deployment."
+    "test_needed": "Root Web CI web-security job passes on the regenerated lock; deployed version check needs the approved deployment.",
+    "fix_lane": "7"
    }
   },
   {
@@ -409,7 +395,8 @@
     ],
     "owner_lane": 7,
     "priority": "P1",
-    "test_needed": "A docs test that parses the audit JSON and fails when a critical or high package is missing from the register table."
+    "test_needed": "A docs test that parses the audit JSON and fails when a critical or high package is missing from the register table.",
+    "fix_lane": "7"
    }
   },
   {
@@ -914,7 +901,8 @@
     ],
     "owner_lane": 8,
     "priority": "P1",
-    "test_needed": "Store test: fetch rejects or returns 500 on load for authenticated and preview identities, expect error status, empty days, no seed. Page test: the error state renders an 'unavailable, retry' message and not the Start-this-week card. Server page test: profile read error renders an unavailable state, not default targets. Also a committed store test that a new browser (empty storage) restores a non-empty server plan (DAT-01.05 is proven only by my ad-hoc test)."
+    "test_needed": "Store test: fetch rejects or returns 500 on load for authenticated and preview identities, expect error status, empty days, no seed. Page test: the error state renders an 'unavailable, retry' message and not the Start-this-week card. Server page test: profile read error renders an unavailable state, not default targets. Also a committed store test that a new browser (empty storage) restores a non-empty server plan (DAT-01.05 is proven only by my ad-hoc test).",
+    "fix_lane": "5b"
    }
   },
   {
@@ -1246,7 +1234,8 @@
     ],
     "owner_lane": 5,
     "priority": "P1",
-    "test_needed": "A database fixture or script that builds the pre-owner-FK state, applies the remaining migrations, runs pg_dump -s on it and on a fresh replay, and expects an empty diff (privileges included)."
+    "test_needed": "A database fixture or script that builds the pre-owner-FK state, applies the remaining migrations, runs pg_dump -s on it and on a fresh replay, and expects an empty diff (privileges included).",
+    "fix_lane": "5"
    }
   },
   {
@@ -1271,7 +1260,8 @@
     ],
     "owner_lane": 5,
     "priority": "P1",
-    "test_needed": "A database fixture that exercises each repository and route query (select lists, embeds and RPC signatures) as role authenticated against the migrated schema, or a generated check of every .from() and .rpc() target and column against the migrated catalog."
+    "test_needed": "A database fixture that exercises each repository and route query (select lists, embeds and RPC signatures) as role authenticated against the migrated schema, or a generated check of every .from() and .rpc() target and column against the migrated catalog.",
+    "fix_lane": "5"
    }
   },
   {
@@ -1295,7 +1285,8 @@
     ],
     "owner_lane": 8,
     "priority": "P1",
-    "test_needed": "A doc check (maintained-doc-links style) that the environment document names each target, its ledger source and who owns the apply."
+    "test_needed": "A doc check (maintained-doc-links style) that the environment document names each target, its ledger source and who owns the apply.",
+    "fix_lane": "8"
    }
   },
   {
@@ -1322,7 +1313,8 @@
     ],
     "owner_lane": 7,
     "priority": "P2",
-    "test_needed": "Unit or database test that each archived SQL file refuses to run unless a native marker exists (or fails on a web-chain database)."
+    "test_needed": "Unit or database test that each archived SQL file refuses to run unless a native marker exists (or fails on a web-chain database).",
+    "fix_lane": "7"
    }
   },
   {
@@ -1365,7 +1357,8 @@
     ],
     "owner_lane": 5,
     "priority": "P2",
-    "test_needed": "Route tests that a request without a date uses the request-zone date (x-fuelwell-time-zone) or is refused, and a progress-tool test under TZ=Asia/Tokyo and Pacific/Honolulu that the 30d and 90d cutoff equals the snapshot date minus N days."
+    "test_needed": "Route tests that a request without a date uses the request-zone date (x-fuelwell-time-zone) or is refused, and a progress-tool test under TZ=Asia/Tokyo and Pacific/Honolulu that the 30d and 90d cutoff equals the snapshot date minus N days.",
+    "fix_lane": "2+3"
    }
   },
   {
@@ -1407,7 +1400,8 @@
     ],
     "owner_lane": 5,
     "priority": "P1",
-    "test_needed": "New unit file for the card: Berlin and Sydney day bounds, visibilitychange rollover, zone-change refresh (see /private/tmp/fw-lane-5/adhoc/calendar-extra.test.ts, 7 passing cases), and CalendarDaySync plus serverCalendarDay cookie handling."
+    "test_needed": "New unit file for the card: Berlin and Sydney day bounds, visibilitychange rollover, zone-change refresh (see /private/tmp/fw-lane-5/adhoc/calendar-extra.test.ts, 7 passing cases), and CalendarDaySync plus serverCalendarDay cookie handling.",
+    "fix_lane": "5b"
    }
   },
   {
@@ -1431,7 +1425,8 @@
     ],
     "owner_lane": 5,
     "priority": "P1",
-    "test_needed": "A Playwright spec with a non-UTC timezoneId and a late-evening clock asserting dashboard, nutrition, daily review and the day-log API return the same date, plus a rollover while the tab stays open (browser suites belong to lane 1, the unit part to lane 5)."
+    "test_needed": "A Playwright spec with a non-UTC timezoneId and a late-evening clock asserting dashboard, nutrition, daily review and the day-log API return the same date, plus a rollover while the tab stays open (browser suites belong to lane 1, the unit part to lane 5).",
+    "fix_lane": "5b+1"
    }
   },
   {
@@ -1486,7 +1481,8 @@
     ],
     "owner_lane": 2,
     "priority": "P1",
-    "test_needed": "A unit test that mocks auth.getUser to return a non-AuthSessionMissing error and asserts every identity-reading API route returns 503 and never reads or writes rows, plus a test that no route handler under src/app/api calls auth.getUser directly."
+    "test_needed": "A unit test that mocks auth.getUser to return a non-AuthSessionMissing error and asserts every identity-reading API route returns 503 and never reads or writes rows, plus a test that no route handler under src/app/api calls auth.getUser directly.",
+    "fix_lane": "2"
    }
   },
   {
@@ -1532,7 +1528,8 @@
     ],
     "owner_lane": 2,
     "priority": "P1",
-    "test_needed": "A browser test on a preview-enabled host that asserts a visible sample-mode indicator on dashboard and Coach, and that a signed-in session never shows it (the signed-in half needs the staging account)."
+    "test_needed": "A browser test on a preview-enabled host that asserts a visible sample-mode indicator on dashboard and Coach, and that a signed-in session never shows it (the signed-in half needs the staging account).",
+    "fix_lane": "2"
    }
   },
   {
@@ -1819,7 +1816,8 @@
     ],
     "owner_lane": 5,
     "priority": "P1",
-    "test_needed": "Add to coach-metering.sh: as service_role INSERT into coach_usage with negative cost_usd_cents, input_tokens, output_tokens and web_search_requests each raises check_violation, and coach_settle_usage with a negative argument raises."
+    "test_needed": "Add to coach-metering.sh: as service_role INSERT into coach_usage with negative cost_usd_cents, input_tokens, output_tokens and web_search_requests each raises check_violation, and coach_settle_usage with a negative argument raises.",
+    "fix_lane": "5"
    }
   },
   {
@@ -1846,7 +1844,8 @@
     ],
     "owner_lane": 5,
     "priority": "P1",
-    "test_needed": "After finish_confirmed_account_deletion of a member with in-window spend, coach_reserve_usage for another member of the same plan still counts that spend (for example keep the cost in a detached, user-less ledger row), and the PII is still removed."
+    "test_needed": "After finish_confirmed_account_deletion of a member with in-window spend, coach_reserve_usage for another member of the same plan still counts that spend (for example keep the cost in a detached, user-less ledger row), and the PII is still removed.",
+    "fix_lane": "5"
    }
   },
   {
@@ -2127,7 +2126,8 @@
     ],
     "owner_lane": 3,
     "priority": "P1",
-    "test_needed": "A hook-level or browser test that signs in as A with messages, signs out, signs in as B with an empty history and with a failing history request, and asserts no A text; plus the expired-session variant."
+    "test_needed": "A hook-level or browser test that signs in as A with messages, signs out, signs in as B with an empty history and with a failing history request, and asserts no A text; plus the expired-session variant.",
+    "fix_lane": "3"
    }
   },
   {
@@ -2150,7 +2150,8 @@
     ],
     "owner_lane": 3,
     "priority": "P1",
-    "test_needed": "A test that stores a preview chat, switches to a signed-in user and back, and asserts neither side sees the other's messages."
+    "test_needed": "A test that stores a preview chat, switches to a signed-in user and back, and asserts neither side sees the other's messages.",
+    "fix_lane": "3"
    }
   },
   {
@@ -2225,7 +2226,8 @@
     ],
     "owner_lane": 4,
     "priority": "P1",
-    "test_needed": "Render test for the page with fixture evidence: no evidence shows provider and database as unknown, a credential alone never shows 'Ready' for the provider card, a fresh pass shows the check time."
+    "test_needed": "Render test for the page with fixture evidence: no evidence shows provider and database as unknown, a credential alone never shows 'Ready' for the provider card, a fresh pass shows the check time.",
+    "fix_lane": "4"
    }
   },
   {
@@ -2265,7 +2267,8 @@
     ],
     "owner_lane": 4,
     "priority": "P1",
-    "test_needed": "Same page render test as REL-03.03: it must show the observation time, expiry and per-area state, and say 'unknown' when evidence is missing or stale."
+    "test_needed": "Same page render test as REL-03.03: it must show the observation time, expiry and per-area state, and say 'unknown' when evidence is missing or stale.",
+    "fix_lane": "4"
    }
   },
   {
@@ -2601,7 +2604,8 @@
     ],
     "owner_lane": 5,
     "priority": "P1",
-    "test_needed": "A release RPC callable only by service_role that frees a hold only when the call is known not to have reached the provider, with a DB test (budget returns after release, a settled hold cannot be released) and a unit test that paid-usage releases on that failure class."
+    "test_needed": "A release RPC callable only by service_role that frees a hold only when the call is known not to have reached the provider, with a DB test (budget returns after release, a settled hold cannot be released) and a unit test that paid-usage releases on that failure class.",
+    "fix_lane": "5+4"
    }
   },
   {
@@ -2919,7 +2923,8 @@
     ],
     "owner_lane": 7,
     "priority": "P1",
-    "test_needed": "A read-only audit query plus a database fixture that seeds a mismatched legacy link and asserts the query reports it; running it on staging is owner-blocked (Staging database and two test accounts)."
+    "test_needed": "A read-only audit query plus a database fixture that seeds a mismatched legacy link and asserts the query reports it; running it on staging is owner-blocked (Staging database and two test accounts).",
+    "fix_lane": "5"
    }
   },
   {
@@ -3249,7 +3254,8 @@
     ],
     "owner_lane": 5,
     "priority": "P1",
-    "test_needed": "Define a high-impact classification in the policy and add a route test that a PUT crossing it without a valid server-bound confirmation is refused; keep the Coach confirmation tests."
+    "test_needed": "Define a high-impact classification in the policy and add a route test that a PUT crossing it without a valid server-bound confirmation is refused; keep the Coach confirmation tests.",
+    "fix_lane": "W2"
    }
   },
   {
@@ -3289,7 +3295,8 @@
     ],
     "owner_lane": 5,
     "priority": "P1",
-    "test_needed": "Unit test that parses supabase/migrations/20261120000100_goal_target_policy.sql and asserts every bound equals goalLimits."
+    "test_needed": "Unit test that parses supabase/migrations/20261120000100_goal_target_policy.sql and asserts every bound equals goalLimits.",
+    "fix_lane": "5b"
    }
   },
   {
@@ -3314,7 +3321,8 @@
     ],
     "owner_lane": 5,
     "priority": "P1",
-    "test_needed": "Policy test and database fixture that a plan whose macro energy differs from calories by more than an approved tolerance is rejected (tolerance is part of the Health target limits approval)."
+    "test_needed": "Policy test and database fixture that a plan whose macro energy differs from calories by more than an approved tolerance is rejected (tolerance is part of the Health target limits approval).",
+    "fix_lane": "5b"
    }
   },
   {
@@ -3340,7 +3348,8 @@
     ],
     "owner_lane": 5,
     "priority": "P1",
-    "test_needed": "Same test as SEC-08.02: a high-impact change through the PUT route without a recorded confirmation is refused and an approved one writes a goal_events row."
+    "test_needed": "Same test as SEC-08.02: a high-impact change through the PUT route without a recorded confirmation is refused and an approved one writes a goal_events row.",
+    "fix_lane": "W2"
    }
   },
   {
@@ -3366,7 +3375,8 @@
     ],
     "owner_lane": 5,
     "priority": "P1",
-    "test_needed": "Table-driven boundary test on each limit at min, min-1, max, max+1 in TypeScript and SQL, floor/ceiling crossings, and a decision-backed rule for macro energy consistency."
+    "test_needed": "Table-driven boundary test on each limit at min, min-1, max, max+1 in TypeScript and SQL, floor/ceiling crossings, and a decision-backed rule for macro energy consistency.",
+    "fix_lane": "5b"
    }
   },
   {
@@ -3520,7 +3530,8 @@
     ],
     "owner_lane": 7,
     "priority": "P2",
-    "test_needed": "A unit test that fails unless package.json engines.node, the Dockerfile base tag and every workflow node-version name the same major, and a vercel.json (or recorded project setting) that runs npm ci."
+    "test_needed": "A unit test that fails unless package.json engines.node, the Dockerfile base tag and every workflow node-version name the same major, and a vercel.json (or recorded project setting) that runs npm ci.",
+    "fix_lane": "7"
    }
   },
   {
@@ -3673,7 +3684,8 @@
     ],
     "owner_lane": 5,
     "priority": "P2",
-    "test_needed": "Add the forged-child attempts from /private/tmp/fw-lane-5/dat05-forged-children.sql to a committed fixture (and, when staging exists, repeat through PostgREST)."
+    "test_needed": "Add the forged-child attempts from /private/tmp/fw-lane-5/dat05-forged-children.sql to a committed fixture (and, when staging exists, repeat through PostgREST).",
+    "fix_lane": "5"
    }
   },
   {
@@ -3824,7 +3836,8 @@
     ],
     "owner_lane": 5,
     "priority": "P2",
-    "test_needed": "A test that saves a Coach grocery change over rich rows, reloads with loadGroceryList, and asserts the per-source item sets match those before the change."
+    "test_needed": "A test that saves a Coach grocery change over rich rows, reloads with loadGroceryList, and asserts the per-source item sets match those before the change.",
+    "fix_lane": "3"
    }
   },
   {
@@ -3968,7 +3981,8 @@
     ],
     "owner_lane": 3,
     "priority": "P2",
-    "test_needed": "A route test where commit_coach_tool fails and asserts a sanitized failure record carrying the correlation id and no raw input."
+    "test_needed": "A route test where commit_coach_tool fails and asserts a sanitized failure record carrying the correlation id and no raw input.",
+    "fix_lane": "3"
    }
   },
   {
@@ -4028,7 +4042,8 @@
     ],
     "owner_lane": 3,
     "priority": "P2",
-    "test_needed": "A test that retries one idempotency key after a failed commit and asserts the audit rows from both attempts share a retrievable request key without duplicating the saved event."
+    "test_needed": "A test that retries one idempotency key after a failed commit and asserts the audit rows from both attempts share a retrievable request key without duplicating the saved event.",
+    "fix_lane": "3"
    }
   },
   {
@@ -4070,7 +4085,8 @@
     ],
     "owner_lane": 1,
     "priority": "P2",
-    "test_needed": "Render FitnessDetailSurface and DailyReviewSurface in a signed-in, empty-workout context and assert no 'Morning walk', 'Zone 2 ride', 'Mobility reset' and no generated history; preview still shows them."
+    "test_needed": "Render FitnessDetailSurface and DailyReviewSurface in a signed-in, empty-workout context and assert no 'Morning walk', 'Zone 2 ride', 'Mobility reset' and no generated history; preview still shows them.",
+    "fix_lane": "1"
    }
   },
   {
@@ -4094,7 +4110,8 @@
     ],
     "owner_lane": 1,
     "priority": "P2",
-    "test_needed": "Same signed-in render test: activity count equals persisted workouts only."
+    "test_needed": "Same signed-in render test: activity count equals persisted workouts only.",
+    "fix_lane": "1"
    }
   },
   {
@@ -4119,7 +4136,8 @@
     ],
     "owner_lane": 8,
     "priority": "P3",
-    "test_needed": "Unit test: a workout with source manual_activity renders an 'Estimated' badge, and the signed-in page shows a disconnected-wearable note."
+    "test_needed": "Unit test: a workout with source manual_activity renders an 'Estimated' badge, and the signed-in page shows a disconnected-wearable note.",
+    "fix_lane": "8"
    }
   },
   {
@@ -4144,7 +4162,8 @@
     ],
     "owner_lane": 1,
     "priority": "P2",
-    "test_needed": "Signed-in empty-account render test for fitness, daily review and activity."
+    "test_needed": "Signed-in empty-account render test for fitness, daily review and activity.",
+    "fix_lane": "1"
    }
   },
   {
@@ -4168,7 +4187,8 @@
     ],
     "owner_lane": 1,
     "priority": "P2",
-    "test_needed": "Signed-in populated render test asserting only the account's workouts appear."
+    "test_needed": "Signed-in populated render test asserting only the account's workouts appear.",
+    "fix_lane": "1"
    }
   },
   {
@@ -4387,7 +4407,8 @@
     ],
     "owner_lane": 1,
     "priority": "P2",
-    "test_needed": "Add a workout-filter case whose type changes the result set (for example All body parts + Cardio, or Strength with Lower, asserting every row on every page matches and the total count differs from the unfiltered total); then re-run with matchesType forced true in src/components/workouts/workouts-view.tsx:452 and see it fail."
+    "test_needed": "Add a workout-filter case whose type changes the result set (for example All body parts + Cardio, or Strength with Lower, asserting every row on every page matches and the total count differs from the unfiltered total); then re-run with matchesType forced true in src/components/workouts/workouts-view.tsx:452 and see it fail.",
+    "fix_lane": "1"
    }
   },
   {
@@ -4579,7 +4600,8 @@
     ],
     "owner_lane": 8,
     "priority": "P2",
-    "test_needed": "Unit test: every docs/*.md not in the maintained list starts with a 'Historical' banner."
+    "test_needed": "Unit test: every docs/*.md not in the maintained list starts with a 'Historical' banner.",
+    "fix_lane": "8"
    }
   },
   {
@@ -4654,7 +4676,8 @@
     ],
     "owner_lane": 8,
     "priority": "P2",
-    "test_needed": "Extend the doc test to scan scripts/, tools/, ios/, .github/ and playwright.config.ts (not only src/) and require each name in ENVIRONMENT.md."
+    "test_needed": "Extend the doc test to scan scripts/, tools/, ios/, .github/ and playwright.config.ts (not only src/) and require each name in ENVIRONMENT.md.",
+    "fix_lane": "8"
    }
   },
   {
@@ -4678,7 +4701,8 @@
     ],
     "owner_lane": 7,
     "priority": "P3",
-    "test_needed": "Doc test requiring each register row to carry a dated observation and a non-private evidence reference."
+    "test_needed": "Doc test requiring each register row to carry a dated observation and a non-private evidence reference.",
+    "fix_lane": "7"
    }
   },
   {
@@ -4703,7 +4727,8 @@
     ],
     "owner_lane": 8,
     "priority": "P2",
-    "test_needed": "Same banner test as DOC-01.02."
+    "test_needed": "Same banner test as DOC-01.02.",
+    "fix_lane": "8"
    }
   },
   {
@@ -4742,7 +4767,8 @@
     ],
     "owner_lane": 7,
     "priority": "P2",
-    "test_needed": "A unit test that fails if any ios/HANDOFF-REPORT-*.md or ios/Features/ or ios/Packages/ README lacks a native-only or future label, beside a recorded decision entry in the runbook."
+    "test_needed": "A unit test that fails if any ios/HANDOFF-REPORT-*.md or ios/Features/ or ios/Packages/ README lacks a native-only or future label, beside a recorded decision entry in the runbook.",
+    "fix_lane": "7"
    }
   },
   {
@@ -4800,7 +4826,8 @@
     ],
     "owner_lane": 7,
     "priority": "P2",
-    "test_needed": "A check that every ios/HANDOFF-REPORT-*.md begins with a status line of shipping, future or native-only."
+    "test_needed": "A check that every ios/HANDOFF-REPORT-*.md begins with a status line of shipping, future or native-only.",
+    "fix_lane": "7"
    }
   },
   {
@@ -4981,7 +5008,8 @@
     ],
     "owner_lane": 5,
     "priority": "P2",
-    "test_needed": "Unit test per handler that posts invalid JSON and an oversized body and expects a stable 400 with no thrown error."
+    "test_needed": "Unit test per handler that posts invalid JSON and an oversized body and expects a stable 400 with no thrown error.",
+    "fix_lane": "2"
    }
   },
   {
@@ -5006,7 +5034,8 @@
     ],
     "owner_lane": 6,
     "priority": "P2",
-    "test_needed": "Unit cases for `a@b.co,c.d`, `<a@b.co>`, `a@b..c` and `a b@c.co` returning 400 with createServiceClient not called."
+    "test_needed": "Unit cases for `a@b.co,c.d`, `<a@b.co>`, `a@b..c` and `a b@c.co` returning 400 with createServiceClient not called.",
+    "fix_lane": "6"
    }
   },
   {
@@ -5049,7 +5078,8 @@
     ],
     "owner_lane": 6,
     "priority": "P2",
-    "test_needed": "Unit tests: text/plain and missing content-type with valid JSON return 415 or 400 with no database call; content-length over 4096 and a chunked 5 KB body return 400."
+    "test_needed": "Unit tests: text/plain and missing content-type with valid JSON return 415 or 400 with no database call; content-length over 4096 and a chunked 5 KB body return 400.",
+    "fix_lane": "6"
    }
   },
   {
@@ -5107,7 +5137,8 @@
     ],
     "owner_lane": 6,
     "priority": "P2",
-    "test_needed": "Unit test that the launch/offer wording is read from one module and that email and page render the same value; snapshot for the approved email."
+    "test_needed": "Unit test that the launch/offer wording is read from one module and that email and page render the same value; snapshot for the approved email.",
+    "fix_lane": "6"
    }
   },
   {
@@ -5164,7 +5195,8 @@
     ],
     "owner_lane": 6,
     "priority": "P2",
-    "test_needed": "Test or browser-free render check that marketing sources contain no hard-coded season or year launch claim except the single approved campaign value."
+    "test_needed": "Test or browser-free render check that marketing sources contain no hard-coded season or year launch claim except the single approved campaign value.",
+    "fix_lane": "6"
    }
   },
   {
@@ -5223,7 +5255,8 @@
     ],
     "owner_lane": 8,
     "priority": "P2",
-    "test_needed": "Add assertions: per recipe calories within 15% of 4p+4(c-fiber)+2fiber+9f, and ingredient regexes for egg, peanut, tree nuts, shellfish, fish, gluten against recipe.allergens."
+    "test_needed": "Add assertions: per recipe calories within 15% of 4p+4(c-fiber)+2fiber+9f, and ingredient regexes for egg, peanut, tree nuts, shellfish, fish, gluten against recipe.allergens.",
+    "fix_lane": "8"
    }
   },
   {
@@ -5279,7 +5312,8 @@
     ],
     "owner_lane": 4,
     "priority": "P2",
-    "test_needed": "Unit test: estimateFromDescription('kimchi stew') and ('dragon fruit') return no candidate; use isConfidentMatch as resolveFood does."
+    "test_needed": "Unit test: estimateFromDescription('kimchi stew') and ('dragon fruit') return no candidate; use isConfidentMatch as resolveFood does.",
+    "fix_lane": "4"
    }
   },
   {
@@ -5305,7 +5339,8 @@
     ],
     "owner_lane": 6,
     "priority": "P2",
-    "test_needed": "Copy test asserting the features page makes no instant/auto-log or verified-barcode claim; Coach unit test that a meal from an attached image is not labeled manual."
+    "test_needed": "Copy test asserting the features page makes no instant/auto-log or verified-barcode claim; Coach unit test that a meal from an attached image is not labeled manual.",
+    "fix_lane": "6+3"
    }
   },
   {
@@ -5360,7 +5395,8 @@
     ],
     "owner_lane": 1,
     "priority": "P3",
-    "test_needed": "Add toHaveScreenshot baselines at 320 and 1280 px for a short list of reachable product components (for example meal card, workout row, ingredient sheet, primary button states) and document each in THEME-OWNERSHIP.md; docs part goes to lane 8."
+    "test_needed": "Add toHaveScreenshot baselines at 320 and 1280 px for a short list of reachable product components (for example meal card, workout row, ingredient sheet, primary button states) and document each in THEME-OWNERSHIP.md; docs part goes to lane 8.",
+    "fix_lane": "1"
    }
   },
   {
@@ -5473,7 +5509,8 @@
     ],
     "owner_lane": 1,
     "priority": "P3",
-    "test_needed": "Move buildSampleHistory and macroSegmentsForTotals to a separate module, then run npm run test:unit plus test:preview daily-review-ledger.spec.ts and confirm the chart output is unchanged (unit test over the generator)."
+    "test_needed": "Move buildSampleHistory and macroSegmentsForTotals to a separate module, then run npm run test:unit plus test:preview daily-review-ledger.spec.ts and confirm the chart output is unchanged (unit test over the generator).",
+    "fix_lane": "1"
    }
   },
   {
