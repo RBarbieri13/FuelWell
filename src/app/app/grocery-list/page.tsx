@@ -44,6 +44,8 @@ import {
 } from "@/lib/authenticated-storage-types";
 import { subscribeAuthenticatedUserIds } from "@/lib/client-identity";
 
+import { historyModeAfterLoad } from "./history-mode";
+
 import {
   useGroceryList,
   initializeGroceryList,
@@ -198,7 +200,7 @@ export default function GroceryListPage() {
         assertAuthenticatedResponseOwner(body, userId);
         if (!cancelled && identityGate.isCurrent(token)) {
           setHistory(Array.isArray(body.history) ? body.history.slice(0, 4) : []);
-          setHistoryMode("server");
+          setHistoryMode(historyModeAfterLoad(true));
           setHistoryError(null);
         }
       } catch (loadError) {
@@ -207,9 +209,7 @@ export default function GroceryListPage() {
           identityGate.isCurrent(token) &&
           !(loadError instanceof Error && loadError.name === "AbortError")
         ) {
-          // Never "server" here: history is empty on this screen, and the next
-          // archive would replace the saved lists this read failed to fetch.
-          setHistoryMode("failed");
+          setHistoryMode(historyModeAfterLoad(false));
           setHistoryError(loadError instanceof Error ? loadError.message : "Unable to load grocery history.");
         }
       }

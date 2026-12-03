@@ -47,6 +47,7 @@ import {
   subscribeAuthenticatedUserIds,
 } from "@/lib/client-identity";
 import { documentSaveTarget, type StoredDocumentMode } from "@/lib/use-preferences";
+import { draftModeAfterLoad } from "./draft-mode";
 import {
   GOAL_AGGRESSIVENESS_OPTIONS,
   calculateAge,
@@ -448,16 +449,14 @@ export default function OnboardingPage() {
         }
         if (cancelled || !identityGate.isCurrent(token)) return;
         applySavedDraft(saved, false);
-        setDraftMode("server");
+        setDraftMode(draftModeAfterLoad(true));
       } catch (hydrateError) {
         if (
           cancelled ||
           !identityGate.isCurrent(token) ||
           (hydrateError instanceof Error && hydrateError.name === "AbortError")
         ) return;
-        // Never "server" here: the form holds blank defaults, and autosave
-        // would put them over the progress this read failed to fetch.
-        setDraftMode("failed");
+        setDraftMode(draftModeAfterLoad(false));
         setError(hydrateError instanceof Error ? hydrateError.message : "Unable to load onboarding progress.");
       } finally {
         if (!cancelled && identityGate.isCurrent(token)) hydrated.current = true;

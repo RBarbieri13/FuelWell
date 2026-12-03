@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { documentSaveTarget, type PreferenceState, type StoredDocumentMode } from "@/lib/use-preferences";
 import { PREVIEW_IDENTITY_SCOPE, preferenceStorageKey } from "@/lib/profile-preferences";
+import { historyModeAfterLoad } from "@/app/app/grocery-list/history-mode";
+import { draftModeAfterLoad } from "@/app/app/onboarding/draft-mode";
 
 class MemoryStorage {
   private values = new Map<string, string>();
@@ -35,10 +37,14 @@ describe("documentSaveTarget", () => {
     expect(documentSaveTarget(mode)).toBe(target);
   });
 
-  // The onboarding draft and grocery history pages hold exactly this mode and
-  // ask this function before every save, autosave included.
-  it("keeps a page read-only from a failed load until a retry has loaded the document", () => {
-    const afterLoad = (ok: boolean): StoredDocumentMode => (ok ? "server" : "failed");
+  // The onboarding draft and grocery history pages set their mode from these
+  // functions after every load and ask documentSaveTarget before every save,
+  // autosave included. The rendered pages are held to the same sequence in
+  // dat-09-01-onboarding-page.test.tsx and dat-09-01-grocery-page.test.tsx.
+  it.each([
+    ["onboarding draft", draftModeAfterLoad],
+    ["grocery history", historyModeAfterLoad],
+  ])("keeps the %s page read-only from a failed load until a retry has loaded the document", (_page, afterLoad) => {
     const visit: StoredDocumentMode[] = ["loading", afterLoad(false), "loading", afterLoad(true)];
     expect(visit.map(documentSaveTarget)).toEqual([null, null, null, "server"]);
   });

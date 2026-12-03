@@ -153,3 +153,55 @@ describe("DAT-09.01 grocery list page while the list is unavailable", () => {
     expect(api.writes).toEqual([]);
   });
 });
+
+describe("DAT-09.01 grocery list page while past lists are unavailable", () => {
+  const historyWrites = (api: ReturnType<typeof server>) =>
+    api.writes.filter((write) => write.path === "/api/user-state/grocery-history");
+
+  async function clearList() {
+    fireEvent.click(button(/Clear list/)!);
+    fireEvent.click(button(/Yes, clear list/)!);
+    await settle();
+  }
+
+  it("does not archive over past lists that failed to load, and archives on top of them after a retry", async () => {
+    const api = server();
+    api.answers.history = unavailable;
+    await openPage();
+
+    expect(listedNames()).toEqual(["Eggs", "Oats", "Spinach"]);
+    expect(screen.getAllByRole("alert").map((node) => node.textContent).join(" ")).toMatch(/identity is unavailable/);
+
+    await clearList();
+    expect(api.writes).toEqual([]);
+    expect(listedNames()).toEqual(["Eggs", "Oats", "Spinach"]);
+    expect(screen.getByText("Your past lists have not loaded, so this list was not cleared.")).toBeTruthy();
+
+    api.answers.history = () => json({ userId: "user-a", history: [PAST_LIST] });
+    fireEvent.click(button(/^Try again$/)!);
+    await settle();
+    expect(button(/Restore list of 1 items/)).toBeTruthy();
+    expect(api.writes).toEqual([]);
+
+    fireEvent.click(button(/^Cancel$/)!);
+    await clearList();
+    expect(historyWrites(api)).toHaveLength(1);
+    const archived = historyWrites(api)[0].body as { history: { id: string; itemCount: number }[]; expectedUserId: string };
+    expect(archived.expectedUserId).toBe("user-a");
+    expect(archived.history.map((entry) => entry.itemCount)).toEqual([3, 1]);
+    expect(archived.history[1].id).toBe("list-old");
+    expect(api.writes.at(-1)).toMatchObject({ path: "/api/grocery-list", body: { items: [] } });
+  });
+
+  it("does not archive while past lists are still loading", async () => {
+    const api = server();
+    api.answers.history = () => new Promise<Response>(() => {});
+    await openPage();
+
+    expect(screen.getByText("Loading your saved grocery history…")).toBeTruthy();
+    await clearList();
+    expect(api.writes).toEqual([]);
+    expect(screen.getByText("Your past lists have not loaded, so this list was not cleared.")).toBeTruthy();
+    expect(listedNames()).toEqual(["Eggs", "Oats", "Spinach"]);
+  });
+});
