@@ -152,6 +152,12 @@ type MealPlanResponse = {
   error?: string;
 };
 
+// A failed load leaves days empty exactly like a new account does; only the
+// unknown mode (set when a load fails, never by a failed save) tells them apart.
+export function isMealPlanUnavailable(days: PlanDay[], persistence: MealPlanPersistence) {
+  return days.length === 0 && persistence.status === "error" && persistence.mode === "unknown";
+}
+
 export type MealPlanMutationResult =
   | { ok: true; value: PlanDay[] }
   | { ok: false; error: string };
