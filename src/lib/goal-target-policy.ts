@@ -50,15 +50,16 @@ export const goalPlanSchema = z.object({
   adaptationPolicy: z.literal("conservative"),
   status: z.enum(["active", "paused", "completed"]),
   updatedAt: z.iso.datetime({ offset: true }),
-}).superRefine((plan, context) => {
+}).refine(plan => plan.calorieFloor <= plan.macroTargets.calories && plan.macroTargets.calories <= plan.calorieCeiling, {
+  message: "Daily calories must be within the goal plan’s floor and ceiling.",
+});
+
+// Plans already stored (in goal_plans or in a preview browser) were saved
+// before the energy rule existed, so reading one must never fail on it: only
+// writers call this stricter schema.
+export const goalPlanWriteSchema = goalPlanSchema.superRefine((plan, context) => {
   const { calories, protein, carbs, fat } = plan.macroTargets;
-  if (plan.calorieFloor > calories || calories > plan.calorieCeiling) {
-    context.addIssue({
-      code: "custom", path: ["macroTargets", "calories"],
-      message: "Daily calories must be within the goal plan’s floor and ceiling.",
-    });
-    return;
-  }
+  if (plan.calorieFloor > calories || calories > plan.calorieCeiling) return;
   if (energyGap(calories, macroEnergy({ protein, carbs, fat })) > GOAL_ENERGY_TOLERANCE) {
     context.addIssue({
       code: "custom", path: ["macroTargets"],
