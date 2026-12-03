@@ -134,3 +134,112 @@ describe("preferences store", () => {
     expect(JSON.parse(storage.getItem(preferenceStorageKey(PREVIEW_IDENTITY_SCOPE))!).likes).toEqual(["tofu"]);
   });
 });
+
+describe("units store", () => {
+  async function freshUnits() {
+    vi.resetModules();
+    const store = await import("@/components/settings/use-units");
+    const writer = vi.fn(async (next: "metric" | "imperial") => next);
+    return { store, writer };
+  }
+
+  it("does not save a unit change made after the load failed, and says how to retry", async () => {
+    const { store, writer } = await freshUnits();
+    store.configureUnitsPersistence("user-a", writer);
+    store.reportUnitsPersistenceError(LOAD_ERROR);
+    expect(store.getUnitsSnapshot().persistenceError).toBe(LOAD_ERROR);
+
+    expect(await store.setUnits("imperial")).toBe(false);
+    expect(writer).not.toHaveBeenCalled();
+    expect(store.getUnitsSnapshot()).toEqual({
+      units: "metric",
+      persistenceError: expect.stringMatching(/did not load.*Refresh to retry/),
+      pending: false,
+    });
+  });
+
+  it("drops a unit change made while loading when the load then fails", async () => {
+    const { store, writer } = await freshUnits();
+    store.configureUnitsPersistence("user-a", writer);
+    const saved = store.setUnits("imperial");
+    await Promise.resolve();
+    expect(writer).not.toHaveBeenCalled();
+
+    store.reportUnitsPersistenceError(LOAD_ERROR);
+    expect(await saved).toBe(false);
+    expect(writer).not.toHaveBeenCalled();
+    expect(store.getUnitsSnapshot()).toEqual({ units: "metric", persistenceError: LOAD_ERROR, pending: false });
+  });
+
+  it("holds a unit change made while loading and saves it once the document has loaded", async () => {
+    const { store, writer } = await freshUnits();
+    store.configureUnitsPersistence("user-a", writer);
+    const saved = store.setUnits("imperial");
+    await Promise.resolve();
+    expect(writer).not.toHaveBeenCalled();
+
+    store.hydrateUnitsFromServer("metric", "user-a");
+    expect(await saved).toBe(true);
+    expect(writer).toHaveBeenCalledTimes(1);
+    expect(writer).toHaveBeenCalledWith("imperial");
+    expect(store.getUnitsSnapshot().units).toBe("imperial");
+  });
+
+  it("saves again once a retry after a failed load has succeeded", async () => {
+    const { store, writer } = await freshUnits();
+    store.configureUnitsPersistence("user-a", writer);
+    store.reportUnitsPersistenceError(LOAD_ERROR);
+    expect(await store.setUnits("imperial")).toBe(false);
+
+    // A retry is a fresh sync for the same account: configure, then a load that succeeds.
+    store.configureUnitsPersistence("user-a", writer);
+    store.hydrateUnitsFromServer("metric", "user-a");
+    expect(await store.setUnits("imperial")).toBe(true);
+    expect(writer).toHaveBeenCalledTimes(1);
+    expect(store.getUnitsSnapshot()).toEqual({ units: "imperial", persistenceError: null, pending: false });
+  });
+
+  it("stays read-only when the loaded document belongs to another account", async () => {
+    const { store, writer } = await freshUnits();
+    store.configureUnitsPersistence("user-b", writer);
+    store.hydrateUnitsFromServer("imperial", "user-a");
+    void store.setUnits("imperial");
+    await Promise.resolve();
+    expect(writer).not.toHaveBeenCalled();
+  });
+
+  it("keeps a loaded document writable when a later save fails", async () => {
+    const { store, writer } = await freshUnits();
+    store.configureUnitsPersistence("user-a", writer);
+    store.hydrateUnitsFromServer("metric", "user-a");
+    writer.mockRejectedValueOnce(new Error("Server unavailable."));
+    expect(await store.setUnits("imperial")).toBe(false);
+    expect(store.getUnitsSnapshot().persistenceError).toContain("rolled back");
+
+    expect(await store.setUnits("imperial")).toBe(true);
+    expect(writer).toHaveBeenCalledTimes(2);
+  });
+
+  it("still refuses a signed-out unit change with the sign-in message", async () => {
+    const { store, writer } = await freshUnits();
+    store.configureUnitsPersistence("user-a", writer);
+    store.hydrateUnitsFromServer("imperial", "user-a");
+    store.configureSignedOutUnits();
+    store.reportUnitsPersistenceError("Secure unit storage is unavailable. Refresh after the connection is restored.");
+
+    expect(await store.setUnits("imperial")).toBe(false);
+    expect(writer).not.toHaveBeenCalled();
+    expect(store.getUnitsSnapshot()).toMatchObject({ units: "metric", persistenceError: "Sign in again before changing units." });
+  });
+
+  it("still saves the preview sample user's units to the browser only", async () => {
+    const storage = new MemoryStorage();
+    vi.stubGlobal("window", { localStorage: storage });
+    const { store, writer } = await freshUnits();
+    store.configurePreviewUnits();
+
+    expect(await store.setUnits("imperial")).toBe(true);
+    expect(writer).not.toHaveBeenCalled();
+    expect(storage.getItem("fuelwell-units-v2:preview")).toBe("imperial");
+  });
+});
