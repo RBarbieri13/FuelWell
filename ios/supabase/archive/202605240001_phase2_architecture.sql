@@ -1,12 +1,17 @@
+\set ON_ERROR_STOP on
 -- Phase 2 Architecture schema for FuelWell.
--- Run in Supabase SQL Editor or via Supabase CLI after the project credentials are available.
+-- Apply with psql to a separate native test database only.
 
 -- GUARD: this file belongs to the archived native prototype schema. The
 -- shipping web chain (supabase/migrations/) owns public.coach_messages with a
 -- conversation_id column; applying this file on top of it would create the
 -- original reserve_founding100 (which auto-grants an entitlement) and other
 -- native-only commerce objects. Refuse on a web-chain database. A disposable
--- compatibility test may opt in with: set fuelwell.allow_native_archive = 'on';
+-- compatibility test may opt in, inside its own transaction, with:
+--   set local fuelwell.allow_native_archive = 'on';
+-- The \set line above makes psql stop at the refusal however it is invoked
+-- (plain -f, \i, stdin); without it psql reports the error and runs the rest.
+-- psql only: another client sending this file gets a syntax error at line 1.
 do $native_archive_guard$
 begin
   if coalesce(current_setting('fuelwell.allow_native_archive', true), '') <> 'on'
