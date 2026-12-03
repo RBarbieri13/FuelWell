@@ -1,0 +1,112 @@
+branch	original_tip	commits_on_branch_not_in_main	outside_landed_heads	pull_requests	disposition
+chore/branch-workflow-rules	5a4905526d6920f50a581ab73ed7b34b7b058161	2	0	2	represented by merged PR 2
+claude/add-founders-welcome-email-7Vhuv	52af8336c1e7bfeed5f0f23438c5c5bdaf925608	2	0	23,22	represented by merged PR 23
+claude/explore-fuelwell-project-4meGP	4cf6fc42ec85f97b30bb346270cc98f41838e837	5	0	25	represented by merged PR 25
+claude/fitness-app-research-mF1ZR	df30a89999e31e91ff4ca6f1a0f435d50d6b3de7	4	4		Original five template/report files are in the standalone historical reference bundle. Two reports label their competitor comparisons incomplete.
+claude/fix-agents-typos-ZehEJ	4121faaffe6b40b9bccadc271c76a1508cc3b2d9	2	1	3	PR #3 landed. Its later tablet-frame design at 4121faa was superseded by carousel PRs #8/#12/#15 and the publicly restored and polished responsive phone frame in #110/#111.
+claude/improve-website-version-EmPsm	58b5a88c7b2c05fa4775db69ea634b39f34572f4	1	1		Alternative welcome email implementation. Current mail is the independently merged #22/#23 implementation restored by #110. Port duplicate-insert suppression while preserving the current generic success response.
+claude/live-fuel-app-preview-paAj2	f9e168932ad437dba60a383a125408dd4721a9a6	0	0		ancestor of main
+codex/merge-preview-to-main	31032860f26518030695a737d52d9f45b361d2c5	0	0		ancestor of main
+feature/ai-agent-skills-library	f3ed8a9e657d930fd1b32e2772ee913ae5d41037	1	0	33	represented by merged PR 33
+feature/ai-outline-tool-atlas	88d0f7b26449eced065512d573c127c8b55700e8	2	2		The Stepping Stone website tooling catalog is a cross-project reference. Original file preserved in the standalone historical reference bundle.
+feature/app-screens-carousel	23b2b70669164c631e80a75bf8f9a6048431442f	1	0	8	represented by merged PR 8
+feature/bevel-design-migration	b660ffdf8346e7babd7a8e39e5ba14e89fb0019a	3	3	108	Open #108. Legacy SwiftUI native cards, workout catalog, daily review, photo focus and detail views. The shipping app loads FuelWellWebView. The current tree lacks the Activity, Coach and Progress packages this patch edits; workout library, daily review, photo estimator and coaching actions already have maintained web routes. Design proposal remains open, original branch preserved.
+feature/coach-agentic-overhaul	7413506d68e0f05c414d5c21ab79fe083f5894bf	3	3		Merge-only commits 1df0581, bd9e41f and 7413506 from #104/#106/#107 each have the exact tree of their second parent; all three second parents are ancestors of main.
+feature/contact-admin-linkedin	ca815480a8e773a3966c3ca3eb0550d65ac4d8be	0	0	16	ancestor of main
+feature/design-skill-workflow	baae6017c74a3b4635a21e147408e6841bbd8b21	1	0	75	represented by merged PR 75
+feature/env-local-example	f2446a6d2d5fcead03fe3139cd97f0885c803835	1	1		Port credential-free .env.local.example to the maintained account, Coach and Founders configuration. Old Fly-only setup, removed owner password and old source paths are superseded.
+feature/fix-founders-signup	3ba598872ae6faba7cede5ab6f822affb24934f1	1	0	9	represented by merged PR 9
+feature/fix-live-simulator-watch-main	cd37031c68c51b1e92f5a975ee8c69a31c90e891	1	0	38	represented by merged PR 38
+feature/fix-signup-table-name	d9b621d53dbb7bec4279d92e2394977069f22d64	0	0	14	ancestor of main
+feature/food-database	8d942188bb4db77d41c589bcf883c875806c9e75	2	2		Both final file blobs match landed cf20cc5. The production food database evolved after incorporation.
+feature/founders-100-pricing-50-percent	0a82b5419acb8035c4c1d625e9206d718fd85b81	1	0	24	represented by merged PR 24
+feature/founders-50-off-pricing	a990104cbf45f3e13dd2f1a3dbefbdc44af3e8b2	1	0	20	represented by merged PR 20
+feature/fuelwell-app-orchestration	5d9414467ae265bb4929af5cd887474d35d3b8ac	0	0		ancestor of main
+feature/fullwidth-image-carousel	e59ac1ce8bf1cb676f3bcc822ba48160babcae10	0	0	12	ancestor of main
+feature/fw-design-system-v2	df7d47406325bab223012c1b46f711216ff17f34	0	0	107,106,104	ancestor of main
+feature/fw-design-system-v2-ios	16c7cf86e51b49b953e497c2679069493d98efd6	12	12	105	Open #105 targets the fast-upload branch. Its legacy native Dashboard/PhaseComponents/palette are separate from the maintained WKWebView runtime; web globals already carry the Lagoon & Coral system and the shell icon assets and release gate have evolved. Preserve proposal without reintroducing native target dependencies.
+feature/hero-cta-and-pro-benefits	d66a7b257eb63945ebf878f0562dbbbd2bef46c5	1	0	18	represented by merged PR 18
+feature/logo-recolor-47e7b0	444335fad71744f45c50f47a5543037916902318	1	0	19	represented by merged PR 19
+feature/moonchild-project-setup	1308cce342b64ee6330e5bbbe7880bbf93ef5f4d	1	0	32	represented by merged PR 32
+feature/navbar-font-and-shading	a37553379b02ad2d9b9a81e4ef41cbf561fae733	1	0	21	represented by merged PR 21
+feature/owner-dashboard	ae91fc5c6ac100ffe6036af3089348ab521f2682	1	0	7	represented by merged PR 7
+feature/phase-0-realignment	ee8ec39a76bad349e8b54f5b6e4926d2038106b8	26	1	27	PR #27 closed. PR #28 incorporated its design work; the only additional commit ee8ec39 directs developers to the closed Phase 0 draft. Original handoff preserved in the historical reference bundle.
+feature/phase-1-foundations	ac9d00ff59c4021cd9461396c8284687e5206865	35	1	30,28	PRs #28/#29 and closed duplicate #30. Raw diff of ac9d00f equals the 25-file diff of 4605966, shipped through #31.
+feature/phase-2-architecture	b035cf23881a1ab11bf312ce534016411d098bff	35	1	29	Stacked #29. Raw diff of b035cf2 equals the 25-file diff of 7dc4604, shipped through #31.
+feature/phase-2-architecture-main	7dc4604aec851fe23f65502e8ec362bf344f8350	1	0	31	represented by merged PR 31
+feature/phase-3-craft-complete	bd581436aeac49aa6abc2922b60dd69f3106093b	1	0	47	represented by merged PR 47
+feature/phase-3-durable-meals-core	b52000edd035f5494bb0c04ba066da7a5f193d4b	1	0	41	represented by merged PR 41
+feature/phase-3-grocery-list	6194da1bd55433b01f6d4f63671a6b053fe02818	1	0	46	represented by merged PR 46
+feature/phase-3-macro-foundation	3cc77010163a6c010c88c0de8a5034f172e6831b	1	0	35	represented by merged PR 35
+feature/phase-3-meal-history	20639f6ac878cfce33bf4ddd65c6faca34d649fc	1	0	44	represented by merged PR 44
+feature/phase-3-meal-photo-capture	0c331c1a717555158e23501a33763c6e3aa33a1d	1	0	40	represented by merged PR 40
+feature/phase-3-meals-nutrition-hub	92ccbfec7cf6a352c15e581dc56b495e39499fb6	1	0	42	represented by merged PR 42
+feature/phase-3-nutrition-feature	257e0721e1fc53147e4040948662d2517b70548d	1	0	36	represented by merged PR 36
+feature/phase-3-onboarding-foundation	a5fbe406144bab9233c0f5f105d4ccc269ab8449	1	0	34	represented by merged PR 34
+feature/phase-3-recipe-browser	1d7d724e1710df4d8f80083f4313336f2daaee47	1	0	45	represented by merged PR 45
+feature/phase-3-restaurant-guidance	ce885142e309aabcf7f5849c90f5c900f6cbeac1	1	0	43	represented by merged PR 43
+feature/phase-3-route-nutrition	82c7180bd115b6a334fea37128bd985e14d9446d	1	0	37	represented by merged PR 37
+feature/phase-4-brand-fonts	e9788b7801f1fed10c84cf29136159992edce504	1	0	54	represented by merged PR 54
+feature/phase-4-component-gallery-dynamic-type	7d134f631e053391a6db4853652b1ceed3f89002	1	0	50	represented by merged PR 50
+feature/phase-4-feature-state-coverage	2d073482aef331b8d4d57e1a3920aba675b06f3f	2	0	52	represented by merged PR 52
+feature/phase-4-gallery-snapshot-baselines	6ae7de9c269e002890c47f3b21414cdb3d05a426	2	0	51	represented by merged PR 51
+feature/phase-4-kill-switch-readiness	caea30653a253074fc45bdd4b28ebc1fba5b72e0	1	0	55	represented by merged PR 55
+feature/phase-4-performance-runbook	afef6b1cfb87a48c936429470a323d429243a98b	1	0	53	represented by merged PR 53
+feature/phase-4-quality-foundation	b30d2bd7a67ac4ae2a86ebf56cba96cd170cb6ab	1	0	48	represented by merged PR 48
+feature/phase-4-release-gate-checker	1f6dc270b3c804c9df0779a36e5e0cea44193054	1	0	58	represented by merged PR 58
+feature/phase-4-release-privacy-readiness	a5740d563eaf82112671ec45b3c75d22e1ed03ed	1	0	56	represented by merged PR 56
+feature/phase-4-staging-kill-switch-drill	9db84d758a80e375bea5a807cc3ef8b89d960b2e	1	0	57	represented by merged PR 57
+feature/phase-4-ui-accessibility-quality	3093e9362ff5bbe556485440e46eb95201e6f97b	1	0	49	represented by merged PR 49
+feature/phase-5-ship-foundations	32e45585be8cbb51dfcc9308cc27bc0deb94efc3	4	0	59	represented by merged PR 59
+feature/phase-6-operate-readiness	a302cde6f2b2bfcd481d3d1903fc603a4d650d71	1	0	60	represented by merged PR 60
+feature/phase-7-commerce-account-linkage	564b674ef18eaef7b31ddbc2b7a4c8effc459ca6	2	1	62	#62 landed. Final 564b674 has the exact four-file raw diff of 19939e2, separately landed via #63.
+feature/phase-7-founding-100-foundations	acccd35605e9c17d3dba1435621902dc74d273f3	1	0	61	represented by merged PR 61
+feature/phase-7-live-auth-session	16ea15cc3e715159eac73e04469f44157f9fc836	1	0	66	represented by merged PR 66
+feature/phase-7-live-commerce-rpc	fc3887fa9fc8a63e54e679b4a7b14f2a83fe0ccd	1	0	64	represented by merged PR 64
+feature/phase-7-server-validation-endpoint	981f32be46ab57aed97b09b82490b35a1eca8bad	1	0	65	represented by merged PR 65
+feature/pricing-redesign-fyxer-style	dbf59d9a5341703da83b1a5c8c338e2768fb3e2c	0	0		ancestor of main
+feature/signup-pricing-and-max-fixes	8b8135f1c9548558f015334b294476f92cd82d23	0	0		ancestor of main
+feature/testflight-bootstrap-api-key	d573892a22cb23eb73c9eb29bcbf4b328a3b263c	1	0	101	represented by merged PR 101
+feature/testflight-fast-upload	eedef0cf85148e92d9b2634b652c131d58be31a7	10	10		Ten pre-release experimental CI/signing/icon commits. Current chain includes c0ccac5 icons, ba7b540 Xcode/macOS 26, authenticated preflight, protected signing and reviewed-build promotion from the release branch. Retain latest tested shipping pipeline.
+feature/testflight-fastlane-path-fix	98f90e54f1eb2dc7ef9a12e980af3f37cca411e6	1	0	102	represented by merged PR 102
+feature/testflight-signing-bootstrap	bc2771593423383850d250796a00cd95fc5326f3	1	0	100	represented by merged PR 100
+feature/w1-coach-proxy-contract-hardening	23b85c17b60b0a152edde94875548509751f9e4c	1	0	95	represented by merged PR 95
+feature/w1-coach-proxy-foundation	e5a89514e566b06da7689621b5382a33a250245a	1	0	77	represented by merged PR 77
+feature/w1-coach-proxy-hardening	2dcbe1823578484607e94e665705c5c6e166ef94	1	0	88	represented by merged PR 88
+feature/w10-execution-cockpit-readiness	ba36936bb56a04b300a1547927618d95ab16984f	2	0	91	represented by merged PR 91
+feature/w2-migration-manifest-checks	89accb3bedf09fa8a3f5e9842838a98adf4755be	1	0	94	represented by merged PR 94
+feature/w2-schema-apply-foundation	743b39e8377b0420f3bb232e10ab329574c26caa	1	0	78	represented by merged PR 78
+feature/w2-sqlite-persistence-foundation	a1cd8d5e43b2bd34fd5439e6c3796921d6aa9b82	1	0	87	represented by merged PR 87
+feature/w2-staging-schema-evidence	aafdfc10b341cb719b21425ed0c2922cf31563eb	1	0	93	represented by merged PR 93
+feature/w3-live-dependency-toggle	70d0d1ecfbb65a62f4bbe60eea7edca972a3ca4e	1	0	79	represented by merged PR 79
+feature/w4-account-controls	fb09ae28fdea0609ca9d24ab5a1de43e15474191	1	0	98	represented by merged PR 98
+feature/w4-auth-onboarding-profile-foundation	dd7f7e6d519a4845ccf4e2d3ada9b9eb5e01c75a	2	0	80	represented by merged PR 80
+feature/w5-coach-brain-context	56c81d911c80d525f93f0e29f98b2c555ea574b3	1	0	97	represented by merged PR 97
+feature/w5-coach-brain-foundation	78c4068da48b0a1dfa7a247fa696887ceab68ad2	2	0	81	represented by merged PR 81
+feature/w6-closeout-readiness	82c1ecc39aefa9e43e49df3190e029c2d195ed99	2	0	85	represented by merged PR 85
+feature/w6-deep-destinations-and-affordances	d8b43eb2dbffdd8b0306e13ac7bda3ad3ba541f5	1	0	96	represented by merged PR 96
+feature/w6-feature-completeness	79fbfcfaa14524723033b82124a8b6a16b002ea8	3	1	82	PR #82 closed in favor of retargeted #83. The branch PR body explicitly records the need to retarget/rebase upon #81 landing; #83 delivered the dashboard/feature navigation and later #84/#85/#89/#96 extended it.
+feature/w6-feature-navigation-main	4bc11c06ed50e4f442e9ce67e9adffdb337622dc	1	1	83	#83 landed at a5024cb. Divergent 4bc11c0 implements its predecessor with 27 of 31 raw file changes identical. The four revised paths are the status/parity documents, menu view and UI test.
+feature/w6-menu-help-hierarchy	2df62d1f83b2e69b1ea49df580e17241ee6d5732	1	0	84	represented by merged PR 84
+feature/w6-progress-activity-detail-foundation	d641e7a0cb7f898b37777d420e1a11456bbf4142	1	0	89	represented by merged PR 89
+feature/w7-ci-coverage-readiness	4795a8db5853ec53377f8b791b79a93caa533ede	1	0	90	represented by merged PR 90
+feature/w7-release-readiness-hardening	6f7fcbe14c52e9ee01f0564c5c45a6e4b7c2911e	1	0	86	represented by merged PR 86
+feature/w9-release-evidence-readiness	31998abc51c28cbaeb6013a4f1985b1c27ffb010	1	0	92	represented by merged PR 92
+feature/w9-testflight-ci	5c185569ef4841b8d78c69e02050585d4533f73e	1	0	99	represented by merged PR 99
+feature/website	4ca58b1cb25cdf216818596351bcd222cf5bf40c	0	0		ancestor of main
+fix-logo-alignment	8b4757a6542b84909270d8a2777b97ccf3fe8a0d	1	0	73	represented by merged PR 73
+fix-logo-bg-v2	f0831f8b164aa6ce59c0e601cc8fc8e916c4f781	1	0	71	represented by merged PR 71
+fix-logo-rename	b1aa4b4737dd5152c8bd075532abd3e96802b70f	2	0	72	represented by merged PR 72
+fix-logo-size-bg	172999c1c41b7ff0759e858d9f97231e5cd6bdde	1	0	69	represented by merged PR 69
+fix-logo-transparent-bg	a2cf3a03f761194d819959205d3c07ef9a9bb991	1	0	70	represented by merged PR 70
+fix/phase-7-review-followup	19939e27a1177d2cdd9fdfed5c94a6a52a520f33	1	0	63	represented by merged PR 63
+increase-logo-size	73ef245aa199fb760d0e0ae68be4fec32c52f8b9	1	0	68	represented by merged PR 68
+main	edb3707908d17f974271fb3317b9817e5bdd9440	0	0		ancestor of main
+max/remove-founding-spots-button	9f559a2ea2206992686f610ac83bc2b6515b2acf	1	0	26	represented by merged PR 26
+maxfuelwell-patch-1	858bd3cf7a3156caf754b42abfab83d13994c418	4	4		Unreviewed intermediate logo binary and a UUID-named upload. Later reviewed logo PRs #67–#73 and restored #110/#111 own the public logo; release includes its canonical app icon and regression test.
+maxis-website	4cb04c5745b7894032669dd9335ead910ac6c8d7	0	0		ancestor of main
+release/fuelwell-appstore-20260809	e5ffaeac022528f0f799c4b2cd7c92d07efccd5f	54	54		All 54 original commits retained by true merge d3e9266 of e5ffaea into edb3707. Each commit is listed separately in release-commits.tsv.
+surf/ios-responsive-ux-recovery	2f41c6e9a187f1571b89f27354e5f23b250a0b76	0	0		ancestor of main
+sync/vercel-live-ios-base-20260705-164438	3696b053c5be42eb1f752f300d2a03b26c9cdd96	0	0		ancestor of main
+update-launch-date	e25946886f29922386e9975000637cef3c88a832	1	0	109	represented by merged PR 109
+update-nav-logo	498dba78b56e9abf6e3882410c639e2c74c7dfa6	1	0	67	represented by merged PR 67
