@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CoachDaySnapshot, CoachMutation, SavedCoachUndo } from "./types";
 import { createCoachServiceClient } from "./service-client";
+import { CoachConfirmationOutcome } from "./action-failure";
 
 export async function readCoachActionRevision(db: SupabaseClient, userId: string): Promise<string> {
   const { data, error } = await db.from("coach_action_revisions")
@@ -21,10 +22,19 @@ export type VerifiedCoachAction = {
 };
 
 export async function checkCoachConfirmationUnused(action: VerifiedCoachAction) {
-  const { data, error } = await createCoachServiceClient().from("coach_confirmation_uses")
-    .select("nonce_hash").eq("user_id", action.userId).eq("nonce_hash", action.nonceHash).maybeSingle();
+  const db = createCoachServiceClient();
+  const { data, error } = await db.from("coach_confirmation_uses")
+    .select("consumed_at").eq("user_id", action.userId).eq("nonce_hash", action.nonceHash).maybeSingle();
   if (error) throw new Error("Unable to check this action.");
-  if (data) throw new Error("That confirmation was already used.");
+  if (!data) return;
+  // commit_coach_confirmation writes the use and its audit row in one transaction, so both
+  // carry that transaction's timestamp. Anything other than exactly one match stays unknown.
+  const { data: rows } = await db.from("coach_audit").select("result_summary")
+    .eq("user_id", action.userId).eq("tool", action.toolName).eq("ts", data.consumed_at)
+    .in("result_summary", ["mutation-saved", "cancelled-confirmation"]).limit(2);
+  const firstUse = rows?.length !== 1 ? undefined
+    : rows[0].result_summary === "mutation-saved" ? "saved" as const : "cancelled" as const;
+  throw new CoachConfirmationOutcome("used", "That confirmation was already used.", firstUse);
 }
 
 export async function readCoachUndo(userId: string, conversationId: string, revision: string): Promise<SavedCoachUndo | null> {
@@ -79,7 +89,11 @@ export async function commitCoachConfirmation(
     p_mutation: mutation ? confirmationChange(action, mutation, before, receipt) : null,
     p_context: mutation ? snapshot.goalContext ?? null : null,
   }).setHeader("x-fuelwell-correlation-id", action.correlationId);
-  if (error) throw new Error("Could not commit this change. Refresh Coach and check the saved data.");
-  if (data === "used") throw new Error("That confirmation was already used.");
-  if (data !== (mutation ? "saved" : "cancelled")) throw new Error("The action changed or expired. Request a fresh card.");
+  if (error) {
+    throw Object.assign(new Error("Could not commit this change. Refresh Coach and check the saved data."), { code: error.code });
+  }
+  if (data === "used") throw new CoachConfirmationOutcome("used", "That confirmation was already used.");
+  if (data !== (mutation ? "saved" : "cancelled")) {
+    throw new CoachConfirmationOutcome("stale", "The action changed or expired. Request a fresh card.");
+  }
 }

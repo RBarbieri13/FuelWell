@@ -48,13 +48,21 @@ import type {
   CoachTurnMessage,
   CoachTurnRequest,
   ToolContext,
+  ToolRunResult,
 } from "@/lib/coach/types";
 import { applySnapshotMutation } from "@/lib/coach/apply-mutation";
 import { parseDirectMealLog } from "@/lib/coach/direct-meal-log";
 import { parseDirectWorkoutLog } from "@/lib/coach/direct-workout-log";
 import { enforceVoice, redactPii } from "@/lib/coach/voice-filter";
 import { writeAudit } from "@/lib/coach/audit";
-import { logCoachActionFailure, logCoachReplayAuditFailure } from "@/lib/coach/action-failure";
+import {
+  CoachConfirmationOutcome, confirmationFirstUse, confirmationOutcome, logCoachActionFailure, logCoachAuditFailure,
+  logCoachReplayAuditFailure,
+} from "@/lib/coach/action-failure";
+import {
+  PHOTO_REVIEW, photoReviewCardInput, photoReviewPrompt, photoReviewRequestKey, photoReviewTarget,
+} from "@/lib/coach/photo-review";
+import type { MealRecord } from "@/lib/fuelwell-data";
 import { actionId } from "@/lib/coach/action-id";
 import { normalizeGroceryInput } from "@/lib/grocery-normalization";
 import {
@@ -224,6 +232,39 @@ function summarizeConfirmedTool(toolName: string, modelResult: unknown, input: u
       return "Done. I updated FuelWell with that action.";
   }
 }
+
+/**
+ * What a signed-in page needs to show a change that an earlier request already saved.
+ * Meals, workouts and the grocery list are reloaded by kind, so the ids name no row.
+ */
+function savedChangeReload(toolName: string, saved: CoachDaySnapshot): CoachMutation[] {
+  const meals: CoachMutation = { kind: "remove_meal", mealId: "already-saved" };
+  const workouts: CoachMutation = { kind: "remove_workout", workoutId: "already-saved" };
+  const grocery: CoachMutation = { kind: "set_grocery", items: saved.grocery };
+  switch (toolName) {
+    case "delete_meal":
+    case "edit_meal":
+      return [meals];
+    case "delete_workout":
+      return [workouts];
+    case "clear_grocery_list":
+      return [grocery];
+    case "update_preferences":
+      return [{ kind: "set_preferences", patch: saved.preferences }];
+    case "update_goal_plan":
+      return saved.goalPlan ? [{ kind: "set_goal_plan", plan: saved.goalPlan }] : [];
+    case "undo_last_action":
+      return [meals, workouts, grocery];
+    default:
+      return [];
+  }
+}
+
+/** A tool result as the route sees it: saved, found already saved, or held for a photo review. */
+type ToolOutcome = ToolRunResult & { photoReview?: "card" | "blocked"; replayed?: boolean };
+
+/** A verified tap on a photo review card. matches says whether a meal is the one on the card. */
+type PhotoReviewTap = { nonceHash: string; matches: (meal: MealRecord, date: string) => boolean };
 
 const attachmentSchema = z.object({
   id: z.string().regex(/^[a-z0-9_-]{1,128}$/i),
@@ -419,6 +460,7 @@ export async function POST(request: Request) {
   const day = calendarDate(new Date(), timeZone);
   let snapshot: CoachDaySnapshot;
   let actionRevision: string | null = null;
+  let previousTurnHadImage = false;
   if (user) {
     if (!conversationId) return Response.json({ error: "Coach history is unavailable." }, { status: 503 });
     try {
@@ -430,6 +472,7 @@ export async function POST(request: Request) {
         loadRecentMessages(storageClient, userId, { conversationId, limit: 20 }),
       ]);
       snapshot = currentDay;
+      previousTurnHadImage = history.messages.findLast((message) => message.role === "user")?.image === true;
       body.messages = [...history.messages.map(({ role, content }) => ({ role, content })), submission];
     } catch {
       return Response.json({ error: "Could not load your Coach context. Please try again." }, { status: 503 });
@@ -443,6 +486,16 @@ export async function POST(request: Request) {
     if (!preview.success) return Response.json({ error: "Invalid preview day." }, { status: 400 });
     snapshot = preview.data;
   }
+  // A meal logged on a turn that came with an image, or on the turn right after one, takes
+  // its foods, portions or numbers from that image. Only a turn that itself carries an
+  // image is saved with the fact, so it reaches the next turn and no further.
+  const imageDerived = previousTurnHadImage
+    || body.messages.some((message) => message.attachments?.some((item) => item.kind === "image"));
+  const userRow = {
+    role: "user" as const,
+    content: submission.content,
+    ...(submission.attachments?.some((item) => item.kind === "image") ? { image: true } : {}),
+  };
   const lastUserText = body.messages
     .slice()
     .reverse()
@@ -504,11 +557,12 @@ export async function POST(request: Request) {
             incident,
             user
               ? async (safeIncident) => {
+                  // The row is filed under the action's trace and keeps the attempt that failed.
                   await insertSupabaseAudit(storageClient, {
                     userId,
-                    correlationId,
+                    correlationId: traceId,
                     tool: "provider_incident",
-                    args: safeIncident,
+                    args: { ...safeIncident, attemptId: correlationId },
                     resultSummary: `provider_error:${safeIncident.failureClass}`,
                   });
                 }
@@ -519,11 +573,8 @@ export async function POST(request: Request) {
         assistantText = buildProviderFallbackReply(lastUserText, snapshot);
         emit({ type: "text_delta", text: assistantText });
         if (user && conversationId) {
-          const lastUser = body.messages[body.messages.length - 1];
           await saveMessages(storageClient, conversationId, [
-            ...(lastUser?.role === "user"
-              ? [{ role: "user" as const, content: lastUser.content }]
-              : []),
+            userRow,
             {
               role: "assistant" as const,
               content: assistantText,
@@ -547,9 +598,11 @@ export async function POST(request: Request) {
         });
       };
 
-      const audit = async (tool: string, args: unknown, resultSummary: string) => {
+      const audit = async (tool: string, args: unknown, resultSummary: string, replayOf?: string) => {
         if (user) {
-          await insertSupabaseAudit(storageClient, { userId, tool, args, resultSummary, correlationId: traceId });
+          await insertSupabaseAudit(storageClient, {
+            userId, tool, args, resultSummary, correlationId: traceId, ...(replayOf ? { replayOf } : {}),
+          });
         } else {
           await writeAudit({ userId, tool, args, resultSummary, isPreview });
         }
@@ -560,23 +613,48 @@ export async function POST(request: Request) {
         userId,
         isPreview,
         // Facts about this request for tools that must not take the model's word:
-        // any image the model was shown, and only the text the user typed now.
-        turn: {
-          hasImage: body.messages.some((message) => message.attachments?.some((item) => item.kind === "image")),
-          userText: submission.content,
-        },
+        // an image on this turn or the one before it, and only the text the user typed now.
+        turn: { hasImage: imageDerived, userText: submission.content },
         applyMutation: (m: CoachMutation) => applySnapshotMutation(snapshot, m),
         newArtifactId: () => `art-${Date.now().toString(36)}-${++artifactCounter}`,
       };
 
       const failCommit = (tool: string, error: unknown): never => {
-        logCoachActionFailure({ traceId, attemptId: correlationId, tool, error });
+        if (!confirmationOutcome(error)) logCoachActionFailure({ traceId, attemptId: correlationId, tool, error });
         throw error;
       };
 
-      const executeTool = async (def: CoachToolDef, input: unknown, source: string, approval?: VerifiedCoachAction) => {
+      // One review card a turn: the page holds a single card per reply.
+      let photoReviewShown = false;
+      const holdForPhotoReview = async (def: CoachToolDef, input: unknown, meal: MealRecord, date: string): Promise<ToolOutcome> => {
+        const notSaved = (reason: string): ToolOutcome => ({
+          persisted: false, photoReview: "blocked", modelResult: { saved: false, error: reason },
+        });
+        if (!user || !conversationId) return notSaved(PHOTO_REVIEW.signIn);
+        if (photoReviewShown) return notSaved(PHOTO_REVIEW.oneAtATime);
+        const cardInput = photoReviewCardInput(def.name, input);
+        const token = issueCoachConfirmationToken({
+          sessionId: await verifiedConfirmationSession(),
+          userId, conversationId, toolName: def.name, input: cardInput,
+          target: photoReviewTarget(date, meal),
+        });
+        if (!token) return notSaved(PHOTO_REVIEW.unavailable);
+        photoReviewShown = true;
+        emit({ type: "confirm_required", toolName: def.name, input: cardInput, prompt: photoReviewPrompt(meal), token });
+        return { persisted: false, photoReview: "card", modelResult: { saved: false, paused: PHOTO_REVIEW.paused } };
+      };
+
+      const executeTool = async (
+        def: CoachToolDef, input: unknown, source: string, approval?: VerifiedCoachAction, review?: PhotoReviewTap,
+      ): Promise<ToolOutcome> => {
+        // The save a review card makes is keyed by the card, so a second tap or a retry
+        // finds the first save's receipt whatever request it arrives on.
         const tx = user && conversationId && !approval
-          ? toolTransaction(userId, conversationId, turnKey, ++toolOrdinal, def.name, input) : null;
+          ? review
+            ? toolTransaction(userId, conversationId, photoReviewRequestKey(review.nonceHash), 0, def.name, input)
+            : toolTransaction(userId, conversationId, turnKey, ++toolOrdinal, def.name, input)
+          : null;
+        if (review && !tx) throw new Error("This card cannot be saved.");
         const prior = tx ? await loadToolReceipt(tx) : null;
         const revision = tx && !prior ? await readCoachActionRevision(storageClient, userId) : null;
         const before = tx ? await loadCoachDaySnapshot(storageClient, userId, day, timeZone) : snapshot;
@@ -584,6 +662,8 @@ export async function POST(request: Request) {
         const savedEffects: Array<() => void> = [];
         const context: ToolContext = {
           ...toolCtx, snapshot: working, onSave: (publish) => savedEffects.push(publish),
+          // A review card exists only for a meal that came from an image.
+          ...(review ? { turn: { hasImage: true, userText: submission.content } } : {}),
           applyMutation: (mutation) => applySnapshotMutation(working, mutation),
           workoutDraft: tx?.workout && !prior ? await loadWorkoutDraft(tx) : toolCtx.workoutDraft,
         };
@@ -591,6 +671,17 @@ export async function POST(request: Request) {
         const draft = structuredClone(before);
         let mutations = result.mutations ?? [];
         if (approval && mutations.length !== 1) throw new Error("Changed action target.");
+        if (!prior && !approval) {
+          const added = mutations.find((mutation) => mutation.kind === "add_meal");
+          if (review) {
+            // What is saved is exactly what the card showed, or nothing.
+            if (!added || mutations.length !== 1 || !review.matches(added.meal, before.date)) {
+              throw new CoachConfirmationOutcome("stale", "The action changed or expired. Request a fresh card.");
+            }
+          } else if (imageDerived && added) {
+            return holdForPhotoReview(def, input, added.meal, before.date);
+          }
+        }
         if (!prior) {
           for (const mutation of mutations) applySnapshotMutation(draft, mutation);
           if (approval) {
@@ -600,7 +691,12 @@ export async function POST(request: Request) {
               failCommit(def.name, error);
             }
           } else if (tx && revision && (mutations.length || (tx.workout && !asRecord(result.modelResult).error))) {
-            await audit(def.name, { source }, "mutation-requested");
+            try {
+              await audit(def.name, { source }, "mutation-requested");
+            } catch (error) {
+              logCoachAuditFailure({ traceId, attemptId: correlationId, tool: def.name, error });
+              throw error;
+            }
             try {
               result = await commitCoachTool(tx, revision, timeZone, traceId, result, context, mutations.length ? draft.goalContext : undefined);
             } catch (error) {
@@ -620,7 +716,7 @@ export async function POST(request: Request) {
           // The first attempt already saved this action. A missing trace row is
           // logged, never reported to the user as a failed action.
           try {
-            await audit(def.name, { source }, "receipt-replayed");
+            await audit(def.name, { source }, "receipt-replayed", tx?.request);
           } catch (error) {
             logCoachReplayAuditFailure({ traceId, attemptId: correlationId, tool: def.name, error });
           }
@@ -633,7 +729,31 @@ export async function POST(request: Request) {
           emit({ type: "artifact", artifact: result.artifact, toolName: def.name });
         }
         if (mutations.length) emit({ type: "mutation", mutations });
-        return result;
+        return prior ? { ...result, replayed: true } : result;
+      };
+
+      // A card that was already used is answered with what its first use did, and leaves a
+      // trace row. Nothing is applied here.
+      const answerUsedCard = async (toolName: string, card: VerifiedCoachAction, error: unknown, lostRace: boolean) => {
+        let firstUse = confirmationFirstUse(error);
+        if (!firstUse && lostRace) {
+          // Another request for this card committed between the check and this commit.
+          try { await checkCoachConfirmationUnused(card); } catch (again) { firstUse = confirmationFirstUse(again); }
+        }
+        try {
+          await audit(toolName, { first_use: firstUse ?? "unknown" }, "confirmation-replayed",
+            actionId(userId, "coach-confirmation", card.nonceHash));
+        } catch (failure) {
+          logCoachReplayAuditFailure({ traceId, attemptId: correlationId, tool: toolName, error: failure });
+        }
+        if (firstUse === "saved") {
+          const reload = savedChangeReload(toolName, snapshot);
+          if (reload.length) emit({ type: "mutation", mutations: reload });
+          return "That change was already applied, so nothing was changed again.";
+        }
+        return firstUse === "cancelled"
+          ? "That confirmation was already used: the card was cancelled, so nothing was changed. Ask again for a fresh card."
+          : "That confirmation was already used. Nothing was changed again.";
       };
 
       const proposeAction = async (def: CoachToolDef, input: unknown) => {
@@ -643,16 +763,18 @@ export async function POST(request: Request) {
         const revision = await readCoachActionRevision(storageClient, userId);
         const current = await loadCoachDaySnapshot(storageClient, userId, day, timeZone);
         const savedUndo = def.name === "undo_last_action" ? await readCoachUndo(userId, conversationId, revision) : null;
-        const target = def.confirmationTarget?.(input, { ...toolCtx, snapshot: current, savedUndo });
+        const proposal = { ...toolCtx, snapshot: current, savedUndo };
+        const cardInput = def.confirmationInput ? def.schema.parse(def.confirmationInput(input, proposal)) : input;
+        const target = def.confirmationTarget?.(cardInput, proposal);
         if (!target) return false;
         if ("refusal" in target) return target.refusal;
         const token = issueCoachConfirmationToken({
           sessionId: await verifiedConfirmationSession(),
-          userId, conversationId, toolName: def.name, input,
+          userId, conversationId, toolName: def.name, input: cardInput,
           target: { date: current.date, state: target.state, revision },
         });
         if (!token) return false;
-        emit({ type: "confirm_required", toolName: def.name, input, prompt: target.label, token });
+        emit({ type: "confirm_required", toolName: def.name, input: cardInput, prompt: target.label, token });
         return true;
       };
 
@@ -667,8 +789,9 @@ export async function POST(request: Request) {
 	          const def = getTool(directLog.tool);
 	          if (!def) throw new Error("Direct logging tool is unavailable.");
 	          const input = def.schema.parse(directLog.input);
-	          await executeTool(def, input, directAudit);
-	          assistantText = directLog.reply;
+	          const outcome = await executeTool(def, input, directAudit);
+	          assistantText = outcome.photoReview === "card" ? PHOTO_REVIEW.replyCard
+	            : outcome.photoReview ? String(asRecord(outcome.modelResult).error) : directLog.reply;
 	          emit({ type: "text_delta", text: assistantText });
 	          if (user) {
 	            coachKnowledge = mergeCoachKnowledge(
@@ -678,7 +801,7 @@ export async function POST(request: Request) {
 	            await persistCoachKnowledge(coachKnowledge);
 	            if (conversationId) {
 	              await saveMessages(storageClient, conversationId, [
-	                { role: "user" as const, content: lastUserText },
+	                userRow,
 	                {
 	                  role: "assistant" as const,
 	                  content: assistantText,
@@ -710,6 +833,10 @@ export async function POST(request: Request) {
             assistantText = "I couldn't find that action in FuelWell.";
             emit({ type: "text_delta", text: assistantText });
           } else {
+            // The card this request presents, once its signature, owner and session are verified.
+            let presented: VerifiedCoachAction | undefined;
+            let unusedWhenChecked = false;
+            let review: PhotoReviewTap | undefined;
             try {
               const input = def.schema.parse(body.confirmedTool.input);
               let approval: VerifiedCoachAction | undefined;
@@ -730,46 +857,109 @@ export async function POST(request: Request) {
                 if (def.name === "undo_last_action" && conversationId && actionRevision) {
                   toolCtx.savedUndo = await readCoachUndo(userId, conversationId, actionRevision);
                 }
-                const found = def.confirmationTarget?.(input, toolCtx);
-                const target = found && "state" in found ? found : null;
                 const cancel = body.confirmedTool.mode === "cancel";
-                const confirmation = verifyCoachConfirmationToken({
+                const card = {
                   sessionId: await verifiedConfirmationSession(),
                   token: body.confirmedTool.token,
                   userId, conversationId, toolName: def.name, input,
-                  target: { date: snapshot.date, state: target?.state, revision: actionRevision },
-                  cancel,
-                });
-                if (!confirmation.ok || (!cancel && !target)) {
+                };
+                const rejectCard = async (reason: string) => {
                   assistantText = "I couldn't verify that confirmation. Ask me to do it again for a fresh card.";
                   emit({ type: "text_delta", text: assistantText });
-                  await audit(def.name, { reason: confirmation.ok ? "missing_target" : confirmation.reason }, "rejected-confirmed-tool");
-                  throw new Error("confirmation rejected");
-                }
+                  await audit(def.name, { reason }, "rejected-confirmed-tool");
+                  return new Error("confirmation rejected");
+                };
+                // Everything but the saved state is checked first. Once a card has been
+                // applied the state it was issued for is gone, so a retry of that card
+                // could never be recognised after the state comparison.
+                const held = verifyCoachConfirmationToken({ ...card, target: null, cancel: true });
+                if (!held.ok) throw await rejectCard(held.reason);
                 if (!conversationId || !actionRevision) throw new Error("Action context unavailable.");
                 approval = {
-                  userId, conversationId, correlationId: traceId, toolName: def.name, nonceHash: hashCoachConfirmationNonce(confirmation.nonce),
-                  expiresAt: confirmation.expiresAt, day: snapshot.date, revision: actionRevision,
+                  userId, conversationId, correlationId: traceId, toolName: def.name, nonceHash: hashCoachConfirmationNonce(held.nonce),
+                  expiresAt: held.expiresAt, day: snapshot.date, revision: actionRevision,
                 };
+                presented = approval;
                 await checkCoachConfirmationUnused(approval);
+                unusedWhenChecked = true;
+                if (!cancel) {
+                  const found = def.confirmationTarget?.(input, toolCtx);
+                  const target = found && "state" in found ? found : null;
+                  const confirmation = verifyCoachConfirmationToken({
+                    ...card, target: { date: snapshot.date, state: target?.state, revision: actionRevision },
+                  });
+                  if (!confirmation.ok || !target) throw await rejectCard(confirmation.ok ? "missing_target" : confirmation.reason);
+                }
                 if (cancel) {
-                  await commitCoachConfirmation(approval, null, snapshot, snapshot);
+                  try {
+                    await commitCoachConfirmation(approval, null, snapshot, snapshot);
+                  } catch (error) {
+                    failCommit(def.name, error);
+                  }
                   emit({ type: "text_delta", text: "Cancelled. Your saved data is unchanged." });
                   emit({ type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "deterministic-tool-action" }, conversationId: conversationId ?? undefined });
                   return;
                 }
-              } else if (body.confirmedTool.mode === "cancel") {
-                throw new Error("This action does not have a pending confirmation.");
+              } else if (body.confirmedTool.token || body.confirmedTool.mode === "cancel") {
+                // The only card a tool that saves directly ever shows is a photo review card.
+                const cancel = body.confirmedTool.mode === "cancel";
+                const card = {
+                  sessionId: await verifiedConfirmationSession(),
+                  token: body.confirmedTool.token,
+                  userId, conversationId, toolName: def.name, input,
+                };
+                const held = verifyCoachConfirmationToken({ ...card, target: null, cancel: true });
+                if (!held.ok || !user || !conversationId || !actionRevision) {
+                  assistantText = "I couldn't verify that confirmation. Ask me to do it again for a fresh card.";
+                  emit({ type: "text_delta", text: assistantText });
+                  await audit(def.name, { reason: held.ok ? "missing_context" : held.reason }, "rejected-confirmed-tool");
+                  throw new Error("confirmation rejected");
+                }
+                const nonceHash = hashCoachConfirmationNonce(held.nonce);
+                presented = {
+                  userId, conversationId, correlationId: traceId, toolName: def.name, nonceHash,
+                  expiresAt: held.expiresAt, day: snapshot.date, revision: actionRevision,
+                };
+                // A cancelled card is used up. A saved one is not: its save is found by receipt.
+                await checkCoachConfirmationUnused(presented);
+                unusedWhenChecked = true;
+                if (cancel) {
+                  const saveOfCard = toolTransaction(userId, conversationId, photoReviewRequestKey(nonceHash), 0, def.name, input);
+                  if (saveOfCard && await loadToolReceipt(saveOfCard)) {
+                    assistantText = PHOTO_REVIEW.cancelAfterSave;
+                  } else {
+                    try {
+                      await commitCoachConfirmation(presented, null, snapshot, snapshot);
+                    } catch (error) {
+                      failCommit(def.name, error);
+                    }
+                    assistantText = PHOTO_REVIEW.cancelled;
+                  }
+                  emit({ type: "text_delta", text: assistantText });
+                  emit({ type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "deterministic-tool-action" }, conversationId: conversationId ?? undefined });
+                  return;
+                }
+                review = {
+                  nonceHash,
+                  matches: (meal, date) => verifyCoachConfirmationToken({ ...card, target: photoReviewTarget(date, meal) }).ok,
+                };
               }
-              const result = await executeTool(def, input, "confirmed-tool", approval);
-              assistantText = asRecord(result.modelResult).error
-                ? "I couldn't apply that action to your current data."
-                : summarizeConfirmedTool(def.name, result.modelResult, input);
+              const result = await executeTool(def, input, "confirmed-tool", approval, review);
+              if (result.photoReview) {
+                assistantText = result.photoReview === "card" ? PHOTO_REVIEW.replyCard : String(asRecord(result.modelResult).error);
+              } else if (asRecord(result.modelResult).error) {
+                assistantText = "I couldn't apply that action to your current data.";
+              } else if (review) {
+                assistantText = result.replayed ? PHOTO_REVIEW.alreadySaved : PHOTO_REVIEW.saved;
+              } else {
+                assistantText = summarizeConfirmedTool(def.name, result.modelResult, input);
+              }
               emit({ type: "text_delta", text: assistantText });
             } catch (error) {
               if (assistantText.length === 0) {
-                assistantText = error instanceof Error && error.message === "That confirmation was already used."
-                  ? error.message
+                assistantText = presented && confirmationOutcome(error) === "used"
+                  ? await answerUsedCard(def.name, presented, error, unusedWhenChecked)
+                  : review && confirmationOutcome(error) === "stale" ? PHOTO_REVIEW.stale
                   : "I couldn't apply that action. Refresh your data and try again.";
                 emit({ type: "text_delta", text: assistantText });
               }
@@ -783,11 +973,8 @@ export async function POST(request: Request) {
             );
             await persistCoachKnowledge(coachKnowledge);
             if (conversationId) {
-              const lastUser = body.messages[body.messages.length - 1];
               await saveMessages(storageClient, conversationId, [
-                ...(lastUser?.role === "user"
-                  ? [{ role: "user" as const, content: lastUser.content }]
-                  : []),
+                userRow,
                 {
                   role: "assistant" as const,
                   content: assistantText,
@@ -953,7 +1140,18 @@ export async function POST(request: Request) {
                 });
                 continue;
               }
-              const proposed = await proposeAction(def, parsedInput);
+              let proposed: Awaited<ReturnType<typeof proposeAction>>;
+              try {
+                proposed = await proposeAction(def, parsedInput);
+              } catch {
+                // What was thrown may hold database or validation text, so the model gets a fixed sentence.
+                toolResults.push({
+                  type: "tool_result", tool_use_id: tu.id,
+                  content: "This action could not be prepared, so nothing was changed. Tell the user it did not go through and that they can ask again.",
+                  is_error: true,
+                });
+                continue;
+              }
               if (proposed !== true) {
                 toolResults.push({
                   type: "tool_result", tool_use_id: tu.id,
@@ -977,6 +1175,7 @@ export async function POST(request: Request) {
                 type: "tool_result",
                 tool_use_id: tu.id,
                 content: JSON.stringify(result.modelResult),
+                ...(result.photoReview === "blocked" ? { is_error: true } : {}),
               });
             } catch (err) {
               toolResults.push({
@@ -999,11 +1198,8 @@ export async function POST(request: Request) {
           );
           await persistCoachKnowledge(coachKnowledge);
           if (conversationId) {
-            const lastUser = body.messages[body.messages.length - 1];
             await saveMessages(storageClient, conversationId, [
-              ...(lastUser?.role === "user"
-                ? [{ role: "user" as const, content: lastUser.content }]
-                : []),
+              userRow,
               {
                 role: "assistant" as const,
                 content: assistantText,

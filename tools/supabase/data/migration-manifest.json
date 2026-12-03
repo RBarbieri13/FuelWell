@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-03T20:54:10.430Z",
+  "generatedAt": "2026-12-03T21:09:43.805Z",
   "source": "supabase/migrations",
-  "migrationCount": 42,
+  "migrationCount": 43,
   "duplicateVersions": [],
   "migrations": [
     {
@@ -590,6 +590,19 @@
       "bytes": 3914,
       "hasTrackingInsert": false,
       "hasIdempotencySignals": false,
+      "riskNotes": [
+        "security definer function"
+      ]
+    },
+    {
+      "order": 43,
+      "file": "20261203120000_coach_incident_trace_and_edited_meal_source.sql",
+      "version": "20261203120000",
+      "name": "coach_incident_trace_and_edited_meal_source",
+      "sha256": "3d916ad85440e8ec5671c487b4f27c8848f50a9f7c2def059c6e53cdc8eff04c",
+      "bytes": 4567,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": true,
       "riskNotes": [
         "security definer function"
       ]

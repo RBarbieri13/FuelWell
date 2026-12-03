@@ -13,8 +13,11 @@ import {
 import { buildMealGoalImpact } from "@/lib/goal-context";
 import {
   describeMealMacroSource,
+  describeStoredMacroSource,
   resolveCustomMealMacroSource,
+  resolveEditedMealMacroSource,
   type MealMacroSource,
+  type StatedMacros,
 } from "../meal-macro-source";
 import {
   FOOD_DATABASE,
@@ -73,13 +76,15 @@ function remainingAfter(
   };
 }
 
-function mealLoggedResult(
+export function mealLoggedResult(
   ctx: Pick<ToolContext, "snapshot" | "newArtifactId">,
   meal: MealRecord,
   opts?: {
     updated?: boolean;
     remainingOverride?: { calories: number; protein: number };
     macroSource?: MealMacroSource;
+    /** For a change that keeps the stored numbers: the label of the stored source. */
+    storedSource?: ReturnType<typeof describeStoredMacroSource>;
     totalsAfter?: { calories: number; protein: number; carbs: number; fat: number };
   },
 ) {
@@ -93,7 +98,7 @@ function mealLoggedResult(
       carbs: ctx.snapshot.totals.carbs + macros.carbs,
       fat: ctx.snapshot.totals.fat + macros.fat,
     };
-  const label = describeMealMacroSource(opts?.macroSource ?? "database");
+  const label = opts?.storedSource ?? describeMealMacroSource(opts?.macroSource ?? "database");
   const impact = buildMealGoalImpact({
     totalsAfter,
     targets: {
@@ -125,6 +130,71 @@ function mealLoggedResult(
       ...(opts?.updated ? { updated: true } : {}),
     },
   };
+}
+
+const editedMacroSources = ["user_stated", "description_estimate", "photo_estimate"] as const;
+type EditedMacroSource = (typeof editedMacroSources)[number];
+
+const editMealSchema = z.object({
+  meal_id: z
+    .string()
+    .describe(
+      "The logged meal to edit: its id (from get_todays_plate), its name (e.g. 'chicken rice bowl'), or 'last' for the most recently logged meal.",
+    ),
+  patch: z
+    .object({
+      name: z.string().optional().describe("New meal name."),
+      meal_slot: mealSlot.optional(),
+      kcal: z.number().min(0).max(5000).optional().describe("Corrected total calories (0-5000)."),
+      protein: z.number().min(0).max(500).optional().describe("Corrected protein in grams (0-500)."),
+      carbs: z.number().min(0).max(500).optional().describe("Corrected carbs in grams (0-500)."),
+      fat: z.number().min(0).max(500).optional().describe("Corrected fat in grams (0-500)."),
+    })
+    .describe("Fields to change; omit anything that stays the same."),
+  macros_source: z.enum(editedMacroSources).optional()
+    .describe("Filled in by FuelWell when it prepares the confirmation. Leave it out."),
+});
+
+/**
+ * One reading of a meal edit for the confirm card, the signed card input and the save,
+ * so the label on the card is the label of what gets stored.
+ */
+function editedMeal(input: z.infer<typeof editMealSchema>, ctx: Pick<ToolContext, "snapshot" | "turn">) {
+  const original = resolveLoggedMeal(ctx.snapshot.meals, input.meal_id);
+  if (!original) return null;
+  // The corrected numbers go on the first item, so that item's values and source decide.
+  const first = original.items[0];
+  const p = input.patch;
+  const changed: StatedMacros = first ? {
+    ...(p.kcal !== undefined && p.kcal !== first.calories ? { kcal: p.kcal } : {}),
+    ...(p.protein !== undefined && p.protein !== first.protein ? { protein: p.protein } : {}),
+    ...(p.carbs !== undefined && p.carbs !== first.carbs ? { carbs: p.carbs } : {}),
+    ...(p.fat !== undefined && p.fat !== first.fat ? { fat: p.fat } : {}),
+  } : {};
+  const macrosChange = Object.keys(changed).length > 0;
+  const label = macrosChange
+    ? describeMealMacroSource(input.macros_source ?? resolveEditedMealMacroSource({ changed, turn: ctx.turn }))
+    : describeStoredMacroSource(first?.nutritionSource);
+  const items = original.items.map((item, i) =>
+    i === 0
+      ? {
+          ...item,
+          ...(p.name !== undefined ? { name: p.name } : {}),
+          ...(p.kcal !== undefined ? { calories: p.kcal } : {}),
+          ...(p.protein !== undefined ? { protein: p.protein } : {}),
+          ...(p.carbs !== undefined ? { carbs: p.carbs } : {}),
+          ...(p.fat !== undefined ? { fat: p.fat } : {}),
+          ...(macrosChange ? { nutritionSource: label.nutritionSource } : {}),
+        }
+      : item,
+  );
+  const updated: MealRecord = {
+    ...original,
+    name: p.name ?? original.name,
+    mealType: (p.meal_slot ?? original.mealType) as MealType,
+    items,
+  };
+  return { original, updated, macrosChange, label };
 }
 
 function suggestionPool(preference?: string): FoodItem[] {
@@ -239,6 +309,11 @@ registerTools([
         };
       }
       const macros = macrosForPortion(food, input.portion);
+      // A food picked on a turn that came with an image was read off the photo, portion
+      // included, so it is stored and shown as a photo estimate and not as database data.
+      const label = describeMealMacroSource(
+        ctx.turn?.hasImage ? "photo_estimate" : food.category === "expanded_ingredients" ? "generated_estimate" : "database",
+      );
       const meal: MealRecord = {
         id: newEntityId("coach-meal"),
         mealType: input.meal_slot,
@@ -249,7 +324,7 @@ registerTools([
             id: newEntityId("coach-item"),
             name: `${food.name} (${input.portion} ${food.servingUnit})`,
             servings: 1,
-            nutritionSource: food.category === "expanded_ingredients" ? "generated_food_estimate" : "food_database",
+            nutritionSource: label.nutritionSource,
             calories: macros.kcal,
             protein: macros.protein,
             carbs: macros.carbs,
@@ -261,7 +336,7 @@ registerTools([
         { kind: "remove_meal", mealId: meal.id },
       ]);
       return {
-        ...mealLoggedResult(ctx, meal, { macroSource: "database" }),
+        ...mealLoggedResult(ctx, meal, { macroSource: label.source }),
         mutations: [{ kind: "add_meal", meal }],
       };
     },
@@ -318,56 +393,38 @@ registerTools([
   tool({
     name: "edit_meal",
     destructive: true,
+    // The source of changed numbers is decided when the card is prepared, from that
+    // turn's image and message, and signed into the card. The tap that confirms it is a
+    // different turn and could not decide it again.
+    confirmationInput: (input, ctx) => {
+      // Whatever the model put in this field is dropped before the source is resolved.
+      const asked = { meal_id: input.meal_id, patch: input.patch };
+      const edit = editedMeal(asked, ctx);
+      return edit?.macrosChange ? { ...asked, macros_source: edit.label.source as EditedMacroSource } : asked;
+    },
     confirmationTarget: (input, ctx) => {
-      const meal = resolveLoggedMeal(ctx.snapshot.meals, input.meal_id);
-      return meal ? { state: meal, label: `Edit ${meal.name}?` } : null;
+      const edit = editedMeal(input, ctx);
+      if (!edit) return null;
+      const name = edit.original.name;
+      if (!edit.macrosChange) return { state: edit.original, label: `Edit ${name}?` };
+      const totals = sumMealItems(edit.updated.items);
+      return {
+        state: edit.original,
+        label: `Edit ${name}? New totals: ${totals.calories} kcal, ${totals.protein} g protein, ${totals.carbs} g carbs, ${totals.fat} g fat. ${edit.label.note}`,
+      };
     },
     description:
       "Edit an already-logged meal: rename it, move it to another slot, or correct its macros. Only provide the fields that change.",
-    schema: z.object({
-      meal_id: z
-        .string()
-        .describe(
-          "The logged meal to edit: its id (from get_todays_plate), its name (e.g. 'chicken rice bowl'), or 'last' for the most recently logged meal.",
-        ),
-      patch: z
-        .object({
-          name: z.string().optional().describe("New meal name."),
-          meal_slot: mealSlot.optional(),
-          kcal: z.number().min(0).max(5000).optional().describe("Corrected total calories (0-5000)."),
-          protein: z.number().min(0).max(500).optional().describe("Corrected protein in grams (0-500)."),
-          carbs: z.number().min(0).max(500).optional().describe("Corrected carbs in grams (0-500)."),
-          fat: z.number().min(0).max(500).optional().describe("Corrected fat in grams (0-500)."),
-        })
-        .describe("Fields to change; omit anything that stays the same."),
-    }),
+    schema: editMealSchema,
     run: (input, ctx) => {
-      const original = resolveLoggedMeal(ctx.snapshot.meals, input.meal_id);
-      if (!original) {
+      const edit = editedMeal(input, ctx);
+      if (!edit) {
         return {
           persisted: false,
           modelResult: { error: `No logged meal matching "${input.meal_id}".` },
         };
       }
-      const p = input.patch;
-      const items = original.items.map((item, i) =>
-        i === 0
-          ? {
-              ...item,
-              ...(p.name !== undefined ? { name: p.name } : {}),
-              ...(p.kcal !== undefined ? { calories: p.kcal } : {}),
-              ...(p.protein !== undefined ? { protein: p.protein } : {}),
-              ...(p.carbs !== undefined ? { carbs: p.carbs } : {}),
-              ...(p.fat !== undefined ? { fat: p.fat } : {}),
-            }
-          : item,
-      );
-      const updated: MealRecord = {
-        ...original,
-        name: p.name ?? original.name,
-        mealType: (p.meal_slot ?? original.mealType) as MealType,
-        items,
-      };
+      const { original, updated } = edit;
       recordAction(ctx, `Edited ${original.name}`, [
         { kind: "update_meal", mealId: original.id, meal: original },
       ]);
@@ -385,7 +442,7 @@ registerTools([
         ...mealLoggedResult(ctx, updated, {
           updated: true,
           remainingOverride,
-          macroSource: "user_stated",
+          storedSource: edit.label,
           totalsAfter: sumMeals(mealsAfter),
         }),
         mutations: [{ kind: "update_meal", mealId: updated.id, meal: updated }],

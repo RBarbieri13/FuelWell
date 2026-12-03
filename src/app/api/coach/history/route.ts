@@ -1,6 +1,7 @@
 import { rejectChangedOwner } from "@/lib/request-owner";
 import { identityUnavailable, readApiIdentity } from "@/lib/api-identity";
 import { loadRecentMessages } from "@/lib/coach/persistence";
+import { coachErrorClass } from "@/lib/coach/action-failure";
 
 /**
  * GET /api/coach/history — replay the signed-in user's latest coach
@@ -49,7 +50,9 @@ export async function DELETE(request: Request) {
     .eq("user_id", user.id)
     .is("archived_at", null);
   if (error) {
-    return Response.json({ error: error.message }, { status: 500 });
+    // The database message can name tables, roles and rows; the browser prints this body in the chat.
+    console.error("coach history archive failed", { errorClass: coachErrorClass(error) });
+    return Response.json({ error: "Could not start a new conversation." }, { status: 500 });
   }
   return Response.json({ signedIn: true, archived: true });
 }

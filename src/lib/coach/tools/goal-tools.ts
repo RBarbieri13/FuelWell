@@ -53,8 +53,8 @@ const goalUpdateSchema = z.object({
   target_fat: targetSchemas.fat.optional(),
 });
 
-function updatedGoal(current: GoalPlan, input: z.infer<typeof goalUpdateSchema>) {
-  const next: GoalPlan = {
+function proposedGoal(current: GoalPlan, input: z.infer<typeof goalUpdateSchema>): GoalPlan {
+  return {
     ...current,
     primaryGoal: input.primary_goal ?? current.primaryGoal,
     goalReason: input.goal_reason ?? current.goalReason,
@@ -71,7 +71,28 @@ function updatedGoal(current: GoalPlan, input: z.infer<typeof goalUpdateSchema>)
       fat: input.target_fat ?? current.macroTargets.fat,
     },
   };
-  return goalPlanSchema.parse(next);
+}
+
+// A change the plan's own rules reject is answered with the numbers, never thrown:
+// a throw here would end the whole Coach turn with nothing said to the member.
+function rangeRefusal(plan: GoalPlan): string | null {
+  const { calories } = plan.macroTargets;
+  if (plan.calorieFloor <= calories && calories <= plan.calorieCeiling) return null;
+  return "Not saved, because a daily calorie target of " + calories + " kcal is outside this plan's range of "
+    + plan.calorieFloor + " to " + plan.calorieCeiling + " kcal. No target was changed. "
+    + "Change the calorie floor or ceiling in the same request, or choose a target inside the range.";
+}
+
+function goalChange(current: GoalPlan, input: z.infer<typeof goalUpdateSchema>): { plan: GoalPlan } | { refusal: string } {
+  const proposed = proposedGoal(current, input);
+  const refusal = rangeRefusal(proposed);
+  if (refusal) return { refusal };
+  const parsed = goalPlanSchema.safeParse(proposed);
+  if (!parsed.success) {
+    return { refusal: "Not saved, because one of these goal values is outside what FuelWell accepts. No target was changed." };
+  }
+  const energy = energyRefusal(parsed.data);
+  return energy ? { refusal: energy } : { plan: parsed.data };
 }
 
 // The energy rule is applied to the whole plan a tool would save or propose,
@@ -118,9 +139,9 @@ registerTools([
     destructive: true,
     confirmationTarget: (input, ctx) => {
       const goal = activeGoal(ctx);
-      const updated = updatedGoal(goal, input);
-      const refusal = energyRefusal(updated);
-      if (refusal) return { refusal };
+      const change = goalChange(goal, input);
+      if ("refusal" in change) return change;
+      const updated = change.plan;
       const changes = Object.entries(input).map(([field, value]) => field.replaceAll("_", " ") + " → " + String(value));
       if (!changes.length) return null;
       const state = goal.id.startsWith("goal-default") ? { ...goal, updatedAt: undefined } : goal;
@@ -130,9 +151,9 @@ registerTools([
       "Update the active goal plan after the user explicitly asks to change their goal. Use conservative bounds; do not change targets as a hidden side effect. The plan as it would be saved, including targets this call leaves alone, must keep protein, carbs and fat (4, 4 and 9 kcal per gram) roughly in line with calories. If a change is refused without a reason, call propose_target_change with all four targets to get the numbers that disagree.",
     schema: goalUpdateSchema,
     run: (input, ctx) => {
-      const next = updatedGoal(activeGoal(ctx), input);
-      const refusal = energyRefusal(next);
-      if (refusal) return { persisted: false, modelResult: { error: refusal } };
+      const change = goalChange(activeGoal(ctx), input);
+      if ("refusal" in change) return { persisted: false, modelResult: { error: change.refusal } };
+      const next = change.plan;
       if (next.id.startsWith("goal-default")) next.id = crypto.randomUUID();
       next.updatedAt = new Date().toISOString();
       return {

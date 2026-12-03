@@ -111,7 +111,23 @@ describe("update_goal_plan checks the merged plan against the energy rule", () =
 
   it("keeps the floor and ceiling refusal ahead of the energy rule", async () => {
     const stored = { ...consistent, calorieFloor: 1500 };
-    expect(() => propose1(stored, { ...contradiction, target_calories: 1300 })).toThrow(/floor and ceiling/);
+    const input = { ...contradiction, target_calories: 1300 };
+    // A throw here ended the whole Coach turn, so the range rule now answers with its numbers.
+    const refusal = refusalOf(propose1(stored, input));
+    expect(refusal).toMatch(/^Not saved, because a daily calorie target of 1300 kcal is outside this plan's range of 1500 to 7000 kcal\./);
+    expect(refusal).toContain("No target was changed.");
+    expect(refusal).not.toMatch(/do not agree|constraint|violat|sqlstate|goal_plans|\[\{|unsafe|dangerous|unhealthy|medical|diagnos|risk/i);
+    const result = await run(stored, input);
+    expect(errorOf(result)).toBe(refusal);
+    expect(result.persisted).toBe(false);
+    expect(result.mutations).toBeUndefined();
+  });
+
+  it("refuses a value outside the accepted limits without throwing", async () => {
+    const outOfBounds = { ...consistent, calorieFloor: 1000 };
+    const refusal = refusalOf(propose1(outOfBounds, { goal_reason: "Rename only" }));
+    expect(refusal).toBe("Not saved, because one of these goal values is outside what FuelWell accepts. No target was changed.");
+    expect(errorOf(await run(outOfBounds, { goal_reason: "Rename only" }))).toBe(refusal);
   });
 });
 

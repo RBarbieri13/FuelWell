@@ -128,8 +128,12 @@ describe("PRD-01.06 the server decides the macro source, not the model", () => {
     expect(resolve("user_stated", { hasImage: false, userText: "I ate a 620 calorie lasagna for dinner" })).toBe("description_estimate");
     expect(resolve("user_stated", { hasImage: false, userText: "1620 calories, 132g protein, 148 carbs, 130 fat" })).toBe("description_estimate");
     expect(resolve("user_stated", { hasImage: false, userText: "620 32 48 and 1,030 fat" })).toBe("description_estimate");
+    // Bare numbers after the calories are stated for no macro; the same numbers with their words are.
     expect(resolveCustomMealMacroSource({
       declared: "user_stated", macros: { ...numbers, kcal: 1620 }, turn: { hasImage: false, userText: "1,620 calories 32 48 30" },
+    })).toBe("description_estimate");
+    expect(resolveCustomMealMacroSource({
+      declared: "user_stated", macros: { ...numbers, kcal: 1620 }, turn: { hasImage: false, userText: "1,620 calories, 32g protein, 48g carbs, 30g fat" },
     })).toBe("user_stated");
   });
 

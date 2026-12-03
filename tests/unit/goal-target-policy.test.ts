@@ -21,8 +21,14 @@ describe("daily goal targets", () => {
   it("checks a partial change against the current plan before both review and execution", async () => {
     const { ctx } = makeCtx();
     const input = { target_calories: 1300 };
-    expect(() => update.confirmationTarget?.(input, ctx)).toThrow(/floor and ceiling/);
-    await expect(async () => update.run(input, ctx)).rejects.toThrow(/floor and ceiling/);
+    // Both refuse with the plan's range instead of throwing, so the turn can explain it.
+    const refused = update.confirmationTarget?.(input, ctx) as { refusal: string };
+    expect(refused).toEqual({
+      refusal: expect.stringMatching(/^Not saved, because a daily calorie target of 1300 kcal is outside this plan's range of \d+ to \d+ kcal\. No target was changed\./),
+    });
+    const ran = await update.run(input, ctx);
+    expect(ran).toMatchObject({ persisted: false, modelResult: { error: refused.refusal } });
+    expect(ran.mutations ?? []).toEqual([]);
     expect(update.destructive).toBe(true);
     const proposal = update.confirmationTarget?.({ ...input, calorie_floor: 1200 }, ctx);
     expect(proposal && "label" in proposal ? proposal.label : undefined).toContain("1300");
