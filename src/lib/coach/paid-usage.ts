@@ -1,6 +1,6 @@
+import Anthropic from "@anthropic-ai/sdk";
 import { actionId } from "./action-id";
 import { BUDGET_EXCEEDED_MESSAGE, HARD_CAP_USD } from "./cost";
-import { providerErrorStatus } from "./provider-health";
 import { createCoachServiceClient } from "./service-client";
 
 export class MeteringError extends Error {
@@ -19,18 +19,21 @@ export class MeteringError extends Error {
   }
 }
 
-/** Thrown by a call that failed before any request left the process. */
-export class ProviderNotDispatched extends Error {}
-
-// Statuses where the provider rejected the request before doing billable work.
-// The client runs with maxRetries 0, so the status belongs to the only attempt.
-// 408, 409 and every 5xx stay out: the provider may have started work.
-const DEFINITIVE_REFUSALS = new Set([400, 401, 402, 403, 404, 413, 422, 429]);
-
-function costFree(error: unknown) {
-  if (error instanceof ProviderNotDispatched) return true;
-  const status = providerErrorStatus(error);
-  return status !== undefined && DEFINITIVE_REFUSALS.has(status);
+// A hold is released only on HTTP 401 or 402 for the request itself: the credential or the
+// billing account was refused before any model ran. The AI Gateway fails over between upstream
+// providers inside one request, so every other 4xx can follow billable upstream work.
+// The SDK sets APIError.status from the HTTP response status alone. An error event inside a
+// 200 stream arrives as APIError(undefined, body), so a status carried in a body never counts,
+// and with one request per call and maxRetries 0 a status error cannot follow streamed output.
+// A member cannot cause 401 or 402. Every refusal a member can cause (400, 413, 422, 429)
+// keeps its hold, so it still counts toward the per-minute limit and still blocks a replay
+// of the same idempotency key.
+function refusedBeforeBilling(error: unknown) {
+  try {
+    return error instanceof Anthropic.APIError && (error.status === 401 || error.status === 402);
+  } catch {
+    return false; // An error that cannot be inspected keeps the hold.
+  }
 }
 
 type TokenUsage = {
@@ -81,9 +84,13 @@ export async function meteredProviderCall<T extends { usage: TokenUsage }>(
   try {
     message = await call({ headers: { "X-Client-Request-Id": id } });
   } catch (error) {
-    if (costFree(error)) {
+    if (refusedBeforeBilling(error)) {
       // Best effort: a failed release only keeps the hold, and the caller still sees the original error.
-      await client.rpc("coach_release_usage", { p_id: id, p_user: userId }).then(() => undefined, () => undefined);
+      try {
+        await client.rpc("coach_release_usage", { p_id: id, p_user: userId });
+      } catch {
+        // The hold stays in place.
+      }
     }
     throw error;
   }
