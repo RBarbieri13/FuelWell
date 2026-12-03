@@ -7,6 +7,7 @@ import {
   remaining,
   sumMeals,
   sumMealItems,
+  type MealItem,
   type MealRecord,
   type MealType,
 } from "@/lib/fuelwell-data";
@@ -258,7 +259,7 @@ registerTools([
   tool({
     name: "log_custom_meal",
     description:
-      "Log a meal with user-provided macros when it isn't in the food database (restaurant dish, homemade recipe). kcal in calories, protein/carbs/fat in grams.",
+      "Log a meal with explicit macros when it isn't in the food database (restaurant dish, homemade recipe). kcal in calories, protein/carbs/fat in grams. Set macros_source to user_stated only when the user typed those numbers; use photo_estimate when they come from an attached photo; otherwise leave it as estimate.",
     schema: z.object({
       name: z.string().describe("Name of the meal, e.g. 'Mom's lasagna'."),
       kcal: z.number().min(0).max(5000).describe("Total calories of the meal (0-5000)."),
@@ -266,8 +267,14 @@ registerTools([
       carbs: z.number().min(0).max(500).describe("Carbs in grams (0-500)."),
       fat: z.number().min(0).max(500).describe("Fat in grams (0-500)."),
       meal_slot: mealSlot,
+      // Defaults to an estimate so a model-supplied number is never shown as user-entered.
+      macros_source: z.enum(["user_stated", "estimate", "photo_estimate"]).default("estimate")
+        .describe("Where the numbers came from: user_stated, estimate, or photo_estimate."),
     }),
     run: (input, ctx) => {
+      const nutritionSource = {
+        user_stated: "manual", estimate: "description_estimate", photo_estimate: "photo_estimate",
+      }[input.macros_source] as MealItem["nutritionSource"];
       const meal: MealRecord = {
         id: newEntityId("coach-meal"),
         mealType: input.meal_slot,
@@ -278,7 +285,7 @@ registerTools([
             id: newEntityId("coach-item"),
             name: input.name,
             servings: 1,
-            nutritionSource: "manual",
+            nutritionSource,
             calories: input.kcal,
             protein: input.protein,
             carbs: input.carbs,
@@ -290,7 +297,7 @@ registerTools([
         { kind: "remove_meal", mealId: meal.id },
       ]);
       return {
-        ...mealLoggedResult(ctx, meal, { confidence: "manual" }),
+        ...mealLoggedResult(ctx, meal, { confidence: input.macros_source === "user_stated" ? "manual" : "estimate" }),
         mutations: [{ kind: "add_meal", meal }],
       };
     },
