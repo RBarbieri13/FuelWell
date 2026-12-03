@@ -345,11 +345,11 @@ const coreFeatures = [
     label: "Food Logging",
     title: "Photo-Based Food Logging",
     description:
-      "Snap a photo or describe your meal. FuelWell detects individual items, estimates portions, and logs everything automatically.",
+      "Snap a photo of your plate or describe it — FuelWell suggests foods for you to review before anything is logged.",
     bullets: [
-      "AI food detection with confidence scores",
-      "Automatic portion estimation",
-      "Instant macro breakdown",
+      "Take a photo and get suggested foods to review",
+      "Search foods by name when you\u2019d rather type",
+      "Each food starts from a standard serving you can adjust",
       "Edit and refine entries with a single tap",
     ],
     mockup: <PhotoLoggingMockup />,

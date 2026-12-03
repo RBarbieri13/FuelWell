@@ -2,10 +2,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const features = readFileSync(join(process.cwd(), "src/app/(marketing)/features/page.tsx"), "utf8");
-const section = features.slice(features.indexOf("Photo-Based Food Logging"), features.indexOf("AI Recipe Creation"));
+// The preview features page is public too (src/proxy.ts), so it carries the same claims.
+const pages = ["src/app/(marketing)/features/page.tsx", "src/app/(marketing-preview)/v2/features/page.tsx"];
 
-describe("PRD-01.06 features page food logging claims", () => {
+describe.each(pages)("PRD-01.06 food logging claims in %s", (page) => {
+  const features = readFileSync(join(process.cwd(), page), "utf8");
+  // The preview page puts a mockup component and an icon between the section and the next title.
+  const section = features.slice(features.indexOf("\"Photo-Based Food Logging\""), features.indexOf("\"AI Recipe Creation\"")).replace(/^\s*(?:mockup|icon|span|label): .*$/gm, "");
+
   it("has the photo logging section under test", () => {
     expect(section).toContain("Take a photo");
   });
