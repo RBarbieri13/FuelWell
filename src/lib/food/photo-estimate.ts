@@ -1,4 +1,5 @@
 import { searchFoods } from "@/lib/food-database";
+import { isConfidentMatch } from "@/lib/search-utils";
 import type { MacroTotals } from "@/lib/fuelwell-data";
 import {
   createCoachProviderClient,
@@ -24,7 +25,8 @@ export type PhotoEstimateResult = {
 
 function candidateFromName(name: string, source: PhotoEstimateCandidate["source"]): PhotoEstimateCandidate | null {
   const food = searchFoods(name, 1)[0];
-  if (!food) return null;
+  // Name only: category and tags would let "dragon fruit" settle on any fruit.
+  if (!food || !isConfidentMatch(name, [food.name])) return null;
   const serving = food.commonServings[1] ?? food.commonServings[0] ?? { label: "100 g", amount: 100 };
   const f = serving.amount / 100;
   return {
