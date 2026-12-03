@@ -5,8 +5,13 @@ import { readBoundedJson } from "@/lib/bounded-json";
 import { sendFoundersWelcomeEmail } from "@/lib/email";
 import { createServiceClient } from "@/lib/supabase/service";
 
+// One plain address: dot-separated atext local part, hostname labels, alphabetic
+// TLD. Excludes lists, display names, quotes and consecutive dots.
+const EMAIL_SHAPE = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/;
+
 const signupBody = z.strictObject({
-  email: z.string().trim().toLowerCase().max(254).regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/),
+  email: z.string().trim().toLowerCase().max(254).regex(EMAIL_SHAPE)
+    .refine(value => value.indexOf("@") <= 64),
   name: z.string().trim().max(201).nullish(),
   firstName: z.string().trim().max(100).nullish(),
   lastName: z.string().trim().max(100).nullish(),
@@ -24,6 +29,12 @@ function callerAddress(request: Request): string {
 }
 
 export async function POST(request: Request) {
+  // A cross-origin form can send text/plain without a CORS preflight, so the
+  // JSON content type is what keeps other sites from creating signups.
+  const mediaType = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  if (mediaType !== "application/json") {
+    return Response.json({ error: "Requests must be JSON." }, { status: 415 });
+  }
   const raw = await readBoundedJson(request, 4096).catch(() => null);
   const parsed = signupBody.safeParse(raw);
   if (!parsed.success) {
