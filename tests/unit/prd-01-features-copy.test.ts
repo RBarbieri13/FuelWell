@@ -25,4 +25,12 @@ describe("PRD-01.06 features page food logging claims", () => {
   it("says estimates are reviewed before logging", () => {
     expect(section).toMatch(/review before anything is logged/);
   });
+
+  // The photo only names foods; each starts from a database serving (photo-estimate.ts).
+  it("does not tie portion size to the photo", () => {
+    expect(section).not.toMatch(/portion (?:estimate|size|measurement)/i);
+    for (const text of section.match(/"[^"]*"/g) ?? []) {
+      expect(text).not.toMatch(/(?=.*\bphoto)(?=.*\bportion)/i);
+    }
+  });
 });

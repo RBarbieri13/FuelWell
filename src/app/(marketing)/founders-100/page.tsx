@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { Founders100Content } from "./founders-100-content";
 import { getSupabaseMarketingClient } from "@/lib/supabase-marketing";
+import { FOUNDERS_META_DESCRIPTION } from "@/lib/campaign-copy";
 
 export const metadata: Metadata = {
   title: "Founders 100",
-  description:
-    "Become one of the first 100 members shaping FuelWell. Lifetime pricing, early access, and direct feedback with the founders.",
+  description: FOUNDERS_META_DESCRIPTION,
 };
 
 export const dynamic = "force-dynamic";

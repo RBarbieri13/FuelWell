@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import * as copy from "@/lib/campaign-copy";
 
@@ -11,10 +11,13 @@ const normalize = (text: string) =>
     .replace(/&quot;|[“”]/g, '"')
     .replace(/\s+/g, " ");
 
-const FILES = [
-  "src/components/signup-form.tsx",
-  "src/app/(marketing-preview)/v2/founders-100/page.tsx",
-];
+const sources = (path: string): string[] => statSync(path).isDirectory()
+  ? readdirSync(path).flatMap(name => sources(join(path, name)))
+  : /\.(tsx?|mdx?)$/.test(path) ? [path] : [];
+
+const FILES = ["src/app/(marketing)", "src/app/(marketing-preview)", "src/components/signup-form.tsx"]
+  .flatMap(path => sources(join(process.cwd(), path)))
+  .map(file => relative(process.cwd(), file));
 
 describe("MKT-03 launch and offer sentences exist once", () => {
   for (const file of FILES) {

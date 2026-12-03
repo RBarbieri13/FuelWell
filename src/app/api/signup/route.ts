@@ -11,10 +11,14 @@ import { createServiceClient } from "@/lib/supabase/service";
 const EMAIL_SHAPE = /^[\p{L}\p{M}\p{N}!#$%&'*+/=?^_`{|}~-]+(?:\.[\p{L}\p{M}\p{N}!#$%&'*+/=?^_`{|}~-]+)*@(?:[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}-]{0,61}[\p{L}\p{M}\p{N}])?\.)+(?:\p{L}[\p{L}\p{M}]{1,62}|xn--[a-z0-9-]{1,59})$/u;
 
 const signupBody = z.strictObject({
-  email: z.string().trim().toLowerCase().max(254).regex(EMAIL_SHAPE)
+  // NFC first so decomposed and precomposed spellings store and hash as one value.
+  email: z.string().trim().normalize("NFC").toLowerCase().max(254).regex(EMAIL_SHAPE)
     .refine(value => value.indexOf("@") <= 64)
     // Invisible marks such as variation selectors would let one address repeat.
-    .refine(value => !/\p{Default_Ignorable_Code_Point}/u.test(value)),
+    .refine(value => !/\p{Default_Ignorable_Code_Point}/u.test(value))
+    // Fullwidth letters, ligatures and similar forms would also repeat an address.
+    .refine(value => value === value.normalize("NFKC"))
+    .refine(value => !/(?:^|[.@])\p{M}/u.test(value)),
   name: z.string().trim().max(201).nullish(),
   firstName: z.string().trim().max(100).nullish(),
   lastName: z.string().trim().max(100).nullish(),

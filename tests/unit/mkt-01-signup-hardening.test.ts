@@ -72,6 +72,24 @@ describe("MKT-01.02 internationalised signup email", () => {
     expect(capture).not.toHaveBeenCalled();
   });
 
+  it("stores the NFD and NFC spellings of one address as one value", async () => {
+    expect((await withEmail("jose\u0301@example.com")).status).toBe(200);
+    expect((await withEmail("Jos\u00e9@example.com")).status).toBe(200);
+    const [first, second] = capture.mock.calls.map(([, args]) => args);
+    expect(first.signup_email).toBe("jos\u00e9@example.com");
+    expect(second.signup_email).toBe(first.signup_email);
+    expect(second.recipient_hash).toBe(first.recipient_hash);
+  });
+
+  it.each([
+    "\uff41@example.com", "a@\uff45xample.com", "\uff41\uff42\uff43@\uff45\uff58\uff41\uff4d\uff50\uff4c\uff45.\uff43\uff4f\uff4d",
+    "\ufb01le@example.com", "a\u00b2@example.com", "\u0301a@example.com", "a.\u0301b@example.com",
+  ])("rejects compatibility characters and a leading combining mark in %j with 400", async email => {
+    expect((await withEmail(email)).status).toBe(400);
+    expect(createServiceClient).not.toHaveBeenCalled();
+    expect(capture).not.toHaveBeenCalled();
+  });
+
   it("checks a long adversarial address quickly", async () => {
     const started = performance.now();
     expect((await withEmail(`${"\u00e9.".repeat(30)}@${"b\u00fc-".repeat(800)}`)).status).toBe(400);
