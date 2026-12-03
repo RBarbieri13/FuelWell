@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-11-20T17:28:03.645Z",
+  "generatedAt": "2026-12-03T18:12:56.064Z",
   "source": "supabase/migrations",
-  "migrationCount": 33,
+  "migrationCount": 36,
   "duplicateVersions": [],
   "migrations": [
     {
@@ -465,6 +465,46 @@
       "bytes": 1140,
       "hasTrackingInsert": false,
       "hasIdempotencySignals": true,
+      "riskNotes": [
+        "alters table"
+      ]
+    },
+    {
+      "order": 34,
+      "file": "20261203090000_coach_release_usage.sql",
+      "version": "20261203090000",
+      "name": "coach_release_usage",
+      "sha256": "1cd94c72d2c352c66bda5fbb1c6cd17b402269d1c9c39533bd708a0b1e0da2db",
+      "bytes": 1734,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": false,
+      "riskNotes": [
+        "delete statement present",
+        "security definer function"
+      ]
+    },
+    {
+      "order": 35,
+      "file": "20261203090100_coach_spend_survives_account_deletion.sql",
+      "version": "20261203090100",
+      "name": "coach_spend_survives_account_deletion",
+      "sha256": "9de69cb32507b08b7e729b44bc0d2a092beed21a02a3c597ffac1986e2d83f5f",
+      "bytes": 2049,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": false,
+      "riskNotes": [
+        "alters table"
+      ]
+    },
+    {
+      "order": 36,
+      "file": "20261203090200_drop_redundant_single_column_fks.sql",
+      "version": "20261203090200",
+      "name": "drop_redundant_single_column_fks",
+      "sha256": "49471c0d74e7637b903a16813943244a791dd5cb45bc71a023fec34193522f4f",
+      "bytes": 1340,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": false,
       "riskNotes": [
         "alters table"
       ]

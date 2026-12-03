@@ -1,8 +1,8 @@
 # Supabase Migration Manifest
 
-Generated: 2026-11-20T17:28:03.645Z
+Generated: 2026-12-03T18:12:56.064Z
 Source: `supabase/migrations`
-Migration count: 33
+Migration count: 36
 
 This manifest is the review artifact for the W2 schema apply path. It records migration order and SHA-256 checksums without containing credentials or live database data.
 
@@ -43,6 +43,9 @@ This manifest is the review artifact for the W2 schema apply path. It records mi
 | 31 | `20261120110100` | `legacy_account_commerce` | `cdc8e3251902885afb253b742101bc011a2c4584cfddc957c90799a2b6f0184c` | missing tracking insert; idempotency signals; touches founders_100; destructive statement present; security definer function |
 | 32 | `20261120110200` | `account_storage_lifecycle` | `cecd12c41db0ab246218936251c5325ccb5b1e44a10ea5ba749d6543829ecacb` | missing tracking insert; review idempotency; touches founders_100; delete statement present; security definer function |
 | 33 | `20261120121500` | `release_probe_observations` | `d6be27df99bcd3b687a84fb96ed89bc34f3e4326dc86140cfc5dca09dff1648a` | missing tracking insert; idempotency signals; alters table |
+| 34 | `20261203090000` | `coach_release_usage` | `1cd94c72d2c352c66bda5fbb1c6cd17b402269d1c9c39533bd708a0b1e0da2db` | missing tracking insert; review idempotency; delete statement present; security definer function |
+| 35 | `20261203090100` | `coach_spend_survives_account_deletion` | `9de69cb32507b08b7e729b44bc0d2a092beed21a02a3c597ffac1986e2d83f5f` | missing tracking insert; review idempotency; alters table |
+| 36 | `20261203090200` | `drop_redundant_single_column_fks` | `49471c0d74e7637b903a16813943244a791dd5cb45bc71a023fec34193522f4f` | missing tracking insert; review idempotency; alters table |
 
 ## Apply Guardrails
 
