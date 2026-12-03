@@ -1,5 +1,6 @@
 -- Optional native schema compatibility, entirely within a disposable transaction.
 begin;
+set local fuelwell.allow_native_archive = 'on';
 \ir ../../ios/supabase/archive/202605260001_phase7_founding100.sql
 \ir ../../ios/supabase/archive/202605260002_phase7_account_linkage.sql
 \ir ../../supabase/migrations/20261118093000_marketing_signup_capture.sql
