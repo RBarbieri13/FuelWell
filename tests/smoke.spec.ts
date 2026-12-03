@@ -1,4 +1,4 @@
-import { expectUpperStrengthResults } from "./helpers/workout-results";
+import { expectCardioRecoveryResults, expectUpperStrengthResults } from "./helpers/workout-results";
 import { test, expect } from "./helpers/test";
 
 /**
@@ -151,6 +151,15 @@ test("Workouts: two paths and working category filters", async ({ page }) => {
   await page.getByRole("button", { name: "Upper", exact: true }).click();
   await page.getByRole("button", { name: "Strength", exact: true }).click();
   await expectUpperStrengthResults(page);
+});
+
+test("Workouts: the type filter narrows a body part whose workouts span several types", async ({ page }) => {
+  await page.goto("/app/workouts");
+  await page.getByRole("button", { name: "Browse workout library" }).click();
+  // The body-part chip row comes before the type chip row, so the first
+  // "Cardio" button is the body part.
+  await page.getByRole("button", { name: "Cardio", exact: true }).first().click();
+  await expectCardioRecoveryResults(page);
 });
 
 test("Progress: owns fitness navigation and keeps the activity deep link", async ({ page }) => {

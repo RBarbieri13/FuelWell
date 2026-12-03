@@ -48,10 +48,12 @@ import {
   type ActivityOutputSignal,
 } from "@/components/daily-detail/calorie-balance-chart";
 import { DailyReviewSection } from "./daily-review-section";
+import { resolveActivitySource, type ActivitySource } from "./activity-source";
+import { usePreviewIdentity, useSessionOwner } from "@/components/auth/preview-identity";
 import { FitnessWorkoutManager } from "@/components/daily-detail/fitness-workout-manager";
 import { NutritionEditPanel } from "@/components/daily-detail/nutrition-edit-panel";
 import { useDayLog } from "@/lib/use-day-log";
-import { useWorkoutLog } from "@/lib/use-workout-log";
+import { useWorkoutLog, type WorkoutLogPersistence } from "@/lib/use-workout-log";
 import {
   formatMealType,
   percentOf,
@@ -186,9 +188,20 @@ function activityFromWorkout(workout: WorkoutEntry): ActivityRecord {
   };
 }
 
-function buildActivityLog(workouts: WorkoutEntry[]) {
+function buildActivityLog({ workouts, includeSamples }: ActivitySource) {
   const logged = workouts.map(activityFromWorkout);
-  return [...logged, ...baseActivityLog];
+  return includeSamples ? [...logged, ...baseActivityLog] : logged;
+}
+
+function useActivitySource(): ActivitySource & { persistence: WorkoutLogPersistence } {
+  const { workouts, persistence } = useWorkoutLog();
+  const preview = usePreviewIdentity();
+  const owner = useSessionOwner();
+  const source = useMemo(
+    () => resolveActivitySource({ preview, owner, persistence, workouts }),
+    [preview, owner, persistence, workouts]
+  );
+  return { ...source, persistence };
 }
 
 /**
@@ -323,8 +336,9 @@ function getServerPhoneDailyReviewSnapshot() {
 }
 
 export function FitnessDetailSurface() {
-  const { workouts } = useWorkoutLog();
-  const activityLog = useMemo(() => buildActivityLog(workouts), [workouts]);
+  const activitySource = useActivitySource();
+  const { workouts } = activitySource;
+  const activityLog = useMemo(() => buildActivityLog(activitySource), [activitySource]);
   const fitnessTotals = useMemo(() => calculateFitnessTotals(activityLog), [activityLog]);
 
   return (
@@ -351,9 +365,19 @@ export function FitnessDetailSurface() {
         <FitnessSummaryCards totals={fitnessTotals} />
 
         <section className="space-y-4">
-          {activityLog.map((activity) => (
-            <ActivityLogCard key={activity.id} activity={activity} />
-          ))}
+          {activityLog.length === 0 ? (
+            <Card className="rounded-[1.5rem]">
+              <EmptyState
+                size="inline"
+                icon={Activity}
+                title="No activity logged today."
+                description="Workouts and activities you log will show up here."
+                action={{ label: "Add workout", href: "/app/workouts" }}
+              />
+            </Card>
+          ) : (
+            activityLog.map((activity) => <ActivityLogCard key={activity.id} activity={activity} />)
+          )}
         </section>
 
         <div id="edit-activity" className="scroll-mt-24">
@@ -534,7 +558,8 @@ export function DailyReviewSurface({
   meals: MealRecord[];
   targets: MacroTargets;
 }) {
-  const { workouts, persistence: workoutPersistence } = useWorkoutLog();
+  const activitySource = useActivitySource();
+  const { persistence: workoutPersistence } = activitySource;
   const { meals, hydrateDayLog } = useDayLog();
   const isPhone = useSyncExternalStore(
     subscribeToPhoneDailyReview,
@@ -553,7 +578,7 @@ export function DailyReviewSurface({
     hydrateDayLog(initialMeals);
   }, [hydrateDayLog, initialMeals]);
 
-  const activityLog = useMemo(() => buildActivityLog(workouts), [workouts]);
+  const activityLog = useMemo(() => buildActivityLog(activitySource), [activitySource]);
   const fitnessTotals = useMemo(() => calculateFitnessTotals(activityLog), [activityLog]);
   const activityOutputSignals = useMemo(
     () => activityLog.map(activityOutputSignal),
@@ -673,6 +698,7 @@ export function DailyReviewSurface({
             meals={meals}
             targets={targets}
             activityOutputSignals={activityOutputSignals}
+            includeSamples={activitySource.includeSamples}
           />
         </section>
 
@@ -755,9 +781,19 @@ export function DailyReviewSurface({
                   </Card>
                 ) : (
                   <div data-testid="workout-log-ready" className="contents">
-                    {activityLog.map((activity) => (
-                      <ActivityLogCard key={activity.id} activity={activity} compact />
-                    ))}
+                    {activityLog.length === 0 ? (
+                      <EmptyState
+                        size="inline"
+                        icon={Activity}
+                        title="No activity logged today."
+                        description="Workouts and activities you log will show up here."
+                        action={{ label: "Add workout", href: "/app/workouts" }}
+                      />
+                    ) : (
+                      activityLog.map((activity) => (
+                        <ActivityLogCard key={activity.id} activity={activity} compact />
+                      ))
+                    )}
                   </div>
                 )}
               </CollapsibleLogPanel>

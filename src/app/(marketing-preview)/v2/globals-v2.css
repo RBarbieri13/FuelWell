@@ -4,16 +4,10 @@
 .v2 {
   /* Colors */
   --v2-primary: #006c49;
-  --v2-primary-light: #10b981;
-  --v2-accent: #00ffab;
   --v2-bg: #f8f9fa;
   --v2-card: #ffffff;
-  --v2-surface-1: #f0f1f1;
-  --v2-surface-2: #e7e8e8;
-  --v2-surface-3: #edeeef;
   --v2-text: #191c1d;
   --v2-text-body: #3c4a42;
-  --v2-text-muted: #6c7a71;
   --v2-border: #e7e8e8;
 
   /* Fonts */

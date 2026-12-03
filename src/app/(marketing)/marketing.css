@@ -33,14 +33,11 @@
 
   /* FuelWell brand colors — pastel/bright variants */
   --color-fw-orange: #F4945E;
-  --color-fw-green: #5EC26B;
   --color-fw-accent: #34D399;
   --color-fw-info: #67C7E2;
   --color-fw-premium: #C084FC;
-  --color-fw-warning: #FBBF24;
   --color-fw-error: #F87171;
   --color-fw-surface: #F8FAFC;
-  --color-fw-elevated: #FFFFFF;
   --color-fw-border: #E2E8F0;
 
   /* Radius */
@@ -76,7 +73,6 @@
   --radius: 0.75rem;
   --fw-section-gap: clamp(4.5rem, 8vw, 7rem);
   --fw-card-radius: 1.25rem;
-  --fw-control-radius: 0.875rem;
   --fw-shadow-1: 0 1px 2px rgba(15, 17, 23, 0.04), 0 6px 20px rgba(15, 17, 23, 0.05);
   --fw-shadow-2: 0 2px 4px rgba(15, 17, 23, 0.05), 0 14px 40px rgba(15, 17, 23, 0.08);
 }
