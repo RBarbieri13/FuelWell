@@ -10,7 +10,12 @@ import {
   type MealRecord,
   type MealType,
 } from "@/lib/fuelwell-data";
-import { buildMealGoalImpact, type MealConfidence } from "@/lib/goal-context";
+import { buildMealGoalImpact } from "@/lib/goal-context";
+import {
+  describeMealMacroSource,
+  resolveCustomMealMacroSource,
+  type MealMacroSource,
+} from "../meal-macro-source";
 import {
   FOOD_DATABASE,
   filterFoods,
@@ -74,7 +79,7 @@ function mealLoggedResult(
   opts?: {
     updated?: boolean;
     remainingOverride?: { calories: number; protein: number };
-    confidence?: MealConfidence;
+    macroSource?: MealMacroSource;
     totalsAfter?: { calories: number; protein: number; carbs: number; fat: number };
   },
 ) {
@@ -88,7 +93,8 @@ function mealLoggedResult(
       carbs: ctx.snapshot.totals.carbs + macros.carbs,
       fat: ctx.snapshot.totals.fat + macros.fat,
     };
-  const goalImpact = buildMealGoalImpact({
+  const label = describeMealMacroSource(opts?.macroSource ?? "database");
+  const impact = buildMealGoalImpact({
     totalsAfter,
     targets: {
       calories: ctx.snapshot.targets.calories,
@@ -96,14 +102,19 @@ function mealLoggedResult(
       carbs: ctx.snapshot.targets.carbs,
       fat: ctx.snapshot.targets.fat,
     },
-    confidence: opts?.confidence ?? "database",
-    source: opts?.confidence === "manual" ? "user_entered" : "database",
+    confidence: label.confidence,
+    source: label.dataSource,
     integration: ctx.snapshot.integration,
   });
+  // With a connected platform the goal note replaces the macro note; the
+  // macro source is stated either way.
+  const integrationStatus = ctx.snapshot.integration?.status;
+  const integrated = integrationStatus === "connected" || integrationStatus === "preview_sample";
+  const goalImpact = { ...impact, sourceNote: integrated ? `${label.note} ${impact.sourceNote}` : label.note };
   const summary = { id: meal.id, slot: meal.mealType, name: meal.name, macros };
   return {
     persisted: true as const,
-    modelResult: { meal: summary, remaining: left, meal_goal_impact: goalImpact },
+    modelResult: { meal: summary, macro_source: label.source, remaining: left, meal_goal_impact: goalImpact },
     artifact: {
       id: ctx.newArtifactId(),
       type: "meal_logged",
@@ -250,7 +261,7 @@ registerTools([
         { kind: "remove_meal", mealId: meal.id },
       ]);
       return {
-        ...mealLoggedResult(ctx, meal, { confidence: "database" }),
+        ...mealLoggedResult(ctx, meal, { macroSource: "database" }),
         mutations: [{ kind: "add_meal", meal }],
       };
     },
@@ -258,7 +269,7 @@ registerTools([
   tool({
     name: "log_custom_meal",
     description:
-      "Log a meal with user-provided macros when it isn't in the food database (restaurant dish, homemade recipe). kcal in calories, protein/carbs/fat in grams.",
+      "Log a meal with explicit macros when it isn't in the food database (restaurant dish, homemade recipe). kcal in calories, protein/carbs/fat in grams. Set macros_source to user_stated only when the user typed those numbers; use photo_estimate when they come from an attached photo; otherwise omit it and the meal is saved as an estimate.",
     schema: z.object({
       name: z.string().describe("Name of the meal, e.g. 'Mom's lasagna'."),
       kcal: z.number().min(0).max(5000).describe("Total calories of the meal (0-5000)."),
@@ -266,8 +277,17 @@ registerTools([
       carbs: z.number().min(0).max(500).describe("Carbs in grams (0-500)."),
       fat: z.number().min(0).max(500).describe("Fat in grams (0-500)."),
       meal_slot: mealSlot,
+      // Optional, so the exported schema does not make the model declare it. It is
+      // only a claim: resolveCustomMealMacroSource checks it against the request.
+      macros_source: z.enum(["user_stated", "estimate", "photo_estimate"]).optional()
+        .describe("Where the numbers came from: user_stated, estimate, or photo_estimate. Omit for an estimate."),
     }),
     run: (input, ctx) => {
+      const label = describeMealMacroSource(resolveCustomMealMacroSource({
+        declared: input.macros_source,
+        macros: { kcal: input.kcal, protein: input.protein, carbs: input.carbs, fat: input.fat },
+        turn: ctx.turn,
+      }));
       const meal: MealRecord = {
         id: newEntityId("coach-meal"),
         mealType: input.meal_slot,
@@ -278,7 +298,7 @@ registerTools([
             id: newEntityId("coach-item"),
             name: input.name,
             servings: 1,
-            nutritionSource: "manual",
+            nutritionSource: label.nutritionSource,
             calories: input.kcal,
             protein: input.protein,
             carbs: input.carbs,
@@ -290,7 +310,7 @@ registerTools([
         { kind: "remove_meal", mealId: meal.id },
       ]);
       return {
-        ...mealLoggedResult(ctx, meal, { confidence: "manual" }),
+        ...mealLoggedResult(ctx, meal, { macroSource: label.source }),
         mutations: [{ kind: "add_meal", meal }],
       };
     },
@@ -365,7 +385,7 @@ registerTools([
         ...mealLoggedResult(ctx, updated, {
           updated: true,
           remainingOverride,
-          confidence: "manual",
+          macroSource: "user_stated",
           totalsAfter: sumMeals(mealsAfter),
         }),
         mutations: [{ kind: "update_meal", mealId: updated.id, meal: updated }],
