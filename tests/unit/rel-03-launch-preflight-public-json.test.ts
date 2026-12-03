@@ -26,7 +26,7 @@ const observation = (over: object = {}) => ({
 
 type PublicArea = { id: string; label: string; state: string; summary: string; checkedAt: string | null; expiresAt: string | null };
 
-async function get(row: object | null) {
+async function get(row: object | "unreadable" | null) {
   mocks.latestObservation.mockResolvedValue(row);
   const { GET } = await import("@/app/api/launch-preflight/route");
   const response = await GET(new Request(url));
@@ -76,6 +76,18 @@ describe("REL-03.05 public launch preflight JSON", () => {
     for (const area of Object.values(areas)) {
       expect(area).toMatchObject({ state: "unknown", checkedAt: null, expiresAt: null });
     }
+  });
+
+  it("says the evidence could not be read, apart from never checked, and still shows every area as unknown", async () => {
+    const { text, body, areas } = await get("unreadable");
+    const evidence = (body as unknown as { evidence: { readable: boolean; checkedAt: string | null } }).evidence;
+    expect(evidence).toMatchObject({ readable: false, checkedAt: null });
+    for (const area of Object.values(areas)) {
+      expect(area).toMatchObject({ state: "unknown", checkedAt: null, expiresAt: null });
+      expect(area.summary).toMatch(/could not be read/i);
+    }
+    expect((await get(null)).body).toMatchObject({ evidence: { readable: true } });
+    expect(text).not.toMatch(/configured|error|key|supabase|postgres/i);
   });
 
   it("never reads malformed results as verified", async () => {

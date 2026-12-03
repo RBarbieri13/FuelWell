@@ -38,6 +38,37 @@ describe("REL-03.03 and REL-03.05 launch preflight live areas", () => {
 
   it("does not count a workflow attestation without a passing probe", () => {
     expect(areas(row({ provider_ok: null }), true).workflow.state).toBe("unknown");
+    for (const over of [
+      { provider_ok: null },
+      { provider_ok: false, failure_class: "auth" as const },
+      { database_ok: false, provider_ok: false },
+      { database_ok: false, provider_ok: null },
+    ]) {
+      const workflow = areas(row({ ...over, workflow_at: "2026-12-03T11:45:00Z" }), true).workflow;
+      expect(workflow).toMatchObject({ state: "unknown", checkedAt: null, expiresAt: null });
+      expect(releaseEvidence(row({ ...over, workflow_at: "2026-12-03T11:45:00Z" }), now).workflow).toBe("unknown");
+    }
+  });
+
+  it("builds the overall last check from validated times and flags a stored time it rejects", () => {
+    for (const checked_at of ["2026-12-03T13:00:00Z", "yesterday-ish", ""]) {
+      const result = deriveLiveAreas(releaseEvidence(row({ checked_at }), now), true, now);
+      expect(result).toMatchObject({ checkedAt: null, expiresAt: null, expired: false, checkTimeInvalid: true, readable: true });
+    }
+    expect(deriveLiveAreas(releaseEvidence(null, now), true, now)).toMatchObject({ checkTimeInvalid: false, readable: true });
+    expect(deriveLiveAreas(releaseEvidence(row(), now), true, now)).toMatchObject({ checkedAt: "2026-12-03T11:30:00Z", checkTimeInvalid: false });
+  });
+
+  it("reports evidence that could not be read apart from evidence that does not exist, and still fails closed", () => {
+    const evidence = releaseEvidence("unreadable", now);
+    expect(evidence).toMatchObject({ readable: false, database: "unknown", provider: "unknown", workflow: "unknown", checkedAt: null });
+    expect(releaseEvidence(null, now).readable).toBe(true);
+    const result = deriveLiveAreas(evidence, true, now);
+    expect(result).toMatchObject({ readable: false, checkedAt: null, expiresAt: null, checkTimeInvalid: false });
+    for (const area of result.areas) {
+      expect(area).toMatchObject({ state: "unknown", checkedAt: null, expiresAt: null });
+      expect(area.summary).toMatch(/could not be read/i);
+    }
   });
 
   it("shows stale evidence as unknown, expired, and keeps when it was last checked", () => {
