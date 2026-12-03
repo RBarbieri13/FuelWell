@@ -152,10 +152,13 @@ type MealPlanResponse = {
   error?: string;
 };
 
-// A failed load leaves days empty exactly like a new account does; only the
-// unknown mode (set when a load fails, never by a failed save) tells them apart.
-export function isMealPlanUnavailable(days: PlanDay[], persistence: MealPlanPersistence) {
-  return days.length === 0 && persistence.status === "error" && persistence.mode === "unknown";
+// A failed or unfinished load leaves days empty exactly like a new account
+// does. Only a finished load sets the mode, so the empty-plan screen (whose
+// Start button writes a week) is shown for a known mode and nothing else.
+export function mealPlanView(days: PlanDay[], persistence: MealPlanPersistence) {
+  if (days.length > 0) return "plan" as const;
+  if (persistence.mode !== "unknown") return "empty" as const;
+  return persistence.status === "error" ? "unavailable" as const : "loading" as const;
 }
 
 export type MealPlanMutationResult =
@@ -333,6 +336,11 @@ function enqueue(operation: () => Promise<MealPlanMutationResult>) {
 function replacePlan(transform: (current: PlanDay[]) => PlanDay[]): Promise<MealPlanMutationResult> {
   const epoch = storeEpoch;
   const changedAccount = { ok: false as const, error: "The active account changed before the meal plan was saved." };
+  // A write queued behind a load that has not finished, or that failed, would
+  // replace a saved week the user has not seen yet.
+  if (snapshot.persistence.mode === "unknown") {
+    return Promise.resolve({ ok: false, error: "Your meal plan has not loaded, so nothing was saved." });
+  }
   return enqueue(async () => {
     if (epoch !== storeEpoch) return changedAccount;
     if (!(await initializeMealPlan())) {

@@ -30,7 +30,7 @@ import { todayIsoDate, type MealType } from "@/lib/fuelwell-data";
 import { useDayLog } from "@/lib/use-day-log";
 import {
   initializeMealPlan,
-  isMealPlanUnavailable,
+  mealPlanView,
   plannedMealFromRecipe,
   suggestRecipeForSlot,
   useMealPlan,
@@ -38,6 +38,7 @@ import {
   type PlanSlot,
   type PlannedMeal,
 } from "@/lib/use-meal-plan";
+import MealPlanLoading from "./loading";
 
 const slotTone: Record<PlanSlot, { bg: string; text: string; label: string }> = {
   Breakfast: { bg: "bg-lemon-100", text: "text-lemon-700", label: "Morning" },
@@ -152,7 +153,10 @@ export default function MealPlanPage() {
     return names.size;
   }, [days]);
 
-  if (!selectedDay && isMealPlanUnavailable(days, persistence)) {
+  const loadView = mealPlanView(days, persistence);
+  if (loadView === "loading") return <MealPlanLoading />;
+
+  if (loadView === "unavailable") {
     return (
       <div className="fw-app-surface">
         <header className="fw-page-header">

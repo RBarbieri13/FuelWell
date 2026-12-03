@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveDashboardInputs } from "@/app/app/dashboard/dashboard-data";
+import { mealPlanView, type MealPlanPersistence } from "@/lib/use-meal-plan";
 
 class MemoryStorage {
   private values = new Map<string, string>();
@@ -32,7 +33,7 @@ describe("meal plan load failure is not an empty plan", () => {
         expect(days).toEqual([]);
         expect(persistence).toMatchObject({ status: "error", mode: "unknown" });
         expect(persistence.error).toBeTruthy();
-        expect(store.isMealPlanUnavailable(days, persistence)).toBe(true);
+        expect(store.mealPlanView(days, persistence)).toBe("unavailable");
       });
     }
   }
@@ -47,7 +48,7 @@ describe("meal plan load failure is not an empty plan", () => {
     expect(await store.initializeMealPlan()).toBe(true);
     const { days, persistence } = store.getMealPlanSnapshot();
     expect(days).toEqual([]);
-    expect(store.isMealPlanUnavailable(days, persistence)).toBe(false);
+    expect(store.mealPlanView(days, persistence)).not.toBe("unavailable");
   });
 
   it("recovers when the retry succeeds", async () => {
@@ -62,7 +63,80 @@ describe("meal plan load failure is not an empty plan", () => {
     }));
     expect(await store.initializeMealPlan()).toBe(true);
     const { days, persistence } = store.getMealPlanSnapshot();
-    expect(store.isMealPlanUnavailable(days, persistence)).toBe(false);
+    expect(store.mealPlanView(days, persistence)).not.toBe("unavailable");
+  });
+});
+
+describe("meal plan view never offers a plan-writing control before a load succeeds", () => {
+  const persistence = (patch: Partial<MealPlanPersistence>): MealPlanPersistence => ({
+    mode: "unknown", status: "idle", userId: null, weekStart: "2026-11-30", error: null, ...patch,
+  });
+  const day = { id: "mon", label: "Mon", date: "Nov 30", iso: "2026-11-30", focus: "Training", meals: [] };
+
+  it("decides each load state", () => {
+    expect(mealPlanView([], persistence({ status: "idle" }))).toBe("loading");
+    expect(mealPlanView([], persistence({ status: "loading" }))).toBe("loading");
+    // A retry after a failure: the error is cleared and the mode is still unknown.
+    expect(mealPlanView([], persistence({ status: "loading", error: null }))).toBe("loading");
+    expect(mealPlanView([], persistence({ status: "error", error: "offline" }))).toBe("unavailable");
+    expect(mealPlanView([], persistence({ mode: "authenticated", status: "saved", userId: "user-a" }))).toBe("empty");
+    expect(mealPlanView([], persistence({ mode: "preview", status: "saved" }))).toBe("empty");
+    expect(mealPlanView([day], persistence({ mode: "authenticated", status: "saved", userId: "user-a" }))).toBe("plan");
+  });
+
+  it("shows the retry state, not the Start button, while a retry is loading", async () => {
+    vi.stubGlobal("window", { localStorage: new MemoryStorage() });
+    let finish!: (response: Response) => void;
+    vi.stubGlobal("fetch", vi.fn()
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockReturnValueOnce(new Promise<Response>(resolve => { finish = resolve; })));
+    const store = await import("@/lib/use-meal-plan");
+    store.resetMealPlanForIdentity({ mode: "authenticated", userId: "user-a" });
+    expect(await store.initializeMealPlan()).toBe(false);
+    const retry = store.initializeMealPlan();
+    const { days, persistence: during } = store.getMealPlanSnapshot();
+    expect(store.mealPlanView(days, during)).toBe("loading");
+    finish(new Response("{}", { status: 500 }));
+    expect(await retry).toBe(false);
+  });
+});
+
+describe("the meal plan store never saves over a load that failed or has not finished", () => {
+  const saved = (weekStart: string) => [{
+    id: "mon", label: "Mon", date: "Nov 30", iso: weekStart, focus: "Saved week",
+    meals: [{ slot: "Breakfast" as const, title: "Saved oats", calories: 420, protein: 31, prep: "10 min", status: "planned" as const }],
+  }];
+
+  it("refuses a starter plan while the load is in flight, then shows the saved week", async () => {
+    vi.stubGlobal("window", { localStorage: new MemoryStorage() });
+    let finish!: (response: Response) => void;
+    const fetchMock = vi.fn().mockReturnValueOnce(new Promise<Response>(resolve => { finish = resolve; }));
+    vi.stubGlobal("fetch", fetchMock);
+    const store = await import("@/lib/use-meal-plan");
+    store.resetMealPlanForIdentity({ mode: "authenticated", userId: "user-a" });
+    const loading = store.initializeMealPlan();
+    const write = store.createStarterMealPlan();
+    const { weekStart } = store.getMealPlanSnapshot().persistence;
+    finish(new Response(JSON.stringify({ signedIn: true, userId: "user-a", weekStart, days: saved(weekStart) }), {
+      status: 200, headers: { "content-type": "application/json" },
+    }));
+    expect(await loading).toBe(true);
+    expect((await write).ok).toBe(false);
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "PUT")).toEqual([]);
+    expect(store.getMealPlanSnapshot().days[0].focus).toBe("Saved week");
+  });
+
+  it("refuses any plan write after a failed load", async () => {
+    vi.stubGlobal("window", { localStorage: new MemoryStorage() });
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError("offline"));
+    vi.stubGlobal("fetch", fetchMock);
+    const store = await import("@/lib/use-meal-plan");
+    store.resetMealPlanForIdentity({ mode: "authenticated", userId: "user-a" });
+    expect(await store.initializeMealPlan()).toBe(false);
+    fetchMock.mockClear();
+    expect((await store.createStarterMealPlan()).ok).toBe(false);
+    expect((await store.setPlanMeal("mon", "Breakfast", saved("2026-11-30")[0].meals[0])).ok).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
