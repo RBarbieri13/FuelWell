@@ -67,7 +67,11 @@ export function DailyReviewSection({
               )}
               strokeWidth={2.25}
             />
-            <span className="hidden sm:inline">{expanded ? "Collapse" : "Expand"}</span>
+            {/* Fixed label box: the pill is right-aligned, so a label whose
+                glyph width is fractional (it differs per platform) would park
+                the chevron on a half pixel and change the pill's width
+                between the two states. */}
+            <span className="hidden sm:inline sm:w-14">{expanded ? "Collapse" : "Expand"}</span>
           </span>
         </button>
       </div>

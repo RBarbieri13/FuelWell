@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./helpers/test";
 import { calendarDate, TIME_ZONE_HEADER } from "../src/lib/calendar-day";
 import { sumMeals, type MealRecord } from "../src/lib/fuelwell-data";
 import type { WorkoutEntry } from "../src/lib/coach/types";

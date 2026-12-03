@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./helpers/test";
 
 import { BUDGET_EXCEEDED_MESSAGE } from "../src/lib/coach/cost";
 import { authenticateCandidate } from "./helpers/authenticate";

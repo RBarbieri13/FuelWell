@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./helpers/test";
 
 for (const width of [320, 1280]) {
   test(`${width}px scopes public tokens and keeps the Daily Review disclosure operable`, async ({ page }, testInfo) => {

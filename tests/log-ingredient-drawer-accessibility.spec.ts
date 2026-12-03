@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./helpers/test";
 import { authenticateCandidate } from "./helpers/authenticate";
 
 async function openLogPage(page: Page) {

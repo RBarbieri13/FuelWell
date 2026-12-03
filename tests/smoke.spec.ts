@@ -1,5 +1,5 @@
 import { expectUpperStrengthResults } from "./helpers/workout-results";
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./helpers/test";
 
 /**
  * FuelWell smoke suite (Section D2). Verifies the meeting-decision surfaces

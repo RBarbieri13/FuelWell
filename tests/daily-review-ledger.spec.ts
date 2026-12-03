@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./helpers/test";
 
 const PHONE_WIDTHS = [320, 375, 390, 430] as const;
 
