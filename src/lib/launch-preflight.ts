@@ -3,6 +3,7 @@ import { resolveCoachProviderConfig } from "./coach/provider-client";
 import { existsSync } from "fs";
 import path from "path";
 import packageMetadata from "../../package.json";
+import type { LiveArea, LiveAreas } from "./release-observations";
 
 export type PreflightState = "pass" | "warn" | "fail";
 
@@ -221,4 +222,35 @@ export function getLaunchPreflight(): LaunchPreflight {
     checks,
     routeChecks,
   };
+}
+
+export type CheckBadge = "verified" | "configured" | "staged" | "needs-setup";
+
+export const CHECK_BADGE_LABEL: Record<CheckBadge, string> = {
+  verified: "Ready",
+  configured: "Configured, not verified",
+  staged: "Staged",
+  "needs-setup": "Needs setup",
+};
+
+// The only checks a live observation can vouch for. Every other check reads a flag or a
+// tracked file that no probe confirms on the deployment, so it never shows as ready.
+const LIVE_AREA_FOR_CHECK: Partial<Record<string, LiveArea["id"]>> = {
+  "coach-provider": "provider",
+  supabase: "database",
+};
+
+/** Configuration alone never reads as healthy: a passing check is ready only when its live area is verified. */
+export function checkBadge(check: PreflightCheck, live: LiveAreas): CheckBadge {
+  if (check.state === "fail") return "needs-setup";
+  if (check.state === "warn") return "staged";
+  const area = LIVE_AREA_FOR_CHECK[check.id];
+  return area && live.areas.some((candidate) => candidate.id === area && candidate.state === "verified")
+    ? "verified"
+    : "configured";
+}
+
+/** The preview gates are configuration with no live check behind them, so the tile says no more than that. */
+export function previewStatusLabel(previewReady: boolean) {
+  return previewReady ? "Configured" : "Review";
 }

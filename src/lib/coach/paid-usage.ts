@@ -1,3 +1,4 @@
+import Anthropic from "@anthropic-ai/sdk";
 import { actionId } from "./action-id";
 import { BUDGET_EXCEEDED_MESSAGE, HARD_CAP_USD } from "./cost";
 import { createCoachServiceClient } from "./service-client";
@@ -15,6 +16,23 @@ export class MeteringError extends Error {
   get status() {
     if (this.reason === "duplicate") return 409;
     return this.reason === "ineligible" ? 403 : this.reason === "unavailable" ? 503 : 429;
+  }
+}
+
+// A hold is released only on HTTP 401 or 402 for the request itself: the credential or the
+// billing account was refused before any model ran. The AI Gateway fails over between upstream
+// providers inside one request, so every other 4xx can follow billable upstream work.
+// The SDK sets APIError.status from the HTTP response status alone. An error event inside a
+// 200 stream arrives as APIError(undefined, body), so a status carried in a body never counts,
+// and with one request per call and maxRetries 0 a status error cannot follow streamed output.
+// A member cannot cause 401 or 402. Every refusal a member can cause (400, 413, 422, 429)
+// keeps its hold, so it still counts toward the per-minute limit and still blocks a replay
+// of the same idempotency key.
+function refusedBeforeBilling(error: unknown) {
+  try {
+    return error instanceof Anthropic.APIError && (error.status === 401 || error.status === 402);
+  } catch {
+    return false; // An error that cannot be inspected keeps the hold.
   }
 }
 
@@ -60,9 +78,22 @@ export async function meteredProviderCall<T extends { usage: TokenUsage }>(
     throw new MeteringError(reason === "budget" || reason === "ineligible" || reason === "rate" ? reason : "unavailable");
   }
 
-  // Once dispatched, failure or disconnect leaves the full durable hold in place.
+  // Once dispatched, an ambiguous failure or disconnect leaves the full durable hold in place.
   // Settlement uses the tariff captured by the reservation, even if prices change.
-  const message = await call({ headers: { "X-Client-Request-Id": id } });
+  let message: T;
+  try {
+    message = await call({ headers: { "X-Client-Request-Id": id } });
+  } catch (error) {
+    if (refusedBeforeBilling(error)) {
+      // Best effort: a failed release only keeps the hold, and the caller still sees the original error.
+      try {
+        await client.rpc("coach_release_usage", { p_id: id, p_user: userId });
+      } catch {
+        // The hold stays in place.
+      }
+    }
+    throw error;
+  }
   const usage = message.usage;
   const counts = [usage?.input_tokens, usage?.output_tokens, usage?.cache_creation_input_tokens ?? 0,
     usage?.cache_read_input_tokens ?? 0, usage?.server_tool_use?.web_search_requests ?? 0];
