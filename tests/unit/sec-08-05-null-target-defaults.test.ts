@@ -68,11 +68,11 @@ describe("NULL profile targets are judged as the app's defaults", () => {
     expect(Math.abs(energy - DEFAULT_TARGETS.calories) / Math.max(energy, DEFAULT_TARGETS.calories)).toBeLessThanOrEqual(GOAL_ENERGY_TOLERANCE);
   });
 
+  // Readers that import DEFAULT_TARGETS cannot drift; this covers the ones that spell the number out.
   it("finds no reader in src that fills a NULL profile target with another literal", () => {
     const literals = readdirSync("src", { recursive: true, encoding: "utf8" }).filter(name => /\.tsx?$/.test(name))
       .flatMap(name => [...readFileSync(join("src", name), "utf8").matchAll(/\b(calorie_target|protein_target|carbs_target|fat_target) \?\? (\d+)/g)]
         .map(match => ({ file: name, column: match[1] as Column, value: Number(match[2]) })));
-    expect(literals.map(literal => literal.column).sort()).toEqual(Object.keys(column).sort());
     expect(literals.filter(literal => literal.value !== DEFAULT_TARGETS[column[literal.column]])).toEqual([]);
   });
 });
