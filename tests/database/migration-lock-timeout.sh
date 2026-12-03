@@ -28,7 +28,7 @@ constraints() {
 # stands in the way of creating a trigger.
 cases=(
   "auth.users:ACCESS SHARE:supabase/migrations/20261203090100_coach_spend_survives_account_deletion.sql"
-  "public.coach_usage_reservations:ROW EXCLUSIVE:supabase/migrations/20261203110000_coach_release_keeps_the_hold.sql"
+  "public.coach_usage_reservations:ROW EXCLUSIVE:supabase/migrations/20261203110000_coach_release_keeps_the_hold.sql supabase/migrations/20261203110100_unlink_detached_coach_holds.sql"
 )
 for entry in "${cases[@]}"; do
   IFS=: read -r table lock_mode migrations <<<"$entry"
