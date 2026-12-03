@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 
 // tests/database/app-queries.sql executes each query against the migrated schema.
 // This keeps it complete: a table or RPC named under src/ must appear there, and so must
-// every column the application selects or writes, in a statement for the same table.
+// every column the application selects, writes, filters or orders on, in a statement for the
+// same table, every upsert conflict target, and each RPC call's exact set of argument names.
 function sourceFiles(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = join(directory, entry.name);
@@ -29,8 +30,19 @@ function referencedNames() {
   return { tables: [...tables].sort(), rpcs: [...rpcs].sort() };
 }
 
-type ColumnUse = { where: string; table: string; verb: "select" | "write"; column: string };
+type ColumnUse = { where: string; table: string; verb: "select" | "write" | "filter"; column: string };
 type Unresolved = { where: string; verb: string };
+type RpcCall = { where: string; rpc: string; args: string[] };
+type ConflictUse = { where: string; table: string; columns: string[] };
+
+// PostgREST filters whose first argument is a column. `filter` and `not` take (column, operator,
+// value); `or` takes a filter string; `match` takes an object whose keys are columns.
+const COLUMN_FILTERS = ["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "in", "is", "contains", "containedBy",
+  "overlaps", "textSearch", "isDistinct", "likeAllOf", "likeAnyOf", "ilikeAllOf", "ilikeAnyOf", "rangeGt", "rangeGte",
+  "rangeLt", "rangeLte", "rangeAdjacent", "order", "filter", "not"];
+// These names are also methods of arrays, strings and DOM nodes, so a call whose receiver never
+// reaches a `.from()` is only reported as unresolved for the names that nothing else uses.
+const SHARED_NAMES = new Set(["filter", "not", "contains", "match", "or"]);
 
 // A query whose columns cannot be read from the source fails the test unless it is listed
 // here with the name of a value in the same function whose keys are the columns.
@@ -259,6 +271,184 @@ function coverageFromSource() {
     else for (const column of written) uses.push({ where, table, verb: "write", column });
   }
 
+  // A parameter stands for what one particular caller passed, so a table and a column that are
+  // both parameters stay paired per call site instead of crossing every caller's values.
+  type Env = Map<FunctionNode, ts.CallExpression>;
+  function bound(name: ts.Identifier, env: Env): Array<{ expr: ts.Expression; env: Env }> | null {
+    const declared = declarationOf(name.text, name);
+    if (!declared) return null;
+    if ("initializer" in declared) return [{ expr: declared.initializer, env }];
+    const fnName = functionName(declared.fn);
+    const known = env.get(declared.fn);
+    const callers = known ? [known] : fnName ? calls.filter((call) => calledName(call) === fnName) : [];
+    if (callers.length === 0) return null;
+    const out: Array<{ expr: ts.Expression; env: Env }> = [];
+    for (const call of callers) {
+      const given = call.arguments[declared.index];
+      const expr = given && !(ts.isIdentifier(unwrap(given)) && unwrap(given).getText() === "undefined") ? given : declared.fallback;
+      if (!expr) return null;
+      out.push({ expr, env: known ? env : new Map(env).set(declared.fn, call) });
+    }
+    return out;
+  }
+
+  function texts(node: ts.Expression, env: Env, depth = 0): Array<{ value: string; env: Env }> | null {
+    if (depth > 8) return null;
+    node = unwrap(node);
+    if (!ts.isIdentifier(node)) {
+      const value = text(node);
+      return value === null ? null : [{ value, env }];
+    }
+    const out: Array<{ value: string; env: Env }> = [];
+    for (const value of bound(node, env) ?? [null]) {
+      const found = value && texts(value.expr, value.env, depth + 1);
+      if (!found) return null;
+      out.push(...found);
+    }
+    return out;
+  }
+
+  /** The `.from(...)` calls a query builder can start at; [] for an rpc or storage chain, null if unknown. */
+  function origins(node: ts.Expression, env: Env, depth = 0): Array<{ from: ts.CallExpression; env: Env }> | null {
+    if (depth > 8) return null;
+    for (node = unwrap(node); ;) {
+      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+        const receiver = unwrap(node.expression.expression);
+        if (node.expression.name.text === "rpc") return [];
+        if (node.expression.name.text === "from") {
+          if (ts.isPropertyAccessExpression(receiver) && receiver.name.text === "storage") return [];
+          // Array.from, Buffer.from and the like.
+          if (ts.isIdentifier(receiver) && /^[A-Z]/.test(receiver.text)) return null;
+          return [{ from: node, env }];
+        }
+        node = receiver;
+      } else if (ts.isPropertyAccessExpression(node)) node = unwrap(node.expression);
+      else if (ts.isIdentifier(node)) {
+        const out: Array<{ from: ts.CallExpression; env: Env }> = [];
+        for (const value of bound(node, env) ?? [null]) {
+          const found = value && origins(value.expr, value.env, depth + 1);
+          if (!found) return null;
+          out.push(...found);
+        }
+        return out;
+      } else return null;
+    }
+  }
+
+  const whereOf = (node: ts.Node) => {
+    const source = node.getSourceFile();
+    const file = relative(resolve("."), source.fileName).split("\\").join("/");
+    return `${file}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1}`;
+  };
+  const isTable = (value: string) => /^[a-z_0-9]+$/.test(value);
+
+  /** Columns named by a PostgREST or() string, including nested and()/or() groups. */
+  function orColumns(filter: string): string[] {
+    const columns: string[] = [];
+    let depth = 0;
+    let start = 0;
+    for (let index = 0; index <= filter.length; index += 1) {
+      const char = filter[index];
+      if (char === "(") depth += 1;
+      if (char === ")") depth -= 1;
+      if ((char === "," && depth === 0) || index === filter.length) {
+        const part = filter.slice(start, index).trim();
+        const group = /^(?:not\.)?(?:and|or)\(([\s\S]*)\)$/.exec(part);
+        if (group) columns.push(...orColumns(group[1]));
+        else if (part) columns.push(part.split(".")[0]);
+        start = index + 1;
+      }
+    }
+    return columns;
+  }
+
+  const filterUses: ColumnUse[] = [];
+  const conflicts: ConflictUse[] = [];
+  const rpcCalls: RpcCall[] = [];
+  const addFilter = (where: string, table: string, column: string) => {
+    let name = column.replace(/(->|::).*$/, "").trim();
+    // "meal_items.meal_id" filters an embedded relation.
+    const dotted = /^([a-z_0-9]+)\.([a-z_0-9]+)$/.exec(name);
+    if (dotted) [, table, name] = dotted;
+    filterUses.push({ where, table, verb: "filter", column: name });
+  };
+
+  for (const call of calls) {
+    if (!ts.isPropertyAccessExpression(call.expression)) continue;
+    const method = call.expression.name.text;
+    const where = whereOf(call.expression.name);
+    const first = call.arguments[0];
+
+    if (method === "rpc") {
+      const name = first ? text(first) : null;
+      const args = call.arguments[1] ? keys(call.arguments[1]) : [];
+      if (name === null || args === null) unresolved.push({ where, verb: "rpc" });
+      else rpcCalls.push({ where, rpc: name, args: [...new Set(args)].sort() });
+      continue;
+    }
+
+    if (method === "upsert" && call.arguments[1]) {
+      const options = unwrap(call.arguments[1]);
+      const option = ts.isObjectLiteralExpression(options) ? options.properties.find((property) =>
+        ts.isPropertyAssignment(property) && ts.isIdentifier(property.name) && property.name.text === "onConflict") : undefined;
+      if (!option || !ts.isPropertyAssignment(option)) continue;
+      const tables = origins(call.expression.expression, new Map());
+      if (!tables || tables.length === 0) { unresolved.push({ where, verb: "onConflict" }); continue; }
+      for (const { from, env } of tables) {
+        for (const table of texts(from.arguments[0], env) ?? [null]) {
+          const target = table && texts(option.initializer, table.env);
+          if (!table || !target) { unresolved.push({ where, verb: "onConflict" }); continue; }
+          for (const { value } of target) {
+            conflicts.push({ where, table: table.value, columns: value.split(",").map((column) => column.trim()).sort() });
+          }
+        }
+      }
+      continue;
+    }
+
+    const columnFirst = COLUMN_FILTERS.includes(method);
+    if (!columnFirst && method !== "match" && method !== "or") continue;
+    if ((method === "filter" || method === "not") && call.arguments.length !== 3) continue;
+    if (!first) continue;
+    const tables = origins(call.expression.expression, new Map());
+    if (tables === null) {
+      if (!SHARED_NAMES.has(method) && (ts.isStringLiteral(unwrap(first)) || ts.isNoSubstitutionTemplateLiteral(unwrap(first)))) {
+        unresolved.push({ where, verb: `${method}() with no .from() behind it` });
+      }
+      continue;
+    }
+    for (const { from, env } of tables) {
+      const resolvedTables = from.arguments[0] ? texts(from.arguments[0], env) : null;
+      if (resolvedTables === null) { unresolved.push({ where, verb: method }); continue; }
+      for (const { value: fromTable, env: tableEnv } of resolvedTables) {
+        if (!isTable(fromTable)) { unresolved.push({ where, verb: method }); continue; }
+        let table = fromTable;
+        if (method === "order" && call.arguments[1]) {
+          const options = unwrap(call.arguments[1]);
+          const referenced = ts.isObjectLiteralExpression(options) ? options.properties.find((property) =>
+            ts.isPropertyAssignment(property) && ts.isIdentifier(property.name)
+            && ["referencedTable", "foreignTable"].includes(property.name.text)) : undefined;
+          if (referenced && ts.isPropertyAssignment(referenced)) {
+            const name = text(referenced.initializer);
+            if (name === null) { unresolved.push({ where, verb: method }); continue; }
+            table = name;
+          }
+        }
+        if (method === "match") {
+          const columns = keys(first);
+          if (columns === null) unresolved.push({ where, verb: method });
+          else for (const column of columns) addFilter(where, table, column);
+          continue;
+        }
+        const values = texts(first, tableEnv);
+        if (values === null) { unresolved.push({ where, verb: method }); continue; }
+        for (const { value } of values) {
+          for (const column of method === "or" ? orColumns(value) : [value]) addFilter(where, table, column);
+        }
+      }
+    }
+  }
+
   for (const call of calls) {
     if (!ts.isPropertyAccessExpression(call.expression) || call.expression.name.text !== "from") continue;
     const first = call.arguments[0] && unwrap(call.arguments[0]);
@@ -275,21 +465,103 @@ function coverageFromSource() {
       });
     }
   }
-  return { uses, unresolved, tableCalls };
+  return { uses: [...uses, ...filterUses], unresolved, tableCalls, rpcCalls, conflicts };
 }
 
-/** Columns each fixture statement reads or names, and the ones it writes, per table. */
+const SQL_WORDS = new Set(["select", "from", "where", "and", "or", "not", "null", "is", "in", "as", "on", "order", "by",
+  "desc", "asc", "limit", "insert", "into", "values", "update", "set", "delete", "returning", "conflict", "do", "nothing",
+  "left", "join", "interval", "true", "false", "current_date", "public", "array"]);
+
+/** Top-level comma-separated parts of `list`, ignoring commas inside parentheses. */
+function topLevel(list: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let index = 0; index <= list.length; index += 1) {
+    if (list[index] === "(") depth += 1;
+    if (list[index] === ")") depth -= 1;
+    if ((list[index] === "," && depth === 0) || index === list.length) {
+      parts.push(list.slice(start, index).trim());
+      start = index + 1;
+    }
+  }
+  return parts;
+}
+
+/** Index of the parenthesis that closes the one at `open`. */
+function closing(sql: string, open: number): number {
+  let depth = 0;
+  for (let index = open; index < sql.length; index += 1) {
+    if (sql[index] === "(") depth += 1;
+    if (sql[index] === ")" && --depth === 0) return index;
+  }
+  return sql.length;
+}
+
+/**
+ * Columns a statement names, per table. A qualified name counts for the table its alias stands
+ * for; a bare name counts only when its scope reads a single table; a subselect is its own scope.
+ */
+function statementColumns(sql: string, add: (table: string, column: string) => void) {
+  let outer = "";
+  for (let index = 0; index < sql.length; index += 1) {
+    if (sql[index] === "(" && /^\(\s*select\b/.test(sql.slice(index))) {
+      const end = closing(sql, index);
+      statementColumns(sql.slice(index + 1, end), add);
+      outer += "()";
+      index = end;
+    } else outer += sql[index];
+  }
+  const aliases = new Map<string, string>();
+  const tables = new Set<string>();
+  for (const match of outer.matchAll(/(\binto\s+)?\bpublic\.([a-z_0-9]+)(\s*\()?(?:\s+(?:as\s+)?([a-z_][a-z_0-9]*))?/g)) {
+    const [, into, table, call, alias] = match;
+    if (call && !into) continue;
+    tables.add(table);
+    aliases.set(table, table);
+    if (alias && !SQL_WORDS.has(alias)) aliases.set(alias, table);
+    if (into) aliases.set("excluded", table);
+  }
+  const bare = outer.replace(/\bpublic\.[a-z_0-9]+/g, " ").replace(/\b([a-z_][a-z_0-9]*)\.([a-z_][a-z_0-9]*)\b/g, (_, alias, column) => {
+    const table = aliases.get(alias);
+    if (table) add(table, column);
+    return " ";
+  });
+  if (tables.size !== 1) return;
+  const [table] = tables;
+  for (const match of bare.matchAll(/(?<![a-z_0-9:.])([a-z_][a-z_0-9]*)(?!\s*\()(?![a-z_0-9])/g)) {
+    if (!SQL_WORDS.has(match[1]) && !aliases.has(match[1])) add(table, match[1]);
+  }
+}
+
+/**
+ * Per table, the columns fixture statements name as columns of that table and the ones they
+ * write; the conflict targets of their upserts; and the named arguments of each function call.
+ */
 function coverageFromFixture(fixture: string) {
   const named = new Map<string, Set<string>>();
   const written = new Map<string, Set<string>>();
+  const conflictTargets = new Map<string, Set<string>>();
+  const rpcArguments = new Map<string, Set<string>>();
   const add = (map: Map<string, Set<string>>, table: string, words: Iterable<string>) => {
     const set = map.get(table) ?? new Set<string>();
     for (const word of words) set.add(word);
     map.set(table, set);
   };
   const words = (sql: string) => sql.match(/[a-z_][a-z_0-9]*/g) ?? [];
-  for (const [, sql] of fixture.matchAll(/\$q\$([\s\S]*?)\$q\$/g)) {
-    for (const [, table] of sql.matchAll(/\bpublic\.([a-z_0-9]+)/g)) add(named, table, words(sql));
+  for (const [, quoted] of fixture.matchAll(/\$q\$([\s\S]*?)\$q\$/g)) {
+    // Words inside string literals are values, not column names.
+    const sql = quoted.replace(/'(?:[^']|'')*'/g, "''");
+    statementColumns(sql, (table, column) => add(named, table, [column]));
+    const target = /^insert into public\.([a-z_0-9]+)[\s\S]* on conflict \(([^)]*)\)/.exec(sql);
+    if (target) add(conflictTargets, target[1], [target[2].split(",").map((column) => column.trim()).sort().join(",")]);
+    for (const call of sql.matchAll(/(?<!into\s+)\bpublic\.([a-z_0-9]+)\s*\(/g)) {
+      const open = call.index + call[0].length - 1;
+      const parts = topLevel(sql.slice(open + 1, closing(sql, open))).filter(Boolean);
+      const names = parts.map((part) => /^([a-z_][a-z_0-9]*)\s*=>/.exec(part)?.[1]);
+      // A positional call does not prove the names PostgREST sends.
+      if (names.every((name) => name !== undefined)) add(rpcArguments, call[1], [[...new Set(names)].sort().join(",")]);
+    }
     const insert = /^insert into public\.([a-z_0-9]+)\s*\(([^)]*)\)/.exec(sql);
     if (insert) add(written, insert[1], words(insert[2]));
     const update = /^update public\.([a-z_0-9]+) set ([\s\S]*?)(?: where | returning |$)/.exec(sql);
@@ -297,7 +569,7 @@ function coverageFromFixture(fixture: string) {
     const conflict = /^insert into public\.([a-z_0-9]+)[\s\S]* do update set ([\s\S]*?)(?: where | returning |$)/.exec(sql);
     if (conflict) add(written, conflict[1], [...conflict[2].matchAll(/([a-z_][a-z_0-9]*)\s*=/g)].map((match) => match[1]));
   }
-  return { named, written };
+  return { named, written, conflictTargets, rpcArguments };
 }
 
 describe("application query coverage in the database fixture", () => {
@@ -306,8 +578,8 @@ describe("application query coverage in the database fixture", () => {
     [...fixture.matchAll(/^\s*\('([a-z_0-9:]+)','(?:authenticated|anon|service_role)'/gm)].map((match) => match[1]),
   );
   const { tables, rpcs } = referencedNames();
-  const { uses, unresolved, tableCalls } = coverageFromSource();
-  const { named, written } = coverageFromFixture(fixture);
+  const { uses, unresolved, tableCalls, rpcCalls, conflicts } = coverageFromSource();
+  const { named, written, conflictTargets, rpcArguments } = coverageFromFixture(fixture);
 
   it("finds the application's tables and RPCs", () => {
     expect(tables.length).toBeGreaterThan(30);
@@ -339,6 +611,29 @@ describe("application query coverage in the database fixture", () => {
   it("writes every column the application writes, to the same table", () => {
     const missing = uses.filter((use) => use.verb === "write" && !written.get(use.table)?.has(use.column))
       .map((use) => `${use.table}.${use.column} (${use.where})`);
+    expect(missing).toEqual([]);
+  });
+
+  it("filters, matches and orders only on columns a fixture statement names on the same table", () => {
+    const filters = uses.filter((use) => use.verb === "filter");
+    expect(filters.length).toBeGreaterThan(150);
+    const missing = filters.filter((use) => !named.get(use.table)?.has(use.column))
+      .map((use) => `${use.table}.${use.column} (${use.where})`);
+    expect(missing).toEqual([]);
+  });
+
+  it("upserts on a conflict target that a fixture upsert on the same table uses", () => {
+    expect(conflicts.flatMap((use) => use.columns).length).toBeGreaterThanOrEqual(10);
+    const missing = conflicts.filter((use) => !conflictTargets.get(use.table)?.has(use.columns.join(",")))
+      .map((use) => `${use.table} on conflict (${use.columns.join(", ")}) (${use.where})`);
+    expect(missing).toEqual([]);
+  });
+
+  it("calls every RPC with exactly the named arguments the application passes", () => {
+    expect(rpcCalls.length).toBeGreaterThanOrEqual(17);
+    const missing = rpcCalls.filter((call) => !rpcArguments.get(call.rpc)?.has(call.args.join(",")))
+      .map((call) => `rpc:${call.rpc}(${call.args.join(", ")}) (${call.where}); fixture calls it with `
+        + `${[...rpcArguments.get(call.rpc) ?? []].map((args) => `(${args})`).join(" or ") || "no named arguments"}`);
     expect(missing).toEqual([]);
   });
 });

@@ -5,7 +5,9 @@
 -- content is not under test; use the other fixtures for behaviour.
 -- tests/unit/dat-04-05-app-query-coverage.test.ts fails when src/ names a table or RPC
 -- that is not listed below, or selects or writes a column that no statement below selects
--- from or writes to the same table, so new queries must be added to this file.
+-- from or writes to the same table, or filters or orders on a column no statement below
+-- names on that table, or upserts on a conflict target no statement below uses, or calls an
+-- RPC with argument names no call below uses, so new queries must be added to this file.
 begin;
 insert into auth.users(id,email) values
   ('f0000000-0000-4000-8000-00000000000f','app-queries@example.invalid');
@@ -110,7 +112,7 @@ insert into app_queries(label, role, sql, allowed) values
   ('coach_usage_reservations','service_role',$q$select * from public.coach_usage_reservations$q$,'');
 
 insert into app_queries(label, role, sql, allowed) values
-  ('rpc:merge_own_profile_preferences','authenticated',$q$select public.merge_own_profile_preferences('{"units":"metric"}'::jsonb)$q$,''),
+  ('rpc:merge_own_profile_preferences','authenticated',$q$select public.merge_own_profile_preferences(patch => '{"units":"metric"}'::jsonb)$q$,''),
   ('rpc:own_coach_object_paths','authenticated',$q$select * from public.own_coach_object_paths(after_path => '')$q$,''),
   ('rpc:own_additional_export_records','authenticated',$q$select public.own_additional_export_records()$q$,''),
   ('rpc:apply_log_change','authenticated',$q$select public.apply_log_change(p_owner => auth.uid(), p_day => current_date, p_zone => 'UTC', p_kind => 'save_meal', p_value => jsonb_build_object('id','f4000000-0000-4000-8000-000000000001','name','Lunch','mealType','lunch','loggedAt',(current_date::timestamp at time zone 'UTC' + interval '12 hours')::text,'items',jsonb_build_array(jsonb_build_object('id','f4100000-0000-4000-8000-000000000001','name','Rice','calories',200,'protein',4,'carbs',40,'fat',1,'servings',1,'nutritionSource','manual'))), p_revision => null, p_request => gen_random_uuid())$q$,''),
