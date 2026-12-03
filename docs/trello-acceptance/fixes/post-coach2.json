@@ -1,0 +1,74 @@
+[
+  {
+    "id": "PRD-01.06-window",
+    "status": "fixed",
+    "commit": "403041068dc3569482eac861c71be9d2a44f8449",
+    "files": [
+      "src/app/api/coach/turn/route.ts",
+      "src/lib/coach/photo-review.ts",
+      "src/lib/coach/persistence.ts",
+      "src/lib/coach/confirmation.ts",
+      "src/lib/coach/tool-transaction.ts",
+      "supabase/migrations/20261203140000_coach_photo_review_commit.sql",
+      "tests/database/coach-photo-review-commit.sql",
+      "tests/database/coach-photo-review-race.sh",
+      "tests/database/app-queries.sql",
+      "tests/unit/prd-01-06-photo-review.test.ts"
+    ],
+    "test": "tests/unit/prd-01-06-photo-review.test.ts > 'photo, a question, then 'ok log it': held for the card, then saved once as a photo estimate' and 'typed 'yes' twice after a photo: every proposal is a card, and of three cards for one photo only one saves' and 'a cancel leaves the photo open'",
+    "proof": "Route line openPhoto = openPhotoReview(history.messages) replaced with the old last-user-row-only check: 2 failed, 23 passed of 25 (both window tests). Restored: 25 passed. Gates at 403041068dc3569482eac861c71be9d2a44f8449: tsc exit 0; lint exit 0; vitest 180 files, 1915 of 1915 passed; run-db-gate.sh port 54410: 45 migrations, fixtures passed 38, failed 0; apply-migrations.sh plan exit 0.",
+    "note": "A photo row stays open until a tap that saves its card records photoReviewed on its own row. A cancel does not close it; the inherited diff did, which let photo, Cancel, 'log it' save with no card. Window is the 20 history rows the model is given. Existing assertions changed because the mechanism changed: tap row now also carries photoReviewed; cancel asserts the new photo review commit instead of commitCoachConfirmation; AFTER_PHOTO and the stale-card token gained a row id and subject. Not held by design: a second meal from a photo whose card was already saved."
+  },
+  {
+    "id": "PRD-01.06-flag-test",
+    "status": "fixed",
+    "commit": "403041068dc3569482eac861c71be9d2a44f8449",
+    "files": [
+      "src/lib/coach/persistence.ts",
+      "tests/unit/persistence.test.ts"
+    ],
+    "test": "tests/unit/persistence.test.ts > 'the image and photo review facts on a Coach message row' (2 tests)",
+    "proof": "Removing the image write in saveMessages and the image read in loadRecentMessages together: 2 failed, 10 passed of 12. Restored: 12 passed. Gates at 403041068dc3569482eac861c71be9d2a44f8449: tsc exit 0; lint exit 0; vitest 180 files, 1915 of 1915 passed; run-db-gate.sh port 54410: 45 migrations, fixtures passed 38, failed 0; apply-migrations.sh plan exit 0."
+  },
+  {
+    "id": "PRD-01.06-cancel-race",
+    "status": "fixed",
+    "commit": "403041068dc3569482eac861c71be9d2a44f8449",
+    "files": [
+      "src/app/api/coach/turn/route.ts",
+      "src/lib/coach/photo-review.ts",
+      "src/lib/coach/persistence.ts",
+      "src/lib/coach/confirmation.ts",
+      "src/lib/coach/tool-transaction.ts",
+      "supabase/migrations/20261203140000_coach_photo_review_commit.sql",
+      "tests/database/coach-photo-review-commit.sql",
+      "tests/database/coach-photo-review-race.sh",
+      "tests/database/app-queries.sql",
+      "tests/unit/prd-01-06-photo-review.test.ts"
+    ],
+    "test": "tests/unit/prd-01-06-photo-review.test.ts > 'Yes and Cancel on one review card: exactly one takes effect' (2 tests); tests/database/coach-photo-review-race.sh; tests/database/coach-photo-review-commit.sql",
+    "proof": "Route: Yes path switched back to commitCoachTool: 3 failed, 22 passed of 25, including 'a Yes that read the card as unused after the Cancel committed saves nothing'. Database: card-use insert moved to the Cancel branch only: coach-photo-review-race.sh and coach-photo-review-commit.sql both FAIL ('A cancelled card saved a meal'). Restored: both PASS. Gates at 403041068dc3569482eac861c71be9d2a44f8449: tsc exit 0; lint exit 0; vitest 180 files, 1915 of 1915 passed; run-db-gate.sh port 54410: 45 migrations, fixtures passed 38, failed 0; apply-migrations.sh plan exit 0.",
+    "note": "Both new DB fixtures as inherited failed or hung: no JWT role claim and service_role reads of meals and revisions. Fixed with claims, SECURITY DEFINER pg_temp read helpers and a race loop that stops when the first answer dies."
+  },
+  {
+    "id": "PRD-01.06-typed-numbers",
+    "status": "fixed",
+    "commit": "403041068dc3569482eac861c71be9d2a44f8449",
+    "files": [
+      "src/app/api/coach/turn/route.ts",
+      "tests/unit/prd-01-06-photo-review.test.ts"
+    ],
+    "test": "tests/unit/prd-01-06-photo-review.test.ts > 'a meal the member types with its own calories after a photo is theirs: saved at once, not as a photo estimate'",
+    "proof": "Covered by the inherited typed flag on the direct log_custom_meal path; the inverted existing test 'the typed fast path and a button tap are held too' was split: button still held, typed now saved at once as description_estimate. Not separately reverted. Gates at 403041068dc3569482eac861c71be9d2a44f8449: tsc exit 0; lint exit 0; vitest 180 files, 1915 of 1915 passed; run-db-gate.sh port 54410: 45 migrations, fixtures passed 38, failed 0; apply-migrations.sh plan exit 0."
+  },
+  {
+    "id": "DAT-09.01-coach-turn-503",
+    "status": "fixed",
+    "commit": "403041068dc3569482eac861c71be9d2a44f8449",
+    "files": [
+      "tests/unit/dat-09-01-coach-turn-identity.test.ts"
+    ],
+    "test": "tests/unit/dat-09-01-coach-turn-identity.test.ts > 'answers 503 and reads nothing when %s' (3 cases, preview host)",
+    "proof": "Route already returned 503; test only. Mutation to 401 on lookup failure: 3 of 3 failed. Mutation to preview fall-through: 3 of 3 failed. Restored: 3 passed. Gates at 403041068dc3569482eac861c71be9d2a44f8449: tsc exit 0; lint exit 0; vitest 180 files, 1915 of 1915 passed; run-db-gate.sh port 54410: 45 migrations, fixtures passed 38, failed 0; apply-migrations.sh plan exit 0."
+  }
+]
