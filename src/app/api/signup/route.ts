@@ -6,8 +6,9 @@ import { sendFoundersWelcomeEmail } from "@/lib/email";
 import { createServiceClient } from "@/lib/supabase/service";
 
 // One plain address: dot-separated atext local part, hostname labels, alphabetic
-// TLD. Excludes lists, display names, quotes and consecutive dots.
-const EMAIL_SHAPE = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/;
+// TLD. Unicode letters, marks and digits count as text so internationalised
+// addresses still pass. Excludes lists, display names, quotes and consecutive dots.
+const EMAIL_SHAPE = /^[\p{L}\p{M}\p{N}!#$%&'*+/=?^_`{|}~-]+(?:\.[\p{L}\p{M}\p{N}!#$%&'*+/=?^_`{|}~-]+)*@(?:[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}-]{0,61}[\p{L}\p{M}\p{N}])?\.)+(?:\p{L}[\p{L}\p{M}]{1,62}|xn--[a-z0-9-]{1,59})$/u;
 
 const signupBody = z.strictObject({
   email: z.string().trim().toLowerCase().max(254).regex(EMAIL_SHAPE)

@@ -40,6 +40,44 @@ describe("MKT-01.02 signup email shape", () => {
   });
 });
 
+describe("MKT-01.02 internationalised signup email", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "test-only");
+    capture.mockResolvedValue({ data: { limited: false, delivery_id: null } });
+    vi.mocked(createServiceClient).mockReturnValue({ rpc: capture } as unknown as ReturnType<typeof createServiceClient>);
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    "jos\u00e9@example.com", "jose\u0301@example.com", "user@b\u00fccher.de", "\u00fc.ber@b\u00fccher.example",
+    "\u7528\u6237@\u4f8b\u5b50.\u5e7f\u544a", "\u0438\u0432\u0430\u043d@\u043f\u0440\u0438\u043c\u0435\u0440.\u0440\u0444",
+    "\u00c9MILE@EXAMPLE.COM",
+  ])("accepts %j", async email => {
+    expect((await withEmail(email)).status).toBe(200);
+    expect(capture).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    "jos\u00e9@b\u00fccher.de,x@y.co", "jos\u00e9@b\u00fccher.de;x@y.co", "<jos\u00e9@example.com>",
+    "\"jos\u00e9\"@example.com", "jos \u00e9@example.com", "jos\u00e9@b\u00fccher..de", "jos\u00e9..x@example.com",
+    ".jos\u00e9@example.com", "jos\u00e9.@example.com", "jos\u00e9@.b\u00fccher.de", "jos\u00e9@b\u00fccher.de.",
+    "jos\u00e9@@b\u00fccher.de", "jos\u00e9@b\u00fccher@de.de", "jo\u200bs\u00e9@example.com", "jos\u00e9\u0000@example.com",
+    "jos\u00e9\r\nbcc@example.com", "jos\u00e9@b\u00fccher\n.de", "jos\u00e9\u2028@example.com", "jos\u00e9\uff0cx@example.com",
+    "jos\u00e9\u00ab@example.com", "jos\u00e9@b\u00fccher.d\u00e90", "jos\u00e9@-b\u00fccher.de",
+  ])("rejects %j with 400 and no service client", async email => {
+    expect((await withEmail(email)).status).toBe(400);
+    expect(createServiceClient).not.toHaveBeenCalled();
+    expect(capture).not.toHaveBeenCalled();
+  });
+
+  it("checks a long adversarial address quickly", async () => {
+    const started = performance.now();
+    expect((await withEmail(`${"\u00e9.".repeat(30)}@${"b\u00fc-".repeat(800)}`)).status).toBe(400);
+    expect(performance.now() - started).toBeLessThan(200);
+  });
+});
+
 describe("MKT-01.04 signup content type and body bounds", () => {
   beforeEach(() => {
     vi.resetAllMocks();
