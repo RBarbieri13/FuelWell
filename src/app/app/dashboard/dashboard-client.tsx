@@ -55,11 +55,13 @@ function getTimeGreeting(now: Date) {
 
 // router.refresh re-runs the dashboard's server reads; a link to the URL the
 // user is already on is not guaranteed to.
-export function DashboardRetryButton() {
+// An error boundary only clears through its own retry; router.refresh alone
+// re-fetches the page but leaves the boundary showing this card.
+export function DashboardRetryButton({ retry }: { retry?: () => void }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
-    <Button type="button" className="mt-5 min-h-11" disabled={pending} onClick={() => startTransition(() => router.refresh())}>
+    <Button type="button" className="mt-5 min-h-11" disabled={pending} onClick={() => startTransition(() => (retry ? retry() : router.refresh()))}>
       {pending ? "Trying again…" : "Try again"}
     </Button>
   );
@@ -74,6 +76,17 @@ interface DashboardClientProps {
   goal: string;
   dietaryPreference: string;
   allergies: string[];
+  activityUnavailable?: boolean;
+}
+
+export function ActivityUnavailableNotice() {
+  return (
+    <Card padding="sm" variant="sunken" role="status">
+      <p className="text-sm font-semibold text-ink-muted">
+        Activity from your connected device is unavailable, so today&apos;s targets do not include it.
+      </p>
+    </Card>
+  );
 }
 
 export function DashboardClient({
@@ -85,6 +98,7 @@ export function DashboardClient({
   goal,
   dietaryPreference,
   allergies,
+  activityUnavailable = false,
 }: DashboardClientProps) {
   const previewOverride = usePreviewOnboardingOverride();
   const [setupCompleteBanner, setSetupCompleteBanner] = useState(false);
@@ -183,6 +197,7 @@ export function DashboardClient({
           </div>
         </Card>
       )}
+      {activityUnavailable && <ActivityUnavailableNotice />}
       {!effectiveOnboardingComplete && (
         <Link
           href="/app/onboarding"
