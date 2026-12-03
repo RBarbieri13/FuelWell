@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Section } from "@/components/ui/section";
 import { AnimatedSection } from "@/components/animated-section";
 import { SignupForm } from "@/components/signup-form";
+import { FOUNDERS_SIGNUP_OFFER_LINE } from "@/lib/campaign-copy";
 
 export const metadata: Metadata = {
   title: "Sign Up",
@@ -11,8 +12,7 @@ export const metadata: Metadata = {
 
 export default function SignupPage() {
   const heading = "Claim Your Founders 100 Spot";
-  const subheading =
-    "Lock in founding-member pricing for life. Only 100 spots — no payment required today.";
+  const subheading = FOUNDERS_SIGNUP_OFFER_LINE;
   const submitLabel = "Claim My Spot";
   const successTitle = "Your Founders 100 spot is secured!";
   const successMessage =
