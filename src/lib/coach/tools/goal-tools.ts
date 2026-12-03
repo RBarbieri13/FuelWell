@@ -1,4 +1,6 @@
-import { calorieFloorSchema, goalPlanSchema, targetSchemas } from "@/lib/goal-target-policy";
+import {
+  calorieFloorSchema, GOAL_ENERGY_TOLERANCE, goalPlanSchema, goalPlanWriteSchema, macroEnergy, targetSchemas,
+} from "@/lib/goal-target-policy";
 import { z } from "zod";
 import { registerTools } from "../registry";
 import type { CoachToolDef } from "../types";
@@ -72,6 +74,22 @@ function updatedGoal(current: GoalPlan, input: z.infer<typeof goalUpdateSchema>)
   return goalPlanSchema.parse(next);
 }
 
+// The energy rule is applied to the whole plan a tool would save or propose,
+// never to the stored plan it starts from: a plan saved before the rule must
+// still load, and a change is refused only while the result still breaks it.
+// Refusing with the numbers lets the next request set every target together;
+// the other targets are never adjusted to make a partial change fit.
+function energyRefusal(plan: GoalPlan): string | null {
+  if (goalPlanWriteSchema.safeParse(plan).success) return null;
+  const { calories, protein, carbs, fat } = plan.macroTargets;
+  const energy = macroEnergy({ protein, carbs, fat });
+  return "Not saved, because these targets do not agree. Protein " + protein + " g, carbs " + carbs + " g and fat " + fat
+    + " g add up to " + energy + " kcal at 4, 4 and 9 kcal per gram, but the daily calorie target is " + calories
+    + " kcal. They are " + Math.abs(energy - calories) + " kcal apart, and the most allowed is "
+    + Math.round(GOAL_ENERGY_TOLERANCE * 100) + "% of the larger number. No target was changed. "
+    + "Set calories, protein, carbs and fat together so they agree.";
+}
+
 registerTools([
   tool({
     name: "get_goal_plan",
@@ -101,16 +119,19 @@ registerTools([
     confirmationTarget: (input, ctx) => {
       const goal = activeGoal(ctx);
       const updated = updatedGoal(goal, input);
+      if (energyRefusal(updated)) return null;
       const changes = Object.entries(input).map(([field, value]) => field.replaceAll("_", " ") + " → " + String(value));
       if (!changes.length) return null;
       const state = goal.id.startsWith("goal-default") ? { ...goal, updatedAt: undefined } : goal;
       return { state, label: "Apply goal changes? " + changes.join(", ") + ". Daily range " + updated.calorieFloor + "–" + updated.calorieCeiling + " kcal." };
     },
     description:
-      "Update the active goal plan after the user explicitly asks to change their goal. Use conservative bounds; do not change targets as a hidden side effect.",
+      "Update the active goal plan after the user explicitly asks to change their goal. Use conservative bounds; do not change targets as a hidden side effect. The plan as it would be saved, including targets this call leaves alone, must keep protein, carbs and fat (4, 4 and 9 kcal per gram) roughly in line with calories. If a change is refused without a reason, call propose_target_change with all four targets to get the numbers that disagree.",
     schema: goalUpdateSchema,
     run: (input, ctx) => {
       const next = updatedGoal(activeGoal(ctx), input);
+      const refusal = energyRefusal(next);
+      if (refusal) return { persisted: false, modelResult: { error: refusal } };
       if (next.id.startsWith("goal-default")) next.id = crypto.randomUUID();
       next.updatedAt = new Date().toISOString();
       return {
@@ -256,7 +277,8 @@ registerTools([
         carbs: input.target_carbs,
         fat: input.target_fat,
       };
-      goalPlanSchema.parse({ ...current, macroTargets: proposedTargets });
+      const refusal = energyRefusal(goalPlanSchema.parse({ ...current, macroTargets: proposedTargets }));
+      if (refusal) return { persisted: false, modelResult: { error: refusal } };
       return {
         persisted: false,
         modelResult: {
