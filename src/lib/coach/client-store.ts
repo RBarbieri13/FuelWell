@@ -312,6 +312,107 @@ export function createCoachTurnIdentityGuard(initialScope = "signed-out") {
   };
 }
 
+export type CoachChatSession = {
+  items: ChatItem[];
+  conversationId: string | undefined;
+  historyCursor: string | null;
+  hasEarlier: boolean;
+  hydrated: boolean;
+};
+
+export const EMPTY_COACH_CHAT_SESSION: CoachChatSession = {
+  items: [],
+  conversationId: undefined,
+  historyCursor: null,
+  hasEarlier: false,
+  hydrated: false,
+};
+
+/**
+ * Only the preview scope is ever written to browser storage; signed-in
+ * history is server-authoritative. Returns the storage key to write, or null.
+ */
+export function coachChatPersistKey(scope: string, hydrated: boolean): string | null {
+  return hydrated && scope === PREVIEW_COACH_CHAT_SCOPE ? coachChatStorageKey(scope) : null;
+}
+
+/**
+ * The identity-change transition of useCoachChat, kept free of React so the
+ * account A to signed-out (or expired) to account B sequence can be driven in
+ * a unit test. The hook supplies fetchHistory and applies each session.
+ */
+export function createCoachIdentityController(options: {
+  guard: ReturnType<typeof createCoachTurnIdentityGuard>;
+  fetchHistory: (signal: AbortSignal) => Promise<HistoryResponse>;
+  onReset: () => void;
+  onSession: (session: CoachChatSession) => void;
+  setScope: (scope: string) => void;
+}) {
+  const { guard } = options;
+  let cancelled = false;
+  let authGeneration = 0;
+  let activeUserId: string | null | undefined;
+
+  function reset(scope: string) {
+    if (!guard.changeScope(scope)) return;
+    options.onReset();
+    options.onSession(EMPTY_COACH_CHAT_SESSION);
+  }
+
+  async function hydrateUser(userId: string | null) {
+    if (userId === activeUserId) return;
+    activeUserId = userId;
+    const generation = ++authGeneration;
+    const scope = userId ?? "signed-out";
+    reset(scope);
+    options.setScope(scope);
+    if (!userId) {
+      if (!cancelled && generation === authGeneration) options.onSession({ ...EMPTY_COACH_CHAT_SESSION, hydrated: true });
+      return;
+    }
+    const identity = guard.capture();
+    const controller = new AbortController();
+    if (!guard.attach(identity, controller)) return;
+    let session: CoachChatSession;
+    try {
+      const history = await options.fetchHistory(controller.signal);
+      if (
+        cancelled ||
+        generation !== authGeneration ||
+        !guard.isCurrent(identity)
+      ) return;
+      if (!history.signedIn || history.userId !== userId) throw new Error("Coach history owner mismatch");
+      const hydration = resolveCoachHistoryHydration(history, null, userId);
+      session = {
+        items: hydration.items,
+        conversationId: hydration.conversationId,
+        historyCursor: hydration.nextBefore,
+        hasEarlier: hydration.hasEarlier,
+        hydrated: false,
+      };
+    } catch {
+      if (cancelled || generation !== authGeneration || !guard.isCurrent(identity)) return;
+      const hydration = resolveCoachHistoryHydration(null, null, userId);
+      session = { ...EMPTY_COACH_CHAT_SESSION, items: hydration.items };
+    } finally {
+      guard.release(identity);
+    }
+    options.onSession(session);
+    if (!cancelled && generation === authGeneration && guard.isCurrent(identity)) {
+      options.onSession({ ...session, hydrated: true });
+    }
+  }
+
+  return {
+    hydrateUser,
+    reset,
+    dispose() {
+      cancelled = true;
+      authGeneration += 1;
+    },
+  };
+}
+
 function toToolActionLabel(name: string, input: unknown): string {
   const args =
     input && typeof input === "object" && !Array.isArray(input)
@@ -392,76 +493,38 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
 
   useEffect(() => {
     let cancelled = false;
-    let authGeneration = 0;
-    let activeUserId: string | null | undefined;
     const guard = identityGuardRef.current;
     const mutationAckBuffer = mutationAckBufferRef.current;
 
-    function resetForIdentity(scope: string) {
-      if (!guard.changeScope(scope)) return;
-      mutationAckBuffer.discard();
-      queuedTurnRef.current = null;
-      lastTurnRef.current = null;
-      conversationIdRef.current = undefined;
-      historyCursorRef.current = null;
-      busyRef.current = false;
-      setBusy(false);
-      setHydrated(false);
-      setLoadingEarlier(false);
-      setHasEarlier(false);
-      setItems([]);
-    }
-
-    async function hydrateAuthenticatedUser(userId: string | null) {
-      if (userId === activeUserId) return;
-      activeUserId = userId;
-      const generation = ++authGeneration;
-      const scope = userId ?? "signed-out";
-      resetForIdentity(scope);
-      setCoachChatScope(scope);
-      if (!userId) {
-        if (!cancelled && generation === authGeneration) setHydrated(true);
-        return;
-      }
-      const identity = guard.capture();
-      const controller = new AbortController();
-      if (!guard.attach(identity, controller)) return;
-      try {
-        const res = await fetch("/api/coach/history", {
-          cache: "no-store",
-          signal: controller.signal,
-        });
+    const identity = createCoachIdentityController({
+      guard,
+      fetchHistory: async (signal) => {
+        const res = await fetch("/api/coach/history", { cache: "no-store", signal });
         if (!res.ok) throw new Error("Coach history request failed");
-        const history = (await res.json()) as HistoryResponse;
-        if (
-          cancelled ||
-          generation !== authGeneration ||
-          !guard.isCurrent(identity)
-        ) return;
-        if (!history.signedIn || history.userId !== userId) throw new Error("Coach history owner mismatch");
-        const hydration = resolveCoachHistoryHydration(history, null, userId);
-        setItems(hydration.items);
-        conversationIdRef.current = hydration.conversationId;
-        historyCursorRef.current = hydration.nextBefore;
-        setHasEarlier(hydration.hasEarlier);
-      } catch {
-        if (cancelled || generation !== authGeneration || !guard.isCurrent(identity)) return;
-        const hydration = resolveCoachHistoryHydration(null, null, userId);
-        setItems(hydration.items);
-        conversationIdRef.current = undefined;
-        historyCursorRef.current = null;
-        setHasEarlier(false);
-      } finally {
-        guard.release(identity);
-      }
-      if (!cancelled && generation === authGeneration && guard.isCurrent(identity)) setHydrated(true);
-    }
-
+        return (await res.json()) as HistoryResponse;
+      },
+      onReset() {
+        mutationAckBuffer.discard();
+        queuedTurnRef.current = null;
+        lastTurnRef.current = null;
+        busyRef.current = false;
+        setBusy(false);
+        setLoadingEarlier(false);
+      },
+      onSession(session) {
+        conversationIdRef.current = session.conversationId;
+        historyCursorRef.current = session.historyCursor;
+        setHydrated(session.hydrated);
+        setHasEarlier(session.hasEarlier);
+        setItems(session.items);
+      },
+      setScope: setCoachChatScope,
+    });
     const authorityMode = resolveStorageAuthorityMode(preview, hasSupabaseConfig());
     if (authorityMode === "preview") {
       void Promise.resolve().then(() => {
         if (cancelled) return;
-        resetForIdentity(PREVIEW_COACH_CHAT_SCOPE);
+        identity.reset(PREVIEW_COACH_CHAT_SCOPE);
         setCoachChatScope(PREVIEW_COACH_CHAT_SCOPE);
         const hydration = resolveCoachHistoryHydration(null, loadStoredChat(), null);
         setItems(hydration.items);
@@ -470,7 +533,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
       });
       return () => {
         cancelled = true;
-        authGeneration += 1;
+        identity.dispose();
         guard.invalidate();
         mutationAckBuffer.discard();
         queuedTurnRef.current = null;
@@ -479,7 +542,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
     if (authorityMode === "unavailable") {
       void Promise.resolve().then(() => {
         if (cancelled) return;
-        resetForIdentity("signed-out");
+        identity.reset("signed-out");
         setCoachChatScope("signed-out");
         setItems([{
           id: nextItemId(),
@@ -492,7 +555,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
       });
       return () => {
         cancelled = true;
-        authGeneration += 1;
+        identity.dispose();
         guard.invalidate();
         mutationAckBuffer.discard();
         queuedTurnRef.current = null;
@@ -502,11 +565,11 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
     const supabase = createClient();
     const unsubscribe = subscribeAuthenticatedUserIds(
       supabase as unknown as Parameters<typeof subscribeAuthenticatedUserIds>[0],
-      (userId) => { void hydrateAuthenticatedUser(userId); },
+      (userId) => { void identity.hydrateUser(userId); },
     );
     return () => {
       cancelled = true;
-      authGeneration += 1;
+      identity.dispose();
       unsubscribe();
       guard.invalidate();
       mutationAckBuffer.discard();
@@ -517,10 +580,11 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
   // Only preview replay is browser persisted. Signed-in conversation history
   // is server-authoritative and never written to localStorage.
   useEffect(() => {
-    if (!hydrated || getCoachChatScope() !== PREVIEW_COACH_CHAT_SCOPE) return;
+    const key = coachChatPersistKey(getCoachChatScope(), hydrated);
+    if (!key) return;
     try {
       window.sessionStorage.setItem(
-        coachChatStorageKey(PREVIEW_COACH_CHAT_SCOPE),
+        key,
         JSON.stringify({
           date: todayIsoDate(),
           items: items.slice(-60),
