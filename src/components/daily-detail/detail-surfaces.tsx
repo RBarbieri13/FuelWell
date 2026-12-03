@@ -614,8 +614,13 @@ export function DailyReviewSurface({
   targets: MacroTargets;
 }) {
   const activitySource = useActivitySource();
-  const { persistence: workoutPersistence } = activitySource;
+  const { persistence: workoutPersistence, logState } = activitySource;
   const { meals, hydrateDayLog } = useDayLog();
+  const [retrying, setRetrying] = useState(false);
+  const retry = () => {
+    setRetrying(true);
+    void initializeWorkoutLog(true).finally(() => setRetrying(false));
+  };
   const isPhone = useSyncExternalStore(
     subscribeToPhoneDailyReview,
     getPhoneDailyReviewSnapshot,
@@ -800,7 +805,7 @@ export function DailyReviewSurface({
                 expanded={fitnessExpanded}
                 onToggle={() => setFitnessExpanded((value) => !value)}
               >
-                {workoutPersistence.mode === "unknown" || workoutPersistence.status === "loading" ? (
+                {logState === "loading" ? (
                   // Nested inside an already-raised panel, so these status
                   // cards are inset rather than a second floating layer.
                   <Card
@@ -817,22 +822,28 @@ export function DailyReviewSurface({
                       </p>
                     </span>
                   </Card>
-                ) : workoutPersistence.status === "error" ? (
+                ) : logState === "unavailable" ? (
                   <Card
                     role="alert"
                     variant="tinted"
                     padding="none"
-                    className="flex items-start gap-3 rounded-[1.25rem] border-accent-200 bg-accent-100/55 px-5 py-4"
+                    className="flex flex-col gap-4 rounded-[1.25rem] border-accent-200 bg-accent-100/55 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
                   >
-                    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface text-accent-700 ring-1 ring-inset ring-accent-200">
-                      <Info className="h-3.5 w-3.5" strokeWidth={2.5} />
+                    <span className="flex min-w-0 items-start gap-3">
+                      <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface text-accent-700 ring-1 ring-inset ring-accent-200">
+                        <Info className="h-3.5 w-3.5" strokeWidth={2.5} />
+                      </span>
+                      <span className="min-w-0">
+                        <p className="text-sm font-black text-accent-700">Activity log could not load</p>
+                        <p className="mt-1 text-xs font-semibold leading-5 text-accent-700/80">
+                          Today&apos;s activity is unknown until your saved workouts load.
+                          {workoutPersistence.error ? ` ${workoutPersistence.error}` : ""}
+                        </p>
+                      </span>
                     </span>
-                    <span className="min-w-0">
-                      <p className="text-sm font-black text-accent-700">Activity log could not load</p>
-                      <p className="mt-1 text-xs font-semibold leading-5 text-accent-700/80">
-                        {workoutPersistence.error || "Refresh to try the saved workout check again."}
-                      </p>
-                    </span>
+                    <Button variant="secondary" size="sm" loading={retrying} onClick={retry}>
+                      Try again
+                    </Button>
                   </Card>
                 ) : (
                   <div data-testid="workout-log-ready" className="contents">
