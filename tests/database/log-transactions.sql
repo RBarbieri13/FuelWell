@@ -36,6 +36,11 @@ BEGIN
   IF (SELECT state FROM public.coach_workout_drafts WHERE user_id=owner_id AND conversation_id=conversation)<>plan THEN RAISE EXCEPTION 'Session lost'; END IF;
   IF public.commit_coach_tool(owner_id,conversation,key,'start_workout_session','input',next_rev,current_date,'UTC',result,NULL,plan,NULL,NULL)<>stored
      OR (SELECT count(*) FROM public.coach_audit WHERE user_id=owner_id AND tool='start_workout_session')<>1 THEN RAISE EXCEPTION 'Duplicate workout start'; END IF;
+  -- The count above is read before the retry inside the same statement becomes visible. Afterwards
+  -- the saved event is still single and the retry has its own trace.
+  IF (SELECT count(*) FROM public.coach_audit WHERE user_id=owner_id AND tool='start_workout_session' AND result_summary='mutation-saved')<>1
+     OR (SELECT count(*) FROM public.coach_audit WHERE user_id=owner_id AND tool='start_workout_session' AND result_summary='receipt-replayed')<>1
+     OR (SELECT count(*) FROM public.coach_audit WHERE user_id=owner_id AND tool='start_workout_session')<>2 THEN RAISE EXCEPTION 'Workout start retry not audited exactly once'; END IF;
   IF (SELECT expires_at FROM public.coach_workout_drafts WHERE user_id=owner_id) < now()+interval '23 hours' THEN RAISE EXCEPTION 'Missing session expiry'; END IF;
 END;
 $$;

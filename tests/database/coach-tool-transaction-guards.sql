@@ -47,12 +47,15 @@ BEGIN
   PERFORM public.commit_coach_tool(a,conv_a,req,'log_meal','h',rev,current_date,'UTC',
     jsonb_build_object('persisted',true,'modelResult','{}'::jsonb,'mutations',jsonb_build_array(jsonb_build_object('kind','add_meal','meal',good))),NULL,NULL,NULL,NULL);
   IF (SELECT count(*) FROM public.meals WHERE user_id=a AND id=meal)<>1
-     OR (SELECT count(*) FROM public.coach_audit WHERE user_id=a AND tool='log_meal')<>1 THEN RAISE EXCEPTION 'retry duplicated'; END IF;
+     OR (SELECT count(*) FROM public.coach_audit WHERE user_id=a AND tool='log_meal' AND result_summary='mutation-saved')<>1
+     OR (SELECT count(*) FROM public.coach_audit WHERE user_id=a AND tool='log_meal' AND result_summary='receipt-replayed')<>1
+     OR (SELECT count(*) FROM public.coach_audit WHERE user_id=a AND tool='log_meal')<>2 THEN RAISE EXCEPTION 'retry duplicated'; END IF;
   -- retry with changed input hash is rejected
   BEGIN
     PERFORM public.commit_coach_tool(a,conv_a,req,'log_meal','different',rev,current_date,'UTC','{"persisted":true,"modelResult":{}}'::jsonb,NULL,NULL,NULL,NULL);
     RAISE EXCEPTION 'changed retry accepted';
   EXCEPTION WHEN OTHERS THEN IF SQLERRM LIKE 'changed retry%' THEN RAISE; END IF; END;
+  IF (SELECT count(*) FROM public.coach_audit WHERE user_id=a AND tool='log_meal')<>2 THEN RAISE EXCEPTION 'refused retry was audited'; END IF;
   -- foreign conversation: B cannot attach a workout draft or tool receipt to A's conversation
   BEGIN
     PERFORM public.commit_coach_tool(b,conv_a,gen_random_uuid(),'start_workout_session','h',
