@@ -7,6 +7,7 @@ This document describes today's shipping graph only. Whether FuelWell stays web-
 The iPhone app is a release-bound WKWebView shell.
 
 - Target: `FuelWellApp` in [project.yml](project.yml). Its only package dependency is `DesignSystem`.
+- `DesignSystem` ships with the app, including the bundled brand fonts that the app registers at launch. The [Phase 4 brand fonts report](HANDOFF-REPORT-PHASE4-BRAND-FONTS.md) describes them; its native-only banner does not cover them.
 - Code: [FuelWellApp/Sources](FuelWellApp/Sources). It validates the six release-binding fields, then opens the immutable web origin.
 - Meals, plans, workouts, progress, groceries, settings and Coach are the web app's routes inside that shell.
 - Sign-in uses the native browser session and returns to the bound origin through the `fuelwell` URL scheme.
