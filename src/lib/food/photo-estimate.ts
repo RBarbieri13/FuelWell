@@ -41,26 +41,39 @@ function sameWord(a: string, b: string) {
   return long === `${short}s` || long === `${short.replace(/y$/, "i")}es`;
 }
 
+const isFoodWord = (word: string) =>
+  FOODS.some(({ primary }) => primary.length === 1 && sameWord(primary[0], word));
+
 /**
  * Name only: category and tags would let "dragon fruit" settle on any fruit. Every word of the
  * text must be in the food's name, and the text must cover what the food is, so "beef stew" is
- * not Ground beef and "sweet potatoes" is Sweet potato, baked. There is no typo correction and no
- * lone kind word: "custard" is a real food that is not Mustard, and "soup" names no one soup.
- * A wrong food is worse than none here; Search keeps closest-match for the member to choose.
+ * not Ground beef and "sweet potatoes" is Sweet potato, baked. There is no typo correction:
+ * "custard" is a real food that is not Mustard. A lone word may name a kind the database holds
+ * several of ("rice", "cheese"); the pick is then returned with `kind` so it is shown as one of
+ * several. A kind with a single member is not that food: "fruit" is not Passion fruit.
  */
-function confidentFood(text: string): FoodItem | null {
+function confidentFood(text: string): { food: FoodItem; kind?: string } | null {
   const exact = byExactName.get(normalizeSearchText(text));
-  if (exact) return exact;
+  if (exact) return { food: exact };
   const terms = meaningfulWords(text);
   if (terms.length === 0) return null;
   const says = (word: string) => terms.some((term) => sameWord(term, word));
   const named = FOODS.filter(({ name }) => terms.every((term) => name.some((word) => sameWord(term, word))));
-  return named.find(({ primary }) => primary.length > 0 && primary.every(says))?.food ?? null;
+  const whole = named.find(({ primary }) => primary.length > 0 && primary.every(says));
+  if (whole) return { food: whole.food };
+  if (terms.length !== 1) return null;
+  const kinds = named.filter(({ primary }) => primary.length > 0 && says(primary[primary.length - 1]));
+  if (kinds.length < 2) return null;
+  // A food named after another food is a dish or a stand-in, not a variety: "rice" is not Cauliflower rice.
+  const kind = kinds.find(({ primary }) => primary.every((word) => says(word) || !isFoodWord(word))) ?? kinds[0];
+  return { food: kind.food, kind: terms[0] };
 }
 
 function candidateFromName(name: string, source: PhotoEstimateCandidate["source"]): PhotoEstimateCandidate | null {
-  const food = confidentFood(name);
-  if (!food) return null;
+  const match = confidentFood(name);
+  if (!match) return null;
+  const { food, kind } = match;
+  const suggests = source === "vision_model" ? "The photo suggests" : "Your description suggests";
   const serving = food.commonServings[1] ?? food.commonServings[0] ?? { label: "100 g", amount: 100 };
   const f = serving.amount / 100;
   return {
@@ -73,10 +86,9 @@ function candidateFromName(name: string, source: PhotoEstimateCandidate["source"
       fat: Math.round(food.per100.fat * f),
     },
     source,
-    sourceNote:
-      source === "vision_model"
-        ? "The photo suggests this food. Nutrition uses a FuelWell database serving. Check the assumed portion."
-        : "Your description suggests this food. Nutrition uses a FuelWell database serving. Check the assumed portion.",
+    sourceNote: kind
+      ? `${suggests} ${kind}, and several foods match. This is one of them. Use Search if yours is different. Nutrition uses a FuelWell database serving. Check the assumed portion.`
+      : `${suggests} this food. Nutrition uses a FuelWell database serving. Check the assumed portion.`,
   };
 }
 

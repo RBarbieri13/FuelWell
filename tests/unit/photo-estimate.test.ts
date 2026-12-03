@@ -29,7 +29,7 @@ describe("photo estimate", () => {
   });
 
   it("creates review candidates from a user description without auto-save", () => {
-    const candidates = estimateFromDescription("chicken breast, white rice, broccoli");
+    const candidates = estimateFromDescription("chicken, rice, broccoli");
     expect(candidates.length).toBeGreaterThanOrEqual(2);
     expect(candidates[0].source).toBe("description_search");
   });
@@ -38,7 +38,7 @@ describe("photo estimate", () => {
     vi.stubEnv("PHOTO_LOGGING_ENABLED", "false");
     const result = await estimateFromImage({
       dataUrl: "data:image/png;base64,aaaa",
-      description: "chicken breast",
+      description: "chicken",
     }, "user-1");
     expect(result.enabled).toBe(false);
     expect(result.reviewRequired).toBe(true);

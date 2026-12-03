@@ -120,7 +120,7 @@ test("Log: restaurant menu search logs a goal-aware menu item", async ({ page })
 test("Log: photo draft requires review before saving an estimate", async ({ page }) => {
   await page.goto("/app/log");
   await page.getByRole("button", { name: "Photo" }).click();
-  await page.getByLabel("Describe visible foods").fill("chicken breast, white rice");
+  await page.getByLabel("Describe visible foods").fill("chicken, rice");
   await page.getByRole("button", { name: /Estimate draft/i }).click();
   await expect(page.getByText(/Review is required before anything is saved/i)).toBeVisible();
   await page.getByRole("button", { name: /Save reviewed/i }).first().click();

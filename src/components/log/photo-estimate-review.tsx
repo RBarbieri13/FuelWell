@@ -118,7 +118,7 @@ export function PhotoEstimateReview({
         ref={descriptionRef}
         value={description}
         onChange={(event) => { requestKey.current = null; setDescription(event.target.value); }}
-        placeholder="Optional: describe visible foods, e.g. chicken breast, white rice, broccoli"
+        placeholder="Optional: describe visible foods, e.g. chicken, rice, broccoli"
         aria-label="Describe visible foods"
         className="min-h-24 w-full min-w-0 rounded-[1.25rem] bg-surface px-4 py-3 text-base font-semibold leading-6 text-ink ring-1 ring-inset ring-hairline-strong transition duration-200 ease-out-soft placeholder:font-semibold placeholder:text-ink-faint hover:ring-primary-200 focus:outline-none focus:ring-[3px] focus:ring-primary-500"
       />
