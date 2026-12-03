@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { lookupBarcode } from "@/lib/food/barcode-adapter";
 
 describe("lookupBarcode", () => {
-  it("returns a verified seed match for a known barcode", () => {
+  it("identifies a sample code without claiming a verified product", () => {
     const result = lookupBarcode("000000000104");
-    expect(result?.verified).toBe(true);
+    expect(result?.verified).toBe(false);
+    expect(result?.provider).toBe("fuelwell_seed");
     expect(result?.food.name).toBe("Chicken breast, grilled");
   });
 

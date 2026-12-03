@@ -93,6 +93,7 @@ export async function loadServerDailyGoalContext(
   supabase: SupabaseClient,
   input: {
     userId: string;
+    requireSuccessfulReads?: boolean;
     date: string;
     meals: MealRecord[];
     totals: MacroTotals;
@@ -119,6 +120,10 @@ export async function loadServerDailyGoalContext(
       .eq("summary_date", input.date)
       .maybeSingle(),
   ]);
+
+  if (input.requireSuccessfulReads && (goalResult.error || integrationResult.error)) {
+    throw new Error("Unable to load Coach goals or integration context.");
+  }
 
   return buildDailyGoalContext({
     date: input.date,

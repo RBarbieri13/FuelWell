@@ -1,0 +1,257 @@
+[
+  {
+    "id": "MKT-01.01",
+    "state": "gap",
+    "evidence": [
+      "src/app/api/signup/route.ts:8 z.strictObject bounded schema and :27 readBoundedJson(request, 4096) read; src/lib/bounded-json.ts:2-26 read",
+      "grep of src/app/api: body-log/route.ts:51, grocery-list/route.ts:69, workout-log/route.ts:77,110 call request.json() with no catch; user-state/*, account/delete, meal-plan use request.json().catch with no size bound"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "The bounded schema is in place for signup, but the shared safe parser is used by only day-log, coach/turn, food/photo-estimate and signup; body-log, grocery-list and workout-log POST handlers still throw on malformed JSON (uncaught, so a 500) and the rest are unbounded.",
+      "files": [
+        "src/app/api/body-log/route.ts",
+        "src/app/api/grocery-list/route.ts",
+        "src/app/api/workout-log/route.ts",
+        "src/app/api/user-state/preferences/route.ts",
+        "src/app/api/user-state/grocery-history/route.ts",
+        "src/app/api/user-state/goal-context/route.ts",
+        "src/app/api/user-state/onboarding-draft/route.ts",
+        "src/app/api/meal-plan/route.ts",
+        "src/app/api/account/delete/route.ts"
+      ],
+      "owner_lane": 5,
+      "priority": "P2",
+      "test_needed": "Unit test per handler that posts invalid JSON and an oversized body and expects a stable 400 with no thrown error."
+    },
+    "note": "owner_lane 5 is a best guess: these route files are not named in the lane table. Signup itself meets the item."
+  },
+  {
+    "id": "MKT-01.02",
+    "state": "gap",
+    "evidence": [
+      "src/app/api/signup/route.ts:8-14 lengths (email 254, name 201, first/last 100) and source enum read; :37 createServiceClient only after safeParse at :28; tests/unit/founders-signup.test.ts rejects-before-clients cases passed (`npx vitest run tests/unit/founders-signup.test.ts tests/unit/founders-email.test.ts`: 2 files, 20 tests passed)",
+      "scratch probe /private/tmp/fw-lane-6/scratch/probe.test.ts (calls POST from src/app/api/signup/route.ts with mocked Supabase and email; run 2026-12-03): email `a@b.co,c.d`, `<a@b.co>` and `a@b..c` each returned 200 and reached the database RPC"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "Email shape check is only /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/, so values with commas, angle brackets or consecutive dots pass and go to the capture RPC and later to the provider `to` field.",
+      "files": [
+        "src/app/api/signup/route.ts",
+        "tests/unit/founders-signup.test.ts"
+      ],
+      "owner_lane": 6,
+      "priority": "P2",
+      "test_needed": "Unit cases for `a@b.co,c.d`, `<a@b.co>`, `a@b..c` and `a b@c.co` returning 400 with createServiceClient not called."
+    },
+    "note": null
+  },
+  {
+    "id": "MKT-01.03",
+    "state": "verified",
+    "evidence": [
+      "src/app/api/signup/route.ts:30 fixed 400 message, :71 fixed 503 message, no error text echoed; `npx vitest run tests/unit/founders-signup.test.ts tests/unit/founders-email.test.ts`: 2 files, 20 tests passed",
+      "scratch probe /private/tmp/fw-lane-6/scratch/probe.test.ts (calls POST from src/app/api/signup/route.ts with mocked Supabase and email; run 2026-12-03): invalid JSON, null, wrong types, extra field, oversized, invalid UTF-8 all returned the same generic 400 body; RPC error and a throwing client returned the generic 503 body with no stack or database text"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "MKT-01.04",
+    "state": "gap",
+    "evidence": [
+      "tests/unit/founders-signup.test.ts rejects-before-clients cases passed (`npx vitest run tests/unit/founders-signup.test.ts tests/unit/founders-email.test.ts`: 2 files, 20 tests passed) for null, [], 123, numeric string, `{`, wrong-typed email/lastName, 101-char field, bad source, extra field, 4097-byte body",
+      "scratch probe /private/tmp/fw-lane-6/scratch/probe.test.ts (calls POST from src/app/api/signup/route.ts with mocked Supabase and email; run 2026-12-03): content-length 999999, a 5 KB chunked stream, 3000-deep nesting, invalid UTF-8, empty body, form-encoded body all returned 400 with no RPC call",
+      "scratch probe /private/tmp/fw-lane-6/scratch/probe.test.ts (calls POST from src/app/api/signup/route.ts with mocked Supabase and email; run 2026-12-03): body `{\"email\":\"a@example.invalid\"}` sent with content-type text/plain returned 200 and called the RPC"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "The route never checks content-type, so a cross-origin simple POST with text/plain and a JSON body creates a signup and can trigger a welcome email; also no test covers a content-length header or a chunked oversize body.",
+      "files": [
+        "src/app/api/signup/route.ts",
+        "src/lib/bounded-json.ts",
+        "tests/unit/founders-signup.test.ts"
+      ],
+      "owner_lane": 6,
+      "priority": "P2",
+      "test_needed": "Unit tests: text/plain and missing content-type with valid JSON return 415 or 400 with no database call; content-length over 4096 and a chunked 5 KB body return 400."
+    },
+    "note": null
+  },
+  {
+    "id": "MKT-01.05",
+    "state": "verified",
+    "evidence": [
+      "src/components/signup-form.tsx:99-108 sends application/json with name, firstName, lastName, email, source, all inside the strict schema (name max 201 matches 100+1+100)",
+      "tests/unit/founders-signup.test.ts general signup and founders signup tests passed (`npx vitest run tests/unit/founders-signup.test.ts tests/unit/founders-email.test.ts`: 2 files, 20 tests passed)"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "MKT-01.06",
+    "state": "verified",
+    "evidence": [
+      "docs/trello-acceptance/MKT-01.md records commit 88e3dc8149cca07a07fa23ac00e728f9769c717f, account mode none, commands with results and skipped checks"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "MKT-02.01",
+    "state": "verified",
+    "evidence": [
+      "src/app/api/signup/route.ts:28 validate first, :37-43 capture RPC with caller and recipient hashes, :44-49 429 with Retry-After, :51-55 send only when the RPC returned a delivery_id",
+      "supabase/migrations/20261120110000_marketing_signup_delivery.sql:61-63 delivery row created only when the founders_100 insert returned an id",
+      "`run-db-gate.sh W 54406 tests/database/marketing-signup.sql tests/database/marketing-welcome-race.sh tests/database/marketing-legacy-link.sql`: 33 migrations applied, 3 fixtures passed, 0 failed; tests/unit/founders-signup.test.ts send-once and 429 tests passed",
+      "No explicit resend path exists; the item allows send only for a new signup, so none is needed"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "Abuse protection is rate limits only; no captcha or honeypot. Outside Vercel and Fly all callers share one bucket of 20 per hour (src/app/api/signup/route.ts:16-24, documented in docs/FOUNDERS-SIGNUP.md)."
+  },
+  {
+    "id": "MKT-02.02",
+    "state": "verified",
+    "evidence": [
+      "supabase/migrations/20261120110000_marketing_signup_delivery.sql:9-15 founders_welcome_deliveries with unique founder_id and state pending/accepted/failed",
+      "src/lib/email.ts:135 provider idempotencyKey founders-welcome/<job id>; src/app/api/signup/route.ts:53-66 outcome written to the ledger after the send and a ledger failure does not fail the signup",
+      "tests/unit/founders-signup.test.ts delivery-failure test passed: signup 200 and state failed (`npx vitest run tests/unit/founders-signup.test.ts tests/unit/founders-email.test.ts`: 2 files, 20 tests passed)"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "A pending job is never retried by code; docs/FOUNDERS-SIGNUP.md assigns reconciliation to an operator."
+  },
+  {
+    "id": "MKT-02.03",
+    "state": "verified",
+    "evidence": [
+      "`run-db-gate.sh W 54406 tests/database/marketing-signup.sql tests/database/marketing-welcome-race.sh tests/database/marketing-legacy-link.sql`: 33 migrations applied, 3 fixtures passed, 0 failed; tests/database/marketing-signup.sql:10-16 second identical capture returns null delivery_id and founders_100 count stays 1",
+      "tests/unit/founders-signup.test.ts sends only for the transaction that inserted the new founder: sendFoundersWelcomeEmail called exactly once (`npx vitest run tests/unit/founders-signup.test.ts tests/unit/founders-email.test.ts`: 2 files, 20 tests passed)"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "MKT-02.04",
+    "state": "verified",
+    "evidence": [
+      "tests/database/marketing-welcome-race.sh passed in the gate run (two concurrent transactions, exactly one delivery id and one duplicate); the script needs rg and ran",
+      "Deliberate regression in W (founders insert conflict target changed to (id)) made the race fixture fail with a unique-violation, then reverted with git checkout; git status clean"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "MKT-02.05",
+    "state": "verified",
+    "evidence": [
+      "supabase/migrations/20261120110000_marketing_signup_delivery.sql:50-55 caller limit 20 and recipient limit 3 per UTC hour, counters stored in Postgres so every app instance shares them",
+      "tests/database/marketing-signup.sql:17-24 recipient limit and 21-call caller limit pass in the gate run",
+      "Deliberate regression in W (limits raised to 2000 and 300) made marketing-signup.sql fail with `recipient quota missing`, then reverted; git status clean"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "MKT-02.06",
+    "state": "verified",
+    "evidence": [
+      "Only tests/unit/founders-email.test.ts references resend and it mocks the module with vi.mock; founders-signup.test.ts mocks @/lib/email; the key used is the string local-fixture",
+      "No provider key was set or used in this pass; tests passed (`npx vitest run tests/unit/founders-signup.test.ts tests/unit/founders-email.test.ts`: 2 files, 20 tests passed)"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "MKT-02.07",
+    "state": "verified",
+    "evidence": [
+      "docs/trello-acceptance/MKT-02.md records commit, account mode none, commands with results and skipped checks"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "MKT-03.01",
+    "state": "gap",
+    "evidence": [
+      "src/lib/email.ts:15-108 email copy is undated, and tests/unit/founders-email.test.ts snapshot test passed (`npx vitest run tests/unit/founders-signup.test.ts tests/unit/founders-email.test.ts`: 2 files, 20 tests passed)",
+      "grep of src found no campaign or launch date module; src/app/(marketing)/page.tsx:209 hard-codes `Launching Fall 2026`; email says 50 percent off for life (src/lib/email.ts:41) while founders-100-content.tsx:31 says rates hold only while subscribed"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "Campaign dates and offer wording live as scattered literals in pages and the email; there is no single reviewed module and the snapshot test does not cover the page copy.",
+      "files": [
+        "src/lib/email.ts",
+        "src/app/(marketing)/page.tsx",
+        "src/app/(marketing)/founders-100/founders-100-content.tsx",
+        "tests/unit/founders-email.test.ts"
+      ],
+      "owner_lane": 6,
+      "priority": "P2",
+      "test_needed": "Unit test that the launch/offer wording is read from one module and that email and page render the same value; snapshot for the approved email."
+    },
+    "note": "Founder approval of the wording is owner-blocked (Founders terms and welcome dates approval) once the code reads it from one place."
+  },
+  {
+    "id": "MKT-03.02",
+    "state": "owner-blocked",
+    "evidence": [
+      "src/lib/email.ts:125-135 and tests/unit/founders-email.test.ts: sender required (rejects without FOUNDERS_EMAIL_FROM), reply-to opt-in, CC deduplicated and recipient removed from CC, all with Resend mocked (`npx vitest run tests/unit/founders-signup.test.ts tests/unit/founders-email.test.ts`: 2 files, 20 tests passed)",
+      "No real send was made and no provider key was set in this pass"
+    ],
+    "unblock": "Founders terms and welcome dates approval: founders approve sender, reply-to and CC values, then a staging send can be checked (a real delivery also needs Provider spending ceiling and funded gateway).",
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "MKT-03.03",
+    "state": "owner-blocked",
+    "evidence": [
+      "tests/unit/founders-email.test.ts snapshot of subject, html and text passed (`npx vitest run tests/unit/founders-signup.test.ts tests/unit/founders-email.test.ts`: 2 files, 20 tests passed); recipient handling asserted in the same file",
+      "Approved current copy cannot be confirmed locally: no approved wording exists to compare against"
+    ],
+    "unblock": "Founders terms and welcome dates approval: founders sign off the email snapshot wording.",
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "MKT-03.04",
+    "state": "gap",
+    "evidence": [
+      "tests/unit/founders-email.test.ts asserts email html and text lack `early May` and `June 30`; passed",
+      "src/app/(marketing)/page.tsx:209 still renders `Launching Fall 2026 \u2014 lock in your spot now`, a calendar promise that is stale as of 2026-12-03",
+      "Other time words reviewed: src/components/footer.tsx:157 and v2/footer-v2.tsx:82 `Founded March 2026` is history; src/app/(marketing)/terms/page.tsx:56 lastUpdated `March 2026` is a legal date for Robert to review"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "The home page hero still promises `Launching Fall 2026`, which is stale on 2026-12-03.",
+      "files": [
+        "src/app/(marketing)/page.tsx"
+      ],
+      "owner_lane": 6,
+      "priority": "P2",
+      "test_needed": "Test or browser-free render check that marketing sources contain no hard-coded season or year launch claim except the single approved campaign value."
+    },
+    "note": "Replacement wording needs Robert (Founders terms and welcome dates approval)."
+  },
+  {
+    "id": "MKT-03.05",
+    "state": "verified",
+    "evidence": [
+      "docs/trello-acceptance/MKT-03.md records commit, account mode none, commands with results and skipped checks"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  }
+]

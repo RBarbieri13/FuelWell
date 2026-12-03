@@ -1,5 +1,7 @@
 # Blockers requiring Robert
 
+> Historical snapshot. Use the [current release index](docs/RELEASE-RUNBOOK.md) for operational decisions.
+
 Status as of 2026-07-14 overhaul run. These are external decisions/credentials;
 all local work continues around them.
 

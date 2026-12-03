@@ -1,0 +1,99 @@
+[
+  {
+    "id": "DAT-01.07",
+    "status": "fixed",
+    "commit": "f510ef462eeac451a57fec0fcc5b11ee942f42f5",
+    "files": [
+      "src/lib/use-meal-plan.ts",
+      "src/app/app/meal-plan/page.tsx",
+      "src/app/app/dashboard/page.tsx",
+      "src/app/app/dashboard/dashboard-data.ts",
+      "src/app/app/dashboard/dashboard-client.tsx",
+      "tests/unit/dat-01-load-failure.test.ts",
+      "tests/unit/dat-01-07-meal-plan-page.test.ts"
+    ],
+    "test": "tests/unit/dat-01-07-meal-plan-page.test.ts (page render: no Start button while first load, loading, retrying; unavailable card after failure; Start only after a load with no plan; saved week shown); tests/unit/dat-01-load-failure.test.ts: 'meal plan view never offers a plan-writing control before a load succeeds', 'the meal plan store never saves over a load that failed or has not finished', 'dashboard goal plan read' (4)",
+    "proof": "Meal plan (2bf6a236): HEAD use-meal-plan.ts and page.tsx restored with a shim mealPlanView on the old isMealPlanUnavailable: 7 of 20 fail (Start button rendered while idle, loading and retrying; a starter-plan PUT issued during an in-flight load; writes attempted after a failed load). With the fix: 20 of 20, plus use-meal-plan.test.ts 6 of 6. Dashboard (f510ef46): requireSuccessfulReads set to false (the HEAD behaviour) fails 2 of 18 ('goal_plans read errors', 'integration summary read errors'); with the fix 18 of 18. Retry: scratch uncommitted edit forcing the unavailable card in preview with a server timestamp, next dev on 3590, Playwright click on Try again: timestamp changed (18:26:19.541Z -> 18:26:20.736Z at 1280px, 18:26:28.997Z -> 18:26:30.293Z at 375px) and no horizontal overflow (the stamp change after the click is the evidence; RSC request counts were not isolated to the click); scratch edit reverted. Meal plan in a browser: built app on 3592 in preview mode, Playwright fails the first GET /api/meal-plan with 500 and holds the retry GET: unavailable card with Try again and no Start button; during the held retry the loading skeleton shows with 0 'Start this week' and 0 'Plan this week'; after release the seeded week renders; same at 1280 and 375 px, no horizontal overflow. Gate: lint 0, typecheck 0, unit 660 of 660, build 0, preview 37 of 37, mock 5 of 5.",
+    "note": "Meal plan: mealPlanView returns loading, unavailable, empty or plan; the Start card shows only for empty (a finished load in authenticated or preview mode). Loading and retrying show the existing loading skeleton. The store refuses setPlanMeal and createStarterMealPlan while mode is unknown (load idle, in flight or failed). Dashboard: loadDashboardGoalContext calls loadServerDailyGoalContext with requireSuccessfulReads, so a goal_plans read error shows the unavailable card; no active plan still uses profile targets (idx_goal_plans_one_active keeps maybeSingle to one row). Side effect: an integration_daily_summaries read error now also shows the unavailable card. Try again is a client button calling router.refresh (docs: use-router.md, refresh makes a new server request and re-renders Server Components), same pattern as calendar-day-sync.tsx. Not done: no error.tsx for a loadDayMeals throw; PGRST116 covering an RLS-hidden profile row is unchanged (both low findings, not in this rework list). The retry button itself has no committed test (no DOM test environment in vitest; the click was verified only by the scratch browser run above). Residual risk: if resetMealPlanForIdentity ran while the meal plan page stayed mounted without a reload, the page would stay on the skeleton until remount; the only callers reload or navigate on an identity change, so not observed."
+  },
+  {
+    "id": "DAT-07.03",
+    "status": "fixed",
+    "commit": "9f3d882b144fb35b8125a7fa1ac6a26adb73e268",
+    "files": [
+      "tests/unit/dat-07-calendar-day.test.ts"
+    ],
+    "test": "tests/unit/dat-07-calendar-day.test.ts (14 tests: Berlin, Sydney, Lord Howe, Havana, many-zone round trip, visibilitychange, cleanup, zone change, CalendarDaySync cookie and refresh)",
+    "proof": "Regression: deleting the visibilitychange listener in src/lib/calendar-day.ts: old tests/unit/calendar-day.test.ts still passes, new file fails 3 of 14 (reverted, git status clean). After revert: 14 of 14 pass.",
+    "note": "No product defect found; tests only."
+  },
+  {
+    "id": "DAT-07.04",
+    "status": "fixed",
+    "commit": "cfc350767ebd30dcc83e32602512428dd6ea42e7",
+    "files": [
+      "tests/unit/dat-07-04-day-agreement.test.ts"
+    ],
+    "test": "tests/unit/dat-07-04-day-agreement.test.ts (Tokyo and Chicago, 1 second before, at and after local midnight, server cookie vs API header vs device zone)",
+    "proof": "Mutation: making serverCalendarDay ignore the cookie zone fails 3 of 8 (reverted). After revert: 8 of 8 pass.",
+    "note": "The API path is the expression the day-log GET route uses (requestTimeZone plus calendarDate), not the route itself, which needs auth mocks. A route-level browser check belongs to the other lane."
+  },
+  {
+    "id": "SEC-08.04",
+    "status": "fixed",
+    "commit": "b0b630a7c5e9b92ef04f1571f44dc27cf313c9e0",
+    "files": [
+      "tests/unit/sec-08-04-limits-match-migration.test.ts"
+    ],
+    "test": "tests/unit/sec-08-04-limits-match-migration.test.ts: 'are the same numbers', 'reports a bound that drifts in either place', 'uses the latest definition when a later migration replaces a constraint', 'fails when a later migration drops a constraint without replacing it', 'ignores commented-out SQL'",
+    "proof": "Temporary supabase/migrations/29991231000000_tmp_drift_probe.sql re-adding profiles_target_limits with protein 40..450: old test 2 of 2 pass (gap); new test fails 'protein: migration has 40..450, policy has 40..400'. Same file dropping goal_plans_target_limits only: new test fails 'goal_plans_target_limits: no CHECK constraint in effect after all migrations'. File deleted, git status clean, 5 of 5 pass.",
+    "note": "Reads every file in supabase/migrations in name order, strips -- comments, tracks ADD/CONSTRAINT ... CHECK and DROP CONSTRAINT [IF EXISTS] for profiles_target_limits and goal_plans_target_limits by position (later wins), extracts CHECK bodies with balanced parentheses. Not done (not in this rework list): goalLimits keys are not iterated, and target_weight_kg and weekly_rate_kg bounds are not compared."
+  },
+  {
+    "id": "SEC-08.05",
+    "status": "not-fixed",
+    "commit": "eaa8d317f67ec38e3482eca9cce2cfc1f6bb41c3",
+    "files": [
+      "src/lib/goal-target-policy.ts",
+      "tests/unit/sec-08-05-energy-consistency.test.ts"
+    ],
+    "test": "tests/unit/sec-08-05-energy-consistency.test.ts: 'the energy rule applies when a plan is written, not when a stored plan is read' (5) plus the earlier 6 retargeted to goalPlanWriteSchema with unchanged assertions",
+    "proof": "HEAD goal-target-policy.ts restored with goalPlanWriteSchema aliased to goalPlanSchema: 2 of 11 fail ('still reads a stored plan that breaks the energy rule', 'keeps a preview Coach turn working when the browser holds that plan' via previewSnapshotSchema with 7000 kcal and 1805 kcal of macros). With the fix 11 of 11; goal-target-policy.test.ts, sec-08-07 and coach-preview-snapshot tests unchanged and passing.",
+    "note": "goalPlanSchema is the read schema again (shape, limits, floor/ceiling), so the preview Coach turn no longer rejects an older stored plan. goalPlanWriteSchema adds the energy rule. Every write caller is outside this lane's write list, so the rule has no production caller until these one-line swaps land (also change each import from goalPlanSchema to goalPlanWriteSchema): src/app/api/user-state/goal-context/route.ts:22 goalPlanWriteSchema.parse(body.goalPlan); src/lib/coach/persistence.ts:325 p_goal: goalPlanWriteSchema.parse(plan); src/lib/coach/tools/goal-tools.ts:72 return goalPlanWriteSchema.parse(next); src/lib/coach/tools/goal-tools.ts:259 goalPlanWriteSchema.parse({ ...current, macroTargets: proposedTargets }). Read caller, no change: src/lib/coach/preview-snapshot.ts:42. GOAL_ENERGY_TOLERANCE stays 0.7, provisional, owner decision. No database constraint (database lane)."
+  },
+  {
+    "id": "SEC-08.07",
+    "status": "fixed",
+    "commit": "f4e5a81ee0363552151be863d4601f6414c30340",
+    "files": [
+      "tests/unit/sec-08-07-goal-boundaries.test.ts"
+    ],
+    "test": "tests/unit/sec-08-07-goal-boundaries.test.ts (protein, carbs, fat, calories, floor, ceiling at limit-1, limit, limit+1; floor above ceiling; target outside floor and ceiling; limits pinned)",
+    "proof": "Tests added against existing behaviour: 12 of 12 pass. Not run against an unfixed build because the bounds already hold; the pinned-limits test fails if any limit changes.",
+    "note": "None."
+  },
+  {
+    "id": "DAT-TODAY-OPTIONAL-GARMIN",
+    "status": "fixed",
+    "commit": "395600fa74cfde71eb93fdc2a5352e66ccfee675",
+    "files": [
+      "src/app/app/dashboard/dashboard-data.ts",
+      "tests/unit/dat-dashboard-optional-garmin.test.ts",
+      "tests/unit/dat-01-load-failure.test.ts"
+    ],
+    "test": "tests/unit/dat-dashboard-optional-garmin.test.ts: keeps the goal plan targets and marks Garmin unavailable when only the Garmin read errors; marks Garmin available and applies its activity; no summary is available; goal_plans error still unavailable",
+    "proof": "Before: npx vitest run tests/unit/dat-dashboard-optional-garmin.test.ts -> 3 failed, 1 passed. After: 4 of 4 pass; with dat-01-load-failure 22 of 22. Scratch run with a real supabase-js client and a fetch stub (Garmin 500 -> available page with garmin unavailable; goal_plans 500 -> unavailable) passed, file removed. Follow-up 395600fa: the marker type was narrowed to \"available\" by TypeScript; a type pin in the test failed typecheck (TS2322) before the widening and passes after. Real supabase-js client case now committed in the test file: 6 of 6 pass. Gate at 395600fa: lint 0, typecheck 0, unit 668 of 668, build 0, preview 37 of 37.",
+    "note": "Commits 3a5a3631 then 395600fa. loadDashboardGoalContext wraps only the integration_daily_summaries query: its error sets garmin \"unavailable\" and is passed on as no row, so targets stay the unadjusted plan targets and goalContext.integration is undefined. goal_plans stays strict. Return adds garmin: \"available\" | \"unavailable\" in the mealPlanView literal style; page.tsx needed no change because Today renders no Garmin element today. Out-of-list edit forced by the task: dat-01-load-failure.test.ts:207 asserted the old blanking; its expectation now asserts the new exact result, not weakened. Cleaner follow-up outside the write list: in src/lib/server-goal-context.ts make requireSuccessfulReads throw only on goalResult.error and return an integration-unavailable flag, then drop the proxy. Coach (server-snapshot.ts:51) still treats a Garmin read error as fatal; unchanged. Not verified: authenticated /app/dashboard in a browser, because real sign-in is not allowed and the preview suite does not reach the Supabase path. Database gate not run, no SQL changed."
+  },
+  {
+    "id": "SEC-08.04-parity-width",
+    "status": "fixed",
+    "commit": "f8f51af2303a702b068f84e5d59a118c69712359",
+    "files": [
+      "tests/unit/sec-08-04-limits-match-migration.test.ts"
+    ],
+    "test": "tests/unit/sec-08-04-limits-match-migration.test.ts: are the same numbers; reports weight and rate bounds that differ from either zod schema; fails on a goalLimits key with no CHECK term unless it is allow-listed with a reason",
+    "proof": "Old test with weeklyRateKg max 1.5 -> 2 in goal-target-policy.ts: 5 of 5 pass (missed). New test, each mutation then git checkout --: goalLimits.protein 400 -> 450 fails; update_goal_plan target_weight_kg max 300 -> 350 fails naming update_goal_plan.target_weight_kg; goalPlanSchema weeklyRateKg max 1.5 -> 2 fails naming goalPlanSchema.weeklyRateKg. Clean tree: 7 of 7 pass.",
+    "note": "Every goalLimits key is iterated; a key in neither terms nor unmappedLimits fails, as does a stale or redundant allow-list entry. Allow list is empty because all five keys have CHECK terms. Weight and rate bounds are inline zod literals in goal-target-policy.ts:43-44 and goal-tools.ts:42-43, so both schemas are probed with safeParse at the migration bounds and 0.01 past them. Number regex now accepts decimals. Not covered, outside this item: an extra CHECK under another name, and /* */ block comments."
+  }
+]

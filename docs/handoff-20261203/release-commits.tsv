@@ -1,0 +1,55 @@
+original_sha	files_touched	subject
+f06776301955f905824aaa5c5b4ff28858795996	4	design: semantic tone system — colour as context, not decoration
+304f782730563bda50e3bd0d6cd6d2761b049c4a	12	Polish FuelWell for compact iPhone layouts
+753ee94fbe79096b1c7b089aa89e4612fbe5ac14	4	Add root web CI release gate
+533e6fb90a7a54ed85edfdf89ea1a9f2c06ade20	4	Run compact mobile gates in Chromium and WebKit
+bfdc1e7637f546fe5645ba8885f1b905ba6dc833	3	Isolate production mobile CI server
+0977078fd365f8baf3c5253406b976e18348998d	2	Fix ingredient drawer modal accessibility
+d56707eebcbdde5284092e350bf5cb4daff545ea	1	Stabilize drawer accessibility verification
+6ad70a4458562449169f8d458206643fae3ad5f3	8	Add account export and self-delete controls
+a2293a2a9d8640c487c0c5d20188ca01e58c53b9	6	Secure account deletion and native exports
+823d0bb102ec599171e420478f6c3360fe1e7cd3	6	Make account deletion and export state durable
+f7886dd7b8c51bc8d42ed713aa005f4ff5fd713f	21	Harden coach confirmation and scoped state
+c081f3cb342bb74cd78fcfb7cb6e604547ad75c7	7	Harden Coach confirmations and chat scope
+0fec4dffd1081fc9c7e0d196e2f108fa4668d6d4	5	Reject replayable preview confirmations
+07a78db2058c3bc0f89445061f8bf27d057ba33c	42	Wire release brand assets and screenshot foundations
+ad7de56a56e085a6fec9e772c8897a8df07d2dfb	4	Bind App Store screenshots to release candidates
+c32794bbbb95059f065d9871576cab8ac68a77c2	7	Attest App Store screenshot evidence
+ee7d6e5eed9f320c2ef50715d5001df44b9d9bdd	2	Finish compact iPhone candidate verification
+3b81f5b9686a082b215a764694662effeb0fe36b	6	Authenticate live TestFlight preflight
+ed5cd399b4172154e1bce5fa46730b9022db2797	3	Harden TestFlight release gates
+8fbd95413672e5e5d6224af229b4fc7f12487f24	2	Fix Networking package release test
+08843bf659fc6054998871ebbbbdb0ecf2553cf0	4	Protect paid photo nutrition inference
+f2d5d9b85860d8140ec65136be5a14851e4e8c45	14	feat: persist user weekly meal plans
+f92ba764ecad13104a572ef5aa32c2ae7732d5e9	16	Polish iPhone shell and semantic controls
+3b3dc9166054f46cd6d35d6eb0074a538d079e2f	8	Protect profile persistence and account cleanup
+14a74c05b54e768e7ce1092977bb6d480bf54b2c	1	Document verified App Store candidate state
+bb47319586e7ec2e81fd8548d2176e555e7d885c	2	Test release candidates on compact and large iPhones
+e0413532d54f5f296f157a6b6eac37176d099b5b	2	Require product-critical App Store gates
+a41c033b2376301c1e9ed5b75d2967e7439f5dd2	84	Finalize Supabase-authoritative App Store candidate
+1c326a147a999015fdff1e5df4fa282c22156491	4	Harden App Store export compliance gate
+edfa951b9547be82300024d2875acb1636542155	2	Record final release candidate evidence
+62385cd7ea54b2243207018c9f80dfcd0e1ef2d6	1	Document exact App Store release boundary
+8f59d3c157d727ffb57d991ca8fcc70736511a87	13	Harden public App Store support surfaces
+095b1acbecbb98f286fa43c62a9a303733753901	6	Document verified App Store candidate
+219ebe60c190c6725999e491ebc0632afef0459a	5	Prepare protected App Store screenshot workflow
+1a09de1d750afa3da8645f6ad9068be38d452772	3	Promote only reviewed TestFlight builds
+ea9a75e73671890edbc0ad6f7bfa7e72aab7452f	6	Record verified App Store candidate evidence
+2751802bafb7126971a4449650dfd512a268e055	43	Harden FuelWell App Store release candidate
+ee5a8661372bef6f30f793aad2cc6ea1d272b999	1	Use Vercel native Next output
+af37adac142a933178405d753db22f1f2aa078c0	1	Make TestFlight readiness gate portable
+7e318de6f95eb7642b53be7f4acf9cb33dd342df	2	Refresh App Store screenshot helper
+902dfd4d628c44f79e9c0840b396d7ac3aaf8006	1	Allow exact simulator runtime for screenshots
+7b52d16c48a3ab147127b26d94d8d568db4487cc	1	Normalize screenshot simulator runtime
+0cc1be7e822ce90ad225af28d9a5b858e401cfae	1	Avoid redundant screenshot navigation
+559c099ec306d0fd9c402ee586a1389612ca7eda	1	Stabilize App Store screenshot navigation
+d99a14a7c82e279f461de61659bd1172c0e4d6cb	1	Dismiss simulator keyboard tutorial in release capture
+1b8b121bc49437d5cd95667f49ba6080ae4cdcc2	2	Use Fastlane slide-to-type guard for App Store capture
+660f83699d3ee1344fb74753b9d74d3b1526b5ac	1	Keep release UI test lint-clean
+e6cd8b3aa87afe1d6740ec6f7526d1d0d35cb19c	2	Fix live release table probes
+231370731c2a2c7e58b3c9be40117ecaaa641e08	2	Fix release meal drawer journey
+0bf043e732030b35f91daf865ee4f4c5030a908d	2	Scope release meal slot selection
+211c5fff5b2856aab3fbab4f78cefaab2a132b88	1	Stabilize release Coach history check
+d3e0d2b4cb037256c75899be20c92bd00ac24069	1	Expand persisted daily review before assertions
+8a25eff2afa74ab654ea313db745e88d8f3e3c1f	2	Use maintained mobile gate for TestFlight
+e5ffaeac022528f0f799c4b2cd7c92d07efccd5f	2	Wait for authenticated mobile gate session

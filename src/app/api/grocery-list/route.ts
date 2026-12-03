@@ -1,7 +1,9 @@
+import { readBoundedJson } from "@/lib/bounded-json";
+import { requestLogWrite, readLogRevision, LogConflict } from "@/lib/log-transaction";
+import { rejectChangedOwner } from "@/lib/request-owner";
 import { z } from "zod";
 import { loadGroceryList, replaceGroceryList } from "@/lib/grocery-repository";
-import { hasSupabaseConfig } from "@/lib/preview-session";
-import { createClient } from "@/lib/supabase/server";
+import { identityUnavailable, readApiIdentity } from "@/lib/api-identity";
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const itemSchema = z.object({
@@ -18,22 +20,20 @@ const itemSchema = z.object({
 });
 
 async function authenticatedClient() {
-  if (!hasSupabaseConfig()) return null;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  return user ? { supabase, userId: user.id } : null;
+  const identity = await readApiIdentity();
+  if (identity.status !== "authenticated") return identity.status;
+  return { supabase: identity.supabase, userId: identity.user.id };
 }
 
 function failure(error: unknown) {
   const message = error instanceof Error ? error.message : "Grocery list request failed.";
-  return Response.json({ error: message }, { status: 500 });
+  return Response.json({ error: message }, { status: error instanceof LogConflict ? 409 : 500 });
 }
 
 export async function GET(request: Request) {
   const auth = await authenticatedClient();
-  if (!auth) return Response.json({ signedIn: false, items: [] });
+  if (auth === "unavailable") return identityUnavailable();
+  if (auth === "signed-out") return Response.json({ signedIn: false, items: [] });
 
   const parsedDate = dateSchema.safeParse(new URL(request.url).searchParams.get("date"));
   if (!parsedDate.success) {
@@ -41,9 +41,10 @@ export async function GET(request: Request) {
   }
 
   try {
+    const revision = await readLogRevision(auth.supabase, auth.userId);
     const items = await loadGroceryList(auth.supabase, auth.userId, parsedDate.data);
     return Response.json({
-      signedIn: true,
+      signedIn: true, revision,
       userId: auth.userId,
       date: parsedDate.data,
       items,
@@ -55,12 +56,16 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   const auth = await authenticatedClient();
-  if (!auth) return Response.json({ error: "Authentication required." }, { status: 401 });
+  if (auth === "unavailable") return identityUnavailable();
+  if (auth === "signed-out") return Response.json({ error: "Authentication required." }, { status: 401 });
+  const write = requestLogWrite(request);
+  const conflict = rejectChangedOwner(request, auth.userId);
+  if (conflict) return conflict;
 
   const parsed = z.object({
     date: dateSchema,
     items: z.array(itemSchema).max(500),
-  }).safeParse(await request.json());
+  }).safeParse(await readBoundedJson(request, 1024 * 1024).catch(() => null));
   if (!parsed.success) {
     return Response.json({ error: "Invalid grocery list payload." }, { status: 400 });
   }
@@ -71,9 +76,10 @@ export async function PUT(request: Request) {
       auth.userId,
       parsed.data.date,
       parsed.data.items,
+      write,
     );
     return Response.json({
-      signedIn: true,
+      signedIn: true, revision: write.committed,
       userId: auth.userId,
       date: parsed.data.date,
       items,

@@ -22,13 +22,36 @@ import { AnimatedSection } from "@/components/animated-section";
 import { CountUp } from "@/components/count-up";
 import { GradientButton } from "@/components/ui/gradient-button";
 import { Badge } from "@/components/ui/badge";
+import {
+  FOUNDERS_BENEFIT_TITLE,
+  FOUNDERS_FINAL_CTA_LINE,
+  FOUNDERS_GUARANTEE_LINE,
+  FOUNDERS_HERO_OFFER_LINE,
+  FOUNDERS_NO_PAYMENT_LINE,
+  FOUNDERS_PAGE_OFFER_TERM,
+  FOUNDERS_PRICE_PERIOD,
+  FOUNDERS_PRICING_TERM,
+  FOUNDERS_SAVINGS_LABEL,
+  FOUNDERS_SCARCITY_LINE,
+  PREMIUM_FOUNDERS_ANNUAL_PRICE,
+  PREMIUM_FOUNDERS_MONTHLY_PRICE,
+  PREMIUM_FOUNDERS_SIX_MONTH_PRICE,
+  PREMIUM_REGULAR_ANNUAL_PRICE,
+  PREMIUM_REGULAR_MONTHLY_PRICE,
+  PREMIUM_REGULAR_SIX_MONTH_PRICE,
+  PRO_FOUNDERS_ANNUAL_PRICE,
+  PRO_FOUNDERS_MONTHLY_PRICE,
+  PRO_FOUNDERS_SIX_MONTH_PRICE,
+  PRO_REGULAR_ANNUAL_PRICE,
+  PRO_REGULAR_MONTHLY_PRICE,
+  PRO_REGULAR_SIX_MONTH_PRICE,
+} from "@/lib/campaign-copy";
 
 const benefits = [
   {
     icon: Lock,
-    title: "Lifetime Discounted Pricing",
-    description:
-      "Lock in founding member rates for as long as you stay subscribed. Your price never goes up.",
+    title: FOUNDERS_BENEFIT_TITLE,
+    description: FOUNDERS_PAGE_OFFER_TERM,
   },
   {
     icon: Sparkles,
@@ -94,11 +117,11 @@ const trustBadges = [
 ];
 
 type Founders100ContentProps = {
-  spotsClaimed: number;
+  spotsClaimed: number | null;
 };
 
 export function Founders100Content({ spotsClaimed }: Founders100ContentProps) {
-  const spotsRemaining = Math.max(0, 100 - spotsClaimed);
+  const spotsRemaining = spotsClaimed === null ? null : Math.max(0, 100 - spotsClaimed);
 
   return (
     <>
@@ -120,28 +143,28 @@ export function Founders100Content({ spotsClaimed }: Founders100ContentProps) {
               <span className="gradient-text">FuelWell.</span>
             </h1>
             <p className="mt-6 text-lg md:text-xl text-muted-foreground leading-relaxed">
-              A limited group of early supporters who get lifetime pricing, early
-              access to every feature, and a direct feedback channel with the
-              founders.
+              {FOUNDERS_HERO_OFFER_LINE}
             </p>
 
             {/* Live counter */}
-            <div className="mt-10 inline-flex items-center gap-5 rounded-2xl border-2 border-violet-200 bg-white shadow-lg backdrop-blur-sm px-10 py-6 glow-premium">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-100 to-purple-100 border border-violet-200">
-                <Crown className="h-7 w-7 text-fw-premium" />
+            {spotsClaimed !== null && (
+              <div className="mt-10 inline-flex items-center gap-5 rounded-2xl border-2 border-violet-200 bg-white shadow-lg backdrop-blur-sm px-10 py-6 glow-premium">
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-100 to-purple-100 border border-violet-200">
+                  <Crown className="h-7 w-7 text-fw-premium" />
+                </div>
+                <div className="text-left">
+                  <span className="text-4xl font-bold tabular-nums text-foreground">
+                    <CountUp end={spotsClaimed} duration={1200} suffix="/100" />
+                  </span>
+                  <p className="text-sm text-muted-foreground font-medium">spots claimed</p>
+                </div>
+                <div className="hidden sm:block h-10 w-px bg-violet-200" />
+                <div className="hidden sm:block text-left">
+                  <p className="text-2xl font-bold text-fw-premium">{spotsRemaining}</p>
+                  <p className="text-xs text-muted-foreground">remaining</p>
+                </div>
               </div>
-              <div className="text-left">
-                <span className="text-4xl font-bold tabular-nums text-foreground">
-                  <CountUp end={spotsClaimed} duration={1200} suffix="/100" />
-                </span>
-                <p className="text-sm text-muted-foreground font-medium">spots claimed</p>
-              </div>
-              <div className="hidden sm:block h-10 w-px bg-violet-200" />
-              <div className="hidden sm:block text-left">
-                <p className="text-2xl font-bold text-fw-premium">{spotsRemaining}</p>
-                <p className="text-xs text-muted-foreground">remaining</p>
-              </div>
-            </div>
+            )}
 
             {/* Trust badges */}
             <div className="mt-8 flex items-center justify-center gap-6">
@@ -199,8 +222,7 @@ export function Founders100Content({ spotsClaimed }: Founders100ContentProps) {
           </Badge>
           <h2>Founders 100 Pricing</h2>
           <p className="mt-4 text-muted-foreground leading-relaxed">
-            Lock in these rates for life. Once all 100 spots are filled,
-            pricing moves to standard launch rates.
+            {FOUNDERS_PRICING_TERM}
           </p>
         </AnimatedSection>
 
@@ -225,18 +247,18 @@ export function Founders100Content({ spotsClaimed }: Founders100ContentProps) {
 
               <div className="mb-6 p-4 rounded-2xl bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-100">
                 <div className="flex items-baseline gap-2 flex-wrap">
-                  <span className="text-4xl font-bold">$6.49</span>
-                  <span className="text-muted-foreground">/mo for life</span>
+                  <span className="text-4xl font-bold">{PRO_FOUNDERS_MONTHLY_PRICE}</span>
+                  <span className="text-muted-foreground">{FOUNDERS_PRICE_PERIOD}</span>
                   <span className="text-sm line-through text-muted-foreground/60 ml-auto">
-                    Regular $12.99/mo
+                    Regular {PRO_REGULAR_MONTHLY_PRICE}/mo
                   </span>
                 </div>
                 <p className="text-sm text-muted-foreground mt-1">
-                  or <span className="text-foreground font-semibold">$34.50/6mo</span>{" "}
-                  <span className="line-through text-muted-foreground/60">$69</span>{" · "}
-                  <span className="text-foreground font-semibold">$59.50/year</span>{" "}
-                  <span className="line-through text-muted-foreground/60">$119</span> —{" "}
-                  <span className="text-fw-accent font-semibold">save 50%</span>
+                  or <span className="text-foreground font-semibold">{PRO_FOUNDERS_SIX_MONTH_PRICE}/6mo</span>{" "}
+                  <span className="line-through text-muted-foreground/60">{PRO_REGULAR_SIX_MONTH_PRICE}</span>{" · "}
+                  <span className="text-foreground font-semibold">{PRO_FOUNDERS_ANNUAL_PRICE}/year</span>{" "}
+                  <span className="line-through text-muted-foreground/60">{PRO_REGULAR_ANNUAL_PRICE}</span> —{" "}
+                  <span className="text-fw-accent font-semibold">{FOUNDERS_SAVINGS_LABEL}</span>
                 </p>
               </div>
 
@@ -280,19 +302,19 @@ export function Founders100Content({ spotsClaimed }: Founders100ContentProps) {
 
               <div className="mb-6 p-4 rounded-2xl bg-gradient-to-r from-violet-100/80 to-purple-50 border border-violet-200 relative">
                 <div className="flex items-baseline gap-2 flex-wrap">
-                  <span className="text-4xl font-bold">$9.49</span>
-                  <span className="text-muted-foreground">/mo for life</span>
+                  <span className="text-4xl font-bold">{PREMIUM_FOUNDERS_MONTHLY_PRICE}</span>
+                  <span className="text-muted-foreground">{FOUNDERS_PRICE_PERIOD}</span>
                   <span className="text-sm line-through text-muted-foreground/60 ml-auto">
-                    Regular $18.99/mo
+                    Regular {PREMIUM_REGULAR_MONTHLY_PRICE}/mo
                   </span>
                 </div>
                 <p className="text-sm text-muted-foreground mt-1">
                   or{" "}
-                  <span className="text-foreground font-semibold">$49.50/6mo</span>{" "}
-                  <span className="line-through text-muted-foreground/60">$99</span>{" · "}
-                  <span className="text-foreground font-semibold">$89.50/year</span>{" "}
-                  <span className="line-through text-muted-foreground/60">$179</span> —{" "}
-                  <span className="text-violet-600 font-semibold">save 50%</span>
+                  <span className="text-foreground font-semibold">{PREMIUM_FOUNDERS_SIX_MONTH_PRICE}/6mo</span>{" "}
+                  <span className="line-through text-muted-foreground/60">{PREMIUM_REGULAR_SIX_MONTH_PRICE}</span>{" · "}
+                  <span className="text-foreground font-semibold">{PREMIUM_FOUNDERS_ANNUAL_PRICE}/year</span>{" "}
+                  <span className="line-through text-muted-foreground/60">{PREMIUM_REGULAR_ANNUAL_PRICE}</span> —{" "}
+                  <span className="text-violet-600 font-semibold">{FOUNDERS_SAVINGS_LABEL}</span>
                 </p>
               </div>
 
@@ -324,7 +346,7 @@ export function Founders100Content({ spotsClaimed }: Founders100ContentProps) {
             <ArrowRight className="ml-2 h-5 w-5" />
           </GradientButton>
           <p className="mt-3 text-xs text-muted-foreground">
-            No payment required today — we&apos;re just collecting Founders 100 members.
+            {FOUNDERS_NO_PAYMENT_LINE}
           </p>
         </AnimatedSection>
 
@@ -332,7 +354,7 @@ export function Founders100Content({ spotsClaimed }: Founders100ContentProps) {
         <AnimatedSection delay={0.4} className="mt-6 text-center">
           <div className="inline-flex items-center gap-2 rounded-full bg-white border border-fw-border px-5 py-2.5 shadow-card">
             <Shield className="h-4 w-4 text-fw-accent" />
-            <span className="text-sm text-muted-foreground">30-day money-back guarantee • No questions asked</span>
+            <span className="text-sm text-muted-foreground">{FOUNDERS_GUARANTEE_LINE}</span>
           </div>
         </AnimatedSection>
       </Section>
@@ -345,12 +367,11 @@ export function Founders100Content({ spotsClaimed }: Founders100ContentProps) {
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-fw-orange opacity-75" />
               <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-fw-orange" />
             </span>
-            Limited availability — {spotsRemaining} spots remaining
+            {spotsRemaining === null ? FOUNDERS_SCARCITY_LINE : `Limited availability — ${spotsRemaining} spots remaining`}
           </div>
           <h2 className="mb-4">Secure Your Spot</h2>
           <p className="text-muted-foreground mb-8 leading-relaxed">
-            Secure your lifetime rate and help shape the future of AI-powered
-            wellness coaching. Only 100 founding spots will be available.
+            {FOUNDERS_FINAL_CTA_LINE}
           </p>
           <GradientButton href="/founders-100/signup" size="lg">
             Claim Your Spot

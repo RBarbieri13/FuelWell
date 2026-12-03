@@ -1,3 +1,5 @@
+> **Status: native-only prototype or future work. Not part of the shipping iPhone app, which is a release-bound WKWebView. See [ios/README.md](README.md).**
+
 # FuelWell - Phase 4 Release Privacy Readiness
 
 Date: 2026-05-26

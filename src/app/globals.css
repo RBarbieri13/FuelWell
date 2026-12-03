@@ -1,6 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "shadcn/tailwind.css";
+@import "../styles/vendor/shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -47,9 +47,22 @@
   --color-lemon-500: #c7a91e;
   --color-lemon-600: #a98d18;
   --color-lemon-700: #7a650d;
-  --color-sage-50: #f8fbf9;
-  --color-sage-100: #f4f8f6;
-  --color-sage-400: #91a7a0;
+  --color-teal-50: #eaf7f7;
+  --color-teal-100: #cceceb;
+  --color-teal-700: #0f7079;
+
+  /* Violet carries sleep and recovery; rose carries soreness and alert. Both
+     are data roles, not decoration — see src/lib/design/tones.ts. */
+  --color-violet-50: #f4f1fa;
+  --color-violet-100: #e6dff5;
+  --color-violet-500: #8e73bd;
+  --color-violet-600: #7358a6;
+  --color-violet-700: #5b4485;
+  --color-rose-50: #fdf0f1;
+  --color-rose-100: #fbdcdf;
+  --color-rose-500: #e05563;
+  --color-rose-700: #9e2f3b;
+
   --color-macro-protein: #3e92c9;
   --color-macro-carbs: #c7a91e;
   --color-macro-fat: #f0795b;

@@ -1,3 +1,5 @@
+import { headers } from "next/headers";
+import { dashboardAuthorized } from "./access";
 import overridesJson from "@/data/status-overrides.json";
 import sessionJson from "@/data/session-digest.json";
 import { fetchRawFile, fetchCommits, fetchCommitFiles } from "./github";
@@ -11,26 +13,14 @@ function sessionFromJson(): SessionDigest | null {
 }
 
 export async function getSnapshot(): Promise<Snapshot> {
+  if (!dashboardAuthorized((await headers()).get("authorization"))) {
+    throw new Error("Dashboard credentials required.");
+  }
   const generatedAt = new Date().toISOString();
   const overrides = overridesJson as Record<string, StatusOverride>;
   const session = sessionFromJson();
 
-  const planMd = await fetchRawFile(PLAN_PATH);
-  if (!planMd) {
-    return {
-      generatedAt,
-      repoSlug: "",
-      repoUrl: "",
-      branch: "",
-      planStale: false,
-      phases: [],
-      overall: { phasesComplete: 0, phasesTotal: 0, phasesGap: 0, frontierId: null, frontierTitle: null },
-      lastWork: null,
-      totalCommits: 0,
-      totalPRs: 0,
-      error: `Could not load ${PLAN_PATH} from the repo. Check FW_REPO_* env vars and that the file exists on the watched branch.`,
-    };
-  }
+  const planMd = PLAN_PATH ? await fetchRawFile(PLAN_PATH) : null;
 
   try {
     const rawCommits = await fetchCommits(150);
@@ -39,8 +29,8 @@ export async function getSnapshot(): Promise<Snapshot> {
       ? await fetchCommitFiles(newest.sha)
       : { files: [], additions: 0, deletions: 0 };
 
-    return buildSnapshot({
-      planMd,
+    const snap = buildSnapshot({
+      planMd: planMd ?? "",
       rawCommits,
       lastCommitFiles: last.files,
       lastCommitAdditions: last.additions,
@@ -49,10 +39,14 @@ export async function getSnapshot(): Promise<Snapshot> {
       overrides,
       generatedAt,
     });
+    if (!planMd || !snap.phases.length) {
+      snap.error = PLAN_PATH ? "Could not read a phase plan at the configured path." : "Phase progress requires an approved plan path (FW_PLAN_PATH).";
+    }
+    return snap;
   } catch (e) {
     // Plan parsed fine but git data failed — show the structure with a loud banner.
     const snap = buildSnapshot({
-      planMd,
+      planMd: planMd ?? "",
       rawCommits: [],
       lastCommitFiles: [],
       lastCommitAdditions: 0,

@@ -1,0 +1,196 @@
+[
+  {
+    "name": "photo-review-card",
+    "width": 1280,
+    "pageOverflowPx": 0,
+    "clipped": [],
+    "buttons": [
+      {
+        "text": "Yes, do it",
+        "width": 89,
+        "height": 46,
+        "top": 442,
+        "reachable": true
+      },
+      {
+        "text": "Cancel",
+        "width": 78,
+        "height": 46,
+        "top": 442,
+        "reachable": true
+      }
+    ],
+    "cardRight": 1236,
+    "cardWidth": 392,
+    "text": "NEEDS YOUR CONFIRMATION\n\nSave this photo estimate to lunch? Chicken breast, grilled (150 g): 248 kcal, 47 g protein, 0 g carbs, 6 g fat; Brown rice with roasted vegetables and tahini dressing: 412 kcal, 11 g protein, 68 g carbs, 10 g fat. These numbers are estimated from your photo, so check them before you save.\n\nLOG CUSTOM MEAL\nNAME\nLunch plate\nKCAL\n660\nPROTEIN\n58\nCARBS\n68\nFAT\n15\nMEAL SLOT\nlunch\nMACROS SOURCE\nphoto_estimate\nYes, do it\nCancel",
+    "errors": []
+  },
+  {
+    "name": "photo-review-card",
+    "width": 390,
+    "pageOverflowPx": 0,
+    "clipped": [],
+    "buttons": [
+      {
+        "text": "Yes, do it",
+        "width": 280,
+        "height": 44,
+        "top": 501,
+        "reachable": true
+      },
+      {
+        "text": "Cancel",
+        "width": 280,
+        "height": 46,
+        "top": 553,
+        "reachable": true
+      }
+    ],
+    "cardRight": 350,
+    "cardWidth": 310,
+    "text": "NEEDS YOUR CONFIRMATION\n\nSave this photo estimate to lunch? Chicken breast, grilled (150 g): 248 kcal, 47 g protein, 0 g carbs, 6 g fat; Brown rice with roasted vegetables and tahini dressing: 412 kcal, 11 g protein, 68 g carbs, 10 g fat. These numbers are estimated from your photo, so check them before you save.\n\nLOG CUSTOM MEAL\nNAME\nLunch plate\nKCAL\n660\nPROTEIN\n58\nCARBS\n68\nFAT\n15\nMEAL SLOT\nlunch\nMACROS SOURCE\nphoto_estimate\nYes, do it\nCancel",
+    "errors": []
+  },
+  {
+    "name": "edit-meal-card",
+    "width": 1280,
+    "pageOverflowPx": 0,
+    "clipped": [],
+    "buttons": [
+      {
+        "text": "Yes, do it",
+        "width": 89,
+        "height": 46,
+        "top": 442,
+        "reachable": true
+      },
+      {
+        "text": "Cancel",
+        "width": 78,
+        "height": 46,
+        "top": 442,
+        "reachable": true
+      }
+    ],
+    "cardRight": 1236,
+    "cardWidth": 392,
+    "text": "NEEDS YOUR CONFIRMATION\n\nEdit Greek yogurt bowl? New totals: 640 kcal, 41 g protein, 52 g carbs, 28 g fat. Macro source: estimate from your photo; review before relying on it.\n\nEDIT MEAL\nMEAL ID\nsample-breakfast\nKCAL\n640\nPROTEIN\n41\nCARBS\n52\nFAT\n28\nMACROS SOURCE\nphoto_estimate\nYes, do it\nCancel",
+    "errors": []
+  },
+  {
+    "name": "edit-meal-card",
+    "width": 390,
+    "pageOverflowPx": 0,
+    "clipped": [],
+    "buttons": [
+      {
+        "text": "Yes, do it",
+        "width": 280,
+        "height": 44,
+        "top": 501,
+        "reachable": true
+      },
+      {
+        "text": "Cancel",
+        "width": 280,
+        "height": 46,
+        "top": 553,
+        "reachable": true
+      }
+    ],
+    "cardRight": 350,
+    "cardWidth": 310,
+    "text": "NEEDS YOUR CONFIRMATION\n\nEdit Greek yogurt bowl? New totals: 640 kcal, 41 g protein, 52 g carbs, 28 g fat. Macro source: estimate from your photo; review before relying on it.\n\nEDIT MEAL\nMEAL ID\nsample-breakfast\nKCAL\n640\nPROTEIN\n41\nCARBS\n52\nFAT\n28\nMACROS SOURCE\nphoto_estimate\nYes, do it\nCancel",
+    "errors": []
+  },
+  {
+    "name": "base-shape-edit-card",
+    "width": 1280,
+    "pageOverflowPx": 0,
+    "clipped": [],
+    "buttons": [
+      {
+        "text": "Yes, do it",
+        "width": 89,
+        "height": 46,
+        "top": 442,
+        "reachable": true
+      },
+      {
+        "text": "Cancel",
+        "width": 78,
+        "height": 46,
+        "top": 442,
+        "reachable": true
+      }
+    ],
+    "cardRight": 1236,
+    "cardWidth": 392,
+    "text": "NEEDS YOUR CONFIRMATION\n\nEdit Greek yogurt bowl?\n\nEDIT MEAL\nMEAL ID\nsample-breakfast\nKCAL\n640\nPROTEIN\n41\nCARBS\n52\nFAT\n28\nYes, do it\nCancel",
+    "errors": []
+  },
+  {
+    "name": "base-shape-edit-card",
+    "width": 390,
+    "pageOverflowPx": 0,
+    "clipped": [],
+    "buttons": [
+      {
+        "text": "Yes, do it",
+        "width": 280,
+        "height": 44,
+        "top": 501,
+        "reachable": true
+      },
+      {
+        "text": "Cancel",
+        "width": 280,
+        "height": 46,
+        "top": 553,
+        "reachable": true
+      }
+    ],
+    "cardRight": 350,
+    "cardWidth": 310,
+    "text": "NEEDS YOUR CONFIRMATION\n\nEdit Greek yogurt bowl?\n\nEDIT MEAL\nMEAL ID\nsample-breakfast\nKCAL\n640\nPROTEIN\n41\nCARBS\n52\nFAT\n28\nYes, do it\nCancel",
+    "errors": []
+  },
+  {
+    "name": "generated-food-logged",
+    "width": 1280,
+    "pageOverflowPx": 0,
+    "clipped": [],
+    "buttons": [
+      {
+        "text": "Undo",
+        "width": 74,
+        "height": 30,
+        "top": 562,
+        "reachable": false
+      }
+    ],
+    "cardRight": 1232,
+    "cardWidth": 388,
+    "text": "MEAL LOGGED\n\nChicken breast, roasted\n\nDinner\n\n269\n\nKCAL\n\n47g\n\nPROTEIN\n\n0g\n\nCARBS\n\n8g\n\nFAT\n\nLEFT TODAY\n1071\nkcal\n52g\nprotein\nGOAL IMPACT\nEstimate\n\n1071 kcal and 52g protein remain for today.\n\nBuild the next meal around lean protein. Macro source: FuelWell estimate for this food; review before relying on it.\n\nUndo",
+    "errors": []
+  },
+  {
+    "name": "generated-food-logged",
+    "width": 390,
+    "pageOverflowPx": 0,
+    "clipped": [],
+    "buttons": [
+      {
+        "text": "Undo",
+        "width": 280,
+        "height": 44,
+        "top": 661,
+        "reachable": false
+      }
+    ],
+    "cardRight": 346,
+    "cardWidth": 306,
+    "text": "MEAL LOGGED\n\nChicken breast, roasted\n\nDinner\n\n269\n\nKCAL\n\n47g\n\nPROTEIN\n\n0g\n\nCARBS\n\n8g\n\nFAT\n\nLEFT TODAY\n1071\nkcal\n52g\nprotein\nGOAL IMPACT\nEstimate\n\n1071 kcal and 52g protein remain for today.\n\nBuild the next meal around lean protein. Macro source: FuelWell estimate for this food; review before relying on it.\n\nUndo",
+    "errors": []
+  }
+]

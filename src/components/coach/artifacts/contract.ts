@@ -10,8 +10,8 @@ import type { ArtifactSpec } from "@/lib/coach/types";
 export type CoachCardAction =
   | { kind: "send_message"; text: string }
   | { kind: "invoke_tool"; name: string; input: Record<string, unknown> }
-  | { kind: "confirm_tool"; name: string; input: unknown }
-  | { kind: "cancel_confirm" }
+  | { kind: "confirm_tool"; name: string; input: unknown; token: string }
+  | { kind: "cancel_confirm"; name: string; input: unknown; token: string }
   | { kind: "open_route"; route: string };
 
 export type ArtifactCardProps<A extends ArtifactSpec = ArtifactSpec> = {

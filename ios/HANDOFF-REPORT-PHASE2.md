@@ -1,3 +1,5 @@
+> **Status: native-only prototype or future work. Not part of the shipping iPhone app, which is a release-bound WKWebView. See [ios/README.md](README.md).**
+
 # FuelWell - Phase 2 Architecture - Codex Handoff Report
 
 **Date:** 2026-05-24T05:06:00Z
@@ -25,7 +27,7 @@
 - Each new package exposes a narrow client interface plus `liveValue`, `testValue`, and `previewValue` through `swift-dependencies`.
 - Added offline-safe app dependency preparation so local launches use no-op/preview values until credentials are intentionally configured.
 - Added an AppFeature architecture readiness check covering feature flags, HealthKit read permission, Supabase auth, Anthropic proxy, analytics, and crash reporting.
-- Added Supabase migration `ios/supabase/migrations/202605240001_phase2_architecture.sql` for profiles, meals, foods, recipes, grocery items, progress entries, coach messages, restaurants, and `feature_flags`, with RLS policies.
+- Added Supabase migration `ios/supabase/archive/202605240001_phase2_architecture.sql` for profiles, meals, foods, recipes, grocery items, progress entries, coach messages, restaurants, and `feature_flags`, with RLS policies.
 - Regenerated `FuelWellApp.xcodeproj` from `ios/project.yml` and added test targets for every new package.
 
 ## Escalations / Open Questions
@@ -37,7 +39,7 @@
 
 ## Next Review
 
-1. Apply the Supabase migration in a real Supabase project.
+1. For the historical native schema, use only a separate native test database. See [migration targets](supabase/archive/README.md).
 2. Provide the environment values listed above for live integration verification.
 3. Run the app on an iPhone for real HealthKit authorization.
 4. Start Phase 3 feature tabs once the architecture PR is reviewed.

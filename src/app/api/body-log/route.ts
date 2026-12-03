@@ -1,6 +1,7 @@
+import { readBoundedJson } from "@/lib/bounded-json";
+import { rejectChangedOwner } from "@/lib/request-owner";
 import { z } from "zod";
-import { hasSupabaseConfig } from "@/lib/preview-session";
-import { createClient } from "@/lib/supabase/server";
+import { identityUnavailable, readApiIdentity } from "@/lib/api-identity";
 import { loadBodyLog, saveBodyLogEntry } from "@/lib/body-log-repository";
 
 const bodyLogEntrySchema = z.object({
@@ -14,10 +15,9 @@ const bodyLogEntrySchema = z.object({
 );
 
 async function authenticatedClient() {
-  if (!hasSupabaseConfig()) return null;
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  return user ? { supabase, userId: user.id } : null;
+  const identity = await readApiIdentity();
+  if (identity.status !== "authenticated") return identity.status;
+  return { supabase: identity.supabase, userId: identity.user.id };
 }
 
 function failure(error: unknown) {
@@ -27,7 +27,8 @@ function failure(error: unknown) {
 
 export async function GET() {
   const auth = await authenticatedClient();
-  if (!auth) return Response.json({ signedIn: false, entries: [] });
+  if (auth === "unavailable") return identityUnavailable();
+  if (auth === "signed-out") return Response.json({ signedIn: false, entries: [] });
   try {
     return Response.json({
       signedIn: true,
@@ -41,11 +42,14 @@ export async function GET() {
 
 export async function POST(request: Request) {
   const auth = await authenticatedClient();
-  if (!auth) return Response.json({ error: "Authentication required." }, { status: 401 });
+  if (auth === "unavailable") return identityUnavailable();
+  if (auth === "signed-out") return Response.json({ error: "Authentication required." }, { status: 401 });
+  const conflict = rejectChangedOwner(request, auth.userId);
+  if (conflict) return conflict;
   const parsed = z.object({
     idempotencyKey: z.string().uuid(),
     entry: bodyLogEntrySchema,
-  }).safeParse(await request.json());
+  }).safeParse(await readBoundedJson(request, 8 * 1024).catch(() => null));
   if (!parsed.success) {
     return Response.json({ error: "Invalid body log payload." }, { status: 400 });
   }

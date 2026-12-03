@@ -1,16 +1,30 @@
-FROM oven/bun:1 AS base
+FROM node:22-bookworm-slim AS base
 WORKDIR /app
+
+# CI sends a Git archive of the exact checked-out commit and its SHA-256.
+# Local unbound builds continue to accept a normal Docker build context.
+FROM base AS source
+COPY . .
+ARG FUELWELL_RELEASE_GIT_SHA
+ARG FUELWELL_ARCHIVE_SHA256
+RUN if [ -n "$FUELWELL_RELEASE_GIT_SHA" ] || [ -n "$FUELWELL_ARCHIVE_SHA256" ]; then \
+      test -n "$FUELWELL_RELEASE_GIT_SHA" && test -n "$FUELWELL_ARCHIVE_SHA256" && \
+      printf '%s  fuelwell-source.tar\n' "$FUELWELL_ARCHIVE_SHA256" | sha256sum -c - && \
+      mkdir /verified && tar -xf fuelwell-source.tar -C /verified && \
+      test "$(cat /verified/tools/release/source-commit.txt)" = "$FUELWELL_RELEASE_GIT_SHA"; \
+    else mkdir /verified && cp -a /app/. /verified/; fi
 
 # Install dependencies
 FROM base AS deps
-COPY package.json bun.lock ./
-RUN bun install --frozen-lockfile
+COPY --from=source /verified/package.json /verified/package-lock.json ./
+RUN npm ci
 
 # Build the app
 FROM base AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
-COPY . .
+COPY --from=source /verified/ ./
+ARG FUELWELL_RELEASE_GIT_SHA
 
 # Next.js inlines NEXT_PUBLIC_* at build time
 ARG NEXT_PUBLIC_SUPABASE_URL
@@ -18,7 +32,7 @@ ARG NEXT_PUBLIC_SUPABASE_ANON_KEY
 ENV NEXT_PUBLIC_SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL
 ENV NEXT_PUBLIC_SUPABASE_ANON_KEY=$NEXT_PUBLIC_SUPABASE_ANON_KEY
 
-RUN bun run build
+RUN npm run build
 
 # Production image
 FROM base AS runner
@@ -40,4 +54,4 @@ COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
 
 EXPOSE 3000
-CMD ["bun", "server.js"]
+CMD ["node", "server.js"]

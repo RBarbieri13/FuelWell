@@ -1,5 +1,6 @@
 "use client";
 
+import { HOME_OFFER_LINE, LAUNCH_STATUS_LINE } from "@/lib/campaign-copy";
 import Image from "next/image";
 import { Section } from "@/components/ui/section";
 import { GradientButton } from "@/components/ui/gradient-button";
@@ -201,12 +202,12 @@ export default function Home() {
           <AnimatedSection className="mx-auto max-w-3xl space-y-7 text-center sm:space-y-8">
             <div className="fw-marketing-eyebrow">
               <Sparkles className="h-4 w-4" />
-              <span>Get 50% off for life — only 100 founding spots</span>
+              <span>{HOME_OFFER_LINE}</span>
             </div>
 
             <div className="inline-flex items-center gap-2 rounded-full border border-orange-200 bg-orange-50 px-4 py-2 text-sm font-bold text-orange-700 shadow-sm">
               <span className="h-2 w-2 rounded-full bg-fw-orange" />
-              Launching Fall 2026 — lock in your spot now
+              {LAUNCH_STATUS_LINE}
             </div>
 
             <h1 className="text-5xl md:text-7xl lg:text-8xl font-extrabold tracking-[-0.035em] text-foreground leading-[1.05]">

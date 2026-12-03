@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { Logo } from "@/components/ui/logo";
+import type { UserMenuSession } from "@/components/layout/user-menu";
+import { sessionModeLabel } from "@/components/layout/session-mode-label";
 
 // Eleven equal-weight rows scan as one undifferentiated list. Grouping keeps
 // the existing order exactly and only adds the seams: what you do today, what
@@ -66,8 +68,9 @@ const activeAliases: Record<string, string> = {
 const WIDTH_STORAGE_KEY = "fw-sidebar-width";
 const COLLAPSED_STORAGE_KEY = "fw-sidebar-collapsed";
 
-export function Sidebar() {
+export function Sidebar({ session = "anonymous" }: { session?: UserMenuSession }) {
   const pathname = usePathname();
+  const modeLabel = sessionModeLabel(session);
   const [collapsed, setCollapsed] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(336);
   const [isResizing, setIsResizing] = useState(false);
@@ -157,6 +160,22 @@ export function Sidebar() {
           </button>
         </div>
       </div>
+
+      {modeLabel && (
+        <div className={cn("px-5 pb-2", collapsed && "px-2")}>
+          <p
+            data-testid="session-mode-label-sidebar"
+            title={`${modeLabel.text}. ${modeLabel.detail}`}
+            className={cn(
+              "rounded-[0.95rem] bg-lemon-50 px-3 py-2 text-xs font-bold leading-5 text-lemon-700 ring-1 ring-inset ring-lemon-100",
+              collapsed && "px-1 text-center text-[0.6875rem] leading-4"
+            )}
+          >
+            <span className="block font-black">{modeLabel.text}</span>
+            {!collapsed && <span className="block">{modeLabel.detail}</span>}
+          </p>
+        </div>
+      )}
 
       <nav
         className={cn("min-h-0 flex-1 overflow-y-auto px-3 py-2 pb-4", collapsed && "px-2")}

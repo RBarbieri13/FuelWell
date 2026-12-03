@@ -1,0 +1,96 @@
+name: Root Web CI
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: ${{ matrix.check.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        check:
+          - name: web-build
+            command: npm run build
+          - name: web-lint
+            command: npm run lint
+          - name: web-typecheck
+            command: npm run typecheck
+          - name: web-unit
+            command: npm run test:unit
+          - name: web-account-isolation
+            command: npm run test:unit -- tests/unit/account-switch-isolation.test.ts tests/unit/authenticated-storage-authority.test.ts
+          - name: web-security
+            command: npm audit --audit-level=high
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: ${{ matrix.check.command }}
+
+      - name: Install Playwright browsers
+        if: matrix.check.name == 'web-build'
+        run: npx playwright install --with-deps chromium webkit
+
+      - name: Run smoke and mobile checks against a local review instance
+        if: matrix.check.name == 'web-build'
+        env:
+          VERCEL_ENV: preview
+          FUELWELL_PREVIEW_MODE: "1"
+          FUELWELL_PLAYWRIGHT_SERVER_COMMAND: npm run start:test
+        run: |
+          npm run test:preview -- --workers=2
+          npm run test:mock -- --workers=2
+          npm run test:mobile:bounded -- --workers=2
+
+  database:
+    name: Apply migrations and check account isolation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: fuelwell_test
+          POSTGRES_PASSWORD: local_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fuelwell_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replay migrations and test database policies
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGDATABASE: fuelwell_test
+          PGPASSWORD: local_fixture
+        run: |
+          set -eu
+          psql -X -v ON_ERROR_STOP=1 -f tests/database/supabase-fixture.sql
+          for migration in supabase/migrations/*.sql; do
+            psql -X -v ON_ERROR_STOP=1 -f "$migration"
+          done
+          for fixture in tests/database/*; do
+            case "$fixture" in
+              */supabase-fixture.sql) continue ;;
+              *.sql) psql -X -v ON_ERROR_STOP=1 -f "$fixture" ;;
+              *.sh) bash "$fixture" ;;
+            esac
+          done

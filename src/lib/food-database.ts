@@ -589,7 +589,7 @@ const DB: Record<string, FoodCategoryDef> = {
       ["Double cheeseburger", 282, 16, 20, 16, 1],
       ["Chicken sandwich, crispy", 264, 13, 24, 13, 1.5],
       ["Chicken sandwich, grilled", 200, 19, 20, 5, 1.5],
-      ["Pizza, cheese (per slice ~107g)", 266, 11, 33, 10, 2],
+      ["Pizza, cheese", 249, 10.3, 30.8, 9.3, 1.9],
       ["Pizza, pepperoni", 298, 13, 34, 12, 2],
       ["Pizza, veggie", 235, 10, 31, 8, 2.5],
       ["Burrito, chicken (Chipotle-style)", 163, 9, 19, 6, 2.5],
@@ -657,7 +657,6 @@ const DB: Record<string, FoodCategoryDef> = {
       ["Avocado oil", 884, 0, 0, 100, 0],
       ["Coconut oil", 862, 0, 0, 100, 0],
       ["Vegetable oil", 884, 0, 0, 100, 0],
-      ["Cooking spray (per 1s spray)", 2, 0, 0, 0, 0],
       ["Mayonnaise", 680, 1, 1, 75, 0],
       ["Mayonnaise, light", 333, 1, 9, 33, 0],
       ["Ketchup", 101, 1, 27, 0, 0],
@@ -751,6 +750,7 @@ const prepStyles = [
 ] as const;
 
 function generatedFoodTuples(): FoodTuple[] {
+  const existing = new Set(Object.values(DB).flatMap(category => category.items.map(item => slugify(item[0]))));
   return expansionBases.flatMap(([name, kcal, protein, carbs, fat, fiber]) =>
     prepStyles.map(([style, kcalFactor, extraFat]) => [
       `${name}, ${style}`,
@@ -759,7 +759,7 @@ function generatedFoodTuples(): FoodTuple[] {
       Math.round(carbs),
       Math.round(fat + extraFat),
       fiber,
-    ] as const)
+    ] as const).filter(tuple => !existing.has(slugify(tuple[0])))
   );
 }
 
@@ -859,7 +859,10 @@ export function searchFoods(query: string, limit = 12): FoodItem[] {
 export function resolveFood(ref: string): FoodItem | undefined {
   const trimmed = ref.trim();
   if (!trimmed) return undefined;
-  const byId = FOOD_DATABASE.find((f) => f.id === trimmed);
+  const legacyId = trimmed === "restaurant-pizza-cheese-per-slice-107g" ? "restaurant-pizza-cheese" : trimmed;
+  const byId = FOOD_DATABASE.find((f) => f.id === legacyId);
+  const oldPrep = trimmed.startsWith("expanded_ingredients-") ? trimmed.slice("expanded_ingredients-".length) : null;
+  if (!byId && oldPrep) return FOOD_DATABASE.find(food => slugify(food.name) === oldPrep);
   if (byId) return byId;
   const top = searchFoods(trimmed, 1)[0];
   if (!top) return undefined;

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePreviewIdentity, useSessionOwner } from "@/components/auth/preview-identity";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -34,6 +35,20 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { hasSupabaseConfig } from "@/lib/preview-session";
+import {
+  assertAuthenticatedResponseOwner,
+  createIdentityRequestGate,
+  resolveStorageAuthorityMode,
+} from "@/lib/authenticated-storage-types";
+import {
+  confirmSessionOwner,
+  IDENTITY_UNAVAILABLE_MESSAGE,
+  IDENTITY_UNCONFIRMED_NOTICE,
+  subscribeAuthenticatedUserIds,
+} from "@/lib/client-identity";
+import { documentSaveTarget, type StoredDocumentMode } from "@/lib/use-preferences";
+import { draftModeAfterLoad } from "./draft-mode";
 import {
   GOAL_AGGRESSIVENESS_OPTIONS,
   calculateAge,
@@ -43,10 +58,17 @@ import {
   type Goal,
 } from "@/lib/macros";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Logo } from "@/components/ui/logo";
 import { cn } from "@/lib/utils/cn";
-import type { CoachKnowledgeBase } from "@/lib/coach/knowledge";
 import {
   readPreviewOnboardingOverride,
   writePreviewOnboardingOverride,
@@ -61,6 +83,8 @@ import {
   splitHeightInches,
   toggleAllergySelection,
   updateProfileAndVerify,
+  GoalChangeConfirmationRequiredError,
+  type GoalChangeConfirmation,
   type ProfileUpdateClient,
 } from "@/lib/profile-preferences";
 
@@ -141,6 +165,7 @@ const ALLERGY_OPTIONS = [
   "Soy",
   "Eggs",
   "Shellfish",
+  "Sesame",
   "Fish",
   "Wheat",
 ];
@@ -285,16 +310,24 @@ const COACH_STYLE_OPTIONS = [
 ];
 
 export default function OnboardingPage() {
+  const preview = usePreviewIdentity();
+  const expectedOwner = useSessionOwner();
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [maxStepReached, setMaxStepReached] = useState(0);
   const [data, setData] = useState<OnboardingData>(INITIAL_DATA);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [goalConfirmation, setGoalConfirmation] = useState<GoalChangeConfirmation | null>(null);
+  const [goalConfirmationRenewed, setGoalConfirmationRenewed] = useState(false);
   const [resumed, setResumed] = useState(false);
   const [isNewUserPreview, setIsNewUserPreview] = useState(false);
   const [draftStorageKey, setDraftStorageKey] = useState<string | null>(null);
+  const [draftMode, setDraftMode] = useState<StoredDocumentMode>("loading");
+  const [draftLoadAttempt, setDraftLoadAttempt] = useState(0);
   const hydrated = useRef(false);
+  const draftWriteVersion = useRef(0);
+  const draftUserIdRef = useRef<string | null>(null);
 
   const totalSteps = STEP_META.length;
   const progress = ((step + 1) / totalSteps) * 100;
@@ -307,97 +340,242 @@ export default function OnboardingPage() {
 
   useEffect(() => {
     let cancelled = false;
+    let resetRequested = new URLSearchParams(window.location.search).get("reset") === "1";
+    let readController: AbortController | null = null;
+    const identityGate = createIdentityRequestGate();
+    const params = new URLSearchParams(window.location.search);
+    const newUserPreview = preview && (
+      params.get("preview") === "new-user" ||
+      window.localStorage.getItem(PREVIEW_KIND_STORAGE_KEY) === "new-user"
+    );
+    const authorityMode = resolveStorageAuthorityMode(preview, hasSupabaseConfig());
+    const storageKey = onboardingDraftStorageKey(PREVIEW_IDENTITY_SCOPE);
 
-    async function hydrateDraft() {
-      try {
-        const params = new URLSearchParams(window.location.search);
-        const newUserPreview =
-          params.get("preview") === "new-user" ||
-          window.localStorage.getItem(PREVIEW_KIND_STORAGE_KEY) === "new-user";
-        setIsNewUserPreview(newUserPreview);
+    function clearVisibleDraft() {
+      draftWriteVersion.current += 1;
+      hydrated.current = false;
+      setStep(0);
+      setMaxStepReached(0);
+      setData(INITIAL_DATA);
+      setResumed(false);
+      setCelebration(null);
+    }
 
-        const scope = newUserPreview
-          ? PREVIEW_IDENTITY_SCOPE
-          : (await createClient().auth.getUser()).data.user?.id;
-        if (!scope || cancelled) return;
-
-        const storageKey = onboardingDraftStorageKey(scope);
-        window.localStorage.removeItem(LEGACY_STORAGE_KEY);
-        if (params.get("reset") === "1") {
-          window.localStorage.removeItem(storageKey);
-          if (newUserPreview) {
-            window.localStorage.setItem(PREVIEW_KIND_STORAGE_KEY, "new-user");
-            window.history.replaceState(null, "", "/app/onboarding?preview=new-user");
-          }
-          setDraftStorageKey(storageKey);
-          return;
+    function applySavedDraft(saved: PersistedProgress | null, previewMode: boolean) {
+      if (saved?.data) {
+        setData({
+          ...INITIAL_DATA,
+          ...saved.data,
+          goalTimeline: normalizeGoalTimeline(saved.data.goalTimeline),
+          allergies: normalizeAllergies(saved.data.allergies),
+        });
+      }
+      if (saved && typeof saved.step === "number") {
+        const restoredStep = Math.min(Math.max(saved.step, 0), totalSteps - 1);
+        setStep(restoredStep);
+        setMaxStepReached(restoredStep);
+        setResumed(true);
+      } else if (previewMode) {
+        const completed = readPreviewOnboardingOverride()?.data;
+        if (completed) {
+          setData((previous) => ({
+            ...previous,
+            ...(completed.displayName ? { displayName: completed.displayName } : {}),
+            ...(completed.dateOfBirth ? { dateOfBirth: completed.dateOfBirth } : {}),
+          }));
         }
-
-        const raw = window.localStorage.getItem(storageKey);
-        if (raw) {
-          const saved = JSON.parse(raw) as PersistedProgress;
-          if (saved.data) {
-            setData({
-              ...INITIAL_DATA,
-              ...saved.data,
-              goalTimeline: normalizeGoalTimeline(saved.data.goalTimeline),
-              allergies: normalizeAllergies(saved.data.allergies),
-            });
-          }
-          if (typeof saved.step === "number") {
-            const restoredStep = Math.min(Math.max(saved.step, 0), totalSteps - 1);
-            setStep(restoredStep);
-            setMaxStepReached((reached) => Math.max(reached, restoredStep));
-          }
-          setResumed(true);
-        } else {
-          // Retakes start from the last completed intake instead of blanks so
-          // the saved name and answers are visibly carried forward.
-          const completed = readPreviewOnboardingOverride()?.data;
-          if (completed) {
-            setData((previous) => ({
-              ...previous,
-              ...(completed.displayName ? { displayName: completed.displayName } : {}),
-              ...(completed.dateOfBirth ? { dateOfBirth: completed.dateOfBirth } : {}),
-            }));
-          }
-        }
-        setDraftStorageKey(storageKey);
-      } catch {
-        // Corrupt or blocked storage starts a clean, in-memory intake.
-      } finally {
-        hydrated.current = true;
       }
     }
 
-    void hydrateDraft();
+    window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+    if (authorityMode !== "server") {
+      const frame = requestAnimationFrame(() => {
+        setIsNewUserPreview(newUserPreview);
+        if (authorityMode === "preview") {
+          clearVisibleDraft();
+          if (resetRequested) {
+            window.localStorage.removeItem(storageKey);
+            if (newUserPreview) {
+              window.localStorage.setItem(PREVIEW_KIND_STORAGE_KEY, "new-user");
+              window.history.replaceState(null, "", "/app/onboarding?preview=new-user");
+            }
+          }
+          const raw = resetRequested ? null : window.localStorage.getItem(storageKey);
+          applySavedDraft(raw ? (JSON.parse(raw) as PersistedProgress) : null, true);
+          setDraftStorageKey(storageKey);
+          setDraftMode("preview");
+          setError(null);
+          hydrated.current = true;
+          return;
+        }
+
+        clearVisibleDraft();
+        draftUserIdRef.current = null;
+        setDraftStorageKey(null);
+        setDraftMode("signed-out");
+        setError("Secure onboarding storage is unavailable. Refresh after the connection is restored.");
+        hydrated.current = true;
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+
+    const supabase = createClient();
+    async function syncUser(userId: string | null) {
+      const token = identityGate.transition(userId);
+      readController?.abort();
+      readController = new AbortController();
+      clearVisibleDraft();
+      draftUserIdRef.current = userId;
+      setDraftStorageKey(null);
+      setError(null);
+
+      if (!userId) {
+        setDraftMode("signed-out");
+        setError("Your session expired. Sign in again to save onboarding progress.");
+        hydrated.current = true;
+        return;
+      }
+
+      setDraftMode("loading");
+      try {
+        let saved: PersistedProgress | null = null;
+        if (resetRequested) {
+          const response = await fetch("/api/user-state/onboarding-draft", {
+            method: "DELETE",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ expectedUserId: userId }),
+            signal: readController.signal,
+          });
+          const body = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(body.error ?? "Unable to reset saved onboarding progress.");
+          assertAuthenticatedResponseOwner(body, userId);
+          resetRequested = false;
+        } else {
+          const response = await fetch("/api/user-state/onboarding-draft", {
+            cache: "no-store",
+            signal: readController.signal,
+          });
+          const body = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(body.error ?? "Unable to load onboarding progress.");
+          assertAuthenticatedResponseOwner(body, userId);
+          saved = (body.draft as PersistedProgress | null | undefined) ?? null;
+        }
+        if (cancelled || !identityGate.isCurrent(token)) return;
+        applySavedDraft(saved, false);
+        setDraftMode(draftModeAfterLoad(true));
+      } catch (hydrateError) {
+        if (
+          cancelled ||
+          !identityGate.isCurrent(token) ||
+          (hydrateError instanceof Error && hydrateError.name === "AbortError")
+        ) return;
+        setDraftMode(draftModeAfterLoad(false));
+        setError(hydrateError instanceof Error ? hydrateError.message : "Unable to load onboarding progress.");
+      } finally {
+        if (!cancelled && identityGate.isCurrent(token)) hydrated.current = true;
+      }
+    }
+
+    const unsubscribe = subscribeAuthenticatedUserIds(
+      supabase as unknown as Parameters<typeof subscribeAuthenticatedUserIds>[0],
+      (userId) => { void syncUser(userId); },
+      () => {
+        if (cancelled) return;
+        setDraftMode(draftModeAfterLoad(false));
+        setError(`${IDENTITY_UNCONFIRMED_NOTICE}.`);
+      },
+    );
     return () => {
       cancelled = true;
+      identityGate.transition(null);
+      draftWriteVersion.current += 1;
+      readController?.abort();
+      unsubscribe();
     };
-  }, [totalSteps]);
+  }, [preview, totalSteps, draftLoadAttempt]);
 
-  // Persist progress so it survives a refresh or leaving the page.
+  // Preview progress stays browser-only. Authenticated progress is saved
+  // through the user-scoped API and never falls back to localStorage.
   useEffect(() => {
-    if (!hydrated.current || !draftStorageKey) return;
-    try {
-      const payload: PersistedProgress = { step, data };
-      window.localStorage.setItem(draftStorageKey, JSON.stringify(payload));
-    } catch {
-      // Storage unavailable - progress simply won't persist this session.
+    if (!hydrated.current) return;
+    const payload: PersistedProgress = { step, data };
+    const saveTarget = documentSaveTarget(draftMode);
+    if (saveTarget === "browser" && draftStorageKey) {
+      try {
+        window.localStorage.setItem(draftStorageKey, JSON.stringify(payload));
+      } catch {
+        // Preview can continue in memory when storage is blocked.
+      }
+      return;
     }
-  }, [step, data, draftStorageKey]);
+    if (saveTarget !== "server") return;
+    const version = ++draftWriteVersion.current;
+    const timer = setTimeout(() => {
+      void saveServerDraft(payload).then((saved) => {
+        if (!saved && draftWriteVersion.current === version) {
+          setError("Your latest onboarding change was not saved. Check your connection and try again.");
+        }
+      });
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [step, data, draftStorageKey, draftMode]);
 
   const previewMacros = useMemo(() => getPreviewMacros(data), [data]);
 
-  function clearProgress() {
+  async function saveServerDraft(payload: PersistedProgress): Promise<boolean> {
+    const expectedUserId = draftUserIdRef.current;
+    if (!expectedUserId) return false;
     try {
-      if (draftStorageKey) window.localStorage.removeItem(draftStorageKey);
+      const response = await fetch("/api/user-state/onboarding-draft", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ draft: payload, expectedUserId }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) return false;
+      assertAuthenticatedResponseOwner(body, expectedUserId);
+      return draftUserIdRef.current === expectedUserId;
     } catch {
-      // ignore
+      return false;
     }
   }
 
-  function handleSkip() {
+  async function clearProgress(): Promise<boolean> {
+    draftWriteVersion.current += 1;
+    if (documentSaveTarget(draftMode) === "browser") {
+      try {
+        if (draftStorageKey) window.localStorage.removeItem(draftStorageKey);
+      } catch {
+        // Preview storage cleanup is best effort.
+      }
+      return true;
+    }
+    if (documentSaveTarget(draftMode) !== "server") return false;
+    const expectedUserId = draftUserIdRef.current;
+    if (!expectedUserId) return false;
+    try {
+      const response = await fetch("/api/user-state/onboarding-draft", {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ expectedUserId }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) return false;
+      assertAuthenticatedResponseOwner(body, expectedUserId);
+      return draftUserIdRef.current === expectedUserId;
+    } catch {
+      return false;
+    }
+  }
+
+  async function handleSkip() {
+    if (documentSaveTarget(draftMode) === "server") {
+      const saved = await saveServerDraft({ step, data });
+      if (!saved) {
+        setError("We couldn't save your progress. Try again before leaving setup.");
+        return;
+      }
+    }
     router.push("/app/dashboard");
   }
 
@@ -483,10 +661,19 @@ export default function OnboardingPage() {
     }
   }
 
-  function next() {
+  async function next() {
     if (step < totalSteps - 1 && canProceed()) {
-      setStep(step + 1);
-      setMaxStepReached((reached) => Math.max(reached, step + 1));
+      const nextStep = step + 1;
+      if (documentSaveTarget(draftMode) === "server") {
+        const saved = await saveServerDraft({ step: nextStep, data });
+        if (!saved) {
+          setError("We couldn't save this step. Check your connection and try again.");
+          return;
+        }
+      }
+      setError(null);
+      setStep(nextStep);
+      setMaxStepReached((reached) => Math.max(reached, nextStep));
     }
   }
 
@@ -494,7 +681,7 @@ export default function OnboardingPage() {
     if (step > 0) setStep(step - 1);
   }
 
-  async function handleComplete() {
+  async function handleComplete(confirmation?: GoalChangeConfirmation) {
     if (!data.gender || !data.heightIn || !data.weightLb || !data.activityLevel || !data.goal || !data.dateOfBirth) {
       setError("Please complete all required fields.");
       return;
@@ -506,7 +693,8 @@ export default function OnboardingPage() {
     const age = calculateAge(data.dateOfBirth);
     const heightCm = inchesToCm(Number(data.heightIn));
     const weightKg = poundsToKg(Number(data.weightLb));
-    const macros = calculateMacroTargets({
+    // A confirmed save reuses the exact targets the confirmation was issued for.
+    const macros = confirmation?.targets ?? calculateMacroTargets({
       gender: data.gender as Gender,
       weightKg,
       heightCm,
@@ -517,7 +705,7 @@ export default function OnboardingPage() {
     });
     const preferencesJson = buildOnboardingPreferences(data);
 
-    if (isNewUserPreview || isBrowserPreviewRuntime()) {
+    if (preview) {
       try {
         writePreviewOnboardingOverride({
           completedAt: new Date().toISOString(),
@@ -528,17 +716,18 @@ export default function OnboardingPage() {
       } catch {
         // Local-only preview completion can still continue without storage.
       }
-      clearProgress();
+      await clearProgress();
       setSaving(false);
       setCelebration({ macros });
       return;
     }
 
     const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
+    const owner = await confirmSessionOwner(expectedOwner, supabase);
 
-    if (!user) {
-      setError("Not authenticated. Please log in again.");
+    if (!owner.ok) {
+      setGoalConfirmation(null);
+      setError(owner.reason === "unavailable" ? IDENTITY_UNAVAILABLE_MESSAGE : "Your session changed. Please log in again.");
       setSaving(false);
       return;
     }
@@ -566,31 +755,32 @@ export default function OnboardingPage() {
     try {
       await updateProfileAndVerify(
         supabase as unknown as ProfileUpdateClient,
-        user.id,
-        profileValues
+        owner.userId,
+        profileValues,
+        undefined,
+        confirmation?.token ?? undefined
       );
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Profile save failed.");
+      if (saveError instanceof GoalChangeConfirmationRequiredError) {
+        // Nothing was saved. A second request while confirming means the first
+        // confirmation expired or the stored targets moved, so show the new one.
+        setGoalConfirmation(saveError.confirmation);
+        setGoalConfirmationRenewed(confirmation !== undefined);
+      } else {
+        setGoalConfirmation(null);
+        setError(saveError instanceof Error ? saveError.message : "Profile save failed.");
+      }
       setSaving(false);
       return;
     }
+    setGoalConfirmation(null);
 
-    const { error: knowledgeError } = await supabase
-      .from("coach_knowledge_bases")
-      .upsert(
-        {
-          user_id: user.id,
-          knowledge_jsonb: buildInitialOnboardingCoachKnowledge(user.id, data, heightCm, weightKg, macros),
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "user_id" }
-      );
-
-    if (knowledgeError) {
-      console.error("coach knowledge bootstrap failed", knowledgeError.message);
+    const cleared = await clearProgress();
+    if (!cleared) {
+      setError("Your profile was saved, but setup cleanup failed. Try again before leaving this page.");
+      setSaving(false);
+      return;
     }
-
-    clearProgress();
     router.push("/app/dashboard?setup=complete");
     router.refresh();
   }
@@ -609,6 +799,31 @@ export default function OnboardingPage() {
     { label: "Training", icon: Dumbbell, done: stepReached("workouts") && data.preferredWorkoutTypes.length > 0 },
   ];
   const completedCount = completionItems.filter((item) => item.done).length;
+
+  if (draftMode === "failed") {
+    return (
+      <main className="fw-app-surface min-h-full">
+        <div className="fw-page-inner flex min-h-full max-w-3xl flex-col items-stretch justify-center gap-5 py-10">
+          <section
+            role="alert"
+            className="rounded-[2rem] border border-hairline bg-surface/95 p-6 text-center shadow-e4 md:p-10"
+          >
+            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-red-50 text-red-600 ring-1 ring-inset ring-red-200">
+              <ShieldAlert className="h-8 w-8" strokeWidth={2} aria-hidden="true" />
+            </span>
+            <h1 className="fw-heading mt-5 text-2xl md:text-4xl">Your setup progress did not load</h1>
+            <p className="mx-auto mt-3 max-w-md text-base font-semibold leading-7 text-ink-muted">
+              {error ?? "Unable to load onboarding progress."} Setup is paused so nothing saved to
+              your account is overwritten.
+            </p>
+            <Button size="lg" className="mt-8 w-full sm:w-auto" onClick={() => setDraftLoadAttempt((attempt) => attempt + 1)}>
+              Try again
+            </Button>
+          </section>
+        </div>
+      </main>
+    );
+  }
 
   if (celebration) {
     return (
@@ -1417,7 +1632,7 @@ export default function OnboardingPage() {
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               ) : (
-                <Button onClick={handleComplete} loading={saving} size="lg">
+                <Button onClick={() => handleComplete()} loading={saving} size="lg">
                   {isNewUserPreview ? "Complete preview setup" : "Complete setup"}
                 </Button>
               )}
@@ -1425,6 +1640,67 @@ export default function OnboardingPage() {
           </section>
         </section>
       </div>
+
+      <Dialog
+        open={goalConfirmation !== null}
+        onOpenChange={(open) => {
+          if (!open && !saving) setGoalConfirmation(null);
+        }}
+      >
+        <DialogContent
+          aria-label="Confirm target change"
+          className="rounded-[1.75rem] bg-surface p-0 text-ink shadow-e4 ring-1 ring-inset ring-hairline sm:max-w-lg"
+        >
+          <div className="p-5 md:p-6">
+            <DialogHeader className="gap-3">
+              <div className="flex items-start gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[1rem] bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100">
+                  <Target className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
+                </span>
+                <div className="min-w-0">
+                  <DialogTitle className="text-lg font-black text-ink">
+                    Confirm target change
+                  </DialogTitle>
+                  <DialogDescription className="mt-1 text-sm font-semibold leading-6 text-ink-muted">
+                    Finishing setup with these answers makes a large change to your daily targets.
+                    Nothing is saved until you confirm.
+                  </DialogDescription>
+                </div>
+              </div>
+            </DialogHeader>
+
+            <ul className="mt-5 divide-y divide-hairline rounded-[1.15rem] bg-surface-muted ring-1 ring-inset ring-hairline">
+              {(goalConfirmation?.changes ?? []).map((change) => {
+                const [label, value] = change.split(": ");
+                return (
+                  <li key={change} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
+                    <span className="text-sm font-bold text-ink-muted">{label}</span>
+                    <span className="text-sm font-black tabular-nums text-ink">{value}</span>
+                  </li>
+                );
+              })}
+            </ul>
+            {goalConfirmationRenewed && (
+              <p role="status" className="mt-4 text-sm font-semibold leading-6 text-ink-muted">
+                That confirmation is no longer valid. Review the change again.
+              </p>
+            )}
+          </div>
+
+          {/* The shared footer bleeds past padded content; this dialog has none. */}
+          <DialogFooter className="mx-0 mb-0 rounded-b-[1.75rem] border-hairline bg-surface-muted/80">
+            <Button
+              onClick={() => goalConfirmation && handleComplete(goalConfirmation)}
+              loading={saving}
+            >
+              Confirm change
+            </Button>
+            <Button variant="secondary" onClick={() => setGoalConfirmation(null)} disabled={saving}>
+              Cancel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }
@@ -2121,81 +2397,4 @@ function buildOnboardingPreferences(data: OnboardingData) {
       coachStyle: data.coachStyle,
     },
   };
-}
-
-function buildInitialOnboardingCoachKnowledge(
-  userId: string,
-  data: OnboardingData,
-  heightCm: number,
-  weightKg: number,
-  macros: { calories: number; protein: number; carbs: number; fat: number }
-): CoachKnowledgeBase {
-  const likes = parseCommaList(data.foodsLove);
-  const dislikes = parseCommaList(data.foodsAvoid);
-  const workoutTypes = data.preferredWorkoutTypes.map((type) =>
-    formatOption(WORKOUT_TYPE_OPTIONS, type)
-  );
-
-  return {
-    userId,
-    updatedAt: new Date().toISOString(),
-    profileFacts: [
-      data.displayName ? `User name is ${data.displayName}.` : "",
-      data.goal ? `Primary goal is ${data.goal}.` : "",
-      data.activityLevel ? `Activity level is ${data.activityLevel}.` : "",
-      data.dietaryPreference ? `Dietary preference is ${data.dietaryPreference}.` : "",
-      `Recorded weight is ${weightKg} kg.`,
-      `Recorded height is ${heightCm} cm.`,
-      "Preferred units are imperial.",
-    ].filter(Boolean),
-    nutritionFacts: [
-      `Initial macro targets are ${macros.calories} kcal, ${macros.protein}g protein, ${macros.carbs}g carbs, ${macros.fat}g fat.`,
-      `Preferred meal rhythm is ${data.mealsPerDay} meals per day.`,
-      data.nutritionAggressiveness
-        ? `Nutrition adjustment style is ${data.nutritionAggressiveness}.`
-        : "",
-      data.dietFlexibility ? `Diet flexibility preference is ${data.dietFlexibility}.` : "",
-      data.groceryBudget ? `Grocery budget preference is ${data.groceryBudget}.` : "",
-      data.cookingHabits ? `Cooking habit preference is ${data.cookingHabits}.` : "",
-      data.dietTastes.length
-        ? `Preferred food styles: ${data.dietTastes
-            .map((taste) => formatOption(DIET_TASTE_OPTIONS, taste))
-            .join(", ")}.`
-        : "",
-    ].filter(Boolean),
-    workoutFacts: [
-      data.experienceLevel ? `Training experience level is ${data.experienceLevel}.` : "",
-      data.workoutLocation ? `Workout location preference is ${data.workoutLocation}.` : "",
-      workoutTypes.length ? `Preferred workout types: ${workoutTypes.join(", ")}.` : "",
-      data.favoriteExerciseMethods.length
-        ? `Favorite exercise methods: ${data.favoriteExerciseMethods
-            .map((method) => formatOption(EXERCISE_METHOD_OPTIONS, method))
-            .join(", ")}.`
-        : "",
-    ].filter(Boolean),
-    preferenceFacts: [
-      data.allergies.length ? `Allergies: ${data.allergies.join(", ")}.` : "No allergies recorded.",
-      likes.length ? `Likes: ${likes.join(", ")}.` : "",
-      dislikes.length ? `Dislikes: ${dislikes.join(", ")}.` : "",
-      data.coachStyle ? `Coach style preference is ${data.coachStyle}.` : "",
-      data.checkInPreference ? `Check-in preference is ${data.checkInPreference}.` : "",
-    ].filter(Boolean),
-    bodyFacts: [
-      `Onboarding weight is ${weightKg} kg.`,
-      `Onboarding height is ${heightCm} cm.`,
-    ],
-    progressFacts: ["Onboarding intake has been completed."],
-    inferredPatterns: [
-      "Initial coach knowledge comes from onboarding and should be refined from logged meals, workouts, body logs, and user corrections.",
-    ],
-  };
-}
-
-function isBrowserPreviewRuntime() {
-  if (typeof window === "undefined") return false;
-  return (
-    window.location.hostname.includes("localhost") ||
-    window.location.hostname.includes("127.0.0.1") ||
-    window.location.hostname.includes("fuelwell-preview.vercel.app")
-  );
 }

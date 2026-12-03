@@ -1,0 +1,35 @@
+[
+  {
+    "id": "DAT-01.07",
+    "status": "fixed",
+    "commit": "3342b55b8fbb0df62e91ebd224d3613edc59121c",
+    "files": [
+      "src/app/app/dashboard/dashboard-unavailable.tsx",
+      "src/app/app/dashboard/error.tsx",
+      "src/app/app/dashboard/dashboard-client.tsx",
+      "src/app/app/dashboard/dashboard-data.ts",
+      "src/app/app/dashboard/page.tsx",
+      "src/app/app/dashboard/score/page.tsx",
+      "src/app/app/nutrition/page.tsx",
+      "src/app/app/daily-review/page.tsx",
+      "src/app/app/progress/page.tsx",
+      "tests/unit/dat-01-07-dashboard-pages-unavailable.test.tsx",
+      "tests/unit/dat-01-07-dashboard-error-boundary.test.tsx"
+    ],
+    "test": "tests/unit/dat-01-07-dashboard-pages-unavailable.test.tsx (31 tests: per page a loaded control, a PGRST116 new-account control, profiles error, daily_logs error on Today and score, goal_plans error, Garmin-only error still loads; Today activityUnavailable prop both ways; DashboardClient renders the notice only when flagged; Today rejects when loadDayMeals throws) and tests/unit/dat-01-07-dashboard-error-boundary.test.tsx (error.tsx renders the card with no digits and Try again calls the boundary retry)",
+    "proof": "Before: the two test files against the base versions of the five pages and dashboard-client.tsx: 16 failed, 17 passed; the 12 sibling-page failures are real, but the Today failures at base come from the moved component identity and an undefined activity prop, so the Today proof is the mutations. After: 33 of 33 pass. Mutations on the fixed code, each restored by git checkout: Today inputs branch page.tsx:57 (was :73) removed 2 fail; Today goal branch page.tsx:68 (was :84) removed 1 fail; Today garmin prop forced false 1 fail; score inputs branch 2 fail; score goal branch 1 fail; nutrition, daily-review, progress inputs branch 1 fail each; nutrition, daily-review, progress goal branch 1 fail each; error.tsx retry dropped 1 fail; notice render removed 1 fail.",
+    "note": "Write-list conflict: nutrition, daily-review and progress page.tsx sit under src/app/app/<name>/, outside src/app/app/dashboard/**, but the task names them; only those three page.tsx files were edited outside dashboard/ and every shared piece lives under dashboard/. Those three pages read no daily_logs row, so their error cases are profiles and goal_plans; no select string changed anywhere. The unavailable card is reused as is, so its heading reads 'Today is unavailable' on score, nutrition, daily review and progress too. error.tsx covers /app/dashboard and /app/dashboard/score only; a loadDayMeals throw on nutrition, daily-review or progress still reaches the default error page. goal_plans read errors now also blank the four sibling pages, as on Today; before they silently used profile targets. The Garmin notice is a Card padding sm, variant sunken, role status with existing ink-muted tokens. The unavailable state cannot be reached in preview mode, so it is proved by the render tests only; no real signed-in session was used. Rendered QA: with a temporary uncommitted edit forcing the notice on Today preview and the card on nutrition preview, a build at 1280 and 390 showed no overflow, no clipped text and no console errors; screenshots qa-forced-*.png in screenshots/post-dash; the edit was reverted and the app rebuilt clean. error.tsx retry is tested in jsdom only, not in a real Next runtime."
+  },
+  {
+    "id": "DAT-07.04",
+    "status": "fixed",
+    "commit": "f64e406298d902882e5af68f2174dd92b907591c",
+    "files": [
+      "tests/unit/dat-07-04-score-calendar-day.test.ts",
+      "tests/unit/dat-07-04-day-log-write-zone.test.ts"
+    ],
+    "test": "tests/unit/dat-07-04-score-calendar-day.test.ts '<page>: $zone $when reads meals, log and goals for the cookie's local day' for Today, nutrition, daily review and progress (16 new cases, Tokyo and Los Angeles either side of local midnight, asserting the date and zone passed to loadDayMeals, the daily_logs date and the goal context date); tests/unit/dat-07-04-day-log-write-zone.test.ts 'sends the device zone header on add, update and delete'",
+    "proof": "Mutations, each restored by git checkout. today = new Date().toISOString().slice(0, 10): dashboard 2 fail, nutrition 2 fail, daily-review 2 fail, progress 2 fail. Zone forced to UTC: 4 fail on each page. use-day-log.ts:375 header dropped: 1 fail; header hardcoded to UTC: 1 fail. Unmutated: 20 of 20 and 1 of 1 pass.",
+    "note": "Test-only: no bug found in the pages or in use-day-log.ts, so no product file changed for this ID. The write test stubs deviceTimeZone to Pacific/Chatham so neither UTC nor the test machine zone can pass. tests/calendar-day-agreement.spec.ts not changed."
+  }
+]

@@ -13,12 +13,8 @@ import type {
 /**
  * Coach agentic core types.
  *
- * Tools run SERVER-SIDE inside /api/coach/turn against a snapshot of the
- * client's day state (sent with every request). Tools that write return a
- * `mutation` the client applies to the shared useDayLog/localStorage store —
- * the same store the Log page writes — so chat actions and the rest of the
- * app never disagree (D-gate). Signed-in users additionally dual-write to
- * Supabase via the client store.
+ * Signed-in turns load the account’s day from server repositories. Preview
+ * turns use a sample day from the browser. Tools return explicit mutations.
  */
 
 // ---------------------------------------------------------------------------
@@ -49,6 +45,8 @@ export type GroceryItem = {
 export type BodyLogEntry = { date: string; weightKg?: number; mood?: number; waterMl?: number };
 
 export type CoachDaySnapshot = {
+  // Loaded only by the signed-in repository. Preview input strips this field.
+  onboardingProfile?: import("./knowledge").CoachProfileKnowledgeInput;
   date: string;
   meals: MealRecord[];
   totals: MacroTotals;
@@ -118,13 +116,21 @@ export type ToolRunResult = {
   persisted: boolean;
 };
 
+export type SavedCoachUndo = { id: string; label: string; inverse: CoachMutation };
+
 export type ToolContext = {
+  workoutDraft?: import("./tools/workout-tools").WorkoutDraft;
+  pendingUndo?: { label: string; inverse: CoachMutation[]; at: number };
+  savedUndo?: SavedCoachUndo | null;
+  /** Set by the route from the request itself; absent means nothing was observed. */
+  turn?: import("./meal-macro-source").CoachTurnFacts;
   snapshot: CoachDaySnapshot;
   userId: string;
   isPreview: boolean;
   /** In-turn draft: later tools in the same turn see earlier tools' writes. */
   applyMutation: (m: CoachMutation) => void;
   newArtifactId: () => string;
+  onSave?: (publish: () => void) => void;
 };
 
 export type CoachToolDef<S extends z.ZodTypeAny = z.ZodTypeAny> = {
@@ -136,6 +142,14 @@ export type CoachToolDef<S extends z.ZodTypeAny = z.ZodTypeAny> = {
    * "yes" turn before firing — enforced in the route, not by the model.
    */
   destructive?: boolean;
+  /**
+   * The input the confirm card carries and the user's tap sends back, when the server
+   * has to add a fact of its own to it. It is signed into the card.
+   */
+  confirmationInput?: (input: z.infer<S>, ctx: ToolContext) => z.infer<S>;
+  /** The persisted record(s) whose state the user is approving. */
+  // A refusal is a user-safe sentence the model may repeat; null means there is nothing to confirm.
+  confirmationTarget?: (input: z.infer<S>, ctx: ToolContext) => { state: unknown; label: string } | { refusal: string } | null;
   run: (input: z.infer<S>, ctx: ToolContext) => Promise<ToolRunResult> | ToolRunResult;
 };
 
@@ -148,7 +162,7 @@ export type CoachSseEvent =
   | { type: "tool_start"; name: string; toolUseId: string }
   | { type: "artifact"; artifact: ArtifactSpec; toolName: string }
   | { type: "mutation"; mutations: CoachMutation[] }
-  | { type: "confirm_required"; toolName: string; input: unknown; prompt: string }
+  | { type: "confirm_required"; toolName: string; input: unknown; prompt: string; token: string }
   | {
       type: "turn_done";
       usage: { inputTokens: number; outputTokens: number; costUsdCents: number; model: string };
@@ -164,6 +178,10 @@ export type CoachTurnMessage = {
   artifacts?: ArtifactSpec[];
 };
 
+export const coachImageTypes = ["image/jpeg", "image/png", "image/gif", "image/webp"] as const;
+export const coachTextTypes = ["text/plain", "text/markdown", "text/csv", "text/html", "application/json", "message/rfc822"] as const;
+export const MAX_COACH_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+
 export type CoachAttachment = {
   id: string;
   name: string;
@@ -174,10 +192,12 @@ export type CoachAttachment = {
   text?: string;
 };
 
+export type CoachCardToolRequest = { name: string; input: unknown; token?: string; mode?: "propose" | "cancel" };
+
 export type CoachTurnRequest = {
   conversationId?: string;
   messages: CoachTurnMessage[];
-  snapshot: CoachDaySnapshot;
+  snapshot?: CoachDaySnapshot;
   /** Set when the user explicitly confirmed a pending destructive action. */
-  confirmedTool?: { name: string; input: unknown };
+  confirmedTool?: CoachCardToolRequest;
 };

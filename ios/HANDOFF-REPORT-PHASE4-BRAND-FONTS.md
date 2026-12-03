@@ -1,3 +1,7 @@
+> **Status: native-only prototype or future work. Not part of the shipping iPhone app, which is a release-bound WKWebView. See [ios/README.md](README.md).**
+>
+> **Exception: the bundled brand fonts and `FuelWellFontRegistry` live in `DesignSystem`, which ships. The app registers them at launch. See What ships in [ios/README.md](README.md).**
+
 # FuelWell - Phase 4 Brand Font Readiness
 
 Date: 2026-05-26

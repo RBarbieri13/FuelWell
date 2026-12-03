@@ -1,0 +1,196 @@
+{
+  "group": "lane-8",
+  "head": "363bc1eaf735e5128374e92a6be0081dc77b2afa",
+  "items": [
+    {
+      "id": "DAT-04.06",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "docs/ENVIRONMENT.md:84-91 maps local fixture, preview, staging and production to target, ledger source and apply owner. Line 84 and docs/HANDOFF-CLAUDE-CODE.md:27 now state no number; the only remaining number is HANDOFF-CLAUDE-CODE.md:17, a REPORTED EARLIER dated report. supabase/migrations has 42 files; migration-manifest.json migrationCount 42, same 42 files; SUPABASE-MIGRATION-MANIFEST.md:5 says 42. New test fails on a wrong count in either doc ('33 reviewed migrations', '41 web migrations') and passes on 42. Inactive note is dated 2026-12-03 and links docs/handoff-20261203/SERVICES.md, which exists and at line 12 records 'Project INACTIVE' under 'VERIFIED NOW, 2026-12-03' (line 3). Removing the date and link fails the new test; a broken link is caught by maintained-doc-links. A count spelled in words passes (low)."
+    },
+    {
+      "id": "PRD-02.03",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Files unchanged since a4bb7ccf (git diff a4bb7ccf..363bc1ea empty for activity, use-goal-context, goal-context-sync, spec). Row labels: coach/database -> Logged or 'Logged · est. kcal', manual_activity -> Manual or 'Manual · est. kcal', manual_edit/missing/unknown -> Estimated (timeline-source.ts:20-31). No label names a wearable. Notice: page.tsx:141 passes goalContext.integrationLoaded as 'known'; use-goal-context.ts sets it false at start, in configureSignedOutGoalContext and configureGoalContextPersistence, true only in hydrateGoalContextFromServer after the mode and scope guard and in preview. A failed load (goal-context-sync.tsx:188-193) never calls hydrate, so no notice. A failed save leaves the flag true, so a correct notice stays. Four mutations each fail the tests (see commands). Re-run at 363bc1ea: page known -> true gives 2 failed | 6 passed."
+    },
+    {
+      "id": "DOC-01.02",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "docs/video_production_packet.md:1 banner now dated 2026-04-04, the git add date (prior low closed). Other banner files unchanged since a4bb7ccf; earlier proofs stand: removing docs/ui-loop/REPORT.md banner fails 2 tests; every lane-8 banner is a pure prepend. Dated reports outside the gap wording (output/, surf-runs/) carry in-text dates and no migration step."
+    },
+    {
+      "id": "DOC-01.06",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "FUELWELL_KILL_SWITCH_FLAG documented at docs/ENVIRONMENT.md:61: database owner, tools/supabase/kill-switch-drill.sh, default ai_meal_plan, names the feature_flags row read or toggled in drill mode, read from process or env file. Matches code: line 53 os.environ.get default ai_meal_plan, lines 4-15 set -a source the env file, flag used in the select and PATCH. Deleting the entry fails the test naming it. Each previously missed form now fails the test with an undocumented name: env alias, process.env?.X, (process.env as T).X, a default parameter bound to process.env, a differently named alias, os.environ.get inside a shell heredoc, os.getenv and os.environ[...] in .py. TZ and NF ignores still right. Forms still unseen (probes passed): an env object passed in from another file, a spread copy of process.env, import.meta.env, printenv, node -e inside a shell script, .zsh files, Ruby ENV[], workflow secrets.X, Swift ProcessInfo environment. Repository sweep of those forms: the only undocumented names are five Swift reads under ios/ (low)."
+    },
+    {
+      "id": "DOC-01.08",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "memory.md:2 now carries the manifest line under its Historical snapshot label (prior low closed). No test guards it: memory.md's label is not the standard banner, so deleting line 2 leaves doc-01-02 at 4 passed (low). Cited documents and APP_STORE_GRAPH_FINAL_REPORT keep banner and manifest pointer; deleting that pointer failed the pointer test at a4bb7ccf and the file is unchanged."
+    },
+    {
+      "id": "PRD-01.02",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "recipes-data.ts and seed-data-verifier unchanged since a4bb7ccf. reconcileCalories is gone (git grep finds none). Generator offsets tofu +26, yogurt -16 (recipes-data.ts:621-623). Scratch count at this SHA: 612 recipes, 0 outside 10% of 4/4/9 macro energy, max deviation 6.51%, none at the 120 floor. Validator bites: reverting offsets to -60/0 fails ('tofu-power-bowl-classic 420 vs 506' ...); raising one curated recipe greek-yogurt-power-bowl to 400 kcal fails ('400 vs 353'). Seed gates from AGENTS.md hold: FOOD_COUNT 1094 >= 500, RECIPE_COUNT 612 >= 150, WORKOUT_COUNT 376 >= 100; seed-data-verifier asserts the stricter 1000/250/300. Re-run at 363bc1ea: reverting the offsets gives 1 failed | 8 passed."
+    }
+  ],
+  "prior_high": [
+    {
+      "source": "reviews/lane-8.json",
+      "summary": "src/lib/recipes-data.ts:605 reconcileCalories rewrites generated calories so the validator cannot fail",
+      "status": "closed",
+      "proof": "git grep reconcileCalories -> no match; recipes-data.ts:621-623 offsets corrected; reverting offsets to tofu -60 / yogurt 0 -> seed-data-verifier 1 failed | 8 passed; reverted, 9 passed"
+    },
+    {
+      "source": "reviews/lane-8.json",
+      "summary": "src/app/app/activity/timeline-source.ts:7 disconnected-signal state not built",
+      "status": "closed",
+      "proof": "timeline-source.ts:40-52 activitySignalNotice; page.tsx:141 renders it from useGoalContextStore; mutation status check -> 'status !== disconnected' fails 3 of 42"
+    },
+    {
+      "source": "reviews/lane-8.json",
+      "summary": "tests/mobile-component-clipping.spec.ts:315 expected Logged on every activity row",
+      "status": "closed",
+      "proof": "tests/mobile-component-clipping.spec.ts:316-318 asserts the exact label activitySourceLabel(workout) yields; diff vs base +4 -1. Hosted candidate branch not run (needs hosted origin)."
+    },
+    {
+      "source": "reviews/lane-8.json",
+      "summary": "tests/unit/doc-01-06-environment-variables.test.ts:25 scanner missed bracket, destructured and shell reads; six App Review names undocumented",
+      "status": "closed",
+      "proof": "doc-01-06 test lines 37-63 cover process.env['X'], destructuring and ${X:-}/$X; lines 80-84 scan *Ref names; the six FUELWELL_APP_REVIEW_* names are in docs/ENVIRONMENT.md:68-69. Other evasions remain, see medium finding."
+    },
+    {
+      "source": "reviews/lane-8.json",
+      "summary": "docs/ios-guide/APP_STORE_GRAPH_FINAL_REPORT_20260809.md:89 unbannered with live migration and deploy steps",
+      "status": "closed",
+      "proof": "lines 1-2 hold the dated banner and the manifest pointer; deleting line 2 -> doc-01-02 pointer test 1 failed | 3 passed"
+    },
+    {
+      "source": "reviews/lane-8-rework.json",
+      "summary": "medium: src/app/app/activity/page.tsx:139 showed Disconnected to a connected user before the first load",
+      "status": "closed",
+      "proof": "page.tsx:141 known = integrationLoaded; page passing true -> 2 failed ('before the goal context has loaded', 'when the goal context load failed'); known = loaded && persistenceError == null -> 1 failed ('keeps Disconnected on screen when a later save fails')"
+    },
+    {
+      "source": "reviews/final-lane-8.json (a4bb7ccf)",
+      "summary": "high: FUELWELL_KILL_SWITCH_FLAG undocumented and the scan missed env aliases, optional chaining, casts and os.environ",
+      "status": "closed",
+      "proof": "docs/ENVIRONMENT.md:61 entry; tests/unit/doc-01-06-environment-variables.test.ts:37-87 envObjects and pythonEnvReads; 8 mutations each 1 failed naming the probe; entry removed -> 1 failed naming FUELWELL_KILL_SWITCH_FLAG"
+    },
+    {
+      "source": "reviews/final-lane-8.json (a4bb7ccf)",
+      "summary": "medium: ENVIRONMENT.md:83 and HANDOFF-CLAUDE-CODE.md:27 stated 33 migrations",
+      "status": "closed",
+      "proof": "both now state no number; dat-04-06 count test fails on 33 or 41, passes on 42"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "id": "DOC-01.06",
+      "file": "ios/Packages/SupabaseClient/Sources/SupabaseClient/SupabaseClient.swift",
+      "line": 25,
+      "summary": "Swift ProcessInfo environment reads are outside the scan, and five names read there have no docs/ENVIRONMENT.md entry: FUELWELL_SUPABASE_ACCESS_TOKEN (also SubscriptionClient.swift:144), FUELWELL_ANTHROPIC_PROXY_URL (AnthropicClient.swift:64), FUELWELL_SENTRY_DSN (CrashReporting.swift:52), and SIMULATOR_DEVICE_NAME, SIMULATOR_HOST_HOME (ios/FuelWellUITests/SnapshotHelper.swift:177,238, set by fastlane snapshot). The three FUELWELL_ names sit in native-prototype packages that ios/README.md:15-20 says no shipping screen reaches.",
+      "failure_scenario": "Someone revives the native SupabaseClient and looks for FUELWELL_SUPABASE_ACCESS_TOKEN guidance; ENVIRONMENT.md has none and the test stays green.",
+      "suggested_fix": "Add a native-prototype row listing the three FUELWELL_ names as not used by the shipping app, or scan ios/**/*.swift for environment[\"X\"] reads."
+    },
+    {
+      "severity": "low",
+      "id": "DOC-01.06",
+      "file": "tests/unit/doc-01-06-environment-variables.test.ts",
+      "line": 40,
+      "summary": "Remaining read forms the scan cannot see: an env object received from another file, a spread copy of process.env, printenv, node -e inside shell, .zsh files, Ruby ENV[] and workflow secrets.X. A sweep found no undocumented name read in any of these forms today.",
+      "failure_scenario": "A new secrets.FUELWELL_NEW in a workflow, or ENV['FUELWELL_NEW'] in the Fastfile, with no doc entry passes the test (workflow secrets and zsh probes proved).",
+      "suggested_fix": "Add secrets.X and ENV[...] / ENV.fetch(...) scans; the cross-file and spread cases can stay documented as limits."
+    },
+    {
+      "severity": "low",
+      "id": "DAT-04.06",
+      "file": "tests/unit/dat-04-06-environment-targets.test.ts",
+      "line": 22,
+      "summary": "The count check reads only digits in two files; a count written in words ('all forty-one migrations') passes.",
+      "failure_scenario": "docs/ENVIRONMENT.md says 'lists all forty-one migrations' while the manifest has 42: 4 passed (proved).",
+      "suggested_fix": "Keep docs number-free, or also reject number words before 'migration'."
+    },
+    {
+      "severity": "low",
+      "id": "DOC-01.08",
+      "file": "memory.md",
+      "line": 2,
+      "summary": "The manifest pointer was added but nothing guards it: the pointer test only checks files whose banner is the standard 'Historical document, dated' form.",
+      "failure_scenario": "Deleting memory.md:2 leaves doc-01-02 at 4 passed (proved).",
+      "suggested_fix": "Give memory.md the standard dated banner so the pointer test covers it."
+    }
+  ],
+  "commands": [
+    {
+      "command": "git -C fw-lanes/final-lane-8 checkout --detach 363bc1ea; git status --short",
+      "result": "HEAD 363bc1eaf735e5128374e92a6be0081dc77b2afa, clean"
+    },
+    {
+      "command": "git diff --stat a4bb7ccf..363bc1ea -- activity, use-goal-context, goal-context-sync, recipes-data, spec, seed and prd tests, kill-switch-drill.sh",
+      "result": "no changes"
+    },
+    {
+      "command": "npx vitest run tests/unit",
+      "result": "144 files, 1431 passed, 2 failed, both in tests/unit/dat-04-05-app-query-coverage.test.ts (known, excluded by coordinator)"
+    },
+    {
+      "command": "npx tsc --noEmit -p .; npx eslint doc-01-06 and dat-04-06 tests",
+      "result": "both exit 0"
+    },
+    {
+      "command": "delete FUELWELL_KILL_SWITCH_FLAG row from docs/ENVIRONMENT.md; vitest doc-01-06",
+      "result": "1 failed naming FUELWELL_KILL_SWITCH_FLAG (tools/supabase/kill-switch-drill.sh); reverted"
+    },
+    {
+      "command": "8 temporary probes (src/lib/zz-p.ts alias, ?., as-cast, default param, renamed alias; tools/zz-p.sh heredoc os.environ.get; tools/zz-p.py os.getenv and os.environ[]); vitest doc-01-06",
+      "result": "each 1 failed naming its FW_Z_ name; files removed"
+    },
+    {
+      "command": "temporary probes: cross-file env param, spread copy, import.meta.env, printenv, node -e in sh, Ruby ENV[], .zsh, workflow secrets.X",
+      "result": "all 2 passed (unseen); files removed"
+    },
+    {
+      "command": "repository sweep of unseen forms (cross-file env., secrets., ENV[], Swift environment[], Deno.env.get, printenv, import.meta.env, ${X:-} in sh outside scanned roots, workflow env/vars)",
+      "result": "undocumented: only 5 Swift names under ios/"
+    },
+    {
+      "command": "ls supabase/migrations | wc -l; read migration-manifest.json",
+      "result": "42 files; migrationCount 42; same file set"
+    },
+    {
+      "command": "ENVIRONMENT.md '33 reviewed migrations' / HANDOFF-CLAUDE-CODE.md '41 web migrations' / '42' / 'forty-one'; vitest dat-04-06",
+      "result": "1 failed / 1 failed / 4 passed / 4 passed; reverted"
+    },
+    {
+      "command": "ENVIRONMENT.md inactive note without date and link; then with link to NOPE.md",
+      "result": "dat-04-06 1 failed; NOPE link passes dat-04-06 but maintained-doc-links 1 failed; reverted"
+    },
+    {
+      "command": "sed -n 1,15p docs/handoff-20261203/SERVICES.md",
+      "result": "line 3 'VERIFIED NOW, 2026-12-03'; line 12 Supabase project INACTIVE"
+    },
+    {
+      "command": "delete memory.md:2; vitest doc-01-02",
+      "result": "4 passed (unguarded); reverted"
+    },
+    {
+      "command": "page.tsx known -> true; recipe offsets -> -60/0 (re-run at 363bc1ea)",
+      "result": "2 failed | 6 passed; 1 failed | 8 passed; reverted"
+    },
+    {
+      "command": "git -C fw-lanes/final-lane-8 status --short (end)",
+      "result": "empty"
+    },
+    {
+      "command": "not run",
+      "result": "Hosted candidate branch of tests/mobile-component-clipping.spec.ts (hosted origin forbidden); local rendered check on port 3618 not run; database gate not needed"
+    }
+  ]
+}

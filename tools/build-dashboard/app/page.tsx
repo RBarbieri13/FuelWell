@@ -11,7 +11,7 @@ import { PhaseCard } from "@/components/PhaseCard";
 import { LastWorkPanel } from "@/components/LastWork";
 import { statusMeta, relativeTime, fmtDate } from "@/components/ui";
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 export default async function Page() {
   const snap = await getSnapshot();
@@ -56,7 +56,7 @@ export default async function Page() {
           </div>
           <div className="text-right">
             <div className="text-3xl font-extrabold text-[var(--color-ink)]">
-              {pct}%
+              {overall.phasesTotal ? `${pct}%` : "—"}
             </div>
             <div className="text-xs text-[var(--color-ink-muted)]">
               {overall.phasesComplete} of {overall.phasesTotal} phases complete

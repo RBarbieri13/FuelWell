@@ -5,10 +5,12 @@ import { newEntityId } from "../ids";
 import type { CoachToolDef, GroceryItem } from "../types";
 import { groceryItemKey, normalizeGroceryInput } from "@/lib/grocery-normalization";
 import { remaining, sumMeals, type MealRecord } from "@/lib/fuelwell-data";
+import { mealLoggedResult } from "./meal-tools";
 import {
   RECIPES,
   applyRecipeFilters,
   resolveRecipe,
+  recipeNutritionSource,
   searchRecipes,
   type Recipe,
 } from "@/lib/recipes-data";
@@ -115,6 +117,7 @@ registerTools([
           minutes: recipe.minutes,
           servings: recipe.servings,
           perServing: recipe.perServing,
+          nutritionSource: recipeNutritionSource(recipe),
           ingredientCount: recipe.ingredients.length,
         },
         artifact: {
@@ -177,13 +180,16 @@ registerTools([
           {
             id: newEntityId("coach-item"),
             name: recipe.title,
+            // On a turn that came with an image the recipe and the servings were read
+            // off the photo, so the meal is a photo estimate.
+            nutritionSource: ctx.turn?.hasImage ? "photo_estimate" : recipeNutritionSource(recipe),
             servings,
             ...macros,
           },
         ],
       };
       ctx.applyMutation({ kind: "add_meal", meal });
-      recordAction(ctx.userId, `Logged ${recipe.title}`, [
+      recordAction(ctx, `Logged ${recipe.title}`, [
         { kind: "remove_meal", mealId: meal.id },
       ]);
       const { targets } = ctx.snapshot;
@@ -192,6 +198,9 @@ registerTools([
         calories: remaining(totals.calories, targets.calories),
         protein: remaining(totals.protein, targets.protein),
       };
+      const photo = ctx.turn?.hasImage
+        ? mealLoggedResult(ctx, meal, { macroSource: "photo_estimate", remainingOverride: remainingAfter, totalsAfter: totals })
+        : null;
       return {
         persisted: true,
         mutations: [{ kind: "add_meal", meal }],
@@ -201,8 +210,9 @@ registerTools([
           slot: meal.mealType,
           macros,
           remaining: remainingAfter,
+          ...(photo ? { macro_source: photo.modelResult.macro_source, meal_goal_impact: photo.modelResult.meal_goal_impact } : {}),
         },
-        artifact: {
+        artifact: photo?.artifact ?? {
           id: ctx.newArtifactId(),
           type: "meal_logged",
           meal: { id: meal.id, slot: meal.mealType, name: meal.name, macros },
@@ -248,7 +258,7 @@ registerTools([
       }
       const newList = [...oldList, ...added];
       ctx.applyMutation({ kind: "set_grocery", items: newList });
-      recordAction(ctx.userId, `Added ${recipe.title} ingredients to grocery list`, [
+      recordAction(ctx, `Added ${recipe.title} ingredients to grocery list`, [
         { kind: "set_grocery", items: oldList },
       ]);
       return {

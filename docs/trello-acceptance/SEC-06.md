@@ -1,0 +1,33 @@
+# SEC-06 | Fail closed on metering errors and reserve concurrent spend
+
+- Commit: 88e3dc8149cca07a07fa23ac00e728f9769c717f
+- Account mode: local fixture accounts (synthetic rows in a throwaway local Postgres 17, plus unit mocks; no real sign-in, no provider key, preview sample user never reaches metering)
+
+## Commands run
+| Command | Result |
+|---|---|
+| export PATH=/Users/robert.barbieri/.nvm/versions/node/v22.20.0/bin:$PATH; cd W; `npx vitest run` on 12 lane files (launch-preflight-route, launch-preflight, live-launch-preflight, paid-usage, photo-estimate-route, photo-estimate, provider-health, release-observations, coach-turn-provider-access, coach-provider-client, coach-client-store, ci-release-gates) | 12 files, 74 tests passed |
+| `npm run test:unit` in W | 77 files, 586 tests passed |
+| `run-db-gate.sh W 54404 tests/database/coach-metering.sh tests/database/release-probes.sh` | migrations applied: 33, Postgres 17.12; coach-metering.sh PASS, release-probes.sh PASS |
+| Mutation: removed `FOR UPDATE` locks in coach_reserve_usage (W, reverted with `git checkout`), reran coach-metering.sh | FAIL `Unexpected concurrent results: reserved reserved`, so the gate detects a lost lock |
+| Mutation: appended `GRANT INSERT, UPDATE ON public.coach_usage TO authenticated` (W, reverted), reran coach-metering.sh | FAIL `Untrusted write access or mutable audit log` |
+| `vitest run --config /private/tmp/fw-lane-4/scratch/vitest.config.ts` (scratch extra.test.ts, probe.test.ts, not in repo) | 2 files, 21 tests passed |
+| `run-db-gate.sh W 54404 /private/tmp/fw-lane-4/scratch/db-extra.sh` (scratch, not in repo) | PASS; six racing sessions gave 2 reserved, 4 budget |
+| `run-db-gate.sh W 54404 /private/tmp/fw-lane-4/scratch/db-delete.sh` (scratch, not in repo) | FAIL by design: after a confirmed account deletion another plan member can reserve spend that was refused before |
+| `git -C W status --short` | prints nothing after the mutation runs |
+
+## Items
+| ID | State | Evidence | Gap or unblocker |
+|---|---|---|---|
+| SEC-06.01 | verified | src/lib/coach/paid-usage.ts:45-48 unusable cap or empty user refuses; :50-52 missing service client refuses; :53-62 rejected, errored or unrecognised reserve answers throw MeteringError before call(); tests/unit/paid-usage.test.ts 'never dispatches a denied ... request' and 'fails closed when the reserve service returns an error' (ran, passed); scratch extra.test.ts: rejected rpc promise, null data, unknown answer, empty user and non-numeric ANTHROPIC_HARD_KILL_USD all refuse with the provider untouched (ran, passed) |  |
+| SEC-06.02 | gap | supabase/migrations/20261118090000_coach_paid_usage.sql:84-88 conservative ceiling from max_billable_input_tokens and output limit; :79-81 member and plan row locks; src/lib/coach/paid-usage.ts:66-76 settle with actual usage: reserve and settle are present; src/lib/coach/paid-usage.ts:63-65 and migration comment :152-153: after dispatch, any failure keeps the full hold for 24 h; migration :55-60 service_role has only SELECT and INSERT on coach_usage_reservations, and no release function exists (grep of supabase/migrations and src) | GAP (P1, lane 5): Nothing releases a reservation on a controlled failure; a rejected or failed provider call, or each failed fallback model, keeps its full ceiling against the budget for 24 hours. Test needed: A release RPC callable only by service_role that frees a hold only when the call is known not to have reached the provider, with a DB test (budget returns after release, a settled hold cannot be released) and a unit test that paid-usage releases on that failure class. |
+| SEC-06.03 | verified | src/lib/coach/paid-usage.ts:29-34 providerAttemptIds derives stable per-dispatch ids from owner, operation, idempotency key and sequence; :58 duplicate hold (23505) becomes a 409 'duplicate'; src/lib/coach/client-store.ts:677 and src/components/log/photo-estimate-review.tsx:70 send the idempotency-key header; client-store.ts:854 reuses the key on retry; src/lib/coach/paid-usage.ts:5-19 MeteringError is its own class with its own status and message, separate from provider failures (api/food/photo-estimate/route.ts:96-99, api/coach/turn/route.ts:847-849); tests/unit/paid-usage.test.ts 'reuses the original reservation on HTTP retry and does not redispatch a duplicate' (ran, passed) |  |
+| SEC-06.04 | verified | tests/unit/paid-usage.test.ts 'preserves the hold on ambiguous provider errors and refuses further output on settlement failure' (ran, passed); scratch extra.test.ts: settle rejection and negative provider usage both throw MeteringError; photo helper stops at the first metering refusal with one rpc call, zero provider calls and no fallback model tried (ran, passed); src/lib/food/photo-estimate.ts:133-135 MeteringError is rethrown, not swallowed |  |
+| SEC-06.05 | verified | tests/database/coach-metering.sh:41-54 two overlapping transactions on a nearly spent plan yield exactly one 'reserved' and one 'budget' (PASS); scratch DB fixture /private/tmp/fw-lane-4/scratch/db-extra.sh (not in the repo) through run-db-gate.sh: PASS: six racing sessions on a 25-cent plan with 10-cent ceilings gave 2 reserved and 4 budget; mutation: removed the member and plan `FOR UPDATE` locks from coach_reserve_usage in W, reran coach-metering.sh: FAIL (`Unexpected concurrent results: reserved / reserved`); reverted with `git checkout` |  |
+| SEC-06.06 | verified | tests/database/coach-metering.sh:78-82 settling the same hold twice returns the same cost and leaves one coach_usage row (PASS); scratch DB fixture /private/tmp/fw-lane-4/scratch/db-extra.sh (not in the repo) through run-db-gate.sh: PASS: a repeated hold id raises unique_violation, a conflicting second settlement raises; tests/unit/paid-usage.test.ts retry case (ran, passed); supabase/migrations/20261118090000_coach_paid_usage.sql:141-144 ON CONFLICT DO NOTHING then conflicting-usage check | A retry after a completed call gets 409 'duplicate' rather than the stored answer. It is not charged twice. |
+| SEC-06.07 | verified | /Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/SEC-06.md records full SHA 88e3dc8149cca07a07fa23ac00e728f9769c717f, account mode, commands with results and blocked checks |  |
+
+## Skipped or blocked checks
+- No real provider failure or timeout was produced; failures were injected with mocks and a local database.
+- Scratch evidence lives under /private/tmp/fw-lane-4/scratch and is not part of the repo; items that rest only on it carry a note or a gap.
+- Rule used for owner-blocked: only where the item text itself needs real inference or a hosted account.

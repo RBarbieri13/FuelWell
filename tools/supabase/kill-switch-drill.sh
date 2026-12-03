@@ -95,7 +95,7 @@ def read_flag():
         print(payload)
         if "PGRST205" in payload or "Could not find the table" in payload:
             print("BLOCKED: public.feature_flags is not present in the staging schema cache.")
-            print("Apply ios/supabase/migrations/202605240001_phase2_architecture.sql to staging, then rerun.")
+            print("Check the target lineage with the database owner. This drill expects the historical native feature_flags schema.")
             sys.exit(3)
         sys.exit(1)
 

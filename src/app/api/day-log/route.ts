@@ -1,3 +1,7 @@
+import { requestLogWrite, readLogRevision, LogConflict } from "@/lib/log-transaction";
+import { requestTimeZone, calendarDate } from "@/lib/calendar-day";
+import { readBoundedJson } from "@/lib/bounded-json";
+import { rejectChangedOwner } from "@/lib/request-owner";
 import { z } from "zod";
 import {
   deleteDayMeal,
@@ -5,15 +9,15 @@ import {
   saveMeal,
   updateDayMealItem,
 } from "@/lib/day-log-repository";
-import { todayIsoDate } from "@/lib/fuelwell-data";
-import { hasSupabaseConfig } from "@/lib/preview-session";
-import { createClient } from "@/lib/supabase/server";
+import { nutritionSources } from "@/lib/fuelwell-data";
+import { identityUnavailable, readApiIdentity } from "@/lib/api-identity";
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const uuidSchema = z.string().uuid();
 const nonNegativeNumber = z.number().finite().nonnegative();
 const mealItemSchema = z.object({
   id: uuidSchema,
+  nutritionSource: z.enum(nutritionSources).optional(),
   name: z.string().trim().min(1).max(200),
   servings: nonNegativeNumber,
   calories: nonNegativeNumber,
@@ -34,33 +38,35 @@ const itemPatchSchema = mealItemSchema.omit({ id: true }).partial().refine(
 );
 
 async function authenticatedClient() {
-  if (!hasSupabaseConfig()) return null;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  return user ? { supabase, userId: user.id } : null;
+  const identity = await readApiIdentity();
+  if (identity.status !== "authenticated") return identity.status;
+  return { supabase: identity.supabase, userId: identity.user.id };
 }
 
 function failure(error: unknown) {
   const message = error instanceof Error ? error.message : "Day log request failed.";
-  return Response.json({ error: message }, { status: 500 });
+  return Response.json({ error: message }, { status: error instanceof LogConflict ? 409 : 500 });
 }
 
 export async function GET(request: Request) {
   const auth = await authenticatedClient();
-  if (!auth) return Response.json({ signedIn: false, meals: [] });
+  if (auth === "unavailable") return identityUnavailable();
+  if (auth === "signed-out") return Response.json({ signedIn: false, meals: [] });
 
   const url = new URL(request.url);
-  const parsedDate = dateSchema.safeParse(url.searchParams.get("date") ?? todayIsoDate());
+  let timeZone: string;
+  try { timeZone = requestTimeZone(request); }
+  catch { return Response.json({ error: "Invalid time zone." }, { status: 400 }); }
+  const parsedDate = dateSchema.safeParse(url.searchParams.get("date") ?? calendarDate(new Date(), timeZone));
   if (!parsedDate.success) {
     return Response.json({ error: "Invalid day log date." }, { status: 400 });
   }
 
   try {
-    const meals = await loadDayMeals(auth.supabase, auth.userId, parsedDate.data);
+    const revision = await readLogRevision(auth.supabase, auth.userId);
+    const meals = await loadDayMeals(auth.supabase, auth.userId, parsedDate.data, timeZone);
     return Response.json({
-      signedIn: true,
+      signedIn: true, revision,
       userId: auth.userId,
       date: parsedDate.data,
       meals,
@@ -72,17 +78,21 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const auth = await authenticatedClient();
-  if (!auth) return Response.json({ error: "Authentication required." }, { status: 401 });
+  if (auth === "unavailable") return identityUnavailable();
+  if (auth === "signed-out") return Response.json({ error: "Authentication required." }, { status: 401 });
+  const write = requestLogWrite(request);
+  const conflict = rejectChangedOwner(request, auth.userId);
+  if (conflict) return conflict;
 
-  const parsed = z.object({ date: dateSchema, meal: mealSchema }).safeParse(await request.json());
+  const parsed = z.object({ date: dateSchema, meal: mealSchema }).safeParse(await readBoundedJson(request, 128 * 1024).catch(() => null));
   if (!parsed.success) {
     return Response.json({ error: "Invalid meal payload." }, { status: 400 });
   }
 
   try {
-    const meals = await saveMeal(auth.supabase, auth.userId, parsed.data.date, parsed.data.meal);
+    const meals = await saveMeal(auth.supabase, auth.userId, parsed.data.date, parsed.data.meal, requestTimeZone(request), write);
     return Response.json({
-      signedIn: true,
+      signedIn: true, revision: write.committed,
       userId: auth.userId,
       date: parsed.data.date,
       meals,
@@ -94,14 +104,18 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   const auth = await authenticatedClient();
-  if (!auth) return Response.json({ error: "Authentication required." }, { status: 401 });
+  if (auth === "unavailable") return identityUnavailable();
+  if (auth === "signed-out") return Response.json({ error: "Authentication required." }, { status: 401 });
+  const write = requestLogWrite(request);
+  const conflict = rejectChangedOwner(request, auth.userId);
+  if (conflict) return conflict;
 
   const parsed = z.object({
     date: dateSchema,
     mealId: uuidSchema,
     itemId: uuidSchema,
     patch: itemPatchSchema,
-  }).safeParse(await request.json());
+  }).safeParse(await readBoundedJson(request, 128 * 1024).catch(() => null));
   if (!parsed.success) {
     return Response.json({ error: "Invalid meal item update." }, { status: 400 });
   }
@@ -114,9 +128,11 @@ export async function PATCH(request: Request) {
       parsed.data.mealId,
       parsed.data.itemId,
       parsed.data.patch,
+      requestTimeZone(request),
+      write,
     );
     return Response.json({
-      signedIn: true,
+      signedIn: true, revision: write.committed,
       userId: auth.userId,
       date: parsed.data.date,
       meals,
@@ -128,9 +144,13 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   const auth = await authenticatedClient();
-  if (!auth) return Response.json({ error: "Authentication required." }, { status: 401 });
+  if (auth === "unavailable") return identityUnavailable();
+  if (auth === "signed-out") return Response.json({ error: "Authentication required." }, { status: 401 });
+  const write = requestLogWrite(request);
+  const conflict = rejectChangedOwner(request, auth.userId);
+  if (conflict) return conflict;
 
-  const parsed = z.object({ date: dateSchema, mealId: uuidSchema }).safeParse(await request.json());
+  const parsed = z.object({ date: dateSchema, mealId: uuidSchema }).safeParse(await readBoundedJson(request, 128 * 1024).catch(() => null));
   if (!parsed.success) {
     return Response.json({ error: "Invalid meal delete request." }, { status: 400 });
   }
@@ -141,9 +161,11 @@ export async function DELETE(request: Request) {
       auth.userId,
       parsed.data.date,
       parsed.data.mealId,
+      requestTimeZone(request),
+      write,
     );
     return Response.json({
-      signedIn: true,
+      signedIn: true, revision: write.committed,
       userId: auth.userId,
       date: parsed.data.date,
       meals,

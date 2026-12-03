@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { LegalPage } from "@/components/legal-page";
+import { TERMS_FOUNDERS_PRICING_SENTENCE } from "@/lib/campaign-copy";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
@@ -25,7 +26,7 @@ const sections = [
   {
     title: "Subscription & Billing",
     content:
-      "FuelWell offers paid subscription plans. Founders 100 members receive lifetime pricing locked at their enrollment rate. Subscriptions auto-renew unless cancelled. You may cancel your subscription at any time from your account settings.",
+      `FuelWell offers paid subscription plans. ${TERMS_FOUNDERS_PRICING_SENTENCE} Subscriptions auto-renew unless cancelled. You may cancel your subscription at any time from your account settings.`,
   },
   {
     title: "Health Disclaimer",

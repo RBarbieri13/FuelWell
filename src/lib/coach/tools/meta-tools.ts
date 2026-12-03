@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { registerTools } from "../registry";
-import { popLastAction } from "../last-action";
 import {
   buildScoreContributors,
   calculateHealthScore,
@@ -126,17 +125,33 @@ registerTools([
   },
   {
     name: "undo_last_action",
+    destructive: true,
+    confirmationTarget: (_input, ctx) => {
+      if (ctx.savedUndo) return { state: ctx.savedUndo.id, label: `Undo ${ctx.savedUndo.label}?` };
+      const action = ctx.isPreview ? ctx.pendingUndo : undefined;
+      if (!action || action.inverse.length !== 1) return null;
+      const kind = action.inverse[0].kind;
+      if (!["remove_meal", "remove_workout", "update_meal", "set_preferences"].includes(kind)) return null;
+      const { meals, workouts, grocery, preferences, bodyLog } = ctx.snapshot;
+      return { state: { action, meals, workouts, grocery, preferences, bodyLog }, label: `Undo “${action.label}”?` };
+    },
     description:
       "Undo the coach's most recent write (meal, workout, grocery, etc.) within the last 5 minutes. Use when the user says undo, revert, or that the last action was a mistake.",
     schema: z.object({}),
     run: (_input, ctx) => {
-      const last = popLastAction(ctx.userId);
+      const cached = ctx.isPreview && ctx.pendingUndo && Date.now() - ctx.pendingUndo.at < 300_000 ? ctx.pendingUndo : null;
+      const last = ctx.savedUndo ? { label: ctx.savedUndo.label, inverse: [ctx.savedUndo.inverse] } : cached;
       if (!last) {
         return {
           persisted: false,
           modelResult: { undone: false, reason: "nothing to undo in the last 5 minutes" },
         };
       }
+      const consume = () => {
+        if (ctx.pendingUndo === cached) delete ctx.pendingUndo;
+      };
+      if (ctx.onSave) ctx.onSave(consume);
+      else consume();
       for (const m of last.inverse) ctx.applyMutation(m);
       return {
         persisted: true,

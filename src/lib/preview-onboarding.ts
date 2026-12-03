@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useSyncExternalStore } from "react";
+import { usePreviewIdentity } from "@/components/auth/preview-identity";
 import type { MacroTargets } from "@/lib/fuelwell-data";
 
 /**
@@ -65,7 +66,8 @@ function getServerSnapshot() {
 }
 
 export function usePreviewOnboardingOverride(): PreviewOnboardingOverride | null {
-  const raw = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const preview = usePreviewIdentity();
+  const raw = useSyncExternalStore(subscribe, preview ? getSnapshot : getServerSnapshot, getServerSnapshot);
   return useMemo(() => {
     try {
       return raw ? (JSON.parse(raw) as PreviewOnboardingOverride) : null;

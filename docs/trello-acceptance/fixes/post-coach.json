@@ -1,0 +1,94 @@
+[
+  {
+    "id": "PRD-01.06",
+    "status": "fixed",
+    "commit": "e893573db74f18e9ea0a8aacd19251c1ad85f821",
+    "files": [
+      "src/app/api/coach/turn/route.ts",
+      "src/lib/coach/photo-review.ts",
+      "src/lib/coach/meal-macro-source.ts",
+      "src/lib/coach/persistence.ts",
+      "src/lib/coach/tools/meal-tools.ts",
+      "src/lib/coach/tools/recipe-tools.ts",
+      "src/lib/coach/types.ts",
+      "src/components/coach/artifacts/ConfirmCard.tsx",
+      "supabase/migrations/20261203120000_coach_incident_trace_and_edited_meal_source.sql",
+      "tests/database/coach-edited-meal-source.sql",
+      "tests/unit/prd-01-06-photo-review.test.ts",
+      "tests/unit/prd-01-06-macro-source-labels.test.ts",
+      "tests/unit/prd-01-coach-photo-turn-gate.test.ts",
+      "tests/unit/prd-01-coach-custom-meal-label.test.ts"
+    ],
+    "test": "tests/unit/prd-01-06-photo-review.test.ts (19 route tests, mocked provider), tests/unit/prd-01-06-macro-source-labels.test.ts (20), tests/database/coach-edited-meal-source.sql",
+    "proof": "Three commits: d6dcdb18a26d4e8a9723d2c0d94d38322adc0a2f (hold and labels), 2c847466ef9770fef24a8c62198b5d5e1296d97d (tap no longer marks the next turn), e893573db74f18e9ea0a8aacd19251c1ad85f821 (card buttons stay on screen). 1) npx vitest run tests/unit/prd-01-06-macro-source-labels.test.ts tests/unit/prd-01-06-photo-review.test.ts tests/unit/prd-01-coach-custom-meal-label.test.ts tests/unit/prd-01-coach-photo-turn-gate.test.ts with the tracked src changes stashed and the new helper src/lib/coach/photo-review.ts left in place: 27 failed, 29 passed of 56. The 29 are the no-image cases, cases that were already right, and 3 tests of the new helper that pass only because the helper file was left in place. With the fix: 56 passed. 2) Follow-up 2c847466: tests/unit/prd-01-06-photo-review.test.ts against the route of d6dcdb18: 2 failed (the new 'meal typed after a photo meal was reviewed' test and the tap row assertion), 17 passed; with the fix 19 passed. 3) Follow-up e893573d: tests/unit/prd-01-06-macro-source-labels.test.ts with ConfirmCard.tsx stashed: 1 failed, 19 passed; with it 20 passed. Browser measurement on the built app, Coach turn route stubbed, 1280x800 and 390x844 (docs/trello-acceptance/screenshots/post-coach/measure-before.json and measure-after.json): before, the review card's Yes and Cancel were not reachable at 390 (below the screen) and the edit card's were covered by the panel footer at 1280; after, both buttons of both cards are reachable at both sizes, 44 to 46 px high, no horizontal overflow, no clipped text, no console errors. 4) Database: run-db-gate.sh without the new migration fails coach-edited-meal-source.sql ('The edited items do not carry the resolved source'); with it PASS. 5) Gate at e893573d in the worktree: npm run lint exit 0; npm run typecheck exit 0; npm run test:unit 1507 passed, 2 failed of 1509, the 2 being the known dat-04-05 tests (profile-preferences.ts:231 and goal_events), unchanged by this work; npm run build exit 0; preview suite on port 3530: 45 passed of 45 (two earlier runs at d6dcdb18 under a machine load average near 900 each had 2 different timing failures that passed on re-run); mobile suite on port 3530: 38 passed of 38; database gate on port 54430 run at d6dcdb18: 43 migrations, 34 fixtures passed, 0 failed, and no SQL or fixture changed after that commit; git status --short empty.",
+    "note": "Mechanism: the existing signed confirm card path, no new table. On a turn that carries an image, or whose previous saved user turn carried one (content_jsonb.image, set only on a turn that itself has an image), any tool run that would add a meal is held: nothing is committed, a token bound to account, session, conversation, tool, input and the exact meal (slot, name, each item's name, servings, source and four numbers) is issued, and a confirm_required card lists each food with portion, kcal, protein, carbs and fat. The tap re-runs the tool as a photo estimate, saves only if the meal equals the signed one, and is keyed by the card nonce, so a second tap or retry finds the first receipt. Cancel uses the card up. Covers log_custom_meal, log_meal and log_recipe_as_meal from the model, the typed fast path and artifact buttons. edit_meal already needed a card: the source of the numbers it changes is now resolved when the card is made, signed into the card input, shown in the prompt with the new totals, and written to meal_items.nutrition_source. log_meal of an expanded_ingredients food now shows 'FuelWell estimate' for the generated_food_estimate it stores. user_stated needs each number next to its own macro word; probe D3 now resolves to description_estimate. SQL: the one new migration 20261203120000 and its fixture were committed with OPS-03.05 (67bcbb56) and carry the meal source write for this card. Card: ConfirmCard.tsx now keeps to the action panel's height, scrolls its text and holds Yes and Cancel in place. This applies to every confirm card, not only the photo one. It still has the red confirmation styling and a 'Yes, do it' button. Screenshots at 1280 and 390 are in docs/trello-acceptance/screenshots/post-coach/ (photo-review-card, edit-meal-card, generated-food-logged, and before-fix copies). They were taken on the preview Coach page with the turn route stubbed; the signed-in page was not opened. Limits to know: (1) one review card per turn, a second meal from the same photo is refused with a 'confirm or cancel first' result; (2) preview mode cannot save a photo meal and answers with a sign-in sentence, no route test for that; (3) outside the brief's definition and not held: a typed 'yes' two turns after a photo, and photo, cancel tap, then a typed 'log it'; (4) cancel and confirm racing on one review card can still save; (5) word-first lists on one line with no punctuation ('calories 500 protein 30 ...') fall back to estimate; (6) the history API now returns image:true on photo turns; (8) the card's height floor of 12rem is larger than the panel's room on viewports shorter than about 650 px, and Yes and Cancel were checked only at 1280x800 and 390x844; (7) a cancel tap on a direct-save tool with no valid token now answers 'I couldn't verify that confirmation' with a rejected-confirmed-tool audit row. Existing assertions rewritten because the required behaviour inverted them: three tests in prd-01-coach-photo-turn-gate.test.ts (image turns now assert zero saves and a photo card instead of one save) and one assertion in prd-01-coach-custom-meal-label.test.ts (bare '1,620 calories 32 48 30' is now an estimate; the labelled form is asserted as user_stated). Follow-ups outside the write list, not fixed: src/app/app/coach/page.tsx action panel has no scroll for a confirm card and, at phone width, lets a tall artifact card run under its footer (the Undo button of the meal logged card is covered at 390 until the panel is closed; whether the panel scrolls there was not checked); Undo on that card is 30 px high at 1280. Worktree: the node_modules symlink was replaced by a copy-on-write clone of the main checkout's node_modules, because the Turbopack build cannot resolve next through a link that leaves the project root."
+  },
+  {
+    "id": "OPS-03.05",
+    "status": "fixed",
+    "commit": "67bcbb5602b3d2c7e270e684f65d17ec5e3a9188",
+    "files": [
+      "src/app/api/coach/turn/route.ts",
+      "src/lib/coach/action-failure.ts",
+      "src/lib/coach/atomic-confirmation.ts",
+      "src/lib/coach/persistence.ts",
+      "supabase/migrations/20261203120000_coach_incident_trace_and_edited_meal_source.sql",
+      "docs/SUPABASE-MIGRATION-MANIFEST.md",
+      "tools/supabase/data/migration-manifest.json",
+      "tests/database/app-queries.sql",
+      "tests/database/coach-incident-trace.sql",
+      "tests/database/coach-edited-meal-source.sql",
+      "tests/unit/ops-03-05-confirmed-retry-trace.test.ts",
+      "tests/unit/ops-03-05-replay-lookup.test.ts"
+    ],
+    "test": "tests/unit/ops-03-05-confirmed-retry-trace.test.ts (8), tests/unit/ops-03-05-replay-lookup.test.ts (11), tests/database/coach-incident-trace.sql",
+    "proof": "npx vitest run tests/unit/ops-03-05-confirmed-retry-trace.test.ts tests/unit/ops-03-05-replay-lookup.test.ts. Before (src stashed): 15 failed, 4 passed. After: 19 passed. Database gate without the new migration (42 applied): coach-incident-trace.sql FAIL 'Provider incidents are not filed under the action trace with their attempt'. With it (43 applied): PASS.",
+    "note": "A retry of a used card is identified before any state comparison (signature, owner, session first, then the used check, then the full check), answered with what the first use did, re-sends the saved change so the page reloads it, and writes a confirmation-replayed audit row carrying the first use's trace id. Provider incidents are filed under the action trace id with the attempt id kept inside the incident. One migration, two replaced functions, no table or row change; it also carries the meal source write for PRD-01.06. Limit: the per-minute cap on replay audit rows is check-then-insert in the app, so concurrent retries can each add a row. The migration and tests/database/coach-edited-meal-source.sql in this commit also serve PRD-01.06."
+  },
+  {
+    "id": "COACH-REFUSAL",
+    "status": "fixed",
+    "commit": "19ce50a9b768d35e95ddd6154e9a7e083448d88a",
+    "files": [
+      "src/lib/coach/tools/goal-tools.ts",
+      "src/app/api/coach/turn/route.ts",
+      "tests/unit/coach-refusal-model-loop.test.ts",
+      "tests/unit/coach-turn-confirmation.test.ts",
+      "tests/unit/sec-08-05-coach-goal-write-rule.test.ts",
+      "tests/unit/goal-target-policy.test.ts"
+    ],
+    "test": "tests/unit/coach-refusal-model-loop.test.ts (4), r2 case in tests/unit/coach-turn-confirmation.test.ts",
+    "proof": "npx vitest run tests/unit/coach-refusal-model-loop.test.ts tests/unit/coach-turn-confirmation.test.ts tests/unit/sec-08-05-coach-goal-write-rule.test.ts. Before: 4 failed on unfixed code; with only the r2 change reverted 1 failed; with only the r3 change reverted 2 failed. After: all pass.",
+    "note": "A goal change outside the plan's floor and ceiling, or with targets that do not agree, now reaches the model as a refusal sentence with the numbers and is_error, with no card and no write; a failure while preparing a card gives the model a fixed sentence and the turn ends normally. Existing assertions rewritten because the behaviour changed from a throw to a refusal: the throw assertion in sec-08-05-coach-goal-write-rule.test.ts and the toThrow(/floor and ceiling/) pair in goal-target-policy.test.ts (commit b488d725). Goal thresholds were not changed. Follow-up commit b488d725316f10f2d20dc95944b4c565a30e77e2 holds the goal-target-policy.test.ts rewrite."
+  },
+  {
+    "id": "OPS-03.02",
+    "status": "fixed",
+    "commit": "8c297d27f9be5b313244e138e001af7008327078",
+    "files": [
+      "src/lib/coach/atomic-confirmation.ts",
+      "src/lib/coach/action-failure.ts",
+      "src/app/api/coach/turn/route.ts",
+      "src/lib/coach/persistence.ts",
+      "tests/unit/ops-03-coach-confirmation-commit-sqlstate.test.ts",
+      "tests/unit/ops-03-coach-action-trace.test.ts",
+      "tests/unit/adopt-l3-coach-turn-guards.test.ts"
+    ],
+    "test": "tests/unit/ops-03-coach-confirmation-commit-sqlstate.test.ts",
+    "proof": "npx vitest run on the five related files (ops-03-coach-confirmation-commit-sqlstate, ops-03-coach-action-trace, adopt-l3-coach-turn-guards, coach-turn-confirmation, coach-refusal-model-loop). Before: 9 failed. After: 37 passed.",
+    "note": "A failed confirmation commit keeps its SQLSTATE in the failure log, and the two failures that were not logged (commit failure, audit failure) now are, each with the action trace id. No user-facing text carries the database message."
+  },
+  {
+    "id": "COACH-HISTORY-ERROR",
+    "status": "fixed",
+    "commit": "77f2b73da31ffd39867c619be41b0288ef2d387c",
+    "files": [
+      "src/app/api/coach/history/route.ts",
+      "src/lib/coach/action-failure.ts",
+      "tests/unit/coach-history-error-delete.test.ts"
+    ],
+    "test": "tests/unit/coach-history-error-delete.test.ts",
+    "proof": "npx vitest run tests/unit/coach-history-error-delete.test.ts. Before: 2 failed, 1 passed. After: 3 passed.",
+    "note": "A failed history archive answers with a fixed sentence and logs the cause server-side; the database error text no longer reaches the response."
+  }
+]

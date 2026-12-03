@@ -1,0 +1,58 @@
+[
+  {
+    "id": "MKT-03.01",
+    "status": "owner-only",
+    "commit": "99ae9d827c6248ad3ea04633eae8cdeec65bcd89",
+    "files": [
+      "src/lib/campaign-copy.ts",
+      "src/app/(marketing)/founders-100/founders-100-content.tsx",
+      "src/app/(marketing)/founders-100/page.tsx",
+      "src/app/(marketing)/founders-100/signup/page.tsx",
+      "src/app/(marketing)/about/page.tsx",
+      "src/app/(marketing)/terms/page.tsx",
+      "src/app/(marketing-preview)/v2/about/page.tsx",
+      "src/app/(marketing-preview)/v2/founders-100/page.tsx",
+      "src/components/signup-form.tsx",
+      "tests/unit/mkt-03-offer-terms.test.ts",
+      "tests/unit/mkt-03-single-source-copy.test.ts"
+    ],
+    "test": "tests/unit/mkt-03-offer-terms.test.ts 'keeps offer, price and scarcity literals out of the public site', 'keeps offer-term phrases out of marketing and email sources' (now expects no file), 'keeps each offer string verbatim' (34 constants); tests/unit/mkt-03-single-source-copy.test.ts now runs over every file in src/app/(marketing), src/app/(marketing-preview) and src/components/signup-form.tsx (15 files, one test each)",
+    "proof": "Before, at d60acf34 with the widened guard: npx vitest run tests/unit/mkt-03-offer-terms.test.ts -> 2 failed | 2 passed, 55 literal hits across 8 files. After 99ae9d82: 4 passed. Guard bites: description in founders-100-content.tsx set to 'Lifetime pricing, guaranteed forever.' -> 1 failed | 3 passed (hit founders-100-content.tsx:60 Lifetime); git checkout restored, 4 passed, status clean. Rendered text: npm run build at d60acf34, server on 3595, curl of / /about /contact /features /founders-100 /founders-100/signup /terms /v2 /v2/about /v2/features /v2/founders-100, saved; then npm run build at HEAD 8f6f181d (all four commits) and the same capture, after confirming the HEAD server bound 3595 (a first capture after 99ae9d82 hit a stale baseline server and was discarded). Title, meta description and visible text compared two ways (split on tags, and tags deleted with whitespace collapsed): 10 routes identical; /features differs only in the two PRD-01.06 lines, which is the positive control. Strings outside the SSR text counted in raw HTML before and at HEAD: 'Your pricing is locked in.' 1/1, 'lifetime pricing locked at their enrollment rate' 2/2, 'Lifetime pricing, early access' 2/2. The /about FAQ answer is not in the SSR HTML (closed accordion); its text is the same template sentence and is pinned by the verbatim test.",
+    "note": "All moved verbatim; no wording chosen. Allow list in the test is keyed on file plus the matched token, so a second identical token in an allow-listed file would pass: $3 meal-cost claim on both features pages, mock-up figures $4.20 $80 $68 $100 $32 in v2 preview pages, heading 'What Founding Members Get' on both Founders pages. Inventory for the owner, also at the top of campaign-copy.ts. (1) Duration: 'for life' in HOME_OFFER_LINE, FOUNDERS_EMAIL_OFFER_TERM, FOUNDERS_PRICING_TERM, FOUNDERS_PRICE_PERIOD '/mo for life', FOUNDERS_PREVIEW_PRICE_PERIOD '/month for life', FOUNDERS_PREVIEW_ANNUAL_TERM, FOUNDERS_SIGNUP_OFFER_LINE, SIGNUP_FORM_PRICING_HEADING; 'lifetime' in FOUNDERS_BENEFIT_TITLE, FOUNDERS_HERO_OFFER_LINE, FOUNDERS_META_DESCRIPTION, FOUNDERS_FINAL_CTA_LINE, FOUNDERS_FAQ_OFFER_SENTENCE and the /terms legal sentence TERMS_FOUNDERS_PRICING_SENTENCE 'Founders 100 members receive lifetime pricing locked at their enrollment rate.'; 'as long as you stay subscribed' in FOUNDERS_PAGE_OFFER_TERM, shown directly under the 'Lifetime Discounted Pricing' card title; FOUNDERS_SIGNUP_SUCCESS_MESSAGE says 'locked in' with no duration. (2) Rate basis: 'founding member rates' vs 'early access rate' vs 'enrollment rate' vs 'discounted rate when we launch'. (3) Discount: '50% off' vs '50 percent off' vs 'save 50%'. (4) No payment today: FOUNDERS_NO_PAYMENT_LINE vs SIGNUP_FORM_NO_PAYMENT_NOTE, the second adds when the rate activates. (5) Guarantee: '30-day money-back guarantee' with a bullet separator vs a middle dot. Prices agree everywhere they appear: Pro $6.49/mo, $34.50/6mo, $59.50/yr, regular $12.99, $69, $119; Premium $9.49/mo, $49.50/6mo, $89.50/yr, regular $18.99, $99, $179; one constant per price point. Not moved: short trust badges 'No contracts', 'Cancel anytime', 'Limited to 100 Members' and the live-count branch 'Limited availability, N spots remaining'. Outside the guard scope: src/components/feature-visuals.tsx holds mock grocery and recipe figures only, no offer wording."
+  },
+  {
+    "id": "PRD-01.06",
+    "status": "fixed",
+    "commit": "87861eabe4a141149f9acc88e6e01fed5c75c30f",
+    "files": [
+      "src/app/(marketing)/features/page.tsx",
+      "tests/unit/prd-01-features-copy.test.ts"
+    ],
+    "test": "tests/unit/prd-01-features-copy.test.ts 'does not tie portion size to the photo'",
+    "proof": "Before, old wording: npx vitest run tests/unit/prd-01-features-copy.test.ts -> 1 failed | 5 passed. After: 6 passed. Reviewer mutation M9, bullet 'Precise portion measurement from the photo' -> 1 failed | 5 passed; restored, 6 passed.",
+    "note": "Copy change needs owner approval. Old description: 'Snap a photo of your plate or describe it — FuelWell suggests foods and portion estimates for you to review before anything is logged.' New: 'Snap a photo of your plate or describe it — FuelWell suggests foods for you to review before anything is logged.' Old bullet: 'Get suggested portion estimates from the photo, ready to adjust'. New: 'Each food starts from a standard serving you can adjust'. Not edited, outside the finding: the v2 preview features page src/app/(marketing-preview)/v2/features/page.tsx:348-366 still claims 'detects individual items, estimates portions, and logs everything automatically' and 'Automatic portion estimation'."
+  },
+  {
+    "id": "MKT-01.02",
+    "status": "fixed",
+    "commit": "015a556a0bd9b66cdf27ab97f8766fec2f377a5f",
+    "files": [
+      "src/app/api/signup/route.ts",
+      "tests/unit/mkt-01-signup-hardening.test.ts"
+    ],
+    "test": "tests/unit/mkt-01-signup-hardening.test.ts 'stores the NFD and NFC spellings of one address as one value' and 'rejects compatibility characters and a leading combining mark in %j with 400' (fullwidth local part, fullwidth domain letter, all-fullwidth address, fi ligature, superscript two, leading mark, mark after a dot)",
+    "proof": "Before: npx vitest run tests/unit/mkt-01-signup-hardening.test.ts -> 8 failed | 83 passed. After: 91 passed; with tests/unit/mkt-01-bounded-json-routes.test.ts 112 passed; with tests/unit/founders-signup.test.ts 107 passed.",
+    "note": "Email is trimmed, NFC-normalised, then lowercased before the shape check; a value that changes under NFKC or has a local part or label starting with a combining mark gets the existing 400 body. Response shapes unchanged; no error path depends on whether an address is registered. 'jose\\u0301@example.com' is still accepted and stored as the NFC form. The low finding on signup-form.tsx browser validation was left for the owner as instructed."
+  },
+  {
+    "id": "MKT-03.04",
+    "status": "fixed",
+    "commit": "8f6f181d4043a7ff176ac4bd3aae79abf449f19c",
+    "files": [
+      "tests/unit/mkt-03-campaign-copy.test.ts"
+    ],
+    "test": "tests/unit/mkt-03-campaign-copy.test.ts 'keeps dated launch claims out of marketing and component sources' and 'states no date in any campaign-copy string'",
+    "proof": "Old guard with 'Launching early 2027 for everyone.' in a Founders benefit -> 4 passed; with 'Coming in Q2 2027' in src/components/footer.tsx -> 4 passed. New guard: the same two mutations -> 1 failed | 4 passed each; LAUNCH_STATUS_LINE set to 'Pre-launch — available late 2027' -> 3 failed | 2 passed. All restored with git checkout; 5 passed.",
+    "note": "Pattern added beside the season and month pattern, not replacing it. The wider scan found 'Founded March 2026' in src/components/footer.tsx:157 and src/components/v2/footer-v2.tsx:82. It is a founding date, not a launch promise, so it is allow-listed by file and exact line and left for the owner to confirm it is true."
+  }
+]

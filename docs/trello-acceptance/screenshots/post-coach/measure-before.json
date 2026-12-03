@@ -1,0 +1,158 @@
+[
+  {
+    "name": "photo-review-card",
+    "width": 1280,
+    "pageOverflowPx": 0,
+    "clipped": [],
+    "buttons": [
+      {
+        "text": "Yes, do it",
+        "width": 89,
+        "height": 46,
+        "top": 750,
+        "reachable": true
+      },
+      {
+        "text": "Cancel",
+        "width": 78,
+        "height": 46,
+        "top": 750,
+        "reachable": true
+      }
+    ],
+    "cardRight": 1236,
+    "cardWidth": 392,
+    "text": "NEEDS YOUR CONFIRMATION\n\nSave this photo estimate to lunch? Chicken breast, grilled (150 g): 248 kcal, 47 g protein, 0 g carbs, 6 g fat; Brown rice with roasted vegetables and tahini dressing: 412 kcal, 11 g protein, 68 g carbs, 10 g fat. These numbers are estimated from your photo, so check them before you save.\n\nLOG CUSTOM MEAL\nNAME\nLunch plate\nKCAL\n660\nPROTEIN\n58\nCARBS\n68\nFAT\n15\nMEAL SLOT\nlunch\nMACROS SOURCE\nphoto_estimate\nYes, do it\nCancel",
+    "errors": []
+  },
+  {
+    "name": "photo-review-card",
+    "width": 390,
+    "pageOverflowPx": 0,
+    "clipped": [],
+    "buttons": [
+      {
+        "text": "Yes, do it",
+        "width": 280,
+        "height": 44,
+        "top": 858,
+        "reachable": false
+      },
+      {
+        "text": "Cancel",
+        "width": 280,
+        "height": 46,
+        "top": 910,
+        "reachable": false
+      }
+    ],
+    "cardRight": 350,
+    "cardWidth": 310,
+    "text": "NEEDS YOUR CONFIRMATION\n\nSave this photo estimate to lunch? Chicken breast, grilled (150 g): 248 kcal, 47 g protein, 0 g carbs, 6 g fat; Brown rice with roasted vegetables and tahini dressing: 412 kcal, 11 g protein, 68 g carbs, 10 g fat. These numbers are estimated from your photo, so check them before you save.\n\nLOG CUSTOM MEAL\nNAME\nLunch plate\nKCAL\n660\nPROTEIN\n58\nCARBS\n68\nFAT\n15\nMEAL SLOT\nlunch\nMACROS SOURCE\nphoto_estimate\nYes, do it\nCancel",
+    "errors": []
+  },
+  {
+    "name": "edit-meal-card",
+    "width": 1280,
+    "pageOverflowPx": 0,
+    "clipped": [],
+    "buttons": [
+      {
+        "text": "Yes, do it",
+        "width": 89,
+        "height": 46,
+        "top": 641,
+        "reachable": false
+      },
+      {
+        "text": "Cancel",
+        "width": 78,
+        "height": 46,
+        "top": 641,
+        "reachable": false
+      }
+    ],
+    "cardRight": 1236,
+    "cardWidth": 392,
+    "text": "NEEDS YOUR CONFIRMATION\n\nEdit Greek yogurt bowl? New totals: 640 kcal, 41 g protein, 52 g carbs, 28 g fat. Macro source: estimate from your photo; review before relying on it.\n\nEDIT MEAL\nMEAL ID\nsample-breakfast\nKCAL\n640\nPROTEIN\n41\nCARBS\n52\nFAT\n28\nMACROS SOURCE\nphoto_estimate\nYes, do it\nCancel",
+    "errors": []
+  },
+  {
+    "name": "edit-meal-card",
+    "width": 390,
+    "pageOverflowPx": 0,
+    "clipped": [],
+    "buttons": [
+      {
+        "text": "Yes, do it",
+        "width": 280,
+        "height": 44,
+        "top": 725,
+        "reachable": true
+      },
+      {
+        "text": "Cancel",
+        "width": 280,
+        "height": 46,
+        "top": 777,
+        "reachable": false
+      }
+    ],
+    "cardRight": 350,
+    "cardWidth": 310,
+    "text": "NEEDS YOUR CONFIRMATION\n\nEdit Greek yogurt bowl? New totals: 640 kcal, 41 g protein, 52 g carbs, 28 g fat. Macro source: estimate from your photo; review before relying on it.\n\nEDIT MEAL\nMEAL ID\nsample-breakfast\nKCAL\n640\nPROTEIN\n41\nCARBS\n52\nFAT\n28\nMACROS SOURCE\nphoto_estimate\nYes, do it\nCancel",
+    "errors": []
+  },
+  {
+    "name": "base-shape-edit-card",
+    "width": 1280,
+    "pageOverflowPx": 0,
+    "clipped": [],
+    "buttons": [
+      {
+        "text": "Yes, do it",
+        "width": 89,
+        "height": 46,
+        "top": 532,
+        "reachable": true
+      },
+      {
+        "text": "Cancel",
+        "width": 78,
+        "height": 46,
+        "top": 532,
+        "reachable": true
+      }
+    ],
+    "cardRight": 1236,
+    "cardWidth": 392,
+    "text": "NEEDS YOUR CONFIRMATION\n\nEdit Greek yogurt bowl?\n\nEDIT MEAL\nMEAL ID\nsample-breakfast\nKCAL\n640\nPROTEIN\n41\nCARBS\n52\nFAT\n28\nYes, do it\nCancel",
+    "errors": []
+  },
+  {
+    "name": "base-shape-edit-card",
+    "width": 390,
+    "pageOverflowPx": 0,
+    "clipped": [],
+    "buttons": [
+      {
+        "text": "Yes, do it",
+        "width": 280,
+        "height": 44,
+        "top": 592,
+        "reachable": true
+      },
+      {
+        "text": "Cancel",
+        "width": 280,
+        "height": 46,
+        "top": 644,
+        "reachable": false
+      }
+    ],
+    "cardRight": 350,
+    "cardWidth": 310,
+    "text": "NEEDS YOUR CONFIRMATION\n\nEdit Greek yogurt bowl?\n\nEDIT MEAL\nMEAL ID\nsample-breakfast\nKCAL\n640\nPROTEIN\n41\nCARBS\n52\nFAT\n28\nYes, do it\nCancel",
+    "errors": []
+  }
+]

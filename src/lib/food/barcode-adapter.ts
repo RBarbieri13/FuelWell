@@ -17,8 +17,8 @@ const BARCODE_TO_FOOD_NAME: Record<string, string> = {
 };
 
 export function lookupBarcode(barcode: string): BarcodeFoodResult | null {
-  const normalized = barcode.replace(/\D/g, "");
-  if (normalized.length < 8 || normalized.length > 14) return null;
+  const normalized = barcode.trim();
+  if (!/^\d{8,14}$/.test(normalized)) return null;
   const name = BARCODE_TO_FOOD_NAME[normalized];
   if (!name) return null;
   const food = FOOD_DATABASE.find((item) => item.name === name);
@@ -26,9 +26,9 @@ export function lookupBarcode(barcode: string): BarcodeFoodResult | null {
   return {
     barcode: normalized,
     provider: "fuelwell_seed",
-    verified: true,
+    verified: false,
     food,
     sourceNote:
-      "Matched by FuelWell's verified seed adapter. This adapter can be replaced with a commercial barcode provider without changing the Log flow.",
+      "Sample code from the FuelWell demo catalog. Nutrition comes from the matched food entry. Check the package label and portion.",
   };
 }

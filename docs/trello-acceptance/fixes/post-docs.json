@@ -1,0 +1,49 @@
+[
+  {
+    "id": "DOC-01.06",
+    "status": "fixed",
+    "commit": "33f9707854df3458c95a4186d8e91e95d956eacd",
+    "files": [
+      "docs/ENVIRONMENT.md",
+      "tests/unit/doc-01-06-environment-variables.test.ts"
+    ],
+    "test": "tests/unit/doc-01-06-environment-variables.test.ts: 'documents every environment name read by the app, scripts, tools, tests, root config and shell scripts' and 'recognises bracket, destructured and shell reads'",
+    "proof": "Before: widened scan with no doc change, npx vitest run tests/unit/doc-01-06-environment-variables.test.ts -> 1 failed, missing ['FUELWELL_KILL_SWITCH_FLAG (tools/supabase/kill-switch-drill.sh)']. After documenting it: 2 passed. Bite checks, each an untracked probe file removed with rm, each -> 1 failed naming the probe: process.env?.X, (process.env as Record<string,string>).X, env.X / env?.X / env[\"X\"] with env = process.env, a named alias environment = process.env, os.environ[\"X\"] in Python embedded in a .sh, os.environ.get(\"X\") and os.getenv('X') in a .py. Removing the FUELWELL_KILL_SWITCH_FLAG row from ENVIRONMENT.md -> 1 failed. The reviewer's probe strings (env alias, optional chaining, cast) are now unit fixtures in the recogniser test. Existing assertions unchanged. Follow-up commit 33f9707854df3458c95a4186d8e91e95d956eacd on top of 5c22ebd702f69c4c9f0a6ceb74ab63e182f337dd: process.env!.X, (process.env satisfies T).X and (<T>process.env).X passed unseen at 5c22ebd7, 2 passed with all three probes; after the follow-up each probe -> 1 failed naming it. Covered casts: as, satisfies, angle-bracket, non-null !, on process.env and on env aliases for !.",
+    "note": "New names the wider scan found: FUELWELL_KILL_SWITCH_FLAG, newly documented with owner, scope and the ai_meal_plan default. All others were already documented: ACCOUNT_DELETE_CONFIRMATION_SECRET, SUPABASE_SERVICE_ROLE_KEY, COACH_CONFIRMATION_SECRET, NODE_ENV, AI_GATEWAY_API_KEY, ANTHROPIC_API_KEY, VERCEL_ENV, COACH_ALLOW_DIRECT_ANTHROPIC, COACH_PREFER_DIRECT_ANTHROPIC, VERCEL_OIDC_TOKEN, NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, VERCEL_GIT_COMMIT_SHA, FUELWELL_RELEASE_GIT_SHA, FLY_APP_NAME, FLY_IMAGE_REF, VERCEL, VERCEL_DEPLOYMENT_ID, FUELWELL_SUPABASE_URL, FUELWELL_SUPABASE_ANON_KEY, FUELWELL_SUPABASE_SERVICE_ROLE_KEY. No ignore-map entries added. Alias scan is limited to files that mention process.env, as specified; tools/release/build-provenance.mjs reads env.X from a caller-passed object without mentioning process.env, so it is outside the scan, and its names (FUELWELL_RELEASE_GIT_SHA, VERCEL_GIT_COMMIT_SHA, VERCEL) are documented today."
+  },
+  {
+    "id": "DAT-04.06",
+    "status": "fixed",
+    "commit": "ff8af2e96d4405728d85d707105fa4dcb5ec4367",
+    "files": [
+      "docs/ENVIRONMENT.md",
+      "docs/HANDOFF-CLAUDE-CODE.md",
+      "tests/unit/dat-04-06-environment-targets.test.ts"
+    ],
+    "test": "tests/unit/dat-04-06-environment-targets.test.ts: 'states no migration count in the maintained docs that differs from the manifest' and 'dates and sources any hosted project status in the environment table'",
+    "proof": "Before doc edits: npx vitest run tests/unit/dat-04-06-environment-targets.test.ts -> 2 failed, 2 passed; count test lists 'docs/ENVIRONMENT.md: 33 reviewed migrations' and 'docs/HANDOFF-CLAUDE-CODE.md: 33 web migrations' against migrationCount 42; status test lists the undated staging row. After: 4 passed. Follow-up commit ff8af2e96d4405728d85d707105fa4dcb5ec4367 on top of abab2e78d2dc29eadf55d0f2ab00935e1e695b8f: exemption now matches only lines starting '**REPORTED EARLIER'. Probe: '33 migrations' added to HANDOFF line 3, which quotes the label -> 4 passed with the old includes filter, 1 failed with the new one; doc reverted with git checkout.",
+    "note": "Counts removed from ENVIRONMENT.md:83 and HANDOFF-CLAUDE-CODE.md:27, which now point at the manifest; the test fails if either doc restates a count other than migration-manifest.json migrationCount. The HANDOFF paragraph labelled REPORTED EARLIER keeps its historical 33 and is exempt. The inactive note now reads as observed on 2026-12-03 with a link to docs/handoff-20261203/SERVICES.md, whose header is dated 2026-12-03 and whose Supabase list_projects row reports INACTIVE, plus a re-check instruction."
+  },
+  {
+    "id": "DOC-01.02",
+    "status": "fixed",
+    "commit": "842b38be84acbd02291491a9e6628abd792bc92c",
+    "files": [
+      "docs/video_production_packet.md"
+    ],
+    "test": null,
+    "proof": "git log --diff-filter=A --format=%ad --date=short -- docs/video_production_packet.md -> 2026-04-04; banner now 'dated 2026-04-04'. tests/unit/doc-01-02-historical-banners.test.ts and tests/unit/release/fuelwell-brand-release.test.ts pass in the full suite.",
+    "note": "No test added: no test file for this check is in the write list. Needed assertion, in tests/unit/doc-01-02-historical-banners.test.ts: each banner date equals the file's git add date, or at least docs/video_production_packet.md line 1 contains 'dated 2026-04-04'."
+  },
+  {
+    "id": "DOC-01.08",
+    "status": "fixed",
+    "commit": "8d85e6b0d0e12ff5c6f4f705539618cb96ffc55f",
+    "files": [
+      "memory.md"
+    ],
+    "test": null,
+    "proof": "memory.md line 2 now '> For database changes use the [migration manifest](docs/SUPABASE-MIGRATION-MANIFEST.md).', the same words as docs/ALPHA-STABILIZATION.md:2, link resolves from the repo root. Full unit suite: the banner and link tests pass.",
+    "note": "No test added: no test file for this check is in the write list. The banner test only enforces the manifest pointer for '> Historical document, dated' banners, and memory.md uses '> Historical snapshot.'. Needed assertion, in tests/unit/doc-01-02-historical-banners.test.ts: any file whose first five lines start with '> Historical' and whose body mentions migrations contains SUPABASE-MIGRATION-MANIFEST.md in its head."
+  }
+]

@@ -1,0 +1,235 @@
+{
+  "group": "lane-4",
+  "head": "d0f741ec724295b3f58a85a1512f88c38daa2059",
+  "reviewed_from": "Third pass, PRD-01.05 only, as the coordinator asked. Detached worktree /Users/robert.barbieri/Developer/fw-lanes/final-lane-4 moved to d0f741ec, C's head from git rev-parse HEAD at the start of this pass. C moved to 5c7a3cbc0bd343aace47921a03987b77fef9058f before this file was written (lane 5 fifth wave). In that range the only file of this group that changed is 20261203110000_coach_release_keeps_the_hold.sql, by three comment lines about the lock the block holds; three earlier 20261203 migrations and tests/database/coach-detached-spend-purge.sql also changed. Nothing was run at 5c7a3cbc. Run at d0f741ec: the 88e3dc81 photo test, the description and vision probes, the dictionary sweep, 18 resolver mutations. Everything under REL-03.03, REL-03.05 and SEC-06.02 was run at 687b1b78 in the second pass and is carried over: git diff --quiet 687b1b78..d0f741ec reports no difference for src/lib/coach, src/lib/release-observations.ts, src/lib/launch-preflight.ts, src/lib/live-launch-preflight.ts, src/app/api, src/app/app/launch-preflight, supabase/migrations, the sec-06, rel-03 and paid-usage unit tests and the three coach fixtures. Since 687b1b78 the group changed only in src/lib/food/photo-estimate.ts, the placeholder line of src/components/log/photo-estimate-review.tsx, tests/unit/photo-estimate.test.ts, tests/unit/prd-01-photo-estimate-unknowns.test.ts and tests/smoke.spec.ts (commit 4d9d335d). SQL mutations and database scenarios ran at 11140d5f on files git reports identical. C was not edited and nothing was committed.",
+  "items": [
+    {
+      "id": "REL-03.03",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "One resolver: resolveCoachProviderConfig (src/lib/coach/provider-client.ts:25) is the only source of provider configuration for provider-health/route.ts:5, src/lib/launch-preflight.ts:61, src/app/app/launch-preflight/page.tsx:115, src/lib/live-launch-preflight.ts:52, src/lib/release-observations.ts:21, src/app/api/coach/turn/route.ts:461 and src/lib/food/photo-estimate.ts:135. Unknown shown as unknown: missing, stale, future, unparseable, non-boolean and now unreadable evidence all give unknown (release-observations.ts:33-51), checkBadge shows Ready only for a verified live area (launch-preflight.ts:244-251, page.tsx:193), provider-health is healthy only on a fresh pass (provider-health/route.ts:7). New at 687b1b78: tests/unit/rel-03-launch-preflight-page.test.ts renders the server component. Mutations at 687b1b78: card Ready from configuration, 13 of 94 fail; credential reads as verified live, 26 fail; stale evidence keeps its result, 13 fail; page ignores checkBadge (survived the whole suite at 11140d5f), now 1 fails."
+    },
+    {
+      "id": "REL-03.05",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Page header (page.tsx:200-203) now has four exact states: evidence could not be read, stored check time invalid, last check with expiry, no live check on record; one card per area with state, summary and times (page.tsx:206-210). Public GET returns liveAreas with id, label, state, summary, checkedAt, expiresAt and no configuration flag (src/app/api/launch-preflight/route.ts:43-46). The three edge cases of the first pass are fixed in code: workflow needs database_ok and provider_ok true (release-observations.ts:40-41); a failed read returns 'unreadable' and every area says 'Live evidence could not be read. Treat as unknown.' (lines 140-148, 98); header and area times come from validated times only (lines 90-102). Reviewer probe: failed probe with a later workflow_at gives workflow unknown with null time; future and unparseable checked_at give null header times and checkTimeInvalid true; unreadable gives readable false, all areas unknown. Mutations at 687b1b78: GET omits liveAreas, 11 fail; no area times, 7; configured flag passed, 3; workflow from timestamps alone, 1; provider conjunct dropped, 1; failed read reported as no evidence, 5; header from raw times, 1; rejected time never flagged, 3; unreadable reads as readable, 3; page ignores unreadable, 1; page drops the last-checked sentence, 3. Two low residues are findings: the database half of the workflow rule has no test, and the JSON evidence block still echoes a rejected stored time."
+    },
+    {
+      "id": "PRD-01.05",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Item text: 'unknowns stay unknown'. Gap: an unknown food mapped to the nearest fuzzy hit with no confidence check. At d0f741ec the resolver (src/lib/food/photo-estimate.ts:55-70) accepts a text when every typed word is a whole word of one food's name and the text covers that food's whole base name; no typo correction. New in 4d9d335d: a lone word that is the head word of two or more foods' base names returns one of them with kind set (lines 64-69), and the note then reads '<source> suggests <word>, and several foods match. This is one of them. Use Search if yours is different.' (lines 89-91). The item stays closed with these labelled kind guesses. Why: nothing the database lacks is presented as a match. A food with no entry still gives no candidate ('kimchi stew', 'dragon fruit', 'beef stew', custard, toffee, batter, bitter, better, marsala, grades, bandana, puffin, 'chiken breast', brocoli, 'coffee beans', 'salmon fillet'); a kind word whose head-word matches number fewer than two gives none (fruit, curry, pork and snack have one; fish has none); and where a kind word is answered, the draft itself says it is one of several and points to Search, so the uncertainty is shown, not hidden, and review is still required before anything is saved. 'meat' giving Crab meat and 'toast' giving French toast are poor picks but honest ones; the low finding below is about how visible the label is. Dictionary sweep at d0f741ec, 234,289 words: 204 resolve, 0 are not a word or plural of a food name, 51 are labelled kind guesses and every one of the 51 is the head word of at least two database entries and quotes the typed word (for 3 of them the entries are one food in several preparations, see the low finding), 32 take the first of several foods sharing a base name without a label (unchanged, low finding), 1 other ('mahi' to Mahi mahi, correct). Vision path with a stubbed reply: ['kimchi stew','dragon fruit'], ['custard','toffee','batter'], ['fruit','curry'] give none; ['meat','soup','toast'] gives Crab meat, Chicken noodle soup, French toast, each labelled with 'The photo suggests'; ['chicken breast','xyzzy'] gives Chicken breast, grilled only. Mutations at d0f741ec, 17 of 18 caught: one food of a kind is enough, 3 of 66 fail; threshold three, 2; kind guess not labelled, 9; everything labelled, 5; label without the Search sentence, 9; label without the typed word, 9; vision label with description wording, 1; any base word instead of the head word, 4; dish rule dropped, 5; kind marker dropped, 9; whole-name match labelled as kind, 5; nearest fuzzy hit, 26; vision fuzzy fallback, 2; typo rule restored, 8; prefix counts as the word, 4; extra words allowed, 18; any one word, 6. Survivor: a kind guess for several words (low finding). Still no candidate, by the rule and not asserted before the branch: 'grilled chicken', 'turkey sandwich'."
+    },
+    {
+      "id": "SEC-06.02",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "Unchanged verdict and reason: the release covers only HTTP 401 and 402 on the request itself (src/lib/coach/paid-usage.ts:31-37, 86-99). Every other failure the gap names still keeps its full ceiling for 24 hours. Deliberate fail-closed limit, medium finding, not a hole. Changed paths at 687b1b78, each checked: (1) The cleared client key cannot cause a paid call without its own reservation. Probe through the photo route with a stubbed provider: usable answer then same key gives 409 and 0 fetches; a new key gives 1 reserve with a new id immediately before 1 fetch; under a 529 outage two keys give 6 reserves and 6 fetches; under 401 two keys give 6 reserves, 6 fetches, 6 releases; no key and a malformed key give 4 reserves for 4 fetches; in every run each fetch carries an id reserved exactly once just before it. A client could always send any key, so the change grants nothing new: the server limits bind. (2) Per-minute limit: counted per user over every hold, released or not, whatever the key (supabase/migrations/20261203110000_coach_release_keeps_the_hold.sql:193-195); SQL unchanged since 11140d5f; the six coach fixtures pass at 687b1b78, including 200 reserve-and-release cycles giving 1 reserved and 199 rate. (3) Log line (paid-usage.ts:90-97): console.warn('coach usage release failed', { attemptId, operation, status }) only when the release errors, returns anything but true, or throws. attemptId is the sha256-derived hold id (action-id.ts:3-8), not the user id or the key. Probe with a provider message containing a marker, a key-like string and the user id: one line, none of them in it. Mutations: user id added, 4 fail; provider message added, 4; release error object logged, 4; log on success, 6; no log, 4. (4) Photo duplicate text (photo-estimate/route.ts:98-100): mutations all-reasons wording 4 fail, shared wording restored 1 fails. Client key (photo-estimate-review.tsx:78): never cleared 4 fail, always cleared 1 fails, fresh key every tap 1 fails. Earlier mutations re-run at 687b1b78: never release 8 of 74 fail; also 403 and 429, 3; status from body or any object, 7; other user's id, 1; throwing release hides the provider error, 2; dispatch after 23505, 14; release after settle failure, 2."
+    }
+  ],
+  "prior_high": [
+    {
+      "source": "reviews/lane-4.json",
+      "summary": "The release decision read a status from the error body and from any thrown object, so an error after streamed output could release the hold.",
+      "status": "closed",
+      "proof": "Still closed; paid-usage.ts and its tests are identical at d0f741ec. Proof run at 687b1b78: src/lib/coach/paid-usage.ts:33 accepts only error instanceof Anthropic.APIError with error.status 401 or 402. Mutation U3 (duck-typed status) at 687b1b78: 7 tests fail in tests/unit/sec-06-release-hold.test.ts. Reviewer SDK probe re-run at 687b1b78 through createCoachProviderClient with a stubbed fetch: HTTP 200, streamed text, then an error event whose body says 401 or 402 gives status undefined and rpcs coach_reserve_usage only; 8 probe tests pass."
+    },
+    {
+      "source": "reviews/lane-4.json",
+      "summary": "On the Vercel AI Gateway a final 400, 403, 404, 413, 422 or 429 can follow billable upstream work, yet released the hold.",
+      "status": "closed",
+      "proof": "Still closed; paid-usage.ts and its tests are identical at d0f741ec. Proof run at 687b1b78: release narrowed to 401 and 402 (paid-usage.ts:22-33). Mutation U2 (also release 403 and 429) at 687b1b78: 3 tests fail. Probe at 687b1b78: a retryable 500 followed by a 401 makes one fetch, surfaces 500 and keeps the hold (maxRetries 0 at src/lib/coach/provider-client.ts:69). Not checkable here: whether the gateway itself can answer 401 or 402 after billable upstream work; see not_checked."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "id": "SEC-06.02",
+      "file": "src/lib/coach/paid-usage.ts",
+      "line": 31,
+      "summary": "Kept from the first pass. Only an HTTP 401 or 402 releases a hold. A provider 429, 5xx or 529, a timeout, an abort and every failed fallback model still count their full ceiling toward the member cap and the plan for 24 hours, which is the symptom the gap names.",
+      "failure_scenario": "The gateway answers 529 for the primary model and both fallbacks. One photo estimate makes three holds at the full ceiling, none released (reviewer probe at 687b1b78: 3 reserves, 3 fetches, 0 releases, 3 held). New at 687b1b78: the photo client now clears its key after that 202 answer (photo-estimate-review.tsx:78), so each further tap during the outage adds up to three more full-ceiling holds (probe: 6 held after the second key), where a repeat tap used to answer 409 with no new hold. No overspend and the per-minute limit still bounds it, but a member who retries through an outage reaches 'budget' sooner with no cost incurred.",
+      "suggested_fix": "Owner decision. Accept and record it as the intended limit, or get the gateway's billing rule for failed requests in writing and widen the set for statuses it confirms unbilled, or reconcile ambiguous holds against provider usage by X-Client-Request-Id and settle them at the real cost."
+    },
+    {
+      "severity": "low",
+      "id": "PRD-01.05",
+      "file": "src/lib/food/photo-estimate.ts",
+      "line": 63,
+      "summary": "Unchanged by 4d9d335d and now uneven with it: 32 lone words that are a food's whole base name take the first listed food of that base with the plain note 'suggests this food', while a kind word such as rice is labelled one of several. Judged acceptable as a review-required draft; it does not keep the item at partly: the typed word is the database's own name for the food, the candidate shows the variety it chose ('Wine, red', 'Milk, whole'), and for 13 of the 32 the variants are preparations of one food and the first is the plain entry.",
+      "failure_scenario": "Sweep at d0f741ec: 32 words, the same count as at 687b1b78, where my list matched /private/tmp/fw-post-photo/residual.txt word for word. For 19 of them the variants are different foods: 'wine' gives Wine, red; 'pizza' gives Pizza, cheese; 'milk' gives Milk, whole; 'beer' gives Beer, regular; 'popcorn' gives Popcorn, air-popped; 'coffee' gives Coffee, black; 'potato' gives Potato, baked w/ skin. '2% milk' gives Milk, whole although Milk, 2% exists, because words without three letters are dropped (line 27). The vision path does the same for ['wine','pizza','milk','beer']. None carries the one-of-several note.",
+      "suggested_fix": "Reuse the new label: when more than one food shares the base name, set kind so the note says several foods match. No change to which food is chosen is needed."
+    },
+    {
+      "severity": "low",
+      "id": "PRD-01.05",
+      "file": "src/lib/food/photo-estimate.ts",
+      "line": 61,
+      "summary": "Unchanged by 4d9d335d. Word order is ignored, so one phrase found names a different food from the one returned.",
+      "failure_scenario": "estimateFromDescription('milk chocolate') returns Chocolate milk, 2%, a drink, although the database has 'Milk chocolate bar' (re-run at d0f741ec, same result). 'milk chocolate bar' and 'chocolate milk' resolve correctly. Sweep at 687b1b78 of 1,290 contiguous sub-phrases of the 1,094 food names: 27 resolve to a food with a different base name (list /private/tmp/fw-final-lane-4/prd2-subphrases.txt). 26 of them are the right food ('peanut butter', 'blue cheese', 'black bean', 'olive oil', 'chicken burrito') or fragments nobody types ('w butter', 'in water', 'corn on'). 'milk chocolate' is the one natural phrase that names a different food.",
+      "suggested_fix": "When the typed words equal the leading words of another food's base name in order ('milk chocolate' in 'Milk chocolate bar'), return no candidate, or prefer the food whose base name starts with the text. Add the case to tests/unit/prd-01-photo-estimate-unknowns.test.ts."
+    },
+    {
+      "severity": "low",
+      "id": "PRD-01.05",
+      "file": "src/lib/food/photo-estimate.ts",
+      "line": 68,
+      "summary": "New with 4d9d335d. Some labelled kind guesses offer an arbitrary food because the foods sharing the head word are unrelated, and the only sign is the small note under the candidate: the name, the kcal and the 'Assumed portion' badge look like any other draft.",
+      "failure_scenario": "The threshold at line 66 counts database entries, not distinct foods, so 3 of the 51 labelled words have one food behind them: 'pepper' (Bell pepper only), 'thigh' (Chicken thigh only) and 'whit' (Egg whites only) are told 'several foods match'. That is the fruit to Passion fruit pattern with a label on it. Others at d0f741ec: 'meat' gives Crab meat (the two are Crab meat and Coconut meat); 'toast' gives French toast (French toast, Avocado toast); 'chocolate' gives Dark chocolate, 70% (the other is Hot chocolate); 'cocktail' gives Fruit cocktail, in juice; 'pepper' gives Bell pepper, red; 'bar' gives Protein bar; 'cup' gives Pudding cup, chocolate; 'stick' gives Fish sticks; 'white' gives Egg white. 'whit', an English word, reaches Egg whites, grilled through the plural rule (line 41). Every one carries the one-of-several note, so none is a hidden mapping; a member who taps Save reviewed without reading the note logs the wrong food. Full list: /private/tmp/fw-final-lane-4/prd3-labelled-kinds.txt.",
+      "suggested_fix": "Show the uncertainty where the eye lands: a badge such as 'One of several' beside 'Assumed portion' when kind is set (the result needs a flag for it), or put the typed word in the candidate title ('rice: White rice, cooked'). Count distinct base names at line 66, not entries, so pepper and thigh follow the fruit rule. Optionally make the plural rule one-directional so 'whit' is not 'whites'."
+    },
+    {
+      "severity": "low",
+      "id": "PRD-01.05",
+      "file": "tests/unit/prd-01-photo-estimate-unknowns.test.ts",
+      "line": 115,
+      "summary": "New with 4d9d335d. The test 'lets only a lone word name a kind' does not enforce that only a lone word can.",
+      "failure_scenario": "Mutation K8 at d0f741ec removes 'if (terms.length !== 1) return null;' (photo-estimate.ts:64): all 66 tests of the three photo files pass. With that edit a phrase of several words would get a labelled kind guess, for example 'grilled steak': the database has Ribeye steak, grilled and Sirloin steak, grilled.",
+      "suggested_fix": "Add a case whose words all sit in two foods of one head word but name neither whole, and expect no candidate."
+    },
+    {
+      "severity": "low",
+      "id": "REL-03.05",
+      "file": "tests/unit/rel-03-launch-preflight-live-areas.test.ts",
+      "line": 44,
+      "summary": "The workflow rule's database half has no test. The rows of 'does not count a workflow attestation without a passing probe' vary provider_ok alone or both flags, never database_ok false with provider_ok true.",
+      "failure_scenario": "Mutation U15a at 687b1b78 removes row?.database_ok === true from release-observations.ts:40: all 94 tests of the 11 REL files pass. The code is correct today (reviewer probe: database false, provider true, later workflow_at gives workflow unknown), and attestWorkflow refuses such a row, so it needs an out-of-band write and a later edit to matter.",
+      "suggested_fix": "Add { database_ok: false } and { database_ok: null } to the it.each rows."
+    },
+    {
+      "severity": "low",
+      "id": "REL-03.05",
+      "file": "src/lib/release-observations.ts",
+      "line": 46,
+      "summary": "Narrowed from the first pass. The page header is fixed, but the evidence block of the public GET (src/app/api/launch-preflight/route.ts:46) and provider-health (src/app/api/coach/provider-health/route.ts:12) still return the raw stored time that the evidence logic rejects, with an expiry computed from it.",
+      "failure_scenario": "Reviewer probe at 687b1b78: checked_at 13:00 with now 12:00 gives evidence.checkedAt 13:00 and expiresAt 15:00 while every state is unknown and liveAreas times are null; checked_at 'yesterday-ish' gives evidence.checkedAt 'yesterday-ish'. A script that reads evidence.checkedAt sees a check time no area vouches for. States stay unknown, so it fails closed.",
+      "suggested_fix": "Return null for checkedAt and expiresAt in releaseEvidence when the time is in the future or unparseable, and expose checkTimeInvalid there."
+    },
+    {
+      "severity": "low",
+      "id": "SEC-06.02",
+      "file": "src/components/log/photo-estimate-review.tsx",
+      "line": 84,
+      "summary": "The rule that a thrown fetch keeps the request key, so a request that may have reached the server cannot be paid twice, has no test.",
+      "failure_scenario": "Mutation N9 at 687b1b78 clears the key in the catch block: all 74 tests of the 8 SEC and photo files pass. With that edit a dropped connection after the server ran the estimate would send a new key on the next tap and buy the same photo again. Each call would still be reserved and rate-counted, so it costs the member budget, not integrity.",
+      "suggested_fix": "Add a case to tests/unit/sec-06-02-photo-request-key.test.tsx: fetch rejects, then resolves; expect the same key on both calls."
+    }
+  ],
+  "earlier_findings": [
+    {
+      "was": "high PRD-01.05 src/lib/food/photo-estimate.ts:58 at 687b1b78: ordinary kind words gave no draft and three pre-existing tests had their inputs changed",
+      "status": "removed",
+      "proof": "4d9d335d. The 88e3dc81 version of tests/unit/photo-estimate.test.ts run against d0f741ec: 3 of 3 pass (2 of 3 failed at 687b1b78). The original inputs are back: tests/unit/photo-estimate.test.ts:32 'chicken, rice, broccoli', :41 'chicken', tests/smoke.spec.ts:123 'chicken, rice'; the placeholder reads 'chicken, rice, broccoli' again. Probe at d0f741ec: 'chicken, rice' gives Rotisserie chicken, mixed and White rice, cooked, both labelled one of several; 'chicken breast and rice' now keeps the chicken; 'eggs and toast', 'steak and potatoes', 'salmon and rice', beef, turkey, beans, cheese, bread each give a draft. Mutations K1 to K7 and K9 to K12 fail tests, so the threshold and the label are tested; K8 survives and is a low finding. The smoke test itself was not run."
+    },
+    {
+      "was": "medium SEC-06.02 paid-usage.ts:31, only 401 and 402 release",
+      "status": "kept",
+      "proof": "File identical to 687b1b78."
+    },
+    {
+      "was": "low PRD-01.05 first variant of 32 base names",
+      "status": "kept, text updated",
+      "proof": "Sweep at d0f741ec: still 32 by count, still unlabelled."
+    },
+    {
+      "was": "low PRD-01.05 word order, 'milk chocolate'",
+      "status": "kept",
+      "proof": "Probe at d0f741ec: still Chocolate milk, 2%."
+    },
+    {
+      "was": "low REL-03.05 workflow rule database half untested",
+      "status": "kept",
+      "proof": "Source and tests identical to 687b1b78."
+    },
+    {
+      "was": "low REL-03.05 raw rejected time in the JSON evidence block",
+      "status": "kept",
+      "proof": "Source identical to 687b1b78."
+    },
+    {
+      "was": "low SEC-06.02 thrown-fetch key rule untested",
+      "status": "kept",
+      "proof": "Only the placeholder line of photo-estimate-review.tsx changed; tests identical to 687b1b78."
+    },
+    {
+      "was": "Findings of the first pass at 11140d5f",
+      "status": "settled in the second pass",
+      "proof": "Seven removed with mutation proof at 687b1b78, one kept (the medium above), two narrowed to the two REL lows above. Second-pass logs: /private/tmp/fw-final-lane-4/unit-mutations-v2.log."
+    }
+  ],
+  "security_answers": {
+    "account_isolation": "Unchanged since the first pass and re-read at 687b1b78. p_user is always the session or operator id, never request input. Coach turn: userId from readAppIdentity (src/app/api/coach/turn/route.ts:361-383); the preview sample id never reaches the provider (399-402, 812-815). Photo: user.id from readApiIdentity (src/app/api/food/photo-estimate/route.ts:85-94), which takes the user from supabase.auth.getUser only (src/lib/api-identity.ts:45-57). Preflight: LAUNCH_PREFLIGHT_BILLING_USER_ID after the secret or bearer check (src/app/api/launch-preflight/route.ts:16-32, 50, 67). The attempt id is sha256 of owner, operation, key and sequence (src/lib/coach/action-id.ts:3-8, paid-usage.ts:48-52), so a member's key cannot name another member's hold. SQL: settle, release and mark filter id AND user_id (supabase/migrations/20261203110000_coach_release_keeps_the_hold.sql:68, 98, 105-106, 52-53). Database run at 11140d5f on SQL that is byte-identical at 687b1b78: release with another member's id returns false, settle raises no_data_found, owner spend and count unchanged. Mutation U4 at 687b1b78 (release with an id from the error) fails 1 test.",
+    "fail_closed": "Reserve error, thrown reserve, any answer other than 'reserved', bad cap and empty user throw MeteringError before the provider call (paid-usage.ts:63-79). 23505 is 'duplicate' with no dispatch (line 76; mutation U6 fails 14 tests at 687b1b78). A failed or throwing release keeps the hold, logs one line and the caller still sees the provider error (lines 87-99; mutation U5 fails 2). Invalid usage counts or a failed settle throw, hold kept (lines 101-110; mutation U7 fails 2). Identity lookup failure answers 503, not signed-out (photo route.ts:86).",
+    "server_side_confirmation": "Not touched by this group's diff.",
+    "metering": {
+      "paid_call_without_reservation": "No. The only provider calls in src are messages.stream at turn/route.ts:851, messages.create at photo-estimate.ts:165 and live-launch-preflight.ts:57, each inside the meteredProviderCall closure, which runs only after coach_reserve_usage returned 'reserved' (paid-usage.ts:71-85). Probe at 687b1b78: across usable, outage, 401, no-key and malformed-key runs every fetch carries an id that was reserved once, immediately before it.",
+      "release_after_possible_cost": "Only error instanceof Anthropic.APIError with HTTP status 401 or 402 releases (paid-usage.ts:33). SDK 0.104.1 facts re-probed at 687b1b78 through createCoachProviderClient with a stubbed fetch: a 401 or 402 with x-should-retry true is one fetch on create and on stream; a retryable 500 followed by a 401 never reaches the 401; an error event inside a 200 stream is APIError(undefined, body), hold kept whatever the body says; a truncated 200 stream keeps the hold.",
+      "scenarios_from_fixture_run": {
+        "note": "Run at 11140d5f on a disposable PostgreSQL 17.12; both migrations and the fixtures are byte-identical at 687b1b78.",
+        "reserve_only": "spend 10, per-minute count 1",
+        "release_once": "release t; spend 0, count 1, hold row kept",
+        "release_twice": "second release f; spend 0, count 1",
+        "settle_after_release": "settle 1; spend 1, count 1, released_at kept, usage row 1",
+        "settle_then_release": "release f; spend 1, count 1",
+        "null_settle_then_release": "settle NULL, release f, plan disabled, unpriced_at set, released_at null; spend 10, count 1",
+        "release_then_null_settle": "release t, settle NULL; spend 10, count 1",
+        "release_other_members_hold": "release f, settle no_data_found, mark no effect; owner spend 10 count 1; other member spend 0 count 0",
+        "release_hold_older_than_five_minutes": "at 5 min 2 s release f, spend 10; at 4 min 55 s release t, spend 0",
+        "reserve_same_id_after_release": "SQLSTATE 23505; spend 0, count 1",
+        "release_racing_settle_60_rounds": "release won then settle recorded the cost: 5; settle won and release refused: 55; illegal: 0; total spend 60 for 60 holds"
+      },
+      "spend_drop_without_refund": "No. Only coach_release_usage sets released_at and only for a hold with no usage row, no unpriced mark, not already released and younger than five minutes (supabase/migrations/20261203110000_coach_release_keeps_the_hold.sql:105-108). A usage row or unpriced_at outweighs released_at in the spend sum (:177-178). service_role cannot UPDATE or DELETE holds or usage. 12 of 13 SQL mutations fail a fixture; the survivor (release takes no locks) leaves a legal end state.",
+      "per_member_rate_limit": "No sequence found that buys more than member_requests_per_minute dispatches in a minute, with or without a new client key. The count is per user over every hold of the last minute, released or not (supabase/migrations/20261203110000_coach_release_keeps_the_hold.sql:193-195), and reservations of one member serialize on the membership row (:162). At limit 3: twelve mixed cycles give 3 reserved and 9 rate; 40 concurrent reserves give 3 and 37; 40 concurrent reserve-and-release cycles give 3 and 37. The committed fixture at limit 1 gives 1 reserved and 199 rate and passes at 687b1b78.",
+      "changed_paths_at_687b1b78": "Client key cleared after an unusable answer: a later tap is a new attempt with new hold ids, each reserved and rate-counted; no dispatch without a reservation. Log line: attempt id, operation, status only. Photo duplicate text: wording only, status and reason unchanged."
+    },
+    "sql": "Unchanged since 11140d5f. coach_release_usage, coach_mark_unpriced_usage, coach_purge_detached_usage and coach_unlink_detached_hold are SECURITY DEFINER with search_path ''; coach_reserve_usage and coach_settle_usage are SECURITY INVOKER with search_path ''. Execute on the five RPC functions: postgres and service_role only; none for anon, authenticated or public. RLS on for coach_usage_reservations with 0 policies. No dynamic SQL in the five functions."
+  },
+  "not_checked": [
+    "Anything at 5c7a3cbc, where C stood when this file was written. The coach fixtures were not re-run on the migration chain as edited there (090200, 100000, 100100 changed, 110000 comment only, coach-detached-spend-purge.sql gained 16 lines). Last coach fixture run: 687b1b78, 6 passed.",
+    "tests/smoke.spec.ts:123 with its restored input and the other Playwright suites: not run in any pass. The unit result says 'chicken, rice' yields two candidates; the browser flow was not seen.",
+    "The vision path with a real model reply: stubbed fetch only.",
+    "Whether the Vercel AI Gateway can answer HTTP 401 or 402 after billable upstream work. No paid call or provider key was allowed.",
+    "The whole unit suite, tsc and the coach fixtures at d0f741ec: last run at 687b1b78 (1685 passed, tsc 0, 6 fixtures passed). At d0f741ec only the three photo test files were run (66 passed), as the coordinator limited this pass.",
+    "REL-03.03, REL-03.05 and SEC-06.02 mutations at d0f741ec: run at 687b1b78 on files git reports identical.",
+    "The launch preflight page in a browser, npm run lint and npm run build for the whole tree, and production apply of the two migrations."
+  ],
+  "commands": [
+    {
+      "command": "git -C C rev-parse HEAD; git -C W checkout --detach d0f741ec",
+      "result": "d0f741ec724295b3f58a85a1512f88c38daa2059 at the start. W status empty. At the end C was at 5c7a3cbc: git diff d0f741ec..5c7a3cbc on the group paths shows a comment-only change in 20261203110000 and no photo, REL or SEC source or test change."
+    },
+    {
+      "command": "git diff 687b1b78..d0f741ec on the group's paths",
+      "result": "Changed: src/lib/food/photo-estimate.ts, one placeholder line in photo-estimate-review.tsx, tests/unit/photo-estimate.test.ts, tests/unit/prd-01-photo-estimate-unknowns.test.ts, tests/smoke.spec.ts. git diff --quiet reports SEC and REL source, their tests, src/app/api, supabase/migrations and the coach fixtures identical. No test.skip, .only or todo added."
+    },
+    {
+      "command": "git show 88e3dc81:tests/unit/photo-estimate.test.ts run as a scratch test against W at d0f741ec (--testTimeout=60000)",
+      "result": "3 of 3 pass. At 687b1b78 the same file failed 2 of 3."
+    },
+    {
+      "command": "npx vitest run --config /private/tmp/fw-final-lane-4/vitest.scratch3.config.ts scratch3/kinds --testTimeout=60000 (description and vision probes, stubbed fetch, no network, W at d0f741ec)",
+      "result": "2 passed. Results under items PRD-01.05 and earlier_findings."
+    },
+    {
+      "command": "npx vitest run --config /private/tmp/fw-final-lane-4/vitest.scratch3.config.ts scratch3/sweep (dictionary sweep reading C at d0f741ec)",
+      "result": "234,289 words: 204 resolve, 0 not a word or plural of a food name, 51 labelled kind guesses, 0 labelled with fewer than two foods of that head word or without the typed word, 32 unlabelled first of several sharing the base name, 1 other (mahi). Lists: /private/tmp/fw-final-lane-4/prd3-labelled-kinds.txt. Log: /private/tmp/fw-final-lane-4/prd3-sweep.log."
+    },
+    {
+      "command": "python3 /private/tmp/fw-final-lane-4/unit-mutations-v3.py (18 mutations of photo-estimate.ts at d0f741ec, vitest --testTimeout=60000 on the three photo test files, git checkout after each)",
+      "result": "Baseline 3 files, 66 passed. 17 of 18 caught: K1 3 fail, K2 2, K3 9, K4 5, K5 9, K6 9, K7 1, K9 4, K10 5, K11 9, K12 5, U18 26, U22 2, P1 8, P3 4, U19 18, U20 6. Survivor: K8 (kind guess for several words). git status empty after every restore. Log: /private/tmp/fw-final-lane-4/unit-mutations-v3.log."
+    },
+    {
+      "command": "Second pass at 687b1b78, carried over for REL-03.03, REL-03.05 and SEC-06.02: python3 /private/tmp/fw-final-lane-4/unit-mutations-v2.py; npx vitest run; npx tsc --noEmit; run-db-gate.sh W 54440 with the six coach fixtures; scratch2 probes",
+      "result": "46 of 50 mutations caught, survivors N9, U15a, P4, P5. Unit suite 156 files, 1685 passed. tsc exit 0. 6 fixtures passed. Photo key, log line, SDK status and live area probes as described under items. Logs: /private/tmp/fw-final-lane-4/unit-mutations-v2.log, /private/tmp/fw-final-lane-4/full-suite-687b1b78.log."
+    },
+    {
+      "command": "First pass at 11140d5f, carried over for SQL: python3 /private/tmp/fw-final-lane-4/sql-mutations.py; run-db-gate.sh W 54440 /private/tmp/fw-final-lane-4/probe-scenarios.sh",
+      "result": "12 of 13 SQL mutations fail a fixture; scenarios S1 to S12 as listed under security_answers.metering. Logs: /private/tmp/fw-final-lane-4/sql-mutations.log, /private/tmp/fw-final-lane-4/scenarios.out."
+    },
+    {
+      "command": "git -C W status --short; git -C C status --short (end of pass)",
+      "result": "W empty at d0f741ec. C at 5c7a3cbc shows only untracked docs/trello-acceptance paths."
+    }
+  ]
+}

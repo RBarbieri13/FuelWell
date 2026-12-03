@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadGroceryList, replaceGroceryList } from "@/lib/grocery-repository";
 import type { RichGroceryItem } from "@/lib/use-grocery-list";
@@ -78,66 +78,28 @@ describe("grocery repository", () => {
     ]));
   });
 
-  it("uses stable idempotency keys and returns authoritative server items", async () => {
+  it("submits one atomic write with an expected version and returns authoritative rows", async () => {
     const calls: Call[] = [];
-    const supabase = makeSupabase({
-      "grocery_lists.select": [{ data: null, error: null }],
-      "grocery_lists.upsert": [{ data: { id: "list-a" }, error: null }],
-      "grocery_items.select": [
-        { data: [], error: null },
-        { data: [itemRow], error: null },
-      ],
-      "grocery_items.upsert": [{ data: null, error: null }],
-    }, calls);
-
-    await expect(replaceGroceryList(supabase, "user-a", "2026-07-12", [item])).resolves.toEqual([
-      expect.objectContaining({ name: "Bananas", quantity: "5" }),
-    ]);
-    const listUpsert = calls.find((call) => call.table === "grocery_lists" && call.method === "upsert");
-    expect(listUpsert?.args).toEqual([
-      expect.objectContaining({
-        user_id: "user-a",
-        idempotency_key: "grocery-list:2026-07-12",
-      }),
-      { onConflict: "user_id,list_date,name" },
-    ]);
-    const itemUpsert = calls.find((call) => call.table === "grocery_items" && call.method === "upsert");
-    expect(itemUpsert?.args).toEqual([
-      [expect.objectContaining({
-        id: item.id,
-        user_id: "user-a",
-        grocery_list_id: "list-a",
-        idempotency_key: item.id,
-        name: "Bananas",
-        quantity: 5,
-      })],
-      { onConflict: "id" },
-    ]);
+    const db = makeSupabase({ "grocery_lists.select": [{ data: {id:"list-a"}, error:null }], "grocery_items.select": [{ data:[itemRow], error:null }] }, calls);
+    const rpc = vi.fn().mockResolvedValue({ data: "next-version", error: null });
+    Object.assign(db, { rpc });
+    const write = { expected: "old-version", key: crypto.randomUUID() };
+    const result = await replaceGroceryList(db, "user-a", "2026-07-12", [item], write);
+    expect(result).toHaveLength(1);
+    expect(rpc).toHaveBeenCalledWith("apply_log_change", expect.objectContaining({
+      p_kind: "replace_grocery", p_owner: "user-a", p_day: "2026-07-12", p_request: write.key, p_revision: write.expected, p_value: [expect.objectContaining({ id: item.id, quantity: 5, category: "Produce", notes: expect.stringContaining("potassium") })],
+    }));
+    expect(write).toHaveProperty("committed", "next-version");
+    expect(calls.every((call) => !["upsert","update","delete"].includes(call.method))).toBe(true);
   });
 
-  it("restores the prior list after a failed authenticated replacement", async () => {
+  it("reports stale writes without issuing a compensating write", async () => {
     const calls: Call[] = [];
-    const priorRow = { ...itemRow, name: "Apples", quantity_text: "2", quantity: 2 };
-    const supabase = makeSupabase({
-      "grocery_lists.select": [{ data: { id: "list-a" }, error: null }],
-      "grocery_items.select": [{ data: [priorRow], error: null }],
-      "grocery_items.upsert": [
-        { data: null, error: { message: "write failed" } },
-        { data: null, error: null },
-      ],
-    }, calls);
-
-    await expect(replaceGroceryList(supabase, "user-a", "2026-07-12", [item]))
-      .rejects.toThrow("write failed");
-    const upserts = calls.filter((call) => call.table === "grocery_items" && call.method === "upsert");
-    expect(upserts).toHaveLength(2);
-    expect(upserts[1].args[0]).toEqual([
-      expect.objectContaining({ name: "Apples", user_id: "user-a", grocery_list_id: "list-a" }),
-    ]);
-    const itemUserFilters = calls.filter(
-      (call) => call.table === "grocery_items" && call.method === "eq" && call.args[0] === "user_id",
-    );
-    expect(itemUserFilters.every((call) => call.args[1] === "user-a")).toBe(true);
+    const db = makeSupabase({}, calls);
+    Object.assign(db, { rpc: vi.fn().mockResolvedValue({ data: null, error: { code: "40001" } }) });
+    const write = { expected: "old-version", key: crypto.randomUUID() };
+    await expect(replaceGroceryList(db, "user-a", "2026-07-12", [item], write)).rejects.toThrow("Refresh");
+    expect(calls).toEqual([]);
   });
 
   it("rejects malformed dates before issuing a query", async () => {

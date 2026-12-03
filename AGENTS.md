@@ -1,17 +1,16 @@
 <!-- BEGIN:nextjs-agent-rules -->
-# This is NOT the Next.js you know
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
 <!-- END:nextjs-agent-rules -->
 
 # App versioning
 
-- **v1.3** is the current shipped release (food logging core, recipes, workouts,
-  progress, coach logging, auth/onboarding, settings; Health Score de-emphasized).
-- **v1.4** is the next release — all changes shipped from here onward belong to 1.4.
-- The version has **one source of truth: the `version` field in `package.json`**.
-  The in-app Settings → About → Version reads it directly. To cut 1.4, bump
-  `package.json` to `1.4.0` (no other file needs editing for the displayed version).
+The app displays the version in `package.json`, currently `2.0.0`. Verify a distributed iOS build using its build number, source SHA and immutable deployment. The release evidence and architecture are indexed in [README.md](README.md).
 
 # Pilot UI polish workflow
 

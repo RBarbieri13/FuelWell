@@ -1,34 +1,23 @@
 import type { Metadata } from "next";
 import { Founders100Content } from "./founders-100-content";
 import { getSupabaseMarketingClient } from "@/lib/supabase-marketing";
+import { FOUNDERS_META_DESCRIPTION } from "@/lib/campaign-copy";
 
 export const metadata: Metadata = {
   title: "Founders 100",
-  description:
-    "Become one of the first 100 members shaping FuelWell. Lifetime pricing, early access, and direct feedback with the founders.",
+  description: FOUNDERS_META_DESCRIPTION,
 };
 
 export const dynamic = "force-dynamic";
 
-async function getSpotsClaimed(): Promise<number> {
-  let supabase: ReturnType<typeof getSupabaseMarketingClient>;
+async function getSpotsClaimed(): Promise<number | null> {
   try {
-    supabase = getSupabaseMarketingClient();
+    const { data, error } = await getSupabaseMarketingClient().rpc("founders_claimed_count");
+    if (!error && Number.isSafeInteger(data) && data >= 0) return data;
   } catch {
-    console.warn("Supabase marketing env vars missing — falling back to 0 spots claimed.");
-    return 0;
+    // The public page remains available when the database is unconfigured.
   }
-
-  const { count, error } = await supabase
-    .from("founders_100")
-    .select("*", { count: "exact", head: true });
-
-  if (error) {
-    console.error("Failed to fetch founders_100 count:", error);
-    return 0;
-  }
-
-  return count ?? 0;
+  return null;
 }
 
 export default async function Founders100Page() {

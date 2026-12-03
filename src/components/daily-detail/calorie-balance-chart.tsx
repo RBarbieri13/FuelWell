@@ -15,32 +15,23 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils/cn";
 import { sumMeals, type MacroTargets, type MealRecord } from "@/lib/fuelwell-data";
+import {
+  buildChartDays,
+  macroSegmentsForTotals,
+  type BalanceDay,
+  type Segment,
+  type SegmentTone,
+} from "./sample-history";
+import type { ActivityLogState } from "./activity-source";
 
-type SegmentTone = "protein" | "carbs" | "fat" | "bmr" | "steps" | "training" | "mobility";
 type BarKind = "intake" | "output";
 type RangeOption = 1 | 3 | 7 | 14 | 30;
-
-type Segment = {
-  label: string;
-  calories: number;
-  tone: SegmentTone;
-  detail: string;
-};
 
 export type ActivityOutputSignal = {
   label: string;
   calories: number;
   tone: Extract<SegmentTone, "steps" | "training" | "mobility">;
   detail: string;
-};
-
-type BalanceDay = {
-  id: string;
-  label: string;
-  dateLabel: string;
-  intake: Segment[];
-  output: Segment[];
-  note: string;
 };
 
 type SelectedBar = {
@@ -110,89 +101,6 @@ function segmentHeights(segments: Segment[], total: number) {
   return floored.map((value) => (value / sum) * 100);
 }
 
-function macroSegmentsForTotals({
-  protein,
-  carbs,
-  fat,
-}: {
-  protein: number;
-  carbs: number;
-  fat: number;
-}): Segment[] {
-  return [
-    {
-      label: "Protein",
-      calories: Math.round(protein * 4),
-      tone: "protein",
-      detail: `${protein}g protein`,
-    },
-    {
-      label: "Carbs",
-      calories: Math.round(carbs * 4),
-      tone: "carbs",
-      detail: `${carbs}g carbs`,
-    },
-    {
-      label: "Fat",
-      calories: Math.round(fat * 9),
-      tone: "fat",
-      detail: `${fat}g fat`,
-    },
-  ];
-}
-
-function buildSampleHistory(today: BalanceDay): BalanceDay[] {
-  const weekday = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-  const generated = Array.from({ length: 29 }, (_, index) => {
-    const dayNumber = index + 1;
-    const protein = 112 + ((index * 7) % 42);
-    const carbs = 158 + ((index * 19) % 92);
-    const fat = 42 + ((index * 5) % 31);
-    const training = index % 3 === 0 ? 360 : index % 4 === 0 ? 260 : 0;
-    const mobility = index % 5 === 0 ? 65 : 30;
-    const steps = 225 + ((index * 23) % 155);
-
-    return {
-      id: `history-${dayNumber}`,
-      label: weekday[index % weekday.length],
-      dateLabel: `Day ${dayNumber}`,
-      intake: macroSegmentsForTotals({ protein, carbs, fat }),
-      output: [
-        {
-          label: "Base burn",
-          calories: 1710,
-          tone: "bmr" as const,
-          detail: "Resting metabolic estimate",
-        },
-        {
-          label: "Steps",
-          calories: steps,
-          tone: "steps" as const,
-          detail: `${Math.round(steps * 28)} estimated steps`,
-        },
-        {
-          label: "Training",
-          calories: training,
-          tone: "training" as const,
-          detail: training ? "Structured workout" : "No workout logged",
-        },
-        {
-          label: "Mobility",
-          calories: mobility,
-          tone: "mobility" as const,
-          detail: "Mobility and light movement",
-        },
-      ].filter((segment) => segment.calories > 0),
-      note:
-        training > 0
-          ? "Training day with higher output."
-          : "Lower-output day; nutrition flexibility matters more.",
-    };
-  });
-
-  return [...generated, today];
-}
-
 /**
  * Scale macro-derived segment calories so the intake bar total equals the
  * item-level calorie total shown in the overview tiles — both surfaces then
@@ -217,13 +125,16 @@ function scaleSegmentsToTotal(segments: Segment[], targetTotal: number): Segment
 function buildToday(
   meals: MealRecord[],
   targets: MacroTargets,
-  activityOutputSignals: ActivityOutputSignal[] = []
+  activityOutputSignals: ActivityOutputSignal[] = [],
+  includeSamples = true
 ): BalanceDay {
   const totals = sumMeals(meals);
   const hasMeals = meals.length > 0;
-  const protein = hasMeals ? totals.protein : Math.round(targets.protein * 0.78);
-  const carbs = hasMeals ? totals.carbs : Math.round(targets.carbs * 0.72);
-  const fat = hasMeals ? totals.fat : Math.round(targets.fat * 0.68);
+  const signalCount = includeSamples && activityOutputSignals.length === 0 ? 3 : activityOutputSignals.length;
+  const estimateIntake = !hasMeals && includeSamples;
+  const protein = estimateIntake ? Math.round(targets.protein * 0.78) : totals.protein;
+  const carbs = estimateIntake ? Math.round(targets.carbs * 0.72) : totals.carbs;
+  const fat = estimateIntake ? Math.round(targets.fat * 0.68) : totals.fat;
   const macroSegments = macroSegmentsForTotals({ protein, carbs, fat });
 
   return {
@@ -238,7 +149,7 @@ function buildToday(
         tone: "bmr" as const,
         detail: "Resting metabolic estimate",
       },
-      ...(activityOutputSignals.length > 0
+      ...(activityOutputSignals.length > 0 || !includeSamples
         ? activityOutputSignals
         : [
             {
@@ -262,8 +173,10 @@ function buildToday(
           ]),
     ],
     note: hasMeals
-      ? `${meals.length} meal${meals.length === 1 ? "" : "s"} logged and 3 activity signals counted.`
-      : "Uses starting-plan estimates until meals are logged.",
+      ? `${meals.length} meal${meals.length === 1 ? "" : "s"} logged and ${signalCount} activity signal${signalCount === 1 ? "" : "s"} counted.`
+      : includeSamples
+        ? "Uses starting-plan estimates until meals are logged."
+        : "Meals are not logged yet.",
   };
 }
 
@@ -271,10 +184,14 @@ export function CalorieBalanceChart({
   meals,
   targets,
   activityOutputSignals = [],
+  includeSamples = true,
+  activityLogState = "ready",
 }: {
   meals: MealRecord[];
   targets: MacroTargets;
   activityOutputSignals?: ActivityOutputSignal[];
+  includeSamples?: boolean;
+  activityLogState?: ActivityLogState;
 }) {
   const [range, setRange] = useState<RangeOption>(7);
   const [showBmr, setShowBmr] = useState(true);
@@ -286,8 +203,8 @@ export function CalorieBalanceChart({
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const days = useMemo(
-    () => buildSampleHistory(buildToday(meals, targets, activityOutputSignals)),
-    [activityOutputSignals, meals, targets]
+    () => buildChartDays(buildToday(meals, targets, activityOutputSignals, includeSamples), includeSamples),
+    [activityOutputSignals, includeSamples, meals, targets]
   );
   const hasRealData = meals.length > 0 || activityOutputSignals.length > 0;
   const start = Math.max(0, days.length - range);
@@ -320,6 +237,38 @@ export function CalorieBalanceChart({
   const windowLabel = range === 1 ? "Today only" : `Latest ${range}`;
 
   const clearPreview = useCallback(() => setPreviewBar(null), []);
+
+  // An output bar drawn before the activity log loads would show base burn
+  // with no movement, which states a zero-activity day nobody has counted.
+  if (activityLogState !== "ready") {
+    const loading = activityLogState === "loading";
+    return (
+      <Card className="px-5 py-5 md:px-6 md:py-6">
+        <p className="inline-flex items-center gap-2 text-[0.6875rem] font-black uppercase tracking-[0.14em] text-primary-700">
+          <BarChart3 className="h-4 w-4" strokeWidth={2} />
+          Energy ledger
+        </p>
+        <h2 className="mt-1.5 font-heading text-xl font-black text-ink md:text-3xl">
+          Intake and output by day
+        </h2>
+        <div
+          role="status"
+          className="mt-4 rounded-[1.35rem] border border-dashed border-primary-200 bg-primary-50/50"
+        >
+          <EmptyState
+            size="inline"
+            icon={BarChart3}
+            title={loading ? "Loading your energy ledger..." : "Energy ledger unavailable"}
+            description={
+              loading
+                ? "FuelWell is checking your saved workouts before charting calories burned."
+                : "Calories burned are unknown until your saved workouts load. Try again from the Fitness log."
+            }
+          />
+        </div>
+      </Card>
+    );
+  }
 
   // Controls make no sense with nothing charted: without a single logged
   // meal or activity signal the card explains itself and points at Log.

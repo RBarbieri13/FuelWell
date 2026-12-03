@@ -1,0 +1,155 @@
+[
+  {
+    "id": "PRD-02.01",
+    "status": "fixed",
+    "commit": "d897fa6abac2061a3dfd908b209cb20d332c4133",
+    "files": [
+      "src/components/daily-detail/activity-source.ts",
+      "src/components/daily-detail/sample-history.ts",
+      "src/components/daily-detail/calorie-balance-chart.tsx",
+      "src/components/daily-detail/detail-surfaces.tsx",
+      "tests/unit/prd-02-activity-source.test.ts",
+      "tests/unit/dev-01-sample-history.test.ts"
+    ],
+    "test": "tests/unit/prd-02-activity-source.test.ts (resolveActivitySource, Fitness detail surface, Energy ledger chart)",
+    "proof": "Before: with resolveActivitySource forced to includeSamples true for signed-in, npx vitest run tests/unit/prd-02-activity-source.test.ts gave 6 failed of 8 (empty-account and own-activity renders contained Morning walk); with the chart ignoring includeSamples the signed-in chart test failed (1 of 10). After: 10 of 10 passed; npm run test:preview 38 passed, test:mock 5 passed, test:mobile:bounded 38 passed.",
+    "note": "Signed-in Fitness and Daily review list only the account's persisted workouts (shown once the log has loaded for that same account) and show an empty state; the energy ledger draws today only and no invented output rows or estimated intake for signed-in accounts; the preview user keeps all samples. Not verified in a signed-in browser (no accounts); covered by render tests with mocked identity hooks."
+  },
+  {
+    "id": "PRD-02.02",
+    "status": "fixed",
+    "commit": "d897fa6abac2061a3dfd908b209cb20d332c4133",
+    "files": [
+      "src/components/daily-detail/activity-source.ts",
+      "src/components/daily-detail/sample-history.ts",
+      "src/components/daily-detail/calorie-balance-chart.tsx",
+      "src/components/daily-detail/detail-surfaces.tsx",
+      "tests/unit/prd-02-activity-source.test.ts",
+      "tests/unit/dev-01-sample-history.test.ts"
+    ],
+    "test": "tests/unit/prd-02-activity-source.test.ts (resolveActivitySource, Fitness detail surface, Energy ledger chart)",
+    "proof": "Before: with resolveActivitySource forced to includeSamples true for signed-in, npx vitest run tests/unit/prd-02-activity-source.test.ts gave 6 failed of 8 (empty-account and own-activity renders contained Morning walk); with the chart ignoring includeSamples the signed-in chart test failed (1 of 10). After: 10 of 10 passed; npm run test:preview 38 passed, test:mock 5 passed, test:mobile:bounded 38 passed.",
+    "note": "Signed-in Fitness and Daily review list only the account's persisted workouts (shown once the log has loaded for that same account) and show an empty state; the energy ledger draws today only and no invented output rows or estimated intake for signed-in accounts; the preview user keeps all samples. Not verified in a signed-in browser (no accounts); covered by render tests with mocked identity hooks."
+  },
+  {
+    "id": "PRD-02.04",
+    "status": "fixed",
+    "commit": "d897fa6abac2061a3dfd908b209cb20d332c4133",
+    "files": [
+      "src/components/daily-detail/activity-source.ts",
+      "src/components/daily-detail/sample-history.ts",
+      "src/components/daily-detail/calorie-balance-chart.tsx",
+      "src/components/daily-detail/detail-surfaces.tsx",
+      "tests/unit/prd-02-activity-source.test.ts",
+      "tests/unit/dev-01-sample-history.test.ts"
+    ],
+    "test": "tests/unit/prd-02-activity-source.test.ts (resolveActivitySource, Fitness detail surface, Energy ledger chart)",
+    "proof": "Before: with resolveActivitySource forced to includeSamples true for signed-in, npx vitest run tests/unit/prd-02-activity-source.test.ts gave 6 failed of 8 (empty-account and own-activity renders contained Morning walk); with the chart ignoring includeSamples the signed-in chart test failed (1 of 10). After: 10 of 10 passed; npm run test:preview 38 passed, test:mock 5 passed, test:mobile:bounded 38 passed.",
+    "note": "Signed-in Fitness and Daily review list only the account's persisted workouts (shown once the log has loaded for that same account) and show an empty state; the energy ledger draws today only and no invented output rows or estimated intake for signed-in accounts; the preview user keeps all samples. Not verified in a signed-in browser (no accounts); covered by render tests with mocked identity hooks."
+  },
+  {
+    "id": "PRD-02.05",
+    "status": "fixed",
+    "commit": "d897fa6abac2061a3dfd908b209cb20d332c4133",
+    "files": [
+      "src/components/daily-detail/activity-source.ts",
+      "src/components/daily-detail/sample-history.ts",
+      "src/components/daily-detail/calorie-balance-chart.tsx",
+      "src/components/daily-detail/detail-surfaces.tsx",
+      "tests/unit/prd-02-activity-source.test.ts",
+      "tests/unit/dev-01-sample-history.test.ts"
+    ],
+    "test": "tests/unit/prd-02-activity-source.test.ts (resolveActivitySource, Fitness detail surface, Energy ledger chart)",
+    "proof": "Before: with resolveActivitySource forced to includeSamples true for signed-in, npx vitest run tests/unit/prd-02-activity-source.test.ts gave 6 failed of 8 (empty-account and own-activity renders contained Morning walk); with the chart ignoring includeSamples the signed-in chart test failed (1 of 10). After: 10 of 10 passed; npm run test:preview 38 passed, test:mock 5 passed, test:mobile:bounded 38 passed.",
+    "note": "Signed-in Fitness and Daily review list only the account's persisted workouts (shown once the log has loaded for that same account) and show an empty state; the energy ledger draws today only and no invented output rows or estimated intake for signed-in accounts; the preview user keeps all samples. Not verified in a signed-in browser (no accounts); covered by render tests with mocked identity hooks."
+  },
+  {
+    "id": "DEV-01.02",
+    "status": "fixed",
+    "commit": "d897fa6abac2061a3dfd908b209cb20d332c4133",
+    "files": [
+      "src/components/daily-detail/sample-history.ts",
+      "src/components/daily-detail/calorie-balance-chart.tsx",
+      "tests/unit/dev-01-sample-history.test.ts"
+    ],
+    "test": "tests/unit/dev-01-sample-history.test.ts",
+    "proof": "buildSampleHistory and macroSegmentsForTotals bodies compared byte-for-byte with the HEAD version (identical); unit test pins 30 days, first-day totals and an inline snapshot of the summed calories (120608); daily-review-ledger.spec.ts passed inside test:preview (38 passed).",
+    "note": "calorie-balance-chart.tsx is now 1013 lines; types Segment, SegmentTone and BalanceDay moved with the generator."
+  },
+  {
+    "id": "TST-02.04",
+    "status": "fixed",
+    "commit": "7cfdc8a7a60f3443caab0e31c60a90ee4c62af8f",
+    "files": [
+      "tests/helpers/workout-results.ts",
+      "tests/smoke.spec.ts"
+    ],
+    "test": "tests/smoke.spec.ts: Workouts: the type filter narrows a body part whose workouts span several types",
+    "proof": "Cardio is the only body part with several types (Cardio 39, Recovery 37, Conditioning 36). Before: matchesType forced true in workouts-view.tsx, rebuilt, the new test failed (Expected < 112, Received 112) while the old Upper+Strength test passed; after revert 2 of 2 passed; test:preview 38 passed.",
+    "note": "Preview suite is now 38 tests."
+  },
+  {
+    "id": "DAT-07.04",
+    "status": "fixed",
+    "commit": "cd40f887064dc1144515d20f4e02da3e07b12825",
+    "files": [
+      "tests/calendar-day-agreement.spec.ts"
+    ],
+    "test": "tests/calendar-day-agreement.spec.ts (3 tests: America/Los_Angeles, Pacific/Auckland, rollover with the tab open)",
+    "proof": "Regression A: todayIsoDate using UTC, rebuilt, 3 of 3 failed. Regression B: removed router.refresh on rollover in calendar-day-sync.tsx, rebuilt, rollover test failed, other 2 passed. Unregressed: 3 passed (with the name temporarily added to the preview list in suites.ts, then restored).",
+    "note": "Spec name: calendar-day-agreement (orchestrator must add it to the preview list in tests/helpers/suites.ts; tests/unit/browser-suite-selection.test.ts fails until then). Preview has no account: /api/day-log answers signedIn false with no date and server pages take the preview branch before reading the cookie, so the spec proves the client store date, the x-fuelwell-time-zone header, the fuelwell-time-zone cookie and the cookie-zone date agree (dashboard, nutrition, daily review), that localStorage keeps a single day key, and that rollover moves the client day and triggers a server-page refresh. NOT shown: server pages and API routes deriving the same date from cookie and header; needs a signed-in account."
+  },
+  {
+    "id": "DES-01.01",
+    "status": "owner-only",
+    "commit": "291d68e9163feede473ddccf77830216d6a7a5c8",
+    "files": [
+      "tests/helpers/theme-tokens.ts",
+      "tests/unit/des-01-theme-token-audit.test.ts",
+      "docs/THEME-OWNERSHIP.md",
+      "src/app/globals.css",
+      "src/app/(marketing)/marketing.css",
+      "src/app/(marketing-preview)/v2/globals-v2.css"
+    ],
+    "test": "tests/unit/des-01-theme-token-audit.test.ts (7 tests)",
+    "proof": "Before: with the 16 unreferenced definitions present the audit test failed 'has no defined token that nothing references'; each removed token had zero grep hits across the repo (outside tools/build-dashboard, which has its own CSS). After: 7 of 7 passed; test:preview 38, test:mock 5, test:mobile:bounded 38 all passed. Synthetic cases prove a contradiction and an orphan are caught (the orphan case also caught a self-match bug in the first scan).",
+    "note": "Parts (a) and (b) done: audit test, 16 definitions removed (7 --v2/--fw-control-radius, 9 palette steps), component-state and token-audit sections in docs/THEME-OWNERSHIP.md. Part (c) is owner-only: component baselines at 320 and 1280 px need generation on the Linux CI renderer; none added here. No contradictory definitions exist (vendor @utility branches are intentionally excluded)."
+  },
+  {
+    "id": "PRD-02.02-loading",
+    "status": "fixed",
+    "commit": "5f5c2f89953d3040906e84c6fb9fbde9b2a8f317",
+    "files": [
+      "src/components/daily-detail/activity-source.ts",
+      "src/components/daily-detail/detail-surfaces.tsx",
+      "tests/unit/prd-02-02-loading.test.ts"
+    ],
+    "test": "tests/unit/prd-02-02-loading.test.ts (resolveActivityLogState: 6 tests; Fitness detail surface for a signed-in account: loading, failed load with Try again, empty after load, own rows after load, preview samples before load)",
+    "proof": "Before: detail-surfaces.tsx at HEAD~2, npx vitest run tests/unit/prd-02-02-loading.test.ts -> 2 failed of 11 (loading and failed-load renders showed 'No activity logged today.'). Mutation: error branch returning loading -> 2 failed. After: 11 of 11 passed; prd-02-activity-source.test.ts 10 of 10 unchanged.",
+    "note": "New pure resolveActivityLogState beside resolveActivitySource: preview always ready; ready once the log loaded for this owner (stays ready through later saves, refreshes and failed saves); first-load error -> unavailable with Try again (initializeWorkoutLog(true), already exported, no hook change); otherwise loading. Summary tiles and the workout manager render only when ready, so zero totals and 'No manual activity logged yet' are not shown as fact. Not browser-verified signed in (preview suites run as preview). Separate defect not fixed: DailyReviewSurface (detail-surfaces.tsx, Fitness log panel) checks mode==='unknown' before status==='error', and a failed first load sets mode 'unknown', so Daily Review shows 'Loading your activity log...' forever after a load error; its alert only shows for a failed save."
+  },
+  {
+    "id": "DAT-07.04-score",
+    "status": "fixed",
+    "commit": "012b772b34b85768e6d25348a8614f9d1cd3494a",
+    "files": [
+      "src/app/app/dashboard/score/page.tsx",
+      "tests/unit/dat-07-04-score-calendar-day.test.ts"
+    ],
+    "test": "tests/unit/dat-07-04-score-calendar-day.test.ts (score page calendar day: Asia/Tokyo and America/Los_Angeles just before and after local midnight)",
+    "proof": "Before (todayIsoDate, process zone pinned to UTC): npx vitest run tests/unit/dat-07-04-score-calendar-day.test.ts -> 2 failed of 4 (Tokyo 15:01Z read 2026-12-03, want 2026-12-04; LA 07:59Z read 2026-12-04, want 2026-12-03). After serverCalendarDay(): 4 of 4 passed; log_date filter and goal-context date equal serverCalendarDay().date.",
+    "note": "Nothing extracted: a page.tsx may only export page fields and no other src file is in the write list, so the test calls the page's default export with next/headers, app-identity and server-goal-context mocked and the real serverCalendarDay. Other server-side 'today' without the cookie (not fixed, outside write list): src/app/api/workout-log/route.ts:52 GET falls back to todayIsoDate() when no ?date (server zone); src/components/progress/sample-history.ts:41 buildSampleHistory dates from server-local Date, reached server-side by src/lib/coach/tools/progress-tools.ts:37; src/lib/coach/tools/progress-tools.ts:221-223 weight cutoff parses snapshot.date as server-local midnight then toISOString().slice(0,10), off by one day on a server east of UTC. All src/app/app/**/page.tsx server pages now use serverCalendarDay. Signed-in server-page run still owner-blocked on accounts."
+  },
+  {
+    "id": "TRK-DAILY-REVIEW-LOADING",
+    "status": "fixed",
+    "commit": "ad37a82773811b87fba2c4267aa7daa4124e859c",
+    "files": [
+      "src/components/daily-detail/detail-surfaces.tsx",
+      "tests/unit/trk-daily-review-load-states.test.ts"
+    ],
+    "test": "tests/unit/trk-daily-review-load-states.test.ts > Daily review fitness log for a signed-in account (4 tests, SSR render of DailyReviewSurface)",
+    "proof": "Before: npx vitest run tests/unit/trk-daily-review-load-states.test.ts on 012b772b = 1 failed, 3 passed (failed first load rendered Loading your activity log..., no error). After: same command = 4 passed; with prd-02-02-loading.test.ts 15/15 passed.",
+    "note": "DailyReviewSurface now uses resolveActivityLogState from 5f5c2f89 with a Try again button calling initializeWorkoutLog(true); activity-source.ts unchanged. Lane gate: lint 0, typecheck 0, build 0, preview 38/38 passed. test:unit 625/626: the one failure is tests/unit/browser-suite-selection.test.ts, pre-existing at clean 012b772b (calendar-day-agreement.spec.ts not in tests/helpers/suites.ts); fixed on main by b712b383, which the lane branch lacks and is outside the write list. Overview tiles still show 0 burn while the log loads; not in scope."
+  }
+]

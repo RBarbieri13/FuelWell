@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FuelWell Trello acceptance status, 3 December 2026</title>
+<style>
+  body { font: 15px/1.45 -apple-system, "Segoe UI", Inter, Arial, sans-serif; color: #1b1f24; margin: 0; background: #f5f6f8; }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 30px 0 8px; }
+  p.sub { margin: 0 0 18px; color: #57606a; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .tile { background: #fff; border: 1px solid #d8dee4; border-radius: 8px; padding: 12px 14px; }
+  .tile b { display: block; font-size: 26px; }
+  .tile span { color: #57606a; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #d8dee4; border-radius: 8px; overflow: hidden; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #e6e9ed; vertical-align: top; }
+  th { background: #eef1f4; font-size: 13px; }
+  tr:last-child td { border-bottom: 0; }
+  code { font: 13px ui-monospace, Menlo, monospace; background: #eef1f4; padding: 1px 4px; border-radius: 4px; }
+  .ok { color: #1a7f37; font-weight: 600; }
+  .warn { color: #9a6700; font-weight: 600; }
+  .bad { color: #cf222e; font-weight: 600; }
+  ul { margin: 6px 0; padding-left: 20px; background: #fff; border: 1px solid #d8dee4; border-radius: 8px; padding-top: 10px; padding-bottom: 10px; }
+  li { margin: 3px 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>FuelWell Trello acceptance status</h1>
+<p class="sub">3 December 2026. Branch <code>dev/trello-acceptance-20261203</code>. Code head <code>e30ce636</code>. Base before fixes <code>88e3dc81</code>. 45 cards, 306 checklist items.</p>
+
+<div class="tiles">
+  <div class="tile"><b>195</b><span>Verified as already working</span></div>
+  <div class="tile"><b>47</b><span>Fixed and closed by a second reviewer</span></div>
+  <div class="tile"><b>2</b><span>Fixed in part, still open</span></div>
+  <div class="tile"><b>62</b><span>Need an owner action</span></div>
+  <div class="tile"><b>1</b><span>Open high finding</span></div>
+</div>
+
+<h2>Not finished</h2>
+<table>
+<tr><th>Item</th><th>State</th><th>What is still wrong</th><th>Where</th></tr>
+<tr><td>PRD-01.06</td><td class="bad">High, open</td><td>Coach remembers a photo for one typed turn only. Photo, then a question, then "ok log it" saves the meal with no confirm card and labels it as a database food.</td><td><code>src/app/api/coach/turn/route.ts:475</code></td></tr>
+<tr><td>SEC-08.02</td><td class="warn">Medium, open</td><td>A hand-made request that spells the active plan id in upper case or without hyphens can pause or complete the plan with no confirmation.</td><td><code>src/app/api/user-state/goal-context/route.ts:109</code></td></tr>
+<tr><td>Ledger</td><td class="warn">Not written</td><td>The ledger file still shows these items as gaps. The finalize tool refuses to write while the two items above are open.</td><td><code>docs/trello-acceptance/tools/finalize-ledger.mjs</code></td></tr>
+<tr><td>Card page for Zach</td><td class="warn">Not built</td><td>It is built from the finalized ledger.</td><td><code>docs/trello-acceptance/tools/build-status-page.mjs</code></td></tr>
+<tr><td>Coach follow-up fix</td><td class="warn">Paused, not merged</td><td>Uncommitted work on the PRD-01.06 photo window sits in a separate worktree. It adds one more migration.</td><td><code>fw-lanes/post-coach</code></td></tr>
+</table>
+
+<h2>Gate results</h2>
+<p class="sub">All ten checks ran at <code>67365c20</code>. At <code>e30ce636</code> only the unit suite was re-run. The one change between them is the log page fix.</p>
+<table>
+<tr><th>Check</th><th>Result at 67365c20</th><th>At e30ce636</th></tr>
+<tr><td>Lint</td><td class="ok">Pass</td><td>Not re-run</td></tr>
+<tr><td>Types</td><td class="ok">Pass</td><td>Not re-run</td></tr>
+<tr><td>Unit tests</td><td class="ok">1900 of 1900</td><td class="ok">1904 of 1904</td></tr>
+<tr><td>Production build</td><td class="ok">Pass</td><td>Not re-run</td></tr>
+<tr><td>Preview browser suite</td><td class="ok">45 passed</td><td>Not re-run</td></tr>
+<tr><td>Mock browser suite</td><td class="ok">5 passed</td><td>Not re-run</td></tr>
+<tr><td>Mobile browser suite</td><td class="ok">38 passed</td><td>Not re-run</td></tr>
+<tr><td>Database on a throwaway Postgres 17</td><td class="ok">44 migrations, 36 of 36 fixtures</td><td>Not re-run</td></tr>
+<tr><td>Dependency audit</td><td class="ok">0 vulnerabilities</td><td>Not re-run</td></tr>
+<tr><td>iOS simulator build</td><td class="ok">Build succeeded</td><td>Not re-run</td></tr>
+</table>
+
+<h2>Independent review by lane</h2>
+<table>
+<tr><th>Group</th><th>Reviewed at</th><th>High</th><th>Result</th></tr>
+<tr><td>Lane 1</td><td><code>6ff98c0f</code></td><td class="ok">0</td><td>7 items closed</td></tr>
+<tr><td>Lane 2, identity</td><td><code>67365c20</code></td><td class="ok">0</td><td>4 items closed. One medium. No test pins the Coach 503 on a failed identity lookup.</td></tr>
+<tr><td>Lane 3, Coach</td><td><code>4168e501</code></td><td class="bad">1</td><td>6 items closed. PRD-01.06 closed in part.</td></tr>
+<tr><td>Lane 4, metering and photo</td><td><code>d0f741ec</code></td><td class="ok">0</td><td>3 items closed. SEC-06.02 moved to owner action.</td></tr>
+<tr><td>Lane 5, database</td><td><code>5c7a3cbc</code></td><td class="ok">0</td><td>8 of 9 closed. LEG-01.03 moved to owner action.</td></tr>
+<tr><td>Lane 5b, data pages</td><td><code>e30ce636</code></td><td class="ok">0</td><td>3 items closed</td></tr>
+<tr><td>Lane 6</td><td><code>cec66813</code></td><td class="ok">0</td><td>5 items closed</td></tr>
+<tr><td>Lane 7</td><td><code>832fcec4</code></td><td class="ok">0</td><td>8 items closed</td></tr>
+<tr><td>Lane 8</td><td><code>363bc1ea</code></td><td class="ok">0</td><td>6 items closed</td></tr>
+<tr><td>Goal confirmation</td><td><code>67365c20</code></td><td class="ok">0</td><td>SEC-08.06 closed. SEC-08.02 closed in part.</td></tr>
+</table>
+
+<h2>Database changes that are not on the hosted database</h2>
+<p class="sub">Eleven new migrations, all named <code>20261203…</code>. None has been applied to a hosted database.</p>
+<ul>
+<li><code>20261203120000</code> must be applied before the new app code runs.</li>
+<li><code>20261203130000</code> removes direct target writes. The old build cannot save targets after it. Apply it and deploy back to back.</li>
+<li>The new build needs <code>SUPABASE_SERVICE_ROLE_KEY</code> set on the server.</li>
+<li><code>20261203100000</code> refuses to apply if stored rows cross owners. It names the table and the count.</li>
+<li>Preflight SQL sits in the <code>migrations</code> arrays of <code>reviews/final-lane-5.json</code>, <code>final-lane-3.json</code> and <code>final-goal.json</code>.</li>
+</ul>
+
+<h2>Behaviour changes a member will notice</h2>
+<ul>
+<li>Pausing or completing the active plan always asks for confirmation.</li>
+<li>A Coach photo meal waits on a confirm card and saves once as a photo estimate.</li>
+<li>The log page shows totals without targets until the member's plan has loaded.</li>
+<li>A lone kind word in a photo description gives a labelled guess. A typo gives nothing.</li>
+<li>Pages show unavailable or not loaded. They no longer fall back to default numbers.</li>
+<li>An identity outage returns 503. It no longer reads as signed out.</li>
+</ul>
+
+<h2>Needs an owner</h2>
+<table>
+<tr><th>Item</th><th>The one thing that unblocks it</th></tr>
+<tr><td>DES-01.01</td><td>Visual baselines come only from the CI renderer on a pushed branch.</td></tr>
+<tr><td>MKT-03.01</td><td>Founders terms and welcome dates. The stored offer wordings disagree.</td></tr>
+<tr><td>LEG-01.03</td><td>Run <code>tools/supabase/audit-marketing-links.sql</code> once on the hosted database.</td></tr>
+<tr><td>SEC-06.02</td><td>The gateway billing rule for failed and timed-out requests, in writing.</td></tr>
+<tr><td>58 others</td><td>A hosted service, a real phone, a paid call or a decision. Listed per card in <code>docs/trello-acceptance/</code>.</td></tr>
+</table>
+
+<h2>Not verified locally</h2>
+<ul>
+<li>Signed-in browser flows against hosted auth.</li>
+<li>Hosted database grants and policies.</li>
+<li>Real model turns and gateway billing.</li>
+<li>CI on GitHub.</li>
+<li>A build on a real phone.</li>
+</ul>
+
+<h2>Known, outside this run</h2>
+<ul>
+<li>A low-privilege Supabase anon key sits in Git history at <code>fly.toml:7</code>, commit <code>4cb04c57</code>.</li>
+<li>Branch <code>origin/handoff/claude-code-20261203</code> holds 3 sealed files under <code>private/</code> on a public repository.</li>
+<li>The Coach action panel covers the meal logged Undo button at 390 px width.</li>
+<li>The Xcode project has no <code>ReleaseBindingTests</code> or <code>CandidateUITests</code> scheme.</li>
+</ul>
+
+<h2>Evidence in this branch</h2>
+<ul>
+<li>Fixer reports <code>docs/trello-acceptance/fixes/</code></li>
+<li>Final reviews <code>docs/trello-acceptance/reviews/final-*.json</code></li>
+<li>Screenshots <code>docs/trello-acceptance/screenshots/</code></li>
+</ul>
+
+<h2>Model per stage</h2>
+<table>
+<tr><th>Stage</th><th>Model</th></tr>
+<tr><td>Green gate, orchestration, merges, small fixes</td><td>Fable 5.2</td></tr>
+<tr><td>Verify sweep and first fix wave</td><td>Sonnet 5.5</td></tr>
+<tr><td>Later fix waves</td><td>Fable 5.2 for SQL, goal, Coach and identity. Opus 5.5 for the rest.</td></tr>
+<tr><td>Reviews</td><td>Opus 5.5 for lanes 1, 5b, 6, 7, 8. Fable 5.2 for lanes 2, 3, 4, 5 and goal.</td></tr>
+</table>
+</main>
+</body>
+</html>

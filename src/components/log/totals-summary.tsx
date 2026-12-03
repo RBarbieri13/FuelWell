@@ -84,10 +84,15 @@ export function TotalsSummary({
   totals,
   targets,
   meals = [],
+  targetsLoaded = true,
+  targetsNotice = null,
 }: {
   totals: MacroTotals;
   targets: MacroTargets;
   meals?: MealRecord[];
+  /** False while the member's own targets are not known: totals show without any target. */
+  targetsLoaded?: boolean;
+  targetsNotice?: string | null;
 }) {
   const panelId = useId();
   const [expanded, setExpanded] = useState<keyof MacroTotals | null>(null);
@@ -95,6 +100,38 @@ export function TotalsSummary({
   const overCount = MACROS.filter(
     (macro) => totals[macro.key] > targets[macro.key]
   ).length;
+
+  if (!targetsLoaded) {
+    return (
+      <Card className="space-y-5">
+        <SectionHeader
+          icon={Gauge}
+          title="Today's totals"
+          description="What is logged for the selected day."
+          action={<Badge variant="neutral" dot>Targets not loaded</Badge>}
+        />
+        <p
+          role="status"
+          className="rounded-[1.15rem] bg-surface-muted px-4 py-3 text-sm font-semibold leading-6 text-ink-muted ring-1 ring-inset ring-hairline"
+        >
+          {targetsNotice
+            ? "Your targets did not load, so totals are shown without them. Refresh to retry."
+            : "Loading your targets…"}
+        </p>
+        <dl className="grid grid-cols-2 gap-3">
+          {MACROS.map((macro) => (
+            <div key={macro.key} className="min-w-0 rounded-[1.15rem] bg-surface-muted px-4 py-3 ring-1 ring-inset ring-hairline">
+              <dt className="text-[0.625rem] font-black uppercase tracking-[0.08em] text-ink-muted">{macro.label}</dt>
+              <dd className="mt-0.5 text-base font-black tabular-nums text-ink">
+                {Math.round(totals[macro.key]).toLocaleString()}
+                {macro.unit}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
+    );
+  }
 
   return (
     <Card className="space-y-5">

@@ -1,0 +1,496 @@
+[
+  {
+    "id": "PRD-01.01",
+    "state": "owner-blocked",
+    "evidence": [
+      "src/lib/food/barcode-adapter.ts:5,28-31 provider is only fuelwell_seed, verified:false, sourceNote says sample demo catalog",
+      "src/components/log/barcode-lookup.tsx:162 badge 'Sample barcode match'; src/lib/fuelwell-data.ts:26 label 'Sample barcode · database nutrition'",
+      "src/components/log/photo-estimate-review.tsx:95,170 no auto-log, review required; saved source persists (src/lib/day-log-repository.ts:14,37; migration 20261120000100 CHECK list)",
+      "`npx vitest run tests/unit/barcode-adapter.test.ts` 2 passed; smoke 'Log: barcode lookup' and 'Log: photo draft' 2 passed on port 3580"
+    ],
+    "unblock": "Food data rights approval",
+    "gap": null,
+    "note": "Local half proven. Choosing a real provider is the owner decision. Public marketing copy still overclaims; see PRD-01.06."
+  },
+  {
+    "id": "PRD-01.02",
+    "state": "gap",
+    "evidence": [
+      "Probe (scratch vitest, not committed): 12 recipes: tofu-salad-speedy, tofu-breakfast-skillet-classic, tofu-breakfast-skillet-speedy, tofu-protein-snack-classic, tofu-protein-snack-speedy, tofu-protein-snack-high-volume, tofu-protein-snack-post-workout, tofu-soup-speedy, tofu-smoothie-classic, tofu-smoothie-speedy, tofu-smoothie-high-volume, tofu-smoothie-post-workout",
+      "tests/unit/seed-data-verifier.test.ts:24-55 ran, 4 files 18 tests passed; allergen check only at :48",
+      "Declared allergens matched my probe patterns for egg, peanut, tree nut, shellfish, fish, gluten (0 misses), so no wrong allergen was found, only missing test coverage"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "Seed validator does not check recipe calories against macros (12 recipes have calories more than 15% below fiber-adjusted macro energy) and asserts only 3 of 9 allergen classes against ingredients; foods carry no allergen data.",
+      "files": [
+        "tests/unit/seed-data-verifier.test.ts",
+        "src/lib/recipes-data.ts"
+      ],
+      "owner_lane": 8,
+      "priority": "P2",
+      "test_needed": "Add assertions: per recipe calories within 15% of 4p+4(c-fiber)+2fiber+9f, and ingredient regexes for egg, peanut, tree nuts, shellfish, fish, gluten against recipe.allergens."
+    },
+    "note": "Foods flagged by energy probe are alcohol only (expected)."
+  },
+  {
+    "id": "PRD-01.03",
+    "state": "owner-blocked",
+    "evidence": [
+      "src/lib/food/barcode-adapter.ts:5 provider type is the single literal fuelwell_seed; no provider integration exists",
+      "docs/GOAL-BASED-MEAL-LOGGING-LOOP-2026-06-12.md:277 lists the provider as an open question; no maintained doc records licensing as a dependency"
+    ],
+    "unblock": "Food data rights approval",
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "PRD-01.04",
+    "state": "owner-blocked",
+    "evidence": [
+      "Probe (scratch vitest): lookupBarcode('012345678905') returned null; catalog holds 5 sample codes at src/lib/food/barcode-adapter.ts:11-17",
+      "src/app/api/food/barcode/route.ts returns 404 'outside the sample catalog' for others"
+    ],
+    "unblock": "Food data rights approval",
+    "gap": null,
+    "note": "No real provider is chosen, so real product codes cannot work yet."
+  },
+  {
+    "id": "PRD-01.05",
+    "state": "gap",
+    "evidence": [
+      "src/lib/food/photo-estimate.ts:25-27 searchFoods(name,1)[0] taken unconditionally",
+      "Barcode half is fine: tests/unit/barcode-adapter.test.ts unknown and malformed return null; route 404"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "Photo and description estimates map an unknown food to the nearest fuzzy hit with no confidence check (probe: 'kimchi stew' -> Ribeye steak, grilled; 'dragon fruit' -> Apple); the vision path shares candidateFromName.",
+      "files": [
+        "src/lib/food/photo-estimate.ts"
+      ],
+      "owner_lane": 4,
+      "priority": "P2",
+      "test_needed": "Unit test: estimateFromDescription('kimchi stew') and ('dragon fruit') return no candidate; use isConfidentMatch as resolveFood does."
+    },
+    "note": null
+  },
+  {
+    "id": "PRD-01.06",
+    "state": "gap",
+    "evidence": [
+      "src/app/(marketing)/features/page.tsx:67,70,71",
+      "src/lib/coach/tools/meal-tools.ts:281",
+      "In-product half read: src/components/log/photo-estimate-review.tsx:75-86 estimate() never calls onLogCandidate; only the 'Save reviewed' button at :235 does; smoke 'Log: photo draft' passed (it does not assert nothing is saved before the click)"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "Public features page says FuelWell 'logs your macros instantly', 'Scan packaged items for instant nutrition data' and 'Auto-estimate portions', contradicting review-before-save and a 5-code sample catalog; Coach log_custom_meal labels model-supplied macros 'manual' and I did not trace whether a photo attachment can reach it.",
+      "files": [
+        "src/app/(marketing)/features/page.tsx",
+        "src/lib/coach/tools/meal-tools.ts"
+      ],
+      "owner_lane": 6,
+      "priority": "P2",
+      "test_needed": "Copy test asserting the features page makes no instant/auto-log or verified-barcode claim; Coach unit test that a meal from an attached image is not labeled manual."
+    },
+    "note": null
+  },
+  {
+    "id": "PRD-01.07",
+    "state": "verified",
+    "evidence": [
+      "src/components/log/photo-estimate-review.tsx:170,197 result source note and 'Assumed portion' badge per candidate; src/lib/fuelwell-data.ts:26 'Photo estimate · assumed portion'",
+      "src/components/log/logged-meals.tsx:240 label shown on saved items; tests/smoke.spec.ts:129-131 asserts label visible and after reload; ran, passed (port 3580)",
+      "src/components/recipes/recipe-detail.tsx:344 recipe estimate wording"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "PRD-01.08",
+    "state": "verified",
+    "evidence": [
+      "docs/trello-acceptance/PRD-01.md records SHA, account mode, commands and skipped checks"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "PRD-02.01",
+    "state": "gap",
+    "evidence": [
+      "src/components/daily-detail/detail-surfaces.tsx:84,189-191 baseActivityLog appended unconditionally",
+      "src/components/daily-detail/calorie-balance-chart.tsx:289,292 buildSampleHistory always used; hasRealData true once activity signals exist",
+      "src/app/app/daily-review/page.tsx:17-27 preview vs signed-in split passes no gate into the surface",
+      "Activity page itself is gated: src/app/app/activity/page.tsx:131-133,140"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "The sample timeline is gated on the activity page, but /app/fitness and Daily review append three hard-coded sample activities (Morning walk, Zone 2 ride, Mobility reset) to every account, and the energy chart renders 29 synthetic history days once any of them exists.",
+      "files": [
+        "src/components/daily-detail/detail-surfaces.tsx",
+        "src/components/daily-detail/calorie-balance-chart.tsx"
+      ],
+      "owner_lane": 1,
+      "priority": "P2",
+      "test_needed": "Render FitnessDetailSurface and DailyReviewSurface in a signed-in, empty-workout context and assert no 'Morning walk', 'Zone 2 ride', 'Mobility reset' and no generated history; preview still shows them."
+    },
+    "note": null
+  },
+  {
+    "id": "PRD-02.02",
+    "state": "gap",
+    "evidence": [
+      "src/components/daily-detail/detail-surfaces.tsx:189-191",
+      "Activity page is correct: src/app/app/activity/page.tsx:140-163 authenticated branch uses persisted workouts, loading, error alert and empty state; src/app/api/workout-log/route.ts:48-62 returns owner rows only"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "Signed-in /app/fitness and Daily review derive their list from persisted workouts plus the hard-coded sample rows, not from persisted events alone.",
+      "files": [
+        "src/components/daily-detail/detail-surfaces.tsx"
+      ],
+      "owner_lane": 1,
+      "priority": "P2",
+      "test_needed": "Same signed-in render test: activity count equals persisted workouts only."
+    },
+    "note": null
+  },
+  {
+    "id": "PRD-02.03",
+    "state": "gap",
+    "evidence": [
+      "src/app/app/activity/page.tsx:72 source: 'Logged'",
+      "src/components/daily-detail/detail-surfaces.tsx:174 maps source to Logged or Estimated",
+      "src/lib/coach/types.ts:33 source values"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "Signed-in activity timeline hard-codes the 'Logged' label on every row, including estimated-calorie and manual_activity entries, and shows no disconnected-signal state; the fitness view maps source separately.",
+      "files": [
+        "src/app/app/activity/page.tsx"
+      ],
+      "owner_lane": 8,
+      "priority": "P3",
+      "test_needed": "Unit test: a workout with source manual_activity renders an 'Estimated' badge, and the signed-in page shows a disconnected-wearable note."
+    },
+    "note": null
+  },
+  {
+    "id": "PRD-02.04",
+    "state": "gap",
+    "evidence": [
+      "tests/unit/activity-timeline.test.ts ran, 1 passed (empty authenticated timeline, activity page only)",
+      "src/components/daily-detail/detail-surfaces.tsx:84-100,191"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "An empty signed-in account is clean on /app/activity but still sees sample activity on /app/fitness and Daily review (Morning walk 118 kcal counted as completed).",
+      "files": [
+        "src/components/daily-detail/detail-surfaces.tsx",
+        "src/components/daily-detail/calorie-balance-chart.tsx"
+      ],
+      "owner_lane": 1,
+      "priority": "P2",
+      "test_needed": "Signed-in empty-account render test for fitness, daily review and activity."
+    },
+    "note": null
+  },
+  {
+    "id": "PRD-02.05",
+    "state": "gap",
+    "evidence": [
+      "tests/unit/activity-timeline.test.ts ran: owner-a events shown, owner-b not; activity page only",
+      "src/components/daily-detail/detail-surfaces.tsx:191"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "On /app/activity a populated account sees only its own events, but fitness and Daily review add the sample rows beside them.",
+      "files": [
+        "src/components/daily-detail/detail-surfaces.tsx"
+      ],
+      "owner_lane": 1,
+      "priority": "P2",
+      "test_needed": "Signed-in populated render test asserting only the account's workouts appear."
+    },
+    "note": null
+  },
+  {
+    "id": "PRD-02.06",
+    "state": "verified",
+    "evidence": [
+      "tests/unit/activity-timeline.test.ts ran, 1 passed; preview render contains 'Walk detected' (sample rows)",
+      "src/app/app/activity/page.tsx:55-60,131-133 sample rows shown only when preview, labeled Sample (SourceBadge at :103-112)"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "Page-level preview browser check not run in this pass."
+  },
+  {
+    "id": "PRD-02.07",
+    "state": "verified",
+    "evidence": [
+      "docs/trello-acceptance/PRD-02.md records SHA, account mode, commands and skipped checks"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "DOC-01.01",
+    "state": "verified",
+    "evidence": [
+      "README.md:1-38 current (version 1.4.0 matches package.json:3), docs/ENVIRONMENT.md, docs/RELEASE-RUNBOOK.md:14 'Dated release register'",
+      "/.env.local.example: 13 variables, all values empty (awk length check)",
+      "tests/unit/maintained-doc-links.test.ts ran in full unit suite, 586 passed"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "DOC-01.02",
+    "state": "gap",
+    "evidence": [
+      "README.md:38 generic sentence only",
+      "docs/ios-guide and docs/ui-loop not checked"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "Only 7 of ~30 top-level and docs/*.md files carry a historical label in their first 15 lines; the June 2026 handoffs, orchestration plan, coach audit and deployment runbook, goal-loop plan, DESIGN_PASS_REPORT and SURF_REPORT_* have none and are not named in the README index.",
+      "files": [
+        "docs/HANDOFF-2026-06-10-fuelwell-app-orchestration.md",
+        "docs/HANDOFF-2026-06-11-fuelwell-app-orchestration.md",
+        "docs/HANDOFF-COACH-AGENTIC-2026-06-12.md",
+        "docs/ORCHESTRATION-PLAN-2026-06-10.md",
+        "docs/COACH-ENGINE-COMPLETION-AUDIT-2026-06-20.md",
+        "docs/COACH-ENGINE-DEPLOYMENT-RUNBOOK-2026-06-20.md",
+        "docs/GOAL-BASED-MEAL-LOGGING-LOOP-2026-06-12.md",
+        "DESIGN_PASS_REPORT.md",
+        "README.md"
+      ],
+      "owner_lane": 8,
+      "priority": "P2",
+      "test_needed": "Unit test: every docs/*.md not in the maintained list starts with a 'Historical' banner."
+    },
+    "note": null
+  },
+  {
+    "id": "DOC-01.03",
+    "state": "verified",
+    "evidence": [
+      "README.md:28-36 'Current documentation' table is the index",
+      "tests/unit/maintained-doc-links.test.ts:5-14 checks links in README, ENVIRONMENT, RELEASE-RUNBOOK, build-dashboard README; passed in full suite",
+      "Manual link check of docs/WEB-VERIFICATION.md and docs/SUPABASE-MIGRATION-MANIFEST.md: no broken relative links"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "The test does not cover those two indexed docs."
+  },
+  {
+    "id": "DOC-01.04",
+    "state": "verified",
+    "evidence": [
+      "Pattern scan of 956 tracked text files outside docs/handoff-20261203/private: 0 hits for JWT, sk-, AKIA, private key, ghp_, xox, re_, sb_secret, sbp_ patterns; positive control (planted AKIA file) was detected",
+      "/.env.local.example values all empty"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "DOC-01.05",
+    "state": "verified",
+    "evidence": [
+      "Ran in lane-8 worktree at 88e3dc81 with no .env.local and no app credentials set: `npm run lint` exit 0, `npm run typecheck` exit 0, `npm run test:unit` 77 files 586 tests passed, `npm run build` exit 0",
+      "`npm ci --dry-run` succeeded (lockfile in sync); real npm ci not run"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "Full test:preview and /preview exploration not run; npx playwright install not run. Only 2 smoke specs ran."
+  },
+  {
+    "id": "DOC-01.06",
+    "state": "gap",
+    "evidence": [
+      "src/ names: 37 distinct process.env names, all present in docs/ENVIRONMENT.md except CI (read at playwright.config.ts:25)",
+      "comm of ENVIRONMENT.md names vs code names",
+      "tools/release/check-phase4-readiness.sh:52,76; tools/simulator-live/server.js:6; scripts/verify-coach-engine.mjs:4"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "Variables read by scripts and tools or the Playwright config have no owner/scope/default entry in docs/ENVIRONMENT.md: CI, COACH_VERIFY_SMOKE, FUELWELL_SHOT_INTERVAL_MS, FUELWELL_SUPABASE_ENV_FILE, FUELWELL_SUPABASE_SERVICE_ROLE_KEY, FUELWELL_STAGING_BASE_URL (only listed in the historical-folder ENV-NAMES.md).",
+      "files": [
+        "docs/ENVIRONMENT.md",
+        "tests/unit/maintained-doc-links.test.ts"
+      ],
+      "owner_lane": 8,
+      "priority": "P2",
+      "test_needed": "Extend the doc test to scan scripts/, tools/, ios/, .github/ and playwright.config.ts (not only src/) and require each name in ENVIRONMENT.md."
+    },
+    "note": null
+  },
+  {
+    "id": "DOC-01.07",
+    "state": "gap",
+    "evidence": [
+      "docs/RELEASE-RUNBOOK.md:14-20",
+      "tests/unit/maintained-doc-links.test.ts:11 skips ^[a-z]+: links"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "The dated release register cites evidence as a private Gmail URL and GitHub run links, dated November 20, and the doc test skips external links, so nothing machine-checks or refreshes that evidence at this commit.",
+      "files": [
+        "docs/RELEASE-RUNBOOK.md"
+      ],
+      "owner_lane": 7,
+      "priority": "P3",
+      "test_needed": "Doc test requiring each register row to carry a dated observation and a non-private evidence reference."
+    },
+    "note": null
+  },
+  {
+    "id": "DOC-01.08",
+    "state": "gap",
+    "evidence": [
+      "head of each file read; no historical marker"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "Unlabeled June runbooks and handoffs still contain migration and deploy instructions (COACH-ENGINE-DEPLOYMENT-RUNBOOK-2026-06-20.md:12-15 'Required migration is present'; HANDOFF-COACH-AGENTIC-2026-06-12.md:68 'Migrations applied via MCP') with no banner pointing to docs/SUPABASE-MIGRATION-MANIFEST.md.",
+      "files": [
+        "docs/COACH-ENGINE-DEPLOYMENT-RUNBOOK-2026-06-20.md",
+        "docs/HANDOFF-COACH-AGENTIC-2026-06-12.md",
+        "docs/GOAL-BASED-MEAL-LOGGING-LOOP-2026-06-12.md"
+      ],
+      "owner_lane": 8,
+      "priority": "P2",
+      "test_needed": "Same banner test as DOC-01.02."
+    },
+    "note": null
+  },
+  {
+    "id": "DOC-01.09",
+    "state": "verified",
+    "evidence": [
+      "docs/trello-acceptance/DOC-01.md records SHA, account mode, commands and skipped checks"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "GOV-01.01",
+    "state": "owner-blocked",
+    "evidence": [
+      "Unauthenticated `curl https://api.github.com/repos/RBarbieri13/FuelWell` returned HTTP 200 on 2026-12-03, so the repository is not private yet",
+      "git remote origin https://github.com/RBarbieri13/FuelWell.git"
+    ],
+    "unblock": "Repo visibility decision",
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "GOV-01.02",
+    "state": "owner-blocked",
+    "evidence": [
+      "`git ls-remote --heads origin handoff/claude-code-20261203` -> 6c39b511ff8c3e22cf8d48a2bd4c52545c5b71b9; that branch already contains docs/handoff-20261203/ audit files and 3 tracked files under docs/handoff-20261203/private/ (names not opened, .cms extension), and the repo is publicly readable (HTTP 200)",
+      "docs/handoff-20261203/private is not in .gitignore (git check-ignore printed nothing). Issues not checked."
+    ],
+    "unblock": "Repo visibility decision",
+    "gap": null,
+    "note": "Audit detail is already on a public remote branch until visibility changes."
+  },
+  {
+    "id": "GOV-01.03",
+    "state": "gap",
+    "evidence": [
+      "No scanner installed; my regex scan of the working tree (956 files) is not a history scan"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "Credential history scan not yet run; the orchestrator runs gitleaks in step 7",
+      "files": [
+        "docs/trello-acceptance/ledger.json"
+      ],
+      "owner_lane": 8,
+      "priority": "P1",
+      "test_needed": "Scan report from gitleaks over all refs with any hit reported to Robert."
+    },
+    "note": null
+  },
+  {
+    "id": "GOV-01.04",
+    "state": "gap",
+    "evidence": [
+      "grep -rli 'risk memo' docs README.md tools: only ZACH-45.md, Board Register, Revision Tracker, ledger files"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "The separate repository risk memo is not present in the tracked tree outside private/ (only referenced in the board register and tracker), so its existence is not established.",
+      "files": [
+        "docs/"
+      ],
+      "owner_lane": 8,
+      "priority": "P3",
+      "test_needed": "Locate or add the memo path; none was found by grep over docs, README and tools."
+    },
+    "note": null
+  },
+  {
+    "id": "GOV-01.05",
+    "state": "owner-blocked",
+    "evidence": [
+      "Unauthenticated GET api.github.com/repos/RBarbieri13/FuelWell returned 200 on 2026-12-03"
+    ],
+    "unblock": "Repo visibility decision",
+    "gap": null,
+    "note": "Currently public; this passes only after the owner changes visibility."
+  },
+  {
+    "id": "GOV-01.06",
+    "state": "owner-blocked",
+    "evidence": [
+      "Collaborator and Vercel/Fly integration access live in hosted settings; nothing local to read. .github/workflows/*.yml use secrets by name only"
+    ],
+    "unblock": "GitHub sign-in",
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "GOV-01.07",
+    "state": "verified",
+    "evidence": [
+      "`grep -rhoE NEXT_PUBLIC_[A-Z0-9_]+` over repo (excl node_modules, .next, docs): only NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY (public by design), NEXT_PUBLIC_APP_URL, NEXT_PUBLIC_SITE_URL, plus NEXT_PUBLIC_FUELWELL_PREVIEW_MODE only in tests",
+      "grep for NEXT_PUBLIC_*(SECRET|SERVICE|PRIVATE|PASSWORD|TOKEN): no match",
+      "next.config.ts:9-13 env block exposes only FUELWELL_COMPILED_GIT_SHA",
+      "'use client' files reading non-public process.env: none; client files importing supabase server/service: none; SERVICE_ROLE readers are server files only (src/app/api/signup/route.ts, src/app/api/account/shared.ts, src/lib/live-launch-preflight.ts, src/lib/supabase/service.ts, src/lib/coach/confirmation.ts)",
+      "Built .next/static: 0 chunks name any of the 30 non-public env names; control string 'Sample barcode match' found in 1 chunk"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "GOV-01.08",
+    "state": "owner-blocked",
+    "evidence": [
+      "No local record of an owner visibility change exists; remote still reports public (HTTP 200)"
+    ],
+    "unblock": "Repo visibility decision",
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "GOV-01.09",
+    "state": "verified",
+    "evidence": [
+      "docs/trello-acceptance/GOV-01.md records SHA, account mode, commands and skipped checks"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  }
+]

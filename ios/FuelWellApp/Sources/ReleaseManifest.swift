@@ -21,9 +21,13 @@ struct ReleaseBinding: Equatable, Sendable {
         let deploymentURL = try Self.httpsURL(for: "FuelWellExpectedDeploymentURL", in: infoDictionary)
         let manifestURL = deploymentURL.appending(path: Self.manifestPath)
 
-        guard startURL.host == deploymentURL.host else {
+        guard startURL.host?.lowercased() == deploymentURL.host?.lowercased(),
+              (startURL.port ?? 443) == (deploymentURL.port ?? 443),
+              deploymentURL.path.isEmpty || deploymentURL.path == "/",
+              deploymentURL.query == nil, deploymentURL.fragment == nil
+        else {
             throw ReleaseBindingError.invalidConfiguration(
-                "The app start URL and expected deployment URL must use the same host."
+                "The app start URL and expected deployment URL must use the same origin."
             )
         }
 
@@ -65,7 +69,7 @@ struct ReleaseBinding: Equatable, Sendable {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
         let (data, response) = try await session.data(for: request)
-        guard let response = response as? HTTPURLResponse, response.statusCode == 200 else {
+        guard let response = response as? HTTPURLResponse, response.statusCode == 200, response.url == manifestURL else {
             throw ReleaseBindingError.manifestUnavailable
         }
 
@@ -99,7 +103,8 @@ struct ReleaseBinding: Equatable, Sendable {
 
     private static func httpsURL(for key: String, in infoDictionary: [String: Any]) throws -> URL {
         let value = try string(for: key, in: infoDictionary)
-        guard let url = URL(string: value), url.scheme == "https", url.host != nil else {
+        guard let url = URL(string: value), url.scheme == "https", url.host != nil,
+              url.user == nil, url.password == nil else {
             throw ReleaseBindingError.invalidConfiguration("Invalid HTTPS release setting: \(key).")
         }
         return url

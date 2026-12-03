@@ -1,17 +1,27 @@
 {
   "name": "fuelwell",
-  "version": "1.4.0",
+  "version": "2.0.0",
   "private": true,
+  "engines": {
+    "node": ">=22.13 <23"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "start:test": "server=$(find .next/standalone -type f -name server.js -not -path '*/node_modules/*' -print -quit) && test -n \"$server\" && appdir=$(dirname \"$server\") && mkdir -p \"$appdir/.next/static\" \"$appdir/public\" && cp -R .next/static/. \"$appdir/.next/static/\" && cp -R public/. \"$appdir/public/\" && HOSTNAME=127.0.0.1 PORT=${FUELWELL_PLAYWRIGHT_PORT:-3000} node \"$server\"",
     "lint": "eslint",
-    "test": "playwright test",
+    "test": "npm run test:preview --",
     "test:unit": "vitest run",
-    "test:smoke": "playwright test --project=chromium",
+    "test:smoke": "FUELWELL_TEST_SUITE=preview playwright test tests/smoke.spec.ts --project=chromium",
+    "test:mobile:bounded": "FUELWELL_TEST_SUITE=mobile FUELWELL_PLAYWRIGHT_MOBILE_WEBKIT=1 FUELWELL_PLAYWRIGHT_SERVER_COMMAND='npm run start:test' FUELWELL_PLAYWRIGHT_PORT=3107 FUELWELL_PLAYWRIGHT_REUSE_SERVER=0 playwright test tests/mobile-component-clipping.spec.ts --project=chromium --project=mobile-webkit",
     "verify:coach": "node scripts/verify-coach-engine.mjs",
-    "verify:coach:smoke": "node scripts/verify-coach-engine.mjs --smoke"
+    "verify:coach:smoke": "node scripts/verify-coach-engine.mjs --smoke",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test:preview": "FUELWELL_TEST_SUITE=preview playwright test --project=chromium",
+    "test:mock": "FUELWELL_TEST_SUITE=mock playwright test --project=chromium",
+    "test:staging": "FUELWELL_TEST_SUITE=staging playwright test --project=chromium --workers=1",
+    "test:live": "FUELWELL_TEST_SUITE=live playwright test --project=chromium --workers=1"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.104.1",
@@ -21,40 +31,37 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "framer-motion": "12.38.0",
-    "katex": "0.17.0",
+    "katex": "0.19.1",
     "lucide-react": "^1.18.0",
-    "next": "16.2.9",
-    "react": "19.2.4",
-    "react-dom": "19.2.4",
+    "next": "16.4.6",
+    "react": "19.2.9",
+    "react-dom": "19.2.9",
     "react-markdown": "10.1.0",
-    "resend": "4.0.0",
     "rehype-katex": "7.0.1",
     "remark-gfm": "4.0.1",
     "remark-math": "6.0.0",
-    "shadcn": "^4.11.0",
+    "resend": "4.8.0",
     "tailwind-merge": "^3.6.0",
     "tw-animate-css": "^1.4.0",
-    "zod": "4.4.3"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "1.57.0",
     "@tailwindcss/postcss": "^4",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "6.0.2",
     "eslint": "^9",
-    "eslint-config-next": "16.2.1",
+    "eslint-config-next": "16.4.6",
+    "jsdom": "29.1.1",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vitest": "4.1.8"
+    "vitest": "4.1.12"
   },
-  "ignoreScripts": [
-    "sharp",
-    "unrs-resolver"
-  ],
-  "trustedDependencies": [
-    "sharp",
-    "unrs-resolver"
-  ]
+  "overrides": {
+    "katex": "0.19.1"
+  }
 }

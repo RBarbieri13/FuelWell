@@ -8,23 +8,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionHeader } from "@/components/ui/section-header";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { MacroTotals } from "@/lib/fuelwell-data";
-
-type PhotoCandidate = {
-  name: string;
-  portionLabel: string;
-  totals: MacroTotals;
-  confidence: number;
-  source: "vision_model" | "description_search";
-  sourceNote: string;
-};
-
-type PhotoEstimateResponse = {
-  enabled: boolean;
-  candidates: PhotoCandidate[];
-  reviewRequired: true;
-  sourceNote: string;
-};
+import type { PhotoEstimateCandidate, PhotoEstimateResult } from "@/lib/food/photo-estimate";
 
 /** Macro roles carry the same colour as the totals panel and portion picker. */
 const CANDIDATE_MACROS: {
@@ -49,14 +33,15 @@ function readFileAsDataUrl(file: File): Promise<string> {
 export function PhotoEstimateReview({
   onLogCandidate,
 }: {
-  onLogCandidate: (name: string, totals: MacroTotals, portionLabel: string) => void;
+  onLogCandidate: (candidate: PhotoEstimateCandidate) => void;
 }) {
+  const requestKey = useRef<string | null>(null);
   const [description, setDescription] = useState("");
   const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
   const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<PhotoEstimateResponse | null>(null);
+  const [result, setResult] = useState<PhotoEstimateResult | null>(null);
 
   async function handleFile(file?: File) {
     if (!file) return;
@@ -65,6 +50,7 @@ export function PhotoEstimateReview({
       setError("Use a JPG, PNG, or WebP meal photo.");
       return;
     }
+    requestKey.current = null;
     setImageDataUrl(await readFileAsDataUrl(file));
   }
 
@@ -81,17 +67,19 @@ export function PhotoEstimateReview({
     try {
       const res = await fetch("/api/food/photo-estimate", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "idempotency-key": requestKey.current ??= crypto.randomUUID() },
         body: JSON.stringify({
           ...(imageDataUrl ? { imageDataUrl } : {}),
           description: currentDescription || undefined,
         }),
       });
-      const data = (await res.json()) as PhotoEstimateResponse | { error?: string };
+      const data = (await res.json()) as PhotoEstimateResult | { error?: string };
+      // Only a photo the model actually analyzed keeps its key; any other answer makes the next tap a new attempt.
+      if (!res.ok || !("enabled" in data) || data.enabled !== true) requestKey.current = null;
       if (!res.ok && "error" in data) {
         setError(data.error ?? "Photo estimate failed.");
       } else {
-        setResult(data as PhotoEstimateResponse);
+        setResult(data as PhotoEstimateResult);
       }
     } catch {
       setError("Photo estimate is unavailable right now.");
@@ -129,7 +117,7 @@ export function PhotoEstimateReview({
       <textarea
         ref={descriptionRef}
         value={description}
-        onChange={(event) => setDescription(event.target.value)}
+        onChange={(event) => { requestKey.current = null; setDescription(event.target.value); }}
         placeholder="Optional: describe visible foods, e.g. chicken, rice, broccoli"
         aria-label="Describe visible foods"
         className="min-h-24 w-full min-w-0 rounded-[1.25rem] bg-surface px-4 py-3 text-base font-semibold leading-6 text-ink ring-1 ring-inset ring-hairline-strong transition duration-200 ease-out-soft placeholder:font-semibold placeholder:text-ink-faint hover:ring-primary-200 focus:outline-none focus:ring-[3px] focus:ring-primary-500"
@@ -208,30 +196,8 @@ export function PhotoEstimateReview({
                           {candidate.name}
                         </p>
                         <Badge variant="warning" size="sm" dot>
-                          <span className="tabular-nums">
-                            {Math.round(candidate.confidence * 100)}%
-                          </span>{" "}
-                          confidence
+                          Assumed portion
                         </Badge>
-                      </div>
-                      {/* A percentage in a chip is a claim; the meter turns it
-                          into something you can compare between candidates. */}
-                      <div
-                        role="img"
-                        aria-label={`Model confidence ${Math.round(
-                          candidate.confidence * 100
-                        )} percent`}
-                        className="mt-1.5 h-1.5 max-w-56 overflow-hidden rounded-full bg-surface-sunken"
-                      >
-                        <div
-                          className="h-full rounded-full bg-lemon-500 transition-[width] duration-500 ease-out-soft"
-                          style={{
-                            width: `${Math.max(
-                              4,
-                              Math.min(100, Math.round(candidate.confidence * 100))
-                            )}%`,
-                          }}
-                        />
                       </div>
                       <p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs font-bold text-ink-muted">
                         <span className="min-w-0 truncate">
@@ -268,7 +234,7 @@ export function PhotoEstimateReview({
                       size="sm"
                       className="shrink-0"
                       onClick={() =>
-                        onLogCandidate(candidate.name, candidate.totals, candidate.portionLabel)
+                        onLogCandidate(candidate)
                       }
                     >
                       Save reviewed

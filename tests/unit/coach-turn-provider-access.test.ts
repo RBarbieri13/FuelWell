@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   anthropicConstructor: vi.fn(),
   createClient: vi.fn(),
   providerStream: vi.fn(),
+  rpc: vi.fn(),
   currentUser: null as { id: string } | null,
   insertedAudits: [] as unknown[],
 }));
@@ -19,6 +20,14 @@ vi.mock("@anthropic-ai/sdk", () => ({
   },
 }));
 
+vi.mock("@/lib/coach/service-client", () => ({ createCoachServiceClient: () => ({ rpc: mocks.rpc }) }));
+
+vi.mock("@/lib/coach/server-snapshot", () => ({ loadCoachDaySnapshot: vi.fn(async () => makeSnapshot()) }));
+vi.mock("@/lib/coach/atomic-confirmation", () => ({
+  readCoachActionRevision: vi.fn(async () => "revision-1"),
+  commitCoachConfirmation: vi.fn(),
+}));
+
 vi.mock("next/headers", () => ({
   headers: vi.fn(async () => new Headers({ host: "localhost:3000" })),
 }));
@@ -29,11 +38,10 @@ vi.mock("@/lib/supabase/server", () => ({
 
 vi.mock("@/lib/coach/persistence", () => ({
   ensureConversation: vi.fn(async () => "conversation-1"),
-  getSupabaseDayCents: vi.fn(async () => 0),
+  loadRecentMessages: vi.fn(async () => ({ messages: [] })),
   insertSupabaseAudit: vi.fn(async (_supabase, row) => {
     mocks.insertedAudits.push(row);
   }),
-  insertSupabaseUsage: vi.fn(async () => undefined),
   loadCoachKnowledge: vi.fn(async () => null),
   mergeProfilePreferences: vi.fn(async () => undefined),
   persistCoachKnowledge: vi.fn(async () => undefined),
@@ -50,6 +58,7 @@ describe("Coach paid-provider access", () => {
       auth: { getUser: vi.fn(async () => ({ data: { user: mocks.currentUser } })) },
     }));
     mocks.providerStream.mockReset();
+    mocks.rpc.mockReset().mockResolvedValue({ data: "reserved" });
     mocks.currentUser = null;
     mocks.insertedAudits.length = 0;
     process.env.ANTHROPIC_API_KEY = "configured-for-test";
@@ -120,7 +129,7 @@ describe("Coach paid-provider access", () => {
     const response = await POST(
       new Request("https://fuelwell.example/api/coach/turn", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-fuelwell-expected-owner": mocks.currentUser.id },
         body: JSON.stringify({
           messages: [{ role: "user", content: "Help me plan dinner." }],
           snapshot: makeSnapshot(),

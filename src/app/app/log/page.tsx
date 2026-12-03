@@ -1,6 +1,8 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { todayIsoDate } from "@/lib/fuelwell-data";
+import { Suspense, useEffect, useRef, useState, type RefObject } from "react";
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Barcode,
@@ -23,7 +25,7 @@ import { Card } from "@/components/ui/card";
 import { SectionHeader } from "@/components/ui/section-header";
 import { cn } from "@/lib/utils/cn";
 import LogLoading from "./loading";
-import { formatMealType, type MacroTotals, type MealType } from "@/lib/fuelwell-data";
+import { formatMealType, sumMeals, type MacroTotals, type MealRecord, type MealItem, type MealType, type NutritionSource } from "@/lib/fuelwell-data";
 import {
   buildDailyGoalContext,
   buildMealGoalImpact,
@@ -31,7 +33,7 @@ import {
   type MealConfidence,
   type MealGoalImpact,
 } from "@/lib/goal-context";
-import { useDayLog } from "@/lib/use-day-log";
+import { getDayLogSnapshot, useDayLog } from "@/lib/use-day-log";
 import { useGoalContextStore } from "@/lib/use-goal-context";
 import type { FoodItem } from "@/lib/food-database";
 import { FoodSearch } from "@/components/log/food-search";
@@ -43,6 +45,8 @@ import { GoalImpactCard } from "@/components/log/goal-impact-card";
 import { BarcodeLookup } from "@/components/log/barcode-lookup";
 import { PhotoEstimateReview } from "@/components/log/photo-estimate-review";
 import { RestaurantFinder } from "@/components/log/restaurant-finder";
+
+import type { PhotoEstimateCandidate } from "@/lib/food/photo-estimate";
 
 type LogMode = "search" | "restaurant" | "photo" | "scan";
 type SessionIngredient = {
@@ -77,8 +81,8 @@ const MODE_HELP: Record<LogMode, { title: string; detail: string }> = {
     detail: "Create an estimate draft first. Nothing saves until you review it.",
   },
   scan: {
-    title: "Best for packaged foods",
-    detail: "Scan or type a barcode, then confirm the serving size.",
+    title: "Sample barcode catalog",
+    detail: "Enter a demo code to review the matching food and serving size.",
   },
 };
 
@@ -113,11 +117,13 @@ function LogContent() {
   const initialMode = (searchParams.get("mode") as LogMode) || "search";
   const { meals, totals, targets, addMeal, updateMealItem, removeMeal } =
     useDayLog();
-  const { goalPlan, integrationSummary } = useGoalContextStore();
+  const { goalPlan, integrationSummary, goalPlanLoaded, persistenceError: goalPlanNotice } = useGoalContextStore();
 
   const [mode, setMode] = useState<LogMode>(initialMode);
   const [mealType, setMealType] = useState<MealType>(() => defaultMealTypeForNow());
   const [selectedFood, setSelectedFood] = useState<FoodItem | null>(null);
+  const [portionSource, setPortionSource] = useState<"food_database" | "barcode_sample">("food_database");
+  const [saveError, setSaveError] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [goalImpact, setGoalImpact] = useState<MealGoalImpact | null>(null);
   const [sessionIngredients, setSessionIngredients] = useState<SessionIngredient[]>([]);
@@ -125,6 +131,7 @@ function LogContent() {
   const [recentlyAddedFoodId, setRecentlyAddedFoodId] = useState<string | null>(null);
   const [lastLogged, setLastLogged] = useState<{ mealId: string; label: string } | null>(null);
   const addToPlateRef = useRef<HTMLDivElement | null>(null);
+  const drawerTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   // Selecting a food from a long results list must reveal the portion picker;
   // on phones the card can otherwise land outside the visible viewport.
@@ -135,7 +142,7 @@ function LogContent() {
 
   const mealTypeLabel = formatMealType(mealType);
   const goalContext = buildDailyGoalContext({
-    date: new Date().toISOString().slice(0, 10),
+    date: todayIsoDate(),
     meals,
     totals,
     targets,
@@ -143,24 +150,30 @@ function LogContent() {
     integration: integrationSummary,
   });
 
-  function logItem(
+  async function logItem(
     name: string,
     servings: number,
     totalsToAdd: MacroTotals,
-    source: { confidence: MealConfidence; dataSource: DataSource } = {
+    source: { confidence: MealConfidence; dataSource: DataSource; nutritionSource: NutritionSource } = {
       confidence: "manual",
-      dataSource: "user_entered",
+      dataSource: "user_entered", nutritionSource: "manual",
     },
-    foodId?: string
+    foodId?: string,
+    originalItems?: MealItem[],
   ) {
-    void addMeal({
+    setSaveError("");
+    const result = await addMeal({
       mealType,
       name,
-      items: [{ name, servings, ...totalsToAdd }],
-    }).then((result) => {
-      // Keep a handle on the saved meal so the confirmation can offer Undo.
-      if (result.ok) setLastLogged({ mealId: result.value.id, label: name });
+      items: originalItems ?? [{ name, servings, ...totalsToAdd, nutritionSource: source.nutritionSource }],
     });
+    if (!result.ok) {
+      setConfirmation("");
+      setSaveError(result.error);
+      setGoalImpact(null);
+      return false;
+    }
+    setLastLogged({ mealId: result.value.id, label: name });
     setSessionIngredients((current) => [
       {
         id: `ingredient-${Date.now().toString(36)}-${current.length}`,
@@ -173,20 +186,20 @@ function LogContent() {
     ]);
     setRecentlyAddedFoodId(foodId ?? null);
     setConfirmation(`${name} added to ${mealTypeLabel.toLowerCase()}.`);
+    // Until the member's plan has loaded the store holds a placeholder plan, and an
+    // impact worked out against it would present targets that are nobody's.
     setGoalImpact(
-      buildMealGoalImpact({
-        totalsAfter: {
-          calories: totals.calories + totalsToAdd.calories,
-          protein: totals.protein + totalsToAdd.protein,
-          carbs: totals.carbs + totalsToAdd.carbs,
-          fat: totals.fat + totalsToAdd.fat,
-        },
-        targets: goalContext.targets,
-        confidence: source.confidence,
-        source: source.dataSource,
-        integration: integrationSummary,
-      })
+      goalPlanLoaded
+        ? buildMealGoalImpact({
+            totalsAfter: sumMeals(getDayLogSnapshot().meals),
+            targets: goalContext.targets,
+            confidence: source.confidence,
+            source: source.dataSource,
+            integration: integrationSummary,
+          })
+        : null
     );
+    return true;
   }
 
   async function undoLastLog() {
@@ -203,31 +216,32 @@ function LogContent() {
     setGoalImpact(null);
   }
 
-  function handleAddPortion(input: {
+  async function handleAddPortion(input: {
     amount: number;
     label: string;
     totals: MacroTotals;
   }) {
     if (!selectedFood) return;
-    logItem(`${selectedFood.name} (${input.label})`, input.amount, input.totals, {
+    const saved = await logItem(`${selectedFood.name} (${input.label})`, input.amount, input.totals, {
       confidence: "database",
-      dataSource: "database",
+      dataSource: "database", nutritionSource: selectedFood.category === "expanded_ingredients" ? "generated_food_estimate" : portionSource,
     }, selectedFood.id);
-    setSelectedFood(null);
+    if (saved) setSelectedFood(null);
   }
 
   function handleCustomMeal(draft: CustomMealDraft) {
     logItem(`${draft.name} (${draft.portionLabel})`, 1, draft.totals);
   }
 
-  function logRecentMeal(mealName: string, mealTotals: MacroTotals) {
-    logItem(mealName, 1, mealTotals);
+  function logRecentMeal(meal: MealRecord, mealTotals: MacroTotals) {
+    logItem(meal.name, 1, mealTotals, undefined, undefined, meal.items);
   }
 
-  function logPhotoDraft(name: string, mealTotals: MacroTotals, portionLabel: string) {
-    logItem(`${name} (${portionLabel})`, 1, mealTotals, {
+  function logPhotoDraft(candidate: PhotoEstimateCandidate) {
+    logItem(`${candidate.name} (${candidate.portionLabel})`, 1, candidate.totals, {
       confidence: "estimate",
       dataSource: "estimate",
+      nutritionSource: candidate.source === "vision_model" ? "photo_estimate" : "description_estimate",
     });
   }
 
@@ -239,7 +253,7 @@ function LogContent() {
   }) {
     logItem(`${input.restaurantName} · ${input.itemName} (${input.serving})`, 1, input.totals, {
       confidence: "database",
-      dataSource: "database",
+      dataSource: "database", nutritionSource: "restaurant_database",
     });
   }
 
@@ -320,6 +334,7 @@ function LogContent() {
               recentlyAddedId={recentlyAddedFoodId}
               onSelect={(food) => {
                 setSelectedFood(food);
+                setPortionSource("food_database");
                 setConfirmation("");
               }}
             />
@@ -329,24 +344,34 @@ function LogContent() {
             <PhotoEstimateReview onLogCandidate={logPhotoDraft} />
           )}
 
-          {mode === "restaurant" && (
+          {mode === "restaurant" && goalPlanLoaded && (
             <RestaurantFinder
               totals={totals}
               targets={goalContext.targets}
               onLogItem={logRestaurantItem}
             />
           )}
+          {mode === "restaurant" && !goalPlanLoaded && (
+            <Card>
+              <p role="status" className="text-sm font-semibold leading-6 text-ink-muted">
+                {goalPlanNotice
+                  ? "Restaurant picks are ranked against your targets, which did not load. Refresh to retry."
+                  : "Loading your targets…"}
+              </p>
+            </Card>
+          )}
 
           {mode === "scan" && (
             <BarcodeLookup
               onSelect={(food) => {
                 setSelectedFood(food);
-                setConfirmation("Barcode match selected. Review the portion before saving.");
+                setPortionSource("barcode_sample");
+                setConfirmation("Sample barcode match selected. Review the portion before saving.");
               }}
             />
           )}
 
-          {(selectedFood || confirmation || goalImpact) && (
+          {(selectedFood || confirmation || saveError || goalImpact) && (
             <div ref={addToPlateRef}>
             <Card variant="elevated" className="space-y-5">
               <SectionHeader
@@ -355,7 +380,7 @@ function LogContent() {
                 description={
                   selectedFood
                     ? "Tap a portion or enter a custom amount."
-                    : "Saved. Keep logging or review the day."
+                    : saveError ? "Check the save status below." : "Keep logging or review the day."
                 }
               />
 
@@ -404,6 +429,7 @@ function LogContent() {
                 />
               )}
 
+              {saveError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-bold text-red-700">Meal could not be saved. {saveError}</p>}
               {confirmation && (
                 <div
                   role="status"
@@ -429,8 +455,11 @@ function LogContent() {
                   )}
                   {sessionIngredients.length > 0 && (
                     <button
+                      ref={drawerTriggerRef}
                       type="button"
                       onClick={() => setDrawerOpen(true)}
+                      aria-haspopup="dialog"
+                      aria-expanded={drawerOpen}
                       className={cn(
                         SLOT_PILL_BASE,
                         "bg-surface text-primary-700 shadow-e1 ring-primary-100 hover:bg-primary-100 hover:ring-primary-200"
@@ -466,13 +495,20 @@ function LogContent() {
             <MealTypeSelector mealType={mealType} onSelect={setMealType} />
           </div>
 
-          <TotalsSummary totals={totals} targets={goalContext.targets} meals={meals} />
+          <TotalsSummary
+            totals={totals}
+            targets={goalContext.targets}
+            meals={meals}
+            targetsLoaded={goalPlanLoaded}
+            targetsNotice={goalPlanNotice}
+          />
         </div>
       </div>
 
       <SessionIngredientDrawer
         open={drawerOpen}
         ingredients={sessionIngredients}
+        triggerRef={drawerTriggerRef}
         onClose={() => setDrawerOpen(false)}
       />
     </div>
@@ -484,7 +520,7 @@ function RecentMeals({
   onLog,
 }: {
   meals: ReturnType<typeof useDayLog>["meals"];
-  onLog: (name: string, totals: MacroTotals) => void;
+  onLog: (meal: MealRecord, totals: MacroTotals) => void;
 }) {
   // Dedupe by meal name (most-recent-first) so re-logging a meal does not
   // render it twice in the row (audit L4).
@@ -521,7 +557,7 @@ function RecentMeals({
             <button
               key={meal.id}
               type="button"
-              onClick={() => onLog(meal.name, mealTotals)}
+              onClick={() => onLog(meal, mealTotals)}
               aria-label={`Log ${meal.name} again to ${formatMealType(
                 meal.mealType
               ).toLowerCase()}: ${mealTotals.calories.toLocaleString()} kcal, ${
@@ -558,20 +594,23 @@ function RecentMeals({
 function SessionIngredientDrawer({
   open,
   ingredients,
+  triggerRef,
   onClose,
 }: {
   open: boolean;
   ingredients: SessionIngredient[];
+  triggerRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
 }) {
+  const closeRef = useRef<HTMLButtonElement | null>(null);
+  const wasOpenRef = useRef(open);
+
   useEffect(() => {
-    if (!open) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
+    if (!open && wasOpenRef.current) {
+      triggerRef.current?.focus({ preventScroll: true });
     }
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+    wasOpenRef.current = open;
+  }, [open, triggerRef]);
 
   const totals = ingredients.reduce(
     (sum, ingredient) => ({
@@ -591,109 +630,106 @@ function SessionIngredientDrawer({
   ];
 
   return (
-    <>
-      {/* Scrim: a full-height panel with nothing behind it dimmed reads as a
-          layout bug rather than a layer. Clicking it closes, matching Escape. */}
-      {open && (
-        <div
-          aria-hidden="true"
-          onClick={onClose}
-          className="fixed inset-0 z-30 bg-ink/25 backdrop-blur-[2px]"
+    <DialogPrimitive.Root open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Backdrop
+          className="fixed inset-0 z-30 bg-ink/25 backdrop-blur-[2px] transition-opacity duration-200 motion-reduce:transition-none data-closed:opacity-0 data-open:opacity-100"
         />
-      )}
-      <aside
-      className={cn(
-        "fixed bottom-0 right-0 top-0 z-40 w-full max-w-md transform bg-surface shadow-e4 ring-1 ring-inset ring-hairline transition-transform duration-300 ease-out-soft md:top-0",
-        open ? "translate-x-0" : "hidden translate-x-full"
-      )}
-      aria-hidden={!open}
-    >
-      <div className="flex h-full flex-col">
-        <div className="flex items-start justify-between gap-4 border-b border-hairline bg-primary-50/80 px-5 py-5">
-          <div className="min-w-0">
-            <p className="text-xs font-black uppercase tracking-[0.16em] text-primary-700">
-              Current meal
-            </p>
-            <h2 className="mt-1 font-heading text-2xl font-black text-ink">
-              Ingredient drawer
-            </h2>
-            <p className="mt-1 text-sm font-semibold text-ink-muted">
-              Same-session ingredients and macro totals.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="fw-press inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface text-ink-subtle shadow-e1 ring-1 ring-inset ring-hairline hover:bg-primary-50 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2"
-            aria-label="Close ingredient drawer"
-          >
-            <X className="h-5 w-5" strokeWidth={2.5} aria-hidden="true" />
-          </button>
-        </div>
-
-        {/* 2×2 below 400px: four columns clip a four-digit calorie figure on a
-            320px screen, and a clipped metric is worse than a taller panel. */}
-        <div className="grid grid-cols-2 gap-2 px-5 py-4 min-[400px]:grid-cols-4">
-          {tiles.map((tile) => (
-            <div
-              key={tile.label}
-              className="min-w-0 rounded-[1rem] bg-surface-muted px-2 py-3 text-center ring-1 ring-inset ring-hairline"
-            >
-              <p className="truncate text-lg font-black tabular-nums text-ink">
-                {tile.value}
-              </p>
-              <p className="mt-0.5 text-[10px] font-black uppercase tracking-[0.12em] text-ink-subtle">
-                {tile.label}
-              </p>
+        <DialogPrimitive.Popup
+          initialFocus={closeRef}
+          aria-modal="true"
+          className="fixed bottom-0 right-0 top-0 z-40 flex w-full max-w-md outline-none transition-transform duration-300 ease-out-soft motion-reduce:transition-none data-closed:translate-x-full data-open:translate-x-0"
+        >
+          <aside className="flex h-full w-full flex-col bg-surface shadow-e4 ring-1 ring-inset ring-hairline">
+            <div className="flex items-start justify-between gap-4 border-b border-hairline bg-primary-50/80 px-5 py-5">
+              <div className="min-w-0">
+                <p className="text-xs font-black uppercase tracking-[0.16em] text-primary-700">
+                  Current meal
+                </p>
+                <DialogPrimitive.Title className="mt-1 font-heading text-2xl font-black text-ink">
+                  Ingredient drawer
+                </DialogPrimitive.Title>
+                <DialogPrimitive.Description className="mt-1 text-sm font-semibold text-ink-muted">
+                  Same-session ingredients and macro totals.
+                </DialogPrimitive.Description>
+              </div>
+              <DialogPrimitive.Close
+                render={
+                  <button
+                    ref={closeRef}
+                    className="fw-press inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface text-ink-subtle shadow-e1 ring-1 ring-inset ring-hairline hover:bg-primary-50 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2"
+                    aria-label="Close ingredient drawer"
+                  />
+                }
+              >
+                <X className="h-5 w-5" strokeWidth={2.5} aria-hidden="true" />
+              </DialogPrimitive.Close>
             </div>
-          ))}
-        </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-6">
-          {ingredients.length === 0 ? (
-            <div className="rounded-[1.25rem] border border-dashed border-primary-200 bg-primary-50/70 p-5 text-sm font-semibold leading-6 text-primary-900/70">
-              Add foods and they will appear here for this meal-building session.
-            </div>
-          ) : (
-            <div className="space-y-1.5">
-              {ingredients.map((ingredient) => (
+            {/* 2×2 below 400px: four columns clip a four-digit calorie figure on a
+                320px screen, and a clipped metric is worse than a taller panel. */}
+            <div className="grid grid-cols-2 gap-2 px-5 py-4 min-[400px]:grid-cols-4">
+              {tiles.map((tile) => (
                 <div
-                  key={ingredient.id}
-                  className="rounded-[1rem] bg-surface-muted px-4 py-3 ring-1 ring-inset ring-hairline"
+                  key={tile.label}
+                  className="min-w-0 rounded-[1rem] bg-surface-muted px-2 py-3 text-center ring-1 ring-inset ring-hairline"
                 >
-                  <p className="text-sm font-black text-ink">{ingredient.name}</p>
-                  <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs font-semibold leading-5 text-ink-muted">
-                    <span className="whitespace-nowrap font-black text-ink">
-                      <span className="tabular-nums">
-                        {ingredient.totals.calories.toLocaleString()}
-                      </span>{" "}
-                      kcal
-                    </span>
-                    {DRAWER_MACROS.map((macro) => (
-                      <span
-                        key={macro.key}
-                        className="inline-flex items-center gap-1 whitespace-nowrap"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="h-1.5 w-1.5 shrink-0 rounded-full"
-                          style={{ backgroundColor: macro.color }}
-                        />
-                        <span className="tabular-nums">
-                          {ingredient.totals[macro.key]}
-                        </span>
-                        g {macro.label}
-                      </span>
-                    ))}
+                  <p className="truncate text-lg font-black tabular-nums text-ink">
+                    {tile.value}
+                  </p>
+                  <p className="mt-0.5 text-[10px] font-black uppercase tracking-[0.12em] text-ink-subtle">
+                    {tile.label}
                   </p>
                 </div>
               ))}
             </div>
-          )}
-        </div>
-      </div>
-      </aside>
-    </>
+
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-6">
+              {ingredients.length === 0 ? (
+                <div className="rounded-[1.25rem] border border-dashed border-primary-200 bg-primary-50/70 p-5 text-sm font-semibold leading-6 text-primary-900/70">
+                  Add foods and they will appear here for this meal-building session.
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {ingredients.map((ingredient) => (
+                    <div
+                      key={ingredient.id}
+                      className="rounded-[1rem] bg-surface-muted px-4 py-3 ring-1 ring-inset ring-hairline"
+                    >
+                      <p className="text-sm font-black text-ink">{ingredient.name}</p>
+                      <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs font-semibold leading-5 text-ink-muted">
+                        <span className="whitespace-nowrap font-black text-ink">
+                          <span className="tabular-nums">
+                            {ingredient.totals.calories.toLocaleString()}
+                          </span>{" "}
+                          kcal
+                        </span>
+                        {DRAWER_MACROS.map((macro) => (
+                          <span
+                            key={macro.key}
+                            className="inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="h-1.5 w-1.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: macro.color }}
+                            />
+                            <span className="tabular-nums">
+                              {ingredient.totals[macro.key]}
+                            </span>
+                            g {macro.label}
+                          </span>
+                        ))}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </aside>
+        </DialogPrimitive.Popup>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }
 

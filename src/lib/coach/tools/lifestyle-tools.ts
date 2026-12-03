@@ -145,7 +145,7 @@ registerTools([
       };
       const items = [...old, item];
       ctx.applyMutation({ kind: "set_grocery", items });
-      recordAction(ctx.userId, `Added "${quantity ? `${quantity} ` : ""}${name}" to grocery list`, [
+      recordAction(ctx, `Added "${quantity ? `${quantity} ` : ""}${name}" to grocery list`, [
         { kind: "set_grocery", items: old },
       ]);
       return {
@@ -188,7 +188,7 @@ registerTools([
           : i
       );
       ctx.applyMutation({ kind: "set_grocery", items });
-      recordAction(ctx.userId, `Toggled "${normalizedMatch.name}" on grocery list`, [
+      recordAction(ctx, `Toggled "${normalizedMatch.name}" on grocery list`, [
         { kind: "set_grocery", items: old },
       ]);
       return {
@@ -201,6 +201,10 @@ registerTools([
   }),
   tool({
     name: "clear_grocery_list",
+    confirmationTarget: (_input, ctx) => ({
+      state: ctx.snapshot.grocery,
+      label: `Clear all ${ctx.snapshot.grocery.length} items from your grocery list?`,
+    }),
     description:
       "Remove every item from the grocery list. Destructive — only call after the user explicitly confirms.",
     schema: z.object({}),
@@ -208,7 +212,7 @@ registerTools([
     run: (_input, ctx) => {
       const old = ctx.snapshot.grocery;
       ctx.applyMutation({ kind: "set_grocery", items: [] });
-      recordAction(ctx.userId, "Cleared grocery list", [{ kind: "set_grocery", items: old }]);
+      recordAction(ctx, "Cleared grocery list", [{ kind: "set_grocery", items: old }]);
       return {
         persisted: true,
         modelResult: { cleared: true, removedCount: old.length },
@@ -219,6 +223,8 @@ registerTools([
   }),
   tool({
     name: "update_preferences",
+    destructive: true,
+    confirmationTarget: (_input, ctx) => ({ state: ctx.snapshot.preferences, label: "Replace these saved preferences?" }),
     description:
       "Update the user's dietary preferences: diet (e.g. 'vegetarian', 'keto'), allergies list, and/or display units (metric or imperial). Only pass the fields the user wants changed.",
     schema: z.object({
@@ -258,7 +264,7 @@ registerTools([
         };
       }
       ctx.applyMutation({ kind: "set_preferences", patch });
-      recordAction(ctx.userId, "Updated preferences", [{ kind: "set_preferences", patch: inverse }]);
+      recordAction(ctx, "Updated preferences", [{ kind: "set_preferences", patch: inverse }]);
       return {
         persisted: true,
         modelResult: { updated: Object.keys(patch) },

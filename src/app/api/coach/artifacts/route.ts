@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { identityUnavailable, readApiIdentity } from "@/lib/api-identity";
 import { loadRecentCoachUploadedArtifacts } from "@/lib/coach/persistence";
 import { hasSupabaseConfig } from "@/lib/preview-session";
 
@@ -12,14 +12,12 @@ export async function GET() {
     return Response.json({ signedIn: false, artifacts: [], storageConfigured: false });
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
+  const identity = await readApiIdentity();
+  if (identity.status === "unavailable") return identityUnavailable();
+  if (identity.status === "signed-out") {
     return Response.json({ signedIn: false, artifacts: [], storageConfigured: true });
   }
+  const { supabase, user } = identity;
 
   const artifacts = await loadRecentCoachUploadedArtifacts(supabase, user.id);
   return Response.json({ signedIn: true, artifacts, storageConfigured: true });

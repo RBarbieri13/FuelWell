@@ -6,6 +6,22 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { GradientButton } from "@/components/ui/gradient-button";
 import { CheckCircle, Sparkles } from "lucide-react";
+import {
+  PREMIUM_FOUNDERS_ANNUAL_PRICE,
+  PREMIUM_FOUNDERS_MONTHLY_PRICE,
+  PREMIUM_FOUNDERS_SIX_MONTH_PRICE,
+  PREMIUM_REGULAR_ANNUAL_PRICE,
+  PREMIUM_REGULAR_MONTHLY_PRICE,
+  PREMIUM_REGULAR_SIX_MONTH_PRICE,
+  PRO_FOUNDERS_ANNUAL_PRICE,
+  PRO_FOUNDERS_MONTHLY_PRICE,
+  PRO_FOUNDERS_SIX_MONTH_PRICE,
+  PRO_REGULAR_ANNUAL_PRICE,
+  PRO_REGULAR_MONTHLY_PRICE,
+  PRO_REGULAR_SIX_MONTH_PRICE,
+  SIGNUP_FORM_NO_PAYMENT_NOTE,
+  SIGNUP_FORM_PRICING_HEADING,
+} from "@/lib/campaign-copy";
 
 type Source = "signup" | "founders-100";
 
@@ -15,9 +31,9 @@ const founders100Pricing = [
     name: "FuelWell Pro",
     description: "AI-powered nutrition coaching",
     plans: [
-      { period: "Monthly", founders: "$10.99/mo", regular: "$12.99/mo" },
-      { period: "6-Month", founders: "$59", regular: "$69" },
-      { period: "Annual", founders: "$99", regular: "$119" },
+      { period: "Monthly", founders: `${PRO_FOUNDERS_MONTHLY_PRICE}/mo`, regular: `${PRO_REGULAR_MONTHLY_PRICE}/mo` },
+      { period: "6-Month", founders: PRO_FOUNDERS_SIX_MONTH_PRICE, regular: PRO_REGULAR_SIX_MONTH_PRICE },
+      { period: "Annual", founders: PRO_FOUNDERS_ANNUAL_PRICE, regular: PRO_REGULAR_ANNUAL_PRICE },
     ],
   },
   {
@@ -25,9 +41,9 @@ const founders100Pricing = [
     name: "FuelWell Premium",
     description: "Full AI coaching experience",
     plans: [
-      { period: "Monthly", founders: "$16.99/mo", regular: "$18.99/mo" },
-      { period: "6-Month", founders: "$89", regular: "$99" },
-      { period: "Annual", founders: "$159", regular: "$179" },
+      { period: "Monthly", founders: `${PREMIUM_FOUNDERS_MONTHLY_PRICE}/mo`, regular: `${PREMIUM_REGULAR_MONTHLY_PRICE}/mo` },
+      { period: "6-Month", founders: PREMIUM_FOUNDERS_SIX_MONTH_PRICE, regular: PREMIUM_REGULAR_SIX_MONTH_PRICE },
+      { period: "Annual", founders: PREMIUM_FOUNDERS_ANNUAL_PRICE, regular: PREMIUM_REGULAR_ANNUAL_PRICE },
     ],
   },
 ];
@@ -149,6 +165,7 @@ export function SignupForm({
           </Label>
           <Input
             id="firstName"
+            maxLength={100}
             type="text"
             placeholder="First name"
             value={firstName}
@@ -164,6 +181,7 @@ export function SignupForm({
           </Label>
           <Input
             id="lastName"
+            maxLength={100}
             type="text"
             placeholder="Last name"
             value={lastName}
@@ -182,6 +200,7 @@ export function SignupForm({
         </Label>
         <Input
           id="email"
+          maxLength={254}
           type="email"
           placeholder="you@example.com"
           value={email}
@@ -197,12 +216,11 @@ export function SignupForm({
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-emerald-700" />
             <Label className="text-sm font-semibold text-foreground">
-              Your Founders 100 Pricing — locked in for life
+              {SIGNUP_FORM_PRICING_HEADING}
             </Label>
           </div>
           <p className="text-xs text-muted-foreground leading-relaxed">
-            No payment required today. We&apos;re collecting Founders 100 members now and
-            will activate your discounted rate when we launch. Choose your plan at launch.
+            {SIGNUP_FORM_NO_PAYMENT_NOTE}
           </p>
 
           <div className="grid sm:grid-cols-2 gap-3">

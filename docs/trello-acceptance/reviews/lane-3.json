@@ -1,0 +1,188 @@
+{
+  "lane": "3",
+  "head": "1fe2b2a529cc4ea98ab6ea627e3b78c6cb53305c",
+  "scope_violations": [],
+  "items": [
+    {
+      "id": "SEC-09.03",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "The controller (createCoachIdentityController) is driven A -> sign-out -> B with the real subscribeAuthenticatedUserIds and guard, and emits no A content when B is empty or B's history fails. Reverting the reset's onSession(EMPTY) fails 2 of 9 tests, both at test line 106, because no session is emitted synchronously at B sign-in (expected undefined to match), not because A text is seen. The hook itself is still not executed: three hook-wiring mutations pass all 628 unit tests (onReset body emptied; onSession ignoring items; hydrateUser skipping reset for the null user). The gap wording is 'through useCoachChat', so the hook half stays open. The 'expired session' row is the same code path as the sign-out row because the subscriber ignores the event name. No test loads A then signs B in directly, and none has an A turn in flight. Line-by-line diff of old and new: effect order, cleanup, subscription lifetime and stale-response guards are equivalent; one difference is listed as a low finding."
+    },
+    {
+      "id": "SEC-09.04",
+      "verdict": "partly",
+      "test_bites": "read-only",
+      "note": "Tests cover resolveCoachHistoryHydration and the pure coachChatPersistKey(scope, hydrated) with scope strings typed by hand. The hook's persist effect is not run: replacing its key with the preview key for every scope passes all 628 tests. The live scope comes from a module global that sign-out flips to 'preview' while account A's chat is still on screen (high finding). resolveCoachHistoryHydration(history, stored, null) still returns a signed-in history if called without an authenticated id; the hook never calls it that way."
+    },
+    {
+      "id": "DAT-06.05",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Real add_grocery_item and check_grocery_item, real commitCoachTool mapping and real loadGroceryList mapper around an in-memory stand-in for save_coach_grocery_change. Product mutation (commit path regenerates item ids) fails the test. The stand-in matches the SQL (read): insert uses 'Other' and {\"source\":\"Coach\"}, conflict update leaves category and notes, rows not sent are deleted. commit_coach_tool calls save_coach_grocery_change_in_zone, which only wraps that function. The real SQL keeps category and notes in tests/database/coach-undo.sql (PASS). Limits are in a low finding."
+    },
+    {
+      "id": "OPS-03.02",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "A failed commitCoachTool or commitCoachConfirmation now logs console.error('coach action commit failed', {traceId, attemptId, tool, errorClass}) and rethrows, so a failed commit stays failed. Removing the log line fails 3 of 5 tests. The record holds no message text, tool input, token, email, user id or raw idempotency key: tool is the registry name, errorClass is a 5 character SQLSTATE or an error name limited to letters. The hunk that carries the SQLSTATE out of tool-transaction.ts is untested (medium finding). This is a log line only; no drain or alert exists to test."
+    },
+    {
+      "id": "OPS-03.05",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Setting traceId back to the per-request id fails 2 of 5 tests; removing the replay row fails 1. traceId is a plain unkeyed SHA-256 of [userId, 'coach-trace', key] cut to a UUID. It differs per user for the same key, so it cannot link users, and it links only attempts that reuse one key. The key cannot be recovered from it unless someone with log access also knows the user id and the client sent a guessable key; the client default is crypto.randomUUID and the key grants nothing to another user. The replay row's user_id comes from the session (route.ts:383, 550-552), never the body. Commit idempotency and confirmation checks are unchanged: only the x-fuelwell-correlation-id header value changed, and SQL uses it only as the coach_audit.correlation_id default. Provider incidents keep the per-attempt id, so they are not linked to the trace. The proposed SQL change (insert 'receipt-replayed' in the receipt-found branch of commit_coach_tool) is correct and safe: the function already holds the owner's coach_action_revisions row FOR UPDATE, coach_audit carries no revision trigger, and the TypeScript replay path never calls the function so no row is doubled. It is not needed to close this item, because in the race the second attempt already wrote 'mutation-requested' with the shared trace id. It must be a new migration (CREATE OR REPLACE), not an edit to 20261120001400."
+    },
+    {
+      "id": "DAT-07.01",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Coach half only. Reverting the two lines fails 4 of 8 tests (Tokyo, Auckland, Kiritimati, Tokyo 90 day). UTC stepping is correct here: ctx.snapshot.date is a zone-free YYYY-MM-DD that is already the user's day (route.ts:419 calendarDate(new Date(), timeZone) with the zone from the request header; the client's own day in preview), and entries are compared as date strings. A missing zone header falls back to UTC (calendar-day.ts:16, unchanged). No other server-zone date maths remains in src/lib/coach or src/app/api/coach."
+    },
+    {
+      "id": "PRD-01.06",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "Coach half only. The stored item label is fixed: reverting it fails 2 of 4 tests. Two parts stay open against 'no image estimate is auto-saved or presented as verified measurement': the logged-meal card now states the food database as the source for an estimate (high finding), and a same-turn photo estimate is saved with no server gate (medium finding). Against the Coach rule: one logged meal is not destructive or high impact, it goes through the tool path, it is audited ('mutation-requested' then 'mutation-saved' in the commit) and it can be undone, so the rule is met."
+    },
+    {
+      "id": "ADOPT-L3",
+      "verdict": "closed",
+      "test_bites": "read-only",
+      "note": "All 14 tests assert something real. Temporary positive controls (an unmodified preview snapshot and five attachments) both return a status other than 400, so the five 400 cases are caused by the malformed input. These pass on unchanged product code, as the fixer says."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "id": "SEC-09.04",
+      "file": "src/lib/coach/chat-storage.ts",
+      "line": 36,
+      "summary": "Sign-out flips the chat scope global to 'preview' before the hook has cleared account A's chat, so the persist effect (client-store.ts:583) can write A's signed-in transcript to sessionStorage under the preview key. Present at the base commit; the new tests cannot see it. Traced in code and with a module probe, not reproduced in a browser.",
+      "failure_scenario": "A is on /app/coach while a reply streams and taps Sign out in the header menu. user-menu.tsx:87 calls clearUserScopedIdentityCaches, which calls clearCoachChatForUser(A) and sets the scope to 'preview'; then await supabase.auth.signOut() takes a network round trip. Each stream delta in that window changes items with hydrated true, so the effect writes A's last 60 messages to sessionStorage['fuelwell-coach-chat-v1:preview']. It stays in the tab after sign-out. In production nothing reads it back, but it is signed-in chat left in browser storage. On a build with preview mode on, loadStoredChat shows it as the preview chat to the next person in that tab.",
+      "suggested_fix": "In clearCoachChatForUser set the scope to 'signed-out', not preview. In the persist effect take the scope from identityGuardRef.current.capture().scope instead of the module global. Add the hook test named under the SEC-09.03 finding with this sign-out ordering."
+    },
+    {
+      "severity": "high",
+      "id": "PRD-01.06",
+      "file": "src/lib/coach/tools/meal-tools.ts",
+      "line": 101,
+      "summary": "For an estimate or photo estimate, log_custom_meal now passes confidence 'estimate' (line 300), and mealLoggedResult maps every non-manual confidence to source 'database'. The tool result and the meal_logged card then say 'Macro source: FuelWell food database.' Before this change the same card said 'Macro source: user-entered.'",
+      "failure_scenario": "The model logs a meal from a photo with macros_source 'photo_estimate'. Probe output: confidence 'estimate', source 'database', sourceNote 'Macro source: FuelWell food database.' MealLoggedCard.tsx:193 prints that sentence under an 'Estimate' badge, and the model receives the same note. The test only checks that the result contains the word 'estimate'.",
+      "suggested_fix": "At line 101 map confidence 'estimate' to source 'estimate' (buildMealGoalImpact already has the note 'Macro source: estimate; review before relying on it.'). Assert sourceNote and source in the PRD-01 test for all three macros_source values."
+    },
+    {
+      "severity": "medium",
+      "id": "SEC-09.03",
+      "file": "src/lib/coach/client-store.ts",
+      "line": 506,
+      "summary": "The hook wiring that applies the controller's result is still not executed by any test, so a hook that keeps A's chat, A's last turn or A's queued turn passes the suite.",
+      "failure_scenario": "Three mutations each pass 84 files and 628 tests: onReset emptied (lastTurnRef, queuedTurnRef, ack buffer and busy kept across A to B, so retryLastTurn could resend A's text as B); onSession replaced by setHydrated(true) only (B keeps seeing A's items); hydrateUser skipping reset for the null user (the guard scope never leaves A on sign-out, so A's in-flight turn is not aborted).",
+      "suggested_fix": "Smallest test that covers the rest: one vitest file with a DOM environment (jsdom or happy-dom as a dev dependency; none is installed) that mounts a ten-line component calling useCoachChat through react-dom/client and act, with @/lib/supabase/client mocked to expose the auth callback and fetch stubbed. Sequence: A hydrates with history, A starts a turn whose stream is held open, clearCoachChatForUser(A) runs, one more delta arrives, SIGNED_OUT, then B signs in with a failing history, then A's stream is released. Assert no A text in the rendered items after B, sessionStorage.setItem never called, and retryLastTurn sends no request."
+    },
+    {
+      "severity": "medium",
+      "id": "OPS-03.05",
+      "file": "src/app/api/coach/turn/route.ts",
+      "line": 613,
+      "summary": "The new replay audit write is awaited with no guard and runs before the mutation event is emitted, so an audit insert failure turns an already saved action into an apparent failure.",
+      "failure_scenario": "Attempt 1 saves 'add_grocery_item' and replies 'Done. I added ...'. Attempt 2 with the same key finds the receipt; insertSupabaseAudit throws for 'receipt-replayed'. Probe result: the client gets 'I couldn't apply that action. Refresh your data and try again.' and no mutation event, although the item was saved once. Before this change the replay reported success. Nothing is saved twice.",
+      "suggested_fix": "Wrap the replay audit in try/catch, log a sanitized record with the trace id on failure and continue; or write it after the mutation event is emitted. Add a test with the audit insert rejecting on the replay."
+    },
+    {
+      "severity": "medium",
+      "id": "OPS-03.02",
+      "file": "src/lib/coach/tool-transaction.ts",
+      "line": 49,
+      "summary": "The hunk that copies the database error code onto the thrown error is untested. The OPS-03 test mocks commitCoachTool and injects code '40001' itself.",
+      "failure_scenario": "Reverting line 49 to a plain Error passes all 628 unit tests. In production every failed tool commit would then log errorClass 'Error', and the cause the item asks for is lost with no test failing.",
+      "suggested_fix": "Add a test that mocks createCoachServiceClient().rpc to return { error: { code: '40001' } } and asserts the error thrown by the real commitCoachTool has code '40001'."
+    },
+    {
+      "severity": "medium",
+      "id": "PRD-01.06",
+      "file": "src/lib/coach/tools/meal-tools.ts",
+      "line": 271,
+      "summary": "The model alone declares macros_source and no server check backs it. The exported tool schema lists the field as required (zod 4 output mode), so the 'estimate' default never applies on the model path, and the model can send 'user_stated' for numbers it estimated; the item is then stored and shown as 'Manually entered'. A photo sent in the same turn can be logged at once; the only control is one prompt line (system-prompt.ts:50).",
+      "failure_scenario": "User attaches a meal photo and writes 'log this'. The model calls log_custom_meal in that turn with its own numbers and macros_source 'user_stated' or 'estimate'. The meal is saved with no review of the numbers, labelled 'Manually entered' or 'Description estimate', although the route can see the image in submission.attachments.",
+      "suggested_fix": "In the route, when the current submission has an image attachment and the model calls log_custom_meal, force macros_source to 'photo_estimate' and return a paused tool result that asks the user to confirm the numbers before saving. Accept 'user_stated' only when the calorie number appears in the user's own message."
+    },
+    {
+      "severity": "low",
+      "id": "OPS-03.02",
+      "file": "src/app/api/coach/turn/route.ts",
+      "line": 566,
+      "summary": "failCommit logs expected rejections as commit failures, the class is always 'Error' for confirmation commits, and the cancel commit at line 740 is not logged.",
+      "failure_scenario": "Two taps race on one confirm card: the second gets 'That confirmation was already used.' from commitCoachConfirmation and is logged as 'coach action commit failed' with errorClass 'Error', the same record as a database outage. atomic-confirmation.ts:82 drops the SQLSTATE.",
+      "suggested_fix": "Carry error.code out of commitCoachConfirmation as tool-transaction.ts does, skip or tag the 'used' and 'changed or expired' outcomes, and wrap the cancel commit."
+    },
+    {
+      "severity": "low",
+      "id": "OPS-03.05",
+      "file": "src/app/api/coach/turn/route.ts",
+      "line": 613,
+      "summary": "Each replay writes one more coach_audit row with no cap, and the raw text 'receipt-replayed' now appears in Settings, Coach activity.",
+      "failure_scenario": "A client resends one direct meal log ('log 2 eggs for breakfast') with the same idempotency key in a loop. Each request costs no provider call, saves nothing, and adds one audit row; the route has no rate limit. A new key per request already wrote more rows than this, so the exposure is not new in kind. The user's activity list (coach-activity.tsx) shows the summary string as is.",
+      "suggested_fix": "Write at most one replay row per request key (check for an existing one), or accept it and add a readable label for the summary."
+    },
+    {
+      "severity": "low",
+      "id": "SEC-09.03",
+      "file": "src/lib/coach/client-store.ts",
+      "line": 370,
+      "summary": "One behaviour difference from the old hook: the signed-out path now clears items and conversationIdRef even when the reset was a no-op. Also, EMPTY_COACH_CHAT_SESSION shares one mutable items array across every reset.",
+      "failure_scenario": "useCoachChat(profile, initialItems, initialConversationId) in server mode with a first auth event of null: the guard already starts at 'signed-out', so the old code kept initialItems and only set hydrated; the new code replaces them with an empty list. The only caller (coach/page.tsx:186) passes neither argument, so nothing changes today. No code mutates items in place today.",
+      "suggested_fix": "Note it in the commit as intended (it clears more, not less), or drop the two unused parameters. Freeze the shared empty array or build a new one per reset."
+    },
+    {
+      "severity": "low",
+      "id": "SEC-09.03",
+      "file": "tests/unit/sec-09-coach-chat-identity.test.ts",
+      "line": 85,
+      "summary": "The 'expired session' row repeats the sign-out row. subscribeAuthenticatedUserIds ignores the event name, and TOKEN_REFRESHED with a null session is not an event the auth client sends.",
+      "failure_scenario": "Both rows run identical code, so the expiry case adds no coverage. A transient getUser failure before any auth event is also published as null (preferences-sync.tsx:59-61, unchanged and outside this lane) and is shown as an empty signed-out chat, not as an error.",
+      "suggested_fix": "Replace the second row with A loaded then B signed in directly, and add a case where the history request returns 401 for an expired server session."
+    },
+    {
+      "severity": "low",
+      "id": "DAT-06.05",
+      "file": "tests/unit/dat-06-coach-grocery-reload.test.ts",
+      "line": 112,
+      "summary": "The stand-in is tied to one named migration file by text, and the recipe filter is re-implemented in the test.",
+      "failure_scenario": "A later migration that redefines save_coach_grocery_change to overwrite category or notes would not fail this guard, because it reads only 20261118000200. The filter expression copies grocery-list/page.tsx:267 and would not follow a change there. The preview path (applyCoachGrocery) is not covered.",
+      "suggested_fix": "Read every migration and assert on the last definition of the function. Export the source filter from the page module and use it in the test."
+    },
+    {
+      "severity": "low",
+      "id": "PRD-01.06",
+      "file": "src/lib/coach/tools/meal-tools.ts",
+      "line": 276,
+      "summary": "Callers that omit macros_source now store 'Description estimate · assumed portion' for values that are not description estimates.",
+      "failure_scenario": "RestaurantPicksCard.tsx:150 logs published menu macros through log_custom_meal; the day log now labels them 'Description estimate · assumed portion' (before: 'Manually entered'). The direct log 'I had oatmeal 300 calories' gets the same label for a calorie figure the user typed.",
+      "suggested_fix": "Add a 'menu' value mapped to restaurant_database and pass it from the card (lane that owns components); pass 'user_stated' from direct-meal-log.ts when the user gave the calories."
+    }
+  ],
+  "commands": [
+    { "command": "git -C W log --oneline 88e3dc81..HEAD; git -C W diff --name-only 88e3dc81..HEAD", "result": "7 commits, 13 files, all inside the lane 3 write list; no SQL, no existing test or migration changed, no .skip or .only" },
+    { "command": "npx vitest run <7 lane test files>", "result": "7 files, 42 tests passed" },
+    { "command": "npx vitest run", "result": "84 files, 628 tests passed" },
+    { "command": "npx tsc --noEmit -p .; npx eslint <13 changed files>", "result": "both exit 0" },
+    { "command": "docs/trello-acceptance/tools/run-db-gate.sh W 54413", "result": "Postgres 17.12, 33 migrations applied, 14 fixtures passed, 0 failed" },
+    { "command": "mutation: remove options.onSession(EMPTY_COACH_CHAT_SESSION) from reset; vitest sec-09", "result": "2 failed, 7 passed (both A to B sequence tests, line 106); restored, status empty" },
+    { "command": "mutation: traceId = correlationId; vitest ops-03", "result": "2 failed, 3 passed; restored" },
+    { "command": "mutation: remove the 'receipt-replayed' audit line; vitest ops-03", "result": "1 failed, 4 passed; restored" },
+    { "command": "mutation: remove logCoachActionFailure call; vitest ops-03", "result": "3 failed, 2 passed; restored" },
+    { "command": "mutation: revert { code: error.code } in tool-transaction.ts; full unit suite", "result": "628 passed, so the hunk is untested; restored" },
+    { "command": "mutation: revert the two DAT-07 lines; vitest dat-07", "result": "4 failed, 4 passed; restored" },
+    { "command": "mutation: nutritionSource back to 'manual'; vitest prd-01", "result": "2 failed, 2 passed; restored" },
+    { "command": "mutation: commitCoachTool regenerates grocery ids; vitest dat-06", "result": "1 failed, 1 passed; restored" },
+    { "command": "hook mutations (onReset emptied; onSession ignores items; persist effect always uses the preview key); full unit suite each", "result": "628 passed each time, so the hook wiring is unexercised; restored" },
+    { "command": "hook mutation: hydrateUser skips reset for the null user; vitest sec-09", "result": "9 passed; restored" },
+    { "command": "temporary positive controls in adopt-l3-coach-turn-guards.test.ts (valid preview snapshot, five attachments)", "result": "both not 400; file restored" },
+    { "command": "temporary probe in ops-03 test: audit insert rejects on 'receipt-replayed'", "result": "second attempt replies 'I couldn't apply that action...' with no mutation event, saves = 1; file restored; output in /private/tmp/fw-review-3/replay-probe.json" },
+    { "command": "temporary probe in prd-01 test: goal impact per macros_source", "result": "estimate and photo_estimate give source 'database' and 'Macro source: FuelWell food database.'; file restored; output in /private/tmp/fw-review-3/prd-probe.json" },
+    { "command": "node /private/tmp/fw-review-3/scope-probe.mjs (imports W/src/lib/coach/chat-storage.ts read-only)", "result": "after clearCoachChatForUser('user-a') the scope is 'preview' and the persist key is fuelwell-coach-chat-v1:preview" },
+    { "command": "node -e z.toJSONSchema on the log_custom_meal field shape (zod 4.6.7)", "result": "required includes macros_source" },
+    { "command": "git -C W status --short; git -C W rev-parse HEAD (after all of the above)", "result": "empty; 1fe2b2a529cc4ea98ab6ea627e3b78c6cb53305c" }
+  ]
+}

@@ -33,6 +33,13 @@ export type Recipe = {
   steps: string[];
 };
 
+/** Energy implied by the macros at 4/4/9 kcal per gram of protein/carbs/fat. */
+export const recipeMacroEnergy = (n: Pick<RecipeNutrition, "protein" | "carbs" | "fat">) =>
+  4 * n.protein + 4 * n.carbs + 9 * n.fat;
+
+/** Allowed gap between stated calories and macro energy (fibre and rounding). */
+export const RECIPE_CALORIE_TOLERANCE = 0.1;
+
 const CURATED_RECIPES: Recipe[] = [
   {
     id: "greek-yogurt-power-bowl",
@@ -90,7 +97,7 @@ const CURATED_RECIPES: Recipe[] = [
     servings: 2,
     tags: ["balanced", "meal prep", "high protein"],
     diets: ["high-protein"],
-    allergens: [],
+    allergens: ["sesame"],
     perServing: { calories: 520, protein: 42, carbs: 48, fat: 18, fiber: 7 },
     ingredients: [
       { item: "Chicken breast", amount: "300 g" },
@@ -114,7 +121,7 @@ const CURATED_RECIPES: Recipe[] = [
     servings: 2,
     tags: ["omega-3", "recovery", "balanced"],
     diets: ["high-protein"],
-    allergens: ["fish"],
+    allergens: ["fish", "soy", "sesame"],
     perServing: { calories: 610, protein: 39, carbs: 58, fat: 24, fiber: 5 },
     ingredients: [
       { item: "Salmon fillet", amount: "2 x 150 g" },
@@ -422,7 +429,7 @@ const templates: RecipeTemplate[] = [
     ingredients: [
       { item: "Whole-grain tortilla", amount: "1 large" },
       { item: "Greens and sliced vegetables", amount: "1 cup" },
-      { item: "Mustard or yogurt sauce", amount: "1 tbsp" },
+      { item: "Mustard", amount: "1 tbsp" },
     ],
     steps: ["Warm the tortilla.", "Layer protein, vegetables, and sauce.", "Roll tightly and slice."],
   },
@@ -459,7 +466,7 @@ const templates: RecipeTemplate[] = [
     fiber: 4,
     ingredients: [
       { item: "Fruit or crisp vegetables", amount: "1 cup" },
-      { item: "Whole-grain crackers or rice cakes", amount: "1 serving" },
+      { item: "Plain rice cakes", amount: "1 serving" },
       { item: "Seasoning or dip", amount: "to taste" },
     ],
     steps: ["Plate protein and produce.", "Add the crunchy side.", "Season and serve."],
@@ -479,7 +486,7 @@ const templates: RecipeTemplate[] = [
     ingredients: [
       { item: "Low-sodium broth", amount: "3 cups" },
       { item: "Carrots, celery, and onion", amount: "2 cups" },
-      { item: "Beans, rice, or noodles", amount: "1/2 cup" },
+      { item: "Cooked rice", amount: "1/2 cup" },
     ],
     steps: ["Simmer vegetables in broth.", "Add protein and carb base.", "Season and portion for leftovers."],
   },
@@ -497,7 +504,7 @@ const templates: RecipeTemplate[] = [
     fiber: 7,
     ingredients: [
       { item: "Mixed stir-fry vegetables", amount: "2 cups" },
-      { item: "Cooked rice or noodles", amount: "3/4 cup" },
+      { item: "Cooked rice", amount: "3/4 cup" },
       { item: "Ginger-garlic sauce", amount: "2 tbsp" },
     ],
     steps: ["Sear protein in a hot pan.", "Add vegetables and sauce.", "Serve over the carb base."],
@@ -525,6 +532,7 @@ const templates: RecipeTemplate[] = [
   {
     id: "smoothie",
     title: "smoothie",
+    allergens: ["soy"],
     meal: "Snack",
     minutes: 5,
     tags: ["smoothie", "quick", "post-workout"],
@@ -536,7 +544,7 @@ const templates: RecipeTemplate[] = [
     fiber: 6,
     ingredients: [
       { item: "Fruit", amount: "1 cup" },
-      { item: "Milk or fortified plant milk", amount: "1 cup" },
+      { item: "Unsweetened soy milk", amount: "1 cup" },
       { item: "Ice and cinnamon", amount: "to taste" },
     ],
     steps: ["Add ingredients to a blender.", "Blend until smooth.", "Adjust thickness with ice or milk."],
@@ -592,15 +600,17 @@ const recipeFormats = [
 
 function generatedRecipes(): Recipe[] {
   const out: Recipe[] = [];
+  const curatedTitles = new Set(CURATED_RECIPES.map(recipe => recipe.title.toLowerCase()));
   for (const protein of proteins) {
     for (const template of templates) {
       for (const format of recipeFormats) {
         const veganDiets = protein.vegan
           ? Array.from(new Set([...template.diets, "vegan" as DietFilter]))
           : template.diets.filter((diet) => diet !== "vegan");
+        const title = `${protein.label} ${format.label ? `${format.label} ` : ""}${template.title}`;
         out.push({
           id: `${protein.id}-${template.id}-${format.id}`,
-          title: `${protein.label} ${format.label ? `${format.label} ` : ""}${template.title}`,
+          title: curatedTitles.has(title.toLowerCase()) ? `${title} with grain and vegetables` : title,
           meal: template.meal,
           minutes: Math.max(5, template.minutes + format.minuteDelta + (protein.id === "lentil" ? 4 : 0)),
           servings: template.meal === "Snack" || template.meal === "Breakfast" ? 1 : 2,
@@ -608,7 +618,9 @@ function generatedRecipes(): Recipe[] {
           diets: veganDiets,
           allergens: Array.from(new Set([...(template.allergens ?? []), ...protein.allergens])),
           perServing: {
-            calories: Math.max(120, template.baseCalories + format.calorieDelta + (protein.id === "salmon" ? 70 : protein.id === "tofu" ? -60 : 0)),
+            // Protein calorie offsets match the 4/4/9 energy of the macro offsets below
+            // (tofu +2 g protein and fat = +26 kcal; yogurt -4 g protein = -16 kcal).
+            calories: Math.max(120, template.baseCalories + format.calorieDelta + (protein.id === "salmon" ? 70 : protein.id === "tofu" ? 26 : protein.id === "yogurt" ? -16 : 0)),
             protein: Math.max(8, template.protein + format.proteinDelta + (protein.id === "yogurt" ? -4 : protein.id === "lentil" ? -8 : 2)),
             carbs: Math.max(4, template.carbs + format.carbDelta + (protein.id === "lentil" ? 8 : 0)),
             fat: Math.max(2, template.fat + format.fatDelta + (protein.id === "salmon" ? 7 : protein.id === "tofu" ? 2 : 0)),
@@ -630,6 +642,10 @@ function generatedRecipes(): Recipe[] {
 export const RECIPES: Recipe[] = [...CURATED_RECIPES, ...generatedRecipes()];
 
 export const RECIPE_COUNT = RECIPES.length;
+
+export function recipeNutritionSource(recipe: Recipe) {
+  return recipe.tags.includes("seeded") ? "generated_recipe_estimate" : "recipe_database";
+}
 
 const norm = (s: string) => s.toLowerCase().trim();
 
@@ -677,7 +693,11 @@ export function applyRecipeFilters(
   diets: DietFilter[],
   allergies: string[]
 ): Recipe[] {
-  const blocked = allergies.map(norm);
+  const labels: Record<string, string[]> = {
+    milk: ["dairy"], eggs: ["egg"], nuts: ["peanut", "tree nuts"], peanuts: ["peanut"],
+    wheat: ["gluten"], soybeans: ["soy"], "tree nut": ["tree nuts"],
+  };
+  const blocked = allergies.flatMap(allergy => labels[norm(allergy)] ?? [norm(allergy)]);
   return recipes.filter((recipe) => {
     const dietOk = diets.every((d) => recipe.diets.includes(d));
     const allergenOk = !recipe.allergens.some((a) => blocked.includes(norm(a)));

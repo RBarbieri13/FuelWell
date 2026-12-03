@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { AlertCircle, Barcode, CheckCircle2, PackageSearch, Search } from "lucide-react";
+import { AlertCircle, Barcode, PackageSearch, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -63,7 +63,7 @@ export function BarcodeLookup({ onSelect }: { onSelect: (food: FoodItem) => void
         as="h2"
         icon={Barcode}
         title="Barcode lookup"
-        description="Use the camera keyboard scanner or paste a barcode. FuelWell only saves a match after you review the portion."
+        description="Try a FuelWell sample barcode, then review its portion."
       />
 
       <div className="flex flex-col gap-2 sm:flex-row">
@@ -145,7 +145,7 @@ export function BarcodeLookup({ onSelect }: { onSelect: (food: FoodItem) => void
           <EmptyState
             size="inline"
             icon={PackageSearch}
-            title="No verified match."
+            title="No catalog match."
             description={result.message}
           />
         </div>
@@ -155,11 +155,11 @@ export function BarcodeLookup({ onSelect }: { onSelect: (food: FoodItem) => void
         // Nested inside the card — inset ring, not a second drop shadow.
         <div className="rounded-[1.35rem] bg-surface-subtle p-4 ring-1 ring-inset ring-primary-100">
           <Badge
-            variant="success"
+            variant="default"
             className="uppercase tracking-[0.14em] ring-primary-200"
           >
-            <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
-            Verified barcode match
+            <Barcode className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
+            Sample barcode match
           </Badge>
           <p className="mt-3 text-base font-black text-ink">{result.food.name}</p>
           <p className="mt-1 text-sm font-semibold text-ink-muted">

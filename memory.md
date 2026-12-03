@@ -1,3 +1,6 @@
+> Historical snapshot. Use the [current setup and release index](README.md) for operational instructions.
+> For database changes use the [migration manifest](docs/SUPABASE-MIGRATION-MANIFEST.md).
+
 # FuelWell — Project Memory
 
 ## Tech Stack

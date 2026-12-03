@@ -171,3 +171,14 @@ describe("coach knowledge", () => {
     expect(prompt).toContain("Do not identify private people");
   });
 });
+
+it("replaces stale same-day facts while retaining dated summaries from earlier days", () => {
+  const yesterday = buildCoachKnowledgeBase("A", makeSnapshot({ date: "2026-05-01" }));
+  const first = buildCoachKnowledgeBase("A", makeSnapshot({ date: "2026-05-02", profile: { displayName: "Old" } }));
+  const fresh = buildCoachKnowledgeBase("A", makeSnapshot({ date: "2026-05-02", profile: { displayName: "New" } }));
+  const merged = mergeCoachKnowledge(mergeCoachKnowledge(yesterday, first), fresh);
+  expect(merged.profileFacts).toContain("User name is New.");
+  expect(merged.profileFacts).not.toContain("User name is Old.");
+  expect(merged.daySummaries?.map(day => day.date)).toEqual(["2026-05-01", "2026-05-02"]);
+  expect(retrieveCoachKnowledge(merged, "progress").progressFacts.join(" ")).toContain("Recorded on 2026-05-01");
+});

@@ -1,4 +1,5 @@
 "use client";
+import { coachImageTypes, coachTextTypes, MAX_COACH_ATTACHMENT_BYTES } from "@/lib/coach/types";
 
 /**
  * Coach — agentic chat. Every action runs through /api/coach/turn (live
@@ -8,6 +9,7 @@
  */
 
 import Link from "next/link";
+import { usePreviewIdentity } from "@/components/auth/preview-identity";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -40,8 +42,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { SectionHeader } from "@/components/ui/section-header";
 import { cn } from "@/lib/utils/cn";
+import { readClientIdentity } from "@/lib/client-identity";
 import { createClient } from "@/lib/supabase/client";
-import { hasSupabaseConfig, isPreviewHost, SAMPLE_USER } from "@/lib/preview-session";
+import { SAMPLE_USER } from "@/lib/preview-session";
 import { readPreviewOnboardingOverride } from "@/lib/preview-onboarding";
 import { remaining } from "@/lib/fuelwell-data";
 import { useDayLog } from "@/lib/use-day-log";
@@ -80,20 +83,10 @@ Formula check: $102g - 42g = 60g$ left after dinner.
 [Open nutrition detail](/app/nutrition)`;
 
 const MAX_ATTACHMENTS = 5;
-const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
-const SUPPORTED_TEXT_TYPES = new Set([
-  "text/plain",
-  "text/markdown",
-  "text/csv",
-  "text/html",
-  "application/json",
-  "message/rfc822",
-]);
-
 function attachmentKind(file: File): CoachAttachment["kind"] | null {
-  if (file.type.startsWith("image/")) return "image";
+  if (coachImageTypes.some(type => type === file.type)) return "image";
   if (file.type === "application/pdf") return "pdf";
-  if (SUPPORTED_TEXT_TYPES.has(file.type)) return "text";
+  if (coachTextTypes.some(type => type === file.type)) return "text";
   if (/\.(txt|md|csv|json|html|eml)$/i.test(file.name)) return "text";
   return null;
 }
@@ -103,7 +96,7 @@ async function readAttachment(file: File): Promise<CoachAttachment> {
   if (!kind) {
     throw new Error(`${file.name} is not supported yet. Use an image, PDF, email, CSV, Markdown, JSON, or text file.`);
   }
-  if (file.size > MAX_ATTACHMENT_BYTES) {
+  if (file.size > MAX_COACH_ATTACHMENT_BYTES) {
     throw new Error(`${file.name} is too large. Keep uploads under 10 MB for this coach turn.`);
   }
 
@@ -111,7 +104,7 @@ async function readAttachment(file: File): Promise<CoachAttachment> {
   const base = {
     id,
     name: file.name,
-    mediaType: file.type || (kind === "text" ? "text/plain" : "application/octet-stream"),
+    mediaType: kind === "text" && !coachTextTypes.some(type => type === file.type) ? "text/plain" : file.type,
     size: file.size,
     kind,
   };
@@ -145,6 +138,7 @@ type CoachActionDrawerState = {
     toolName: string;
     input: unknown;
     prompt: string;
+    token: string;
   };
 } | null;
 
@@ -157,6 +151,7 @@ function latestActionDrawer(
       toolName: string;
       input: unknown;
       prompt: string;
+      token: string;
     } | null;
   }>,
 ): CoachActionDrawerState {
@@ -176,6 +171,7 @@ function latestActionDrawer(
 }
 
 export default function CoachPage() {
+  const preview = usePreviewIdentity();
   const { totals, targets } = useDayLog();
   const [profile, setProfile] = useState<CoachProfile>(INITIAL_PROFILE);
   const {
@@ -202,7 +198,7 @@ export default function CoachPage() {
 
   useEffect(() => {
     async function loadProfile() {
-      if (isPreviewHost(window.location.host) || !hasSupabaseConfig()) {
+      if (preview) {
         const override = readPreviewOnboardingOverride()?.data;
         setProfile({
           displayName: override?.displayName?.trim() || SAMPLE_USER.displayName,
@@ -216,26 +212,27 @@ export default function CoachPage() {
       }
 
       const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) return;
-      const { data } = await supabase
+      // Without a confirmed session the read would go out with no token and
+      // come back empty, and the defaults below would pass for a profile.
+      const identity = await readClientIdentity(supabase);
+      if (identity.status !== "authenticated") return;
+      const { data, error } = await supabase
         .from("profiles")
         .select("display_name, goal, activity_level, dietary_preference, weight_kg, height_cm")
-        .eq("id", user.id)
+        .eq("id", identity.userId)
         .single();
+      if (error || !data) return;
       setProfile({
-        displayName: data?.display_name ?? undefined,
-        goal: data?.goal ?? "lose",
-        activityLevel: data?.activity_level ?? undefined,
-        dietaryPreference: data?.dietary_preference ?? "none",
-        weightKg: data?.weight_kg ?? undefined,
-        heightCm: data?.height_cm ?? undefined,
+        displayName: data.display_name ?? undefined,
+        goal: data.goal ?? "lose",
+        activityLevel: data.activity_level ?? undefined,
+        dietaryPreference: data.dietary_preference ?? "none",
+        weightKg: data.weight_kg ?? undefined,
+        heightCm: data.height_cm ?? undefined,
       });
     }
     void loadProfile();
-  }, []);
+  }, [preview]);
 
   // Follow the newest message only. Keying on the LAST item's signature (not
   // the whole array) keeps "show earlier" prepends from yanking the viewport
@@ -319,7 +316,7 @@ export default function CoachPage() {
               {/* The subtitle doubles as the live status line, so the busy
                   state gets a pulsing dot rather than only a word change. */}
               <p
-                className="flex items-center gap-1.5 truncate text-xs font-bold text-ink-muted"
+                className="flex items-center gap-1.5 text-xs font-bold text-ink-muted"
                 aria-live="polite"
               >
                 {busy && (
@@ -328,7 +325,10 @@ export default function CoachPage() {
                     className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-primary-500 motion-reduce:animate-none"
                   />
                 )}
-                <span className="truncate">
+                <span className="min-[640px]:hidden">
+                  {busy ? "Working..." : "Plan, log, and review"}
+                </span>
+                <span className="hidden min-[640px]:inline">
                   {busy ? "Working..." : "Logs meals, plans workouts, answers — right here"}
                 </span>
               </p>
@@ -622,6 +622,7 @@ export default function CoachPage() {
                         toolName={item.confirm.toolName}
                         input={item.confirm.input}
                         prompt={item.confirm.prompt}
+                        token={item.confirm.token}
                         onAction={handleCardAction}
                       />
                     )}
@@ -767,6 +768,7 @@ function CoachActionDrawer({
       toolName: string;
       input: unknown;
       prompt: string;
+      token: string;
     };
   };
   collapsed: boolean;
@@ -857,6 +859,7 @@ function CoachActionDrawer({
                 toolName={drawer.confirm.toolName}
                 input={drawer.confirm.input}
                 prompt={drawer.confirm.prompt}
+                token={drawer.confirm.token}
                 onAction={onAction}
               />
             ) : null}

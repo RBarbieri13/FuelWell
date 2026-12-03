@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionHeader } from "@/components/ui/section-header";
 import { cn } from "@/lib/utils/cn";
+import { usePreviewIdentity } from "@/components/auth/preview-identity";
 import type { ArtifactSpec } from "@/lib/coach/types";
 import type { ArtifactCardProps } from "./contract";
 
@@ -20,6 +21,7 @@ type WorkoutSessionArtifact = ArtifactSpec & {
 };
 
 export function WorkoutSessionCard({ artifact, onAction }: ArtifactCardProps<WorkoutSessionArtifact>) {
+  const preview = usePreviewIdentity();
   const sets = artifact.loggedSets ?? [];
   const planName = artifact.plan
     ? `${artifact.plan.focus.replace(/_/g, " ")} workout`
@@ -108,6 +110,7 @@ export function WorkoutSessionCard({ artifact, onAction }: ArtifactCardProps<Wor
         </ul>
       )}
 
+      {preview ? <p className="mt-3 text-sm text-ink-muted">Sign in to track sets in a saved session.</p> : <>
       <p className="mt-3 flex items-start gap-2 rounded-xl bg-surface-subtle px-2.5 py-2 text-xs font-semibold leading-5 text-ink-muted ring-1 ring-inset ring-hairline">
         <Info
           aria-hidden="true"
@@ -128,7 +131,7 @@ export function WorkoutSessionCard({ artifact, onAction }: ArtifactCardProps<Wor
       >
         <Flag className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
         Finish workout
-      </Button>
+      </Button></>}
     </Card>
   );
 }

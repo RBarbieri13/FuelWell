@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  ensureCoachKnowledgeForUser,
   loadCoachKnowledge,
   loadRecentMessages,
   mergeProfilePreferences,
@@ -37,50 +36,48 @@ function makeSupabase(responses: Record<string, Resp[]>, calls: Array<{ table: s
     c.then = (resolve: (r: Resp) => unknown) => Promise.resolve(next()).then(resolve);
     return c;
   }
-  return { from: (table: string) => chain(table) } as unknown as SupabaseClient;
+  return {
+    from: (table: string) => chain(table),
+    rpc: async (name: string, args: unknown) => {
+      calls.push({ table: "rpc", op: name, args });
+      return responses[`rpc.${name}`]?.shift() ?? { data: null, error: null };
+    },
+  } as unknown as SupabaseClient;
 }
 
+const service = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/coach/service-client", () => ({ createCoachServiceClient: service }));
+
 describe("mergeProfilePreferences", () => {
-  it("shallow-merges the patch over the existing jsonb and updates the row", async () => {
+  it("uses the atomic current-user preference merge RPC", async () => {
     const calls: Array<{ table: string; op: string; args: unknown }> = [];
     const supabase = makeSupabase(
       {
-        "profiles.select": [
-          { data: { preferences_jsonb: { likes: ["a"], diets: ["keto"] } }, error: null },
+        "rpc.merge_own_profile_preferences": [
+          { data: { likes: ["a"], diets: ["vegan"], allergies: ["peanuts"] }, error: null },
         ],
-        "profiles.update": [{ data: null, error: null }],
       },
       calls
     );
 
     await mergeProfilePreferences(supabase, "user-1", { diets: ["vegan"], allergies: ["peanuts"] });
 
-    const update = calls.find((c) => c.op === "update");
-    expect(update).toBeDefined();
-    expect((update!.args as unknown[])[0]).toEqual({
-      preferences_jsonb: { likes: ["a"], diets: ["vegan"], allergies: ["peanuts"] },
+    expect(calls).toContainEqual({
+      table: "rpc",
+      op: "merge_own_profile_preferences",
+      args: { patch: { diets: ["vegan"], allergies: ["peanuts"] } },
     });
+    expect(calls.some((call) => call.table === "profiles")).toBe(false);
   });
 
-  it("treats a missing profile row as empty preferences", async () => {
-    const calls: Array<{ table: string; op: string; args: unknown }> = [];
-    const supabase = makeSupabase({ "profiles.update": [{ data: null, error: null }] }, calls);
-
-    await mergeProfilePreferences(supabase, "user-1", { likes: ["x"] });
-
-    const update = calls.find((c) => c.op === "update");
-    expect((update!.args as unknown[])[0]).toEqual({ preferences_jsonb: { likes: ["x"] } });
-  });
-
-  it("logs instead of throwing when the update fails", async () => {
+  it("throws when the authoritative atomic merge fails", async () => {
     const calls: Array<{ table: string; op: string; args: unknown }> = [];
     const supabase = makeSupabase(
-      { "profiles.update": [{ data: null, error: { message: "nope" } }] },
+      { "rpc.merge_own_profile_preferences": [{ data: null, error: { message: "nope" } }] },
       calls
     );
-    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
-    await expect(mergeProfilePreferences(supabase, "user-1", { likes: [] })).resolves.toBeUndefined();
-    spy.mockRestore();
+    await expect(mergeProfilePreferences(supabase, "user-1", { likes: [] }))
+      .rejects.toThrow("nope");
   });
 });
 
@@ -100,6 +97,7 @@ describe("coach knowledge persistence", () => {
     expect(calls).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ table: "coach_knowledge_bases", op: "eq", args: ["user_id", "user-1"] }),
+        expect.objectContaining({ table: "coach_knowledge_bases", op: "eq", args: ["source_version", 1] }),
       ]),
     );
   });
@@ -112,7 +110,8 @@ describe("coach knowledge persistence", () => {
       calls,
     );
 
-    await persistCoachKnowledge(supabase, knowledge);
+    service.mockReturnValue(supabase);
+    await persistCoachKnowledge(knowledge);
 
     const upsert = calls.find((call) => call.op === "upsert");
     expect(upsert).toBeDefined();
@@ -159,22 +158,12 @@ describe("coach knowledge persistence", () => {
       calls,
     );
 
-    await ensureCoachKnowledgeForUser(supabase, "user-login");
-
-    expect(calls).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ table: "profiles", op: "eq", args: ["id", "user-login"] }),
-      ]),
-    );
-    const upsert = calls.find((call) => call.op === "upsert");
-    expect(upsert).toBeDefined();
-    expect((upsert!.args as unknown[])[0]).toMatchObject({
-      user_id: "user-login",
-      knowledge_jsonb: expect.objectContaining({
-        userId: "user-login",
-        profileFacts: expect.arrayContaining(["User name is Maya.", "Primary goal is lose."]),
-        preferenceFacts: expect.arrayContaining(["Allergies: Shellfish."]),
-      }),
+    const knowledge = await loadCoachKnowledge(supabase, "user-login");
+    expect(calls).toContainEqual(expect.objectContaining({ table: "profiles", op: "eq", args: ["id", "user-login"] }));
+    expect(knowledge).toMatchObject({
+      userId: "user-login",
+      profileFacts: expect.arrayContaining(["User name is Maya.", "Primary goal is lose."]),
+      preferenceFacts: expect.arrayContaining(["Allergies: Shellfish."]),
     });
   });
 
@@ -188,7 +177,7 @@ describe("coach knowledge persistence", () => {
       calls,
     );
 
-    await ensureCoachKnowledgeForUser(supabase, "user-existing");
+    await loadCoachKnowledge(supabase, "user-existing");
 
     expect(calls.some((call) => call.table === "profiles")).toBe(false);
     expect(calls.some((call) => call.op === "upsert")).toBe(false);

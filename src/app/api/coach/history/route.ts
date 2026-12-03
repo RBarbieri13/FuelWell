@@ -1,6 +1,7 @@
-import { createClient } from "@/lib/supabase/server";
+import { rejectChangedOwner } from "@/lib/request-owner";
+import { identityUnavailable, readApiIdentity } from "@/lib/api-identity";
 import { loadRecentMessages } from "@/lib/coach/persistence";
-import { hasSupabaseConfig } from "@/lib/preview-session";
+import { coachErrorClass } from "@/lib/coach/action-failure";
 
 /**
  * GET /api/coach/history — replay the signed-in user's latest coach
@@ -10,16 +11,12 @@ import { hasSupabaseConfig } from "@/lib/preview-session";
  * messages older than the cursor; hasMore/nextBefore drive "show earlier".
  */
 export async function GET(request: Request) {
-  if (!hasSupabaseConfig()) {
-    return Response.json({ signedIn: false, conversationId: null, messages: [] });
+  const identity = await readApiIdentity();
+  if (identity.status === "unavailable") return identityUnavailable();
+  if (identity.status === "signed-out") {
+    return Response.json({ signedIn: false, userId: null, conversationId: null, messages: [] });
   }
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    return Response.json({ signedIn: false, conversationId: null, messages: [] });
-  }
+  const { supabase, user } = identity;
 
   const url = new URL(request.url);
   const before = url.searchParams.get("before") ?? undefined;
@@ -31,7 +28,7 @@ export async function GET(request: Request) {
     user.id,
     { before, limit }
   );
-  return Response.json({ signedIn: true, conversationId, messages, hasMore, nextBefore });
+  return Response.json({ signedIn: true, userId: user.id, conversationId, messages, hasMore, nextBefore });
 }
 
 /**
@@ -39,13 +36,13 @@ export async function GET(request: Request) {
  * "New conversation" starts clean on the next turn and reloads don't replay
  * the old thread. Rows are kept (archived_at set), not deleted.
  */
-export async function DELETE() {
-  if (!hasSupabaseConfig()) return Response.json({ signedIn: false });
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return Response.json({ signedIn: false });
+export async function DELETE(request: Request) {
+  const identity = await readApiIdentity();
+  if (identity.status === "unavailable") return identityUnavailable();
+  if (identity.status === "signed-out") return Response.json({ signedIn: false });
+  const { supabase, user } = identity;
+  const conflict = rejectChangedOwner(request, user.id);
+  if (conflict) return conflict;
 
   const { error } = await supabase
     .from("coach_conversations")
@@ -53,7 +50,9 @@ export async function DELETE() {
     .eq("user_id", user.id)
     .is("archived_at", null);
   if (error) {
-    return Response.json({ error: error.message }, { status: 500 });
+    // The database message can name tables, roles and rows; the browser prints this body in the chat.
+    console.error("coach history archive failed", { errorClass: coachErrorClass(error) });
+    return Response.json({ error: "Could not start a new conversation." }, { status: 500 });
   }
   return Response.json({ signedIn: true, archived: true });
 }

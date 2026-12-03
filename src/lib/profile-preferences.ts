@@ -1,7 +1,26 @@
+import { clearCoachChatForUser } from "@/lib/coach/chat-storage";
+import { clearMealPlanCacheForUser, resetMealPlanForIdentity } from "@/lib/use-meal-plan";
+import { clearGoalContextForUser } from "@/lib/use-goal-context";
+import {
+  resetDayLogForIdentity,
+  type IdentityScope,
+} from "@/lib/use-day-log";
+import { resetWorkoutLogForIdentity } from "@/lib/use-workout-log";
+import { resetBodyLogForIdentity } from "@/lib/use-body-log";
+import { resetGroceryListForIdentity } from "@/lib/use-grocery-list";
+import { assertAuthenticatedResponseOwner } from "@/lib/authenticated-storage-types";
+import type { MacroTargets } from "@/lib/fuelwell-data";
+
 export const PREVIEW_IDENTITY_SCOPE = "preview";
 
 const ONBOARDING_DRAFT_PREFIX = "fuelwell:onboarding:v2";
 const PREFERENCES_PREFIX = "fuelwell:preferences:v2";
+const USER_HEALTH_CACHE_PREFIXES = [
+  "fuelwell-day-log-user-v1",
+  "fuelwell-workout-log-user-v2",
+  "fuelwell-body-log-user-v2",
+  "fuelwell-grocery-user-v2",
+] as const;
 
 export type HeightParts = {
   feet: number | "";
@@ -88,11 +107,41 @@ export function preferenceStorageKey(scope: string): string {
   return `${PREFERENCES_PREFIX}:${scope}`;
 }
 
+export function synchronizeIdentityScope(identity: IdentityScope): void {
+  if (typeof window !== "undefined") {
+    try {
+      for (const key of ["fuelwell-coach-chat-v1", "fuelwell-goal-plan-v1", "fuelwell-integration-summary-v1"]) {
+        window.localStorage.removeItem(key);
+      }
+    } catch {
+      // Storage may be disabled. These ambiguous keys are never read.
+    }
+  }
+  resetMealPlanForIdentity(identity);
+  resetDayLogForIdentity(identity);
+  resetWorkoutLogForIdentity(identity);
+  resetBodyLogForIdentity(identity);
+  resetGroceryListForIdentity(identity);
+}
+
 export function clearUserScopedIdentityCaches(userId: string): void {
+  synchronizeIdentityScope({ mode: "anonymous" });
   if (typeof window === "undefined") return;
   try {
     window.localStorage.removeItem(onboardingDraftStorageKey(userId));
     window.localStorage.removeItem(preferenceStorageKey(userId));
+    const healthPrefixes = USER_HEALTH_CACHE_PREFIXES.map(
+      (prefix) => `${prefix}:${userId}:`,
+    );
+    for (let index = window.localStorage.length - 1; index >= 0; index -= 1) {
+      const key = window.localStorage.key(index);
+      if (key && healthPrefixes.some((prefix) => key.startsWith(prefix))) {
+        window.localStorage.removeItem(key);
+      }
+    }
+    clearCoachChatForUser(userId);
+    clearMealPlanCacheForUser(userId);
+    clearGoalContextForUser(userId);
   } catch {
     // Cache cleanup must never prevent sign-out.
   }
@@ -115,12 +164,79 @@ function sortObjectKeys(value: unknown): unknown {
   );
 }
 
+const TARGET_COLUMNS = {
+  calorie_target: "calories", protein_target: "protein", carbs_target: "carbs", fat_target: "fat",
+} as const;
+
+// The signed-in member's database role cannot write these columns (migration
+// 20261203130000). They are saved by the server, which asks for confirmation
+// before a high-impact change and records every change with its history.
+export const SERVER_SAVED_PROFILE_COLUMNS = [
+  "calorie_target", "protein_target", "carbs_target", "fat_target", "onboarding_complete",
+] as const;
+
+// A null token means the confirmation was raised in preview, where nothing is signed.
+export type GoalChangeConfirmation = {
+  token: string | null;
+  expiresAt: string | null;
+  summary: string;
+  changes: string[];
+  targets: MacroTargets;
+};
+
+export class GoalChangeConfirmationRequiredError extends Error {
+  constructor(readonly confirmation: GoalChangeConfirmation) {
+    // Shown as is by callers with no confirmation step of their own.
+    super("This is a large change to your daily targets, so it needs your confirmation. Open Settings, then Health profile, to review and confirm it.");
+    this.name = "GoalChangeConfirmationRequiredError";
+  }
+}
+
+async function saveDailyTargets(userId: string, targets: MacroTargets, completeOnboarding: boolean, confirmationToken?: string) {
+  const response = await fetch("/api/user-state/goal-context", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedUserId: userId, profileTargets: targets,
+      ...(completeOnboarding ? { completeOnboarding } : {}), ...(confirmationToken ? { confirmationToken } : {}),
+    }),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (response.status === 409 && body.confirmationRequired === true) {
+    throw new GoalChangeConfirmationRequiredError({
+      token: body.confirmationToken, expiresAt: body.expiresAt, summary: body.summary,
+      changes: Array.isArray(body.changes) ? body.changes : [], targets,
+    });
+  }
+  if (!response.ok) throw new Error(typeof body.error === "string" ? body.error : "Your daily targets could not be saved.");
+  assertAuthenticatedResponseOwner(body, userId);
+}
+
 export async function updateProfileAndVerify(
   client: ProfileUpdateClient,
   userId: string,
   values: Record<string, unknown>,
-  verify: Record<string, unknown> = values
+  verify: Record<string, unknown> = values,
+  goalChangeConfirmationToken?: string
 ): Promise<Record<string, unknown>> {
+  const targetColumns = Object.keys(TARGET_COLUMNS) as Array<keyof typeof TARGET_COLUMNS>;
+  if (SERVER_SAVED_PROFILE_COLUMNS.some((column) => column in values)) {
+    if (!targetColumns.every((column) => typeof values[column] === "number")) {
+      throw new Error("Daily targets must be saved together.");
+    }
+    // The server marks onboarding complete in the same write as the targets it ends with.
+    if ("onboarding_complete" in values && values.onboarding_complete !== true) {
+      throw new Error("Onboarding can only be marked complete.");
+    }
+    await saveDailyTargets(
+      userId,
+      Object.fromEntries(targetColumns.map((column) => [TARGET_COLUMNS[column], values[column]])) as MacroTargets,
+      values.onboarding_complete === true,
+      goalChangeConfirmationToken
+    );
+    const serverSaved: readonly string[] = SERVER_SAVED_PROFILE_COLUMNS;
+    values = Object.fromEntries(Object.entries(values).filter(([column]) => !serverSaved.includes(column)));
+  }
   const columns = Array.from(new Set(["id", ...Object.keys(verify)])).join(", ");
   const { data, error } = await client
     .from("profiles")

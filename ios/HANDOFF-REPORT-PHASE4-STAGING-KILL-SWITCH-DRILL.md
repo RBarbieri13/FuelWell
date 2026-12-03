@@ -1,3 +1,5 @@
+> **Status: native-only prototype or future work. Not part of the shipping iPhone app, which is a release-bound WKWebView. See [ios/README.md](README.md).**
+
 # FuelWell - Phase 4 Staging Kill-Switch Drill Handoff
 
 Date: 2026-05-26
@@ -31,7 +33,7 @@ PGRST205: Could not find the table 'public.feature_flags' in the schema cache
 
 ## Remaining Phase 4 Work
 
-- Apply `ios/supabase/migrations/202605240001_phase2_architecture.sql` to the staging Supabase project.
+- For the historical native schema, use only a separate native test database. See [migration targets](supabase/archive/README.md).
 - Add `FUELWELL_SUPABASE_SERVICE_ROLE_KEY` to `~/.fuelwell/supabase-staging.env` locally.
 - Rerun `tools/supabase/kill-switch-drill.sh read`.
 - Rerun `tools/supabase/kill-switch-drill.sh drill` and record the pass row in the runbook.

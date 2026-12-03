@@ -149,10 +149,7 @@ export function markProviderSuccess(at = new Date().toISOString()): void {
 }
 
 export function getProviderHealth(
-  apiKey =
-    process.env.AI_GATEWAY_API_KEY ||
-    process.env.VERCEL_OIDC_TOKEN ||
-    process.env.ANTHROPIC_API_KEY,
+  apiKey?: string,
 ): {
   state: "missing_config" | "unverified" | "healthy" | "degraded";
   healthy: boolean;

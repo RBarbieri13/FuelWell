@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { usePreviewIdentity } from "@/components/auth/preview-identity";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -31,11 +32,23 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { RECIPES } from "@/lib/recipes-data";
-import { usePreferences } from "@/lib/use-preferences";
+import { documentSaveTarget, usePreferences, type StoredDocumentMode } from "@/lib/use-preferences";
 import { useMealPlan } from "@/lib/use-meal-plan";
+import { createClient } from "@/lib/supabase/client";
+import { hasSupabaseConfig } from "@/lib/preview-session";
+import {
+  assertAuthenticatedResponseOwner,
+  createIdentityRequestGate,
+  resolveStorageAuthorityMode,
+  type GroceryHistoryEntry as GroceryHistoryDocument,
+} from "@/lib/authenticated-storage-types";
+import { IDENTITY_UNCONFIRMED_NOTICE, subscribeAuthenticatedUserIds } from "@/lib/client-identity";
+
+import { historyModeAfterLoad } from "./history-mode";
 
 import {
   useGroceryList,
+  initializeGroceryList,
   setGroceryItems,
   inferGroceryDetails,
   inferGroceryCategory,
@@ -43,15 +56,8 @@ import {
   type RichGroceryItem,
 } from "@/lib/use-grocery-list";
 
-const HISTORY_KEY = "fuelwell-grocery-history-v1";
-
-type GroceryHistoryEntry = {
-  id: string;
-  savedAt: string;
-  itemCount: number;
-  checkedCount: number;
-  items: RichGroceryItem[];
-};
+const HISTORY_KEY = "fuelwell-grocery-history-v2:preview";
+type GroceryHistoryEntry = GroceryHistoryDocument<RichGroceryItem>;
 
 function loadGroceryHistory(): GroceryHistoryEntry[] {
   if (typeof window === "undefined") return [];
@@ -121,12 +127,23 @@ function groupByCategory(rows: RichGroceryItem[]) {
 }
 
 export default function GroceryListPage() {
+  const preview = usePreviewIdentity();
   // Shared persisted store — the same list Coach reads and mutates (D-gate).
-  const { items } = useGroceryList();
+  const { items, persistence } = useGroceryList();
+  // Until the list has loaded, `items` is empty because nothing is known yet,
+  // not because the list is empty. Every write here sends a whole list built
+  // from `items`, so none is offered before then.
+  const listLoaded = persistence.mode !== "unknown";
+  const listLoadFailed = !listLoaded && persistence.status === "error";
   const { likes } = usePreferences();
   const [newItemName, setNewItemName] = useState("");
   const [newItemAmount, setNewItemAmount] = useState("");
-  const [history, setHistory] = useState<GroceryHistoryEntry[]>(loadGroceryHistory);
+  const [history, setHistory] = useState<GroceryHistoryEntry[]>([]);
+  const [historyMode, setHistoryMode] = useState<StoredDocumentMode>("loading");
+  const [historyLoadAttempt, setHistoryLoadAttempt] = useState(0);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const historyUserIdRef = useRef<string | null>(null);
+  const historyIdentityGenerationRef = useRef(0);
   const [selectedSources, setSelectedSources] = useState<string[]>([]);
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
   const [storeMode, setStoreMode] = useState({
@@ -141,6 +158,80 @@ export default function GroceryListPage() {
     | null
   >(null);
   const { days: planDays } = useMealPlan();
+
+  useEffect(() => {
+    let cancelled = false;
+    let readController: AbortController | null = null;
+    const identityGate = createIdentityRequestGate();
+    const authorityMode = resolveStorageAuthorityMode(preview, hasSupabaseConfig());
+
+    if (authorityMode !== "server") {
+      const frame = requestAnimationFrame(() => {
+        historyIdentityGenerationRef.current += 1;
+        historyUserIdRef.current = null;
+        setHistory(preview ? loadGroceryHistory() : []);
+        setHistoryMode(preview ? "preview" : "signed-out");
+        setHistoryError(preview ? null : "Secure grocery history is unavailable. Refresh after the connection is restored.");
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+
+    const supabase = createClient();
+    async function syncUser(userId: string | null) {
+      const token = identityGate.transition(userId);
+      historyIdentityGenerationRef.current += 1;
+      readController?.abort();
+      readController = new AbortController();
+      historyUserIdRef.current = userId;
+      setHistory([]);
+      setHistoryError(null);
+      if (!userId) {
+        setHistoryMode("signed-out");
+        return;
+      }
+      setHistoryMode("loading");
+      try {
+        const response = await fetch("/api/user-state/grocery-history", {
+          cache: "no-store",
+          signal: readController.signal,
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.error ?? "Unable to load grocery history.");
+        assertAuthenticatedResponseOwner(body, userId);
+        if (!cancelled && identityGate.isCurrent(token)) {
+          setHistory(Array.isArray(body.history) ? body.history.slice(0, 4) : []);
+          setHistoryMode(historyModeAfterLoad(true));
+          setHistoryError(null);
+        }
+      } catch (loadError) {
+        if (
+          !cancelled &&
+          identityGate.isCurrent(token) &&
+          !(loadError instanceof Error && loadError.name === "AbortError")
+        ) {
+          setHistoryMode(historyModeAfterLoad(false));
+          setHistoryError(loadError instanceof Error ? loadError.message : "Unable to load grocery history.");
+        }
+      }
+    }
+
+    const unsubscribe = subscribeAuthenticatedUserIds(
+      supabase as unknown as Parameters<typeof subscribeAuthenticatedUserIds>[0],
+      (userId) => { void syncUser(userId); },
+      () => {
+        if (cancelled) return;
+        setHistoryMode(historyModeAfterLoad(false));
+        setHistoryError(`${IDENTITY_UNCONFIRMED_NOTICE}, so your past lists were not loaded.`);
+      },
+    );
+    return () => {
+      cancelled = true;
+      identityGate.transition(null);
+      historyIdentityGenerationRef.current += 1;
+      readController?.abort();
+      unsubscribe();
+    };
+  }, [preview, historyLoadAttempt]);
 
   const checkedCount = items.filter((item) => item.checked).length;
   const remainingCount = items.length - checkedCount;
@@ -198,12 +289,60 @@ export default function GroceryListPage() {
     return inferGroceryCategory(name);
   }
 
-  function persistHistory(next: GroceryHistoryEntry[]) {
+  async function persistHistory(next: GroceryHistoryEntry[]): Promise<boolean> {
+    const previous = history;
+    const generation = historyIdentityGenerationRef.current;
+    const saveTarget = documentSaveTarget(historyMode);
+    if (historyMode === "failed" || historyMode === "loading") {
+      setHistoryError("Your past lists have not loaded, so this list was not cleared.");
+      return false;
+    }
     setHistory(next);
+    setHistoryError(null);
+    if (saveTarget === "browser") {
+      try {
+        window.localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+      } catch {
+        // Preview archive remains in memory if browser storage is blocked.
+      }
+      return true;
+    }
+    if (saveTarget !== "server") {
+      setHistory(previous);
+      setHistoryError("Sign in again before changing grocery history.");
+      return false;
+    }
+    const expectedUserId = historyUserIdRef.current;
+    if (!expectedUserId) {
+      setHistory(previous);
+      setHistoryError("Sign in again before changing grocery history.");
+      return false;
+    }
     try {
-      window.localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
-    } catch {
-      // Best-effort local archive.
+      const response = await fetch("/api/user-state/grocery-history", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ history: next, expectedUserId }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error ?? "Unable to save grocery history.");
+      assertAuthenticatedResponseOwner(body, expectedUserId);
+      if (
+        historyUserIdRef.current !== expectedUserId ||
+        historyIdentityGenerationRef.current !== generation
+      ) return false;
+      setHistory(Array.isArray(body.history) ? body.history.slice(0, 4) : next);
+      return true;
+    } catch (saveError) {
+      if (
+        historyUserIdRef.current !== expectedUserId ||
+        historyIdentityGenerationRef.current !== generation
+      ) return false;
+      setHistory(previous);
+      setHistoryError(
+        `${saveError instanceof Error ? saveError.message : "Unable to save grocery history."} The archive was rolled back; try again.`,
+      );
+      return false;
     }
   }
 
@@ -274,8 +413,8 @@ export default function GroceryListPage() {
     setNewItemAmount("");
   }
 
-  function clearAndArchiveList() {
-    if (items.length === 0) return;
+  async function clearAndArchiveList() {
+    if (items.length === 0) return false;
     const entry: GroceryHistoryEntry = {
       id: `list-${Date.now().toString(36)}`,
       savedAt: new Date().toISOString(),
@@ -283,8 +422,10 @@ export default function GroceryListPage() {
       checkedCount,
       items,
     };
-    persistHistory([entry, ...history].slice(0, 4));
+    const archived = await persistHistory([entry, ...history].slice(0, 4));
+    if (!archived) return false;
     setGroceryItems([]);
+    return true;
   }
 
   function restoreList(entry: GroceryHistoryEntry) {
@@ -300,9 +441,12 @@ export default function GroceryListPage() {
     setConfirmAction({ type: "restore", entry });
   }
 
-  function runConfirmedAction() {
+  async function runConfirmedAction() {
     if (!confirmAction) return;
-    if (confirmAction.type === "clear") clearAndArchiveList();
+    if (confirmAction.type === "clear") {
+      const cleared = await clearAndArchiveList();
+      if (!cleared) return;
+    }
     if (confirmAction.type === "markAll") {
       setGroceryItems(items.map((item) => ({ ...item, checked: true })));
     }
@@ -349,7 +493,7 @@ export default function GroceryListPage() {
               type="button"
               size="lg"
               onClick={() => setConfirmAction({ type: "markAll" })}
-              disabled={items.length === 0 || remainingCount === 0}
+              disabled={!listLoaded || items.length === 0 || remainingCount === 0}
               className="min-w-0 whitespace-nowrap rounded-full px-3 text-center text-sm sm:px-5 sm:text-base"
             >
               <CheckCheck className="hidden h-[1.125rem] w-[1.125rem] shrink-0 sm:block" strokeWidth={2.25} />
@@ -360,7 +504,7 @@ export default function GroceryListPage() {
               size="lg"
               variant="secondary"
               onClick={() => setConfirmAction({ type: "clear" })}
-              disabled={items.length === 0}
+              disabled={!listLoaded || items.length === 0}
               className="min-w-0 whitespace-nowrap rounded-full px-3 text-center text-sm sm:px-5 sm:text-base"
             >
               <History className="hidden h-[1.125rem] w-[1.125rem] shrink-0 sm:block" strokeWidth={2.25} />
@@ -407,13 +551,34 @@ export default function GroceryListPage() {
                   This week
                 </div>
                 <h2 className="mt-3 break-words font-heading text-[22px] font-black leading-snug tracking-tight text-ink md:text-2xl">
-                  {items.length === 0
+                  {listLoadFailed
+                    ? "Your grocery list did not load."
+                    : !listLoaded
+                    ? "Loading your grocery list…"
+                    : items.length === 0
                     ? "List cleared."
                     : remainingCount === 0
                       ? "All shopped for this week."
                       : `${remainingCount} items left for ${planDays.length} planned days`}
                 </h2>
-                {items.length === 0 ? (
+                {listLoadFailed ? (
+                  <div role="alert" className="mt-3 max-w-xl">
+                    <p className="text-sm font-semibold leading-6 text-primary-900/75 md:text-[15px]">
+                      {persistence.error ?? "Grocery list request failed."} Nothing was changed. Adding
+                      and editing are paused so your saved list is not overwritten.
+                    </p>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="mt-3"
+                      onClick={() => { void initializeGroceryList(); }}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
+                      Try again
+                    </Button>
+                  </div>
+                ) : !listLoaded ? null : items.length === 0 ? (
                   <p className="mt-3 max-w-xl text-sm font-semibold leading-6 text-primary-900/75 md:text-[15px]">
                     Restore a past list below, or add items manually.
                   </p>
@@ -455,7 +620,7 @@ export default function GroceryListPage() {
                   {items.length === 0 ? "—" : `${checkedCount}/${items.length}`}
                 </p>
                 <p className="mt-1 text-sm font-bold text-ink-muted">
-                  {items.length === 0 ? "no items yet" : "checked off"}
+                  {listLoadFailed ? "not loaded" : !listLoaded ? "loading" : items.length === 0 ? "no items yet" : "checked off"}
                 </p>
                 <ProgressMeter
                   className="mt-2.5 w-full bg-primary-100"
@@ -494,6 +659,13 @@ export default function GroceryListPage() {
         <aside className="min-w-0 space-y-5 max-lg:order-3">
           <Card className="min-w-0 px-4 py-5 sm:px-6 sm:py-6">
             <SectionHeader as="h3" icon={ListPlus} title="Add custom item" />
+            {!listLoaded ? (
+              <p className="mt-5 rounded-[1.15rem] bg-surface-muted px-4 py-3 text-sm font-semibold leading-6 text-ink-muted ring-1 ring-inset ring-hairline">
+                {listLoadFailed
+                  ? "You can add items once your grocery list has loaded."
+                  : "Loading your grocery list…"}
+              </p>
+            ) : (
             <form onSubmit={addItem} className="mt-5 space-y-4">
               <div>
                 <label htmlFor="item-name" className="text-sm font-black text-ink-muted">
@@ -529,6 +701,7 @@ export default function GroceryListPage() {
                 Add item
               </Button>
             </form>
+            )}
           </Card>
         </aside>
 
@@ -547,9 +720,26 @@ export default function GroceryListPage() {
               }
             />
             <div className="mt-4 space-y-2">
-              {history.length === 0 ? (
+              {historyError && (
+                <p role="alert" className="rounded-[1.15rem] bg-coral-50 px-4 py-3 text-sm font-bold leading-6 text-coral-800 ring-1 ring-inset ring-coral-200">
+                  {historyError}
+                </p>
+              )}
+              {historyMode === "failed" ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setHistoryLoadAttempt((attempt) => attempt + 1)}
+                >
+                  <RotateCcw className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
+                  Try again
+                </Button>
+              ) : history.length === 0 ? (
                 <p className="rounded-[1.15rem] bg-surface-muted px-4 py-3 text-sm font-semibold leading-6 text-ink-muted ring-1 ring-inset ring-hairline">
-                  Cleared lists will appear here so you can review or restore what you bought before.
+                  {historyMode === "loading"
+                    ? "Loading your saved grocery history…"
+                    : "Cleared lists will appear here so you can review or restore what you bought before."}
                 </p>
               ) : (
                 history.map((entry) => {
@@ -587,6 +777,7 @@ export default function GroceryListPage() {
                         variant="secondary"
                         size="sm"
                         className="shrink-0"
+                        disabled={!listLoaded}
                         onClick={() => requestRestore(entry)}
                         aria-label={`Restore list of ${entry.itemCount} items`}
                       >
@@ -1133,7 +1324,7 @@ export default function GroceryListPage() {
             </div>
           </Card>
           )}
-          {filteredItems.length === 0 && (
+          {listLoaded && filteredItems.length === 0 && (
             <Card variant="tinted" padding="none">
               <EmptyState
                 icon={ShoppingBasket}

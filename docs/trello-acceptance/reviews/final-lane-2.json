@@ -1,0 +1,389 @@
+{
+  "group": "lane-2",
+  "head": "67365c205d8bfecad5bc249b5a4929a2bccd9304",
+  "reviewed_from": "Third pass. Detached worktree /Users/robert.barbieri/Developer/fw-lanes/final-lane-2 moved to exactly this SHA, which was C HEAD when the pass started; every read, test and mutation ran there. While the pass ran, C HEAD moved on to e30ce636 (dc2d9a9f merged): it changes src/app/app/log/page.tsx and src/components/log/totals-summary.tsx and adds tests/unit/dat-01-07-log-page-targets-not-loaded.test.tsx, and its diff makes the log page read goalPlanLoaded, so it appears to answer low finding 2. That commit was not reviewed; nothing else of this group differs. This file replaces the second pass at cdb9b078. Scope by instruction: the one medium of the second pass, the two leftovers its fixer reported, and a regression check of this group. git diff --stat cdb9b078..67365c20 over this group's paths lists 8 files: coach/history/route.ts, coach/turn/route.ts, user-state/goal-context/route.ts, onboarding/page.tsx, settings/page.tsx, goal-context-sync.tsx, use-goal-context.ts and the new test. The proxy, api-identity, app-identity, client-identity, the session label, the workout-log route, the grocery files and both Supabase clients are identical to cdb9b078, so the built-server probes and the browser label run of the second pass were not repeated.",
+  "items": [
+    {
+      "id": "DAT-09.01",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "What kept it at partly is fixed and proved. The goal store now takes the unavailable answer (goal-context-sync.tsx:198-204) and goes to a not-loaded state with a notice (use-goal-context.ts:309-336): no read, no fetch, goalPlanLoaded false, and both writers refuse with did-not-load wording (use-goal-context.ts:230-233 and :259-262). A later auth event still loads and saves, and a confirmed sign-out keeps the sign-in wording. Six mutations against tests/unit/dat-09-01-goal-store-not-loaded.test.tsx, all fail: callback dropped 3 of 6; not-loaded set up as signed-out 2; goal wording back to Sign in again 1; integration wording back 1; not-loaded marked as loaded 3; notice dropped 1. Ordering read: the unavailable callback runs only before anything was published (client-identity.ts:95), and the sync starts with no active user, so a later confirmed sign-out still reaches the signed-out state (goal-context-sync.tsx:119 and :135). Rest of the item re-checked at this head: unit suite 178 files, 1900 tests pass; the 35 mutations of the second pass were run again and give the same counts, proxy, classifier and browser identity source included; goal-context PUT answered as signed out on an unavailable lookup fails 7; its owner compare skipped fails 1. Medium finding 1 does not keep it at partly, and that is a judgement: the gap names the 14 routes and six components that looked identity up themselves and failed open, and all of those are fixed and proved. The Coach turn route was already on the shared lookup and answers 503, by reading and behind the proxy's tested 503. The item's Test sentence asks for the 503 assertion on every identity-reading route, and this one row is missing. Read strictly, that one row is all that would hold the item. Both fixer leftovers do not keep it at partly either: the log page is low finding 2, and the Coach one does not happen for a signed-in member (see known_leftovers). Still open and not part of this verdict: two known medium leftovers, the browser auth client signing out on a refresh 500 or 429 and the Coach chat showing no notice on an unavailable lookup. The fail-closed answer for the browser stays no until the first is fixed."
+    },
+    {
+      "id": "DAT-09.03",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "No label file changed since cdb9b078 (git diff --stat over src/components/layout, src/app/app/layout.tsx, src/lib/preview-session.ts and tests/preview-mode-label.spec.ts is empty). At this head: the mutation that shows the label to a signed-in session fails 1 of 2. The browser run of tests/preview-mode-label.spec.ts (4 passed) and the built-server checks are from cdb9b078 and were not repeated, because none of the files they exercise changed."
+    },
+    {
+      "id": "MKT-01.01",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Still 17 readBoundedJson call sites in 13 route files and no other body read under src/app/api (grep for request.json, text, formData, arrayBuffer, blob and request.body finds none). The goal-context route was rewritten in this range and keeps its bounded read at route.ts:90. Mutations at this head: goal-context PUT back to request.json fails 1 of 1900 (the oversized-body case in sec-08-02-goal-context-confirmation; the MKT-01 table has no row for this route); day-log PATCH back to request.json fails 2 of 52; body-log limit 8 KiB to 4 MiB fails 1; account/delete back to request.json fails 3; grocery-history limit one byte up fails 1."
+    },
+    {
+      "id": "DAT-07.01",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Workout-log half only; the Coach half belongs to another reviewer. src/app/api/workout-log/route.ts is identical to cdb9b078. At this head: falling back to the server zone fails 2 of 4 tests. The run under three TZ values is from cdb9b078 and was not repeated."
+    }
+  ],
+  "prior_high": [
+    {
+      "source": "reviews/lane-2.json",
+      "summary": "tests/unit/mkt-01-bounded-json-routes.test.ts: the two account/delete rows could not fail.",
+      "status": "closed",
+      "proof": "Mutation at cdb9b078: src/app/api/account/delete/route.ts:69 back to request.json().catch(() => null) gives 3 failed, 49 passed. Third pass at 67365c20: the files are unchanged except onboarding/page.tsx, whose draft guards are untouched; every mutation named here was run again and gives the same count."
+    },
+    {
+      "source": "reviews/lane-2.json",
+      "summary": "src/lib/supabase/middleware.ts:45: the proxy discarded the lookup error, so an auth-server 500 on refresh signed the user out.",
+      "status": "closed",
+      "proof": "src/lib/supabase/middleware.ts:119-151. Mutation of the hold-back at :148 fails 38 tests. Built server, both hosts: refresh 500 and 429 gave 503 on /api and a 500 page on /app, no Set-Cookie, no redirect. The same outcome through the browser auth client is still open and is the third entry of known_leftovers. Third pass at 67365c20: the files are unchanged except onboarding/page.tsx, whose draft guards are untouched; every mutation named here was run again and gives the same count."
+    },
+    {
+      "source": "reviews/lane-2.json",
+      "summary": "Clients saved blank state after a failed load: onboarding/page.tsx:452, grocery-list/page.tsx:203 and :408, use-preferences.ts:209.",
+      "status": "closed",
+      "proof": "onboarding/page.tsx:460 and :472 set the failed mode and :490 saves only for the server target; grocery-list/page.tsx:212 and :223 set failed and :295-296 refuse the archive; use-preferences.ts unchanged. Now proved for the pages too: the page catch set to server fails 1 rendered test each, draftModeAfterLoad or historyModeAfterLoad always server fails 3 each. Third pass at 67365c20: the files are unchanged except onboarding/page.tsx, whose draft guards are untouched; every mutation named here was run again and gives the same count."
+    },
+    {
+      "source": "reviews/final-lane-2.json at a4bb7ccf",
+      "summary": "src/lib/use-grocery-list.ts:357 saved over a grocery list that failed to load or was still loading.",
+      "status": "closed",
+      "proof": "use-grocery-list.ts:362-364 refuses while persistence.mode is unknown. Mutation removing the guard: npx vitest run on the four grocery and client-writes files gives 3 failed, 31 passed (the failed-load case, the in-flight case and the Coach change). Page: listLoaded forced true fails 2. recipe-detail.tsx:157, the other caller, shows the refusal from the result. Third pass at 67365c20: the files are unchanged except onboarding/page.tsx, whose draft guards are untouched; every mutation named here was run again and gives the same count."
+    },
+    {
+      "source": "reviews/final-lane-2.json at a4bb7ccf",
+      "summary": "tests/unit/dat-09-client-writes.test.ts:40 could not fail for the onboarding and grocery history fixes.",
+      "status": "closed",
+      "proof": "The test now runs the two functions the pages call, and two rendered-page tests assert no PUT after a failed load. Six mutations, all fail: onboarding catch to server 1 failed; draftModeAfterLoad always server 3 failed; grocery history catch to server 1 failed; historyModeAfterLoad always server 3 failed; the unavailable callback of either page to server 1 failed each. Third pass at 67365c20: the files are unchanged except onboarding/page.tsx, whose draft guards are untouched; every mutation named here was run again and gives the same count."
+    }
+  ],
+  "earlier_findings_status": [
+    {
+      "severity": "medium",
+      "summary": "goal-context-sync.tsx:197: the goal store showed its signed-out start state when the browser could not confirm the account. The one medium of the second pass.",
+      "status": "closed",
+      "proof": "Commit 47b1cef1, merged in 67365c20. Six mutations fail, see the DAT-09.01 note."
+    },
+    {
+      "severity": "medium",
+      "summary": "supabase/client.ts:4: the browser auth client removes the session on a refresh 500 or 429.",
+      "status": "open",
+      "proof": "Unchanged: src/lib/supabase/client.ts and src/lib/client-identity.ts are identical to cdb9b078. See known_leftovers."
+    },
+    {
+      "severity": "low",
+      "summary": "Static gate bypass by alias; goal store writable before load; sample Coach activity shared in server memory; no error boundary for /app.",
+      "status": "open",
+      "proof": "Unchanged at 67365c20. Listed again under findings."
+    },
+    {
+      "severity": "mixed",
+      "summary": "Everything the second pass marked closed.",
+      "status": "closed",
+      "proof": "The files are identical to cdb9b078 or changed only outside the fix, the unit suite passes, and the 16 mutations kept from the second pass fail again at this head."
+    }
+  ],
+  "known_leftovers": [
+    {
+      "file": "src/app/app/log/page.tsx",
+      "line": 120,
+      "source": "fixer of 47b1cef1",
+      "severity": "low",
+      "status": "open",
+      "keeps_DAT_09_01_partly": false,
+      "judgement": "True as reported. The page takes goalPlan from the store without goalPlanLoaded (log/page.tsx:120) and shows the targets built from it at :346 and :485 and in the goal impact card at :192. In the not-loaded state those are the default lose plan's numbers, shown under the alert that says the plan was not loaded (the alert comes from GoalContextSync in the app layout, layout.tsx:25). Nothing is read or written with them, they are nobody's data, and a meal logged then goes through the day log's own guard. The mode is right and it is announced, so the item is met; what is left is a number on screen that is not the member's. Low finding 2. C HEAD e30ce636 appears to answer it; not reviewed."
+    },
+    {
+      "file": "src/lib/coach/client-store.ts",
+      "line": 701,
+      "source": "fixer of 47b1cef1",
+      "severity": "low",
+      "status": "not a defect for a signed-in member",
+      "keeps_DAT_09_01_partly": false,
+      "judgement": "Not as reported at this head. buildSnapshot is called in one place, and only for the sample session: a signed-in turn sends the last message and no snapshot (client-store.ts:841-844), and the route ignores a browser snapshot for a signed-in user and loads the day from the database (coach/turn/route.ts:463-474; body.snapshot is read only at :414 and :485, both on the no-user branch). So a placeholder plan can reach the server only in sample mode, where it is sample data with no account behind it. Not listed as a finding."
+    },
+    {
+      "file": "src/lib/coach/client-store.ts",
+      "line": 672,
+      "source": "known from the second pass",
+      "severity": "medium",
+      "status": "open",
+      "keeps_DAT_09_01_partly": false,
+      "judgement": "Unchanged: the file is identical to cdb9b078. On an unavailable lookup the chat stays unhydrated with no notice and a typed message is dropped (client-store.ts:741). A missing notice, not a wrong mode."
+    },
+    {
+      "file": "src/lib/supabase/client.ts",
+      "line": 4,
+      "source": "known from the second pass",
+      "severity": "medium",
+      "status": "open",
+      "keeps_DAT_09_01_partly": false,
+      "judgement": "Unchanged: the file is identical to cdb9b078. Proved there with the installed auth client and a stubbed fetch: a stored session past expiry and a token endpoint answering 429 or 500 gives SIGNED_OUT, the stores are told signed out and the stored session is removed. Nobody's data crosses; the member has to sign in again. It reaches a tab left open across token expiry. Not run in a real browser."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "id": "DAT-09.01",
+      "file": "src/app/api/coach/turn/route.ts",
+      "line": 403,
+      "summary": "New in this pass, not new in the code. A missing test case, no hole. The item's Test asks that every identity-reading API route is shown to answer 503 on a failed lookup; the Coach turn route has no such test. The line is right, and the proxy answers 503 before the route for an outage it sees (middleware.ts:142). The audit route's twin line is tested. Judged not to keep DAT-09.01 at partly; the reason is in the item note.",
+      "failure_scenario": "Mutations at this head, whole unit suite: answering 401 Sign in to use Coach on a failed lookup passes 1900 of 1900; treating a failed lookup as the sample session passes 1900 of 1900. The same change on coach/audit fails 1 test.",
+      "suggested_fix": "Add coach/turn POST to the identity table: readAppIdentity rejecting gives 503 and no conversation, snapshot or provider call."
+    },
+    {
+      "severity": "low",
+      "id": "DAT-09.01",
+      "file": "src/app/app/log/page.tsx",
+      "line": 120,
+      "summary": "Fixer leftover, confirmed. The log page shows the default plan's targets while the goal store is in its not-loaded state. The store exposes goalPlanLoaded, but no page reads it (grep finds no use outside the store and its tests). Describes 67365c20. C HEAD e30ce636 makes the log page read goalPlanLoaded and adds a test, so it appears answered there; not reviewed.",
+      "failure_scenario": "A signed-in member opens /app/log while the browser cannot confirm the account. The alert says the goal plan was not loaded, and the totals card and the goal impact card still show the default calorie and macro targets as if they were the member's. Nothing is saved from them.",
+      "suggested_fix": "Read goalPlanLoaded on the log page and show the targets as unavailable until it is true, as the activity page does with integrationLoaded."
+    },
+    {
+      "severity": "low",
+      "id": "DAT-09.01",
+      "file": "src/lib/api-identity.ts",
+      "line": 26,
+      "summary": "A session the auth server refuses in a shape this list does not name stays unavailable for good, and nothing sends the visitor to /login. The fixer flagged this as unchecked; it cannot be checked without a hosted auth server.",
+      "failure_scenario": "Probe and built server: refresh answers 400 {error: invalid_grant, error_description: Invalid Refresh Token: Refresh Token Not Found} with no code. Every /api request answers 503 and every /app page a 500, on every visit, with the cookie kept. /login renders, and signing in there replaces the cookie, but the visitor has to find it.",
+      "suggested_fix": "Confirm on staging that every refresh rejection carries one of the seven codes. If not, treat an uncoded 400 on the refresh grant as signed out, or link the unavailable page to /login."
+    },
+    {
+      "severity": "low",
+      "id": "DAT-09.01",
+      "file": "src/app/app/layout.tsx",
+      "line": 12,
+      "summary": "While identity is unavailable every /app page still shows the framework's own 500 page with no retry. The layout throws, and the only error boundary is src/app/app/dashboard/error.tsx, which sits below it.",
+      "failure_scenario": "Built server, refresh 500: GET /app/dashboard and /app/coach answer 500 with the default error page.",
+      "suggested_fix": "Add src/app/app/error.tsx, or a root error boundary, with a plain message, a retry and a link to /login."
+    },
+    {
+      "severity": "low",
+      "id": "DAT-09.01",
+      "file": "tests/unit/dat-09-no-direct-identity-lookups.test.ts",
+      "line": 6,
+      "summary": "The static gate now covers all of src, but it still matches only the text auth.getUser( or auth.getSession(. A lookup through an aliased client passes.",
+      "failure_scenario": "Mutation, run again at 67365c20: const { auth: a } = c; return a.getUser(); added to settings-client.tsx passes 85 of 85. The plain direct lookup fails 1.",
+      "suggested_fix": "Also fail on a destructured auth from a session client, or on any import of the session clients outside the two identity modules and a named list."
+    },
+    {
+      "severity": "low",
+      "id": "DAT-09.01",
+      "file": "src/lib/use-goal-context.ts",
+      "line": 230,
+      "summary": "Narrowed by the fix, not closed. The not-loaded and signed-out states now refuse a write. A signed-in store still accepts one before its first read has finished and after a failed read: the guard at :230 checks the mode and the writer, not goalPlanLoaded. Still not reachable for a signed-in member: setGoalPlan has no caller under src, and the integration setter is reached only through the two sample-integration helpers that Settings shows in sample mode.",
+      "failure_scenario": "A later caller saves a goal plan built from the default before the load finishes: the default with one edited field replaces the saved plan when the change is under the confirmation threshold.",
+      "suggested_fix": "Refuse a write until goalPlanLoaded is true, as the preferences store does with its own loaded state."
+    },
+    {
+      "severity": "low",
+      "id": "DAT-09.03",
+      "file": "src/app/api/coach/audit/route.ts",
+      "line": 28,
+      "summary": "The label says changes stay on this device, but sample-mode Coach activity is kept in one server memory list under the shared sample id (src/lib/coach/audit.ts:18-24) and returned to every sample visitor of that instance. Preview hosts only.",
+      "failure_scenario": "Two visitors use the same preview deployment. The Coach activity panel of one lists the tool calls of the other.",
+      "suggested_fix": "Keep sample Coach activity in the browser, or return an empty list in preview mode."
+    }
+  ],
+  "security_answers": {
+    "forged_unavailable_header": "Unchanged since cdb9b078: the proxy, app-identity and api-identity are identical. Nothing is gained. The proxy deletes the header on every request it handles, before anything reads it (middleware.ts:63); removing that line fails 2 tests. Built server, both hosts: a request with x-fuelwell-identity-unavailable: sign-in or 1 and a verified session renders the dashboard as that account; with no session it redirects to /login on the production host and shows the labelled sample session on the preview host; during an outage it answers 500 or 503 exactly as an unforged request does. Requests the proxy does not handle keep the header (public marketing pages on GET and HEAD, the release path, static and image-suffix paths), but nothing on those paths reads it: readAppIdentity is called only by /app pages, the auth layout, the password action and the two Coach routes, all behind the proxy, and /app/dashboard.png and /app/recipes/x.png answer 404. With no auth configuration the proxy returns before the strip, and readAppIdentity ignores the header then (app-identity.ts:10). The value sign-in yields anonymous, the least privileged mode: never an account, never the sample session, and savePassword refuses it (update-password/actions.ts:16).",
+    "identity_free_routes": "Unchanged since cdb9b078: the list and the five routes are identical. All five were read with their imports. None imports api-identity, app-identity or next/headers, and none takes a member id. /api/signup writes a marketing lead through the service client and answers only success, a rate limit or a generic error (route.ts:55-88). /api/launch-preflight GET returns release evidence; its POST authorises a release operator by a shared-secret header or by getUser(token) on a bearer token (route.ts:19-28), never by the cookie, and answered 403 during the outage. /api/coach/provider-health returns provider state. /api/food/barcode and /api/restaurants/nearby read bundled data. Match is exact: /api/signup/ and /api/signup/x answer 503. Adding /api/day-log to the list fails 21 tests, among them the import-closure test.",
+    "hidden_cookie_cannot_clear_it": "Unchanged since cdb9b078. No. The hide edits only the request forwarded to the route (middleware.ts:134-138). Set-Cookie on the response comes only from the auth client's own writes (middleware.ts:148-150), and a bare removal is held back while identity is unavailable. Probe on all five routes and the four sign-in pages under refresh 500 and user 500, a chunked cookie included: no Set-Cookie. Built server, both hosts: sessionSetCookies 0. When a refresh succeeded and the lookup then failed, the new session is written, never a removal. Behind the proxy, none of the five routes writes an auth cookie, and the auth layout returns anonymous before it creates a client (app-identity.ts:14).",
+    "bounded_refresh_and_rotation": "Unchanged since cdb9b078. No. Only a thrown fetch or a 502, 503 or 504 that arrives a second or more after the lookup began is cut short; any other answer reaches the library however late (middleware.ts:73-86). Probe: a refresh that succeeds after 2.5 s still writes the new session cookie; 503 twice then success writes it; a mutation that also cuts a late success fails 1 test. An answer lost after 1.2 s gives 503 with the cookie kept, and the same refresh token is sent on the next request, which is what the library's own retry did before. How a hosted auth server treats that repeated token was not checked.",
+    "client_stores_and_unconfirmed_user": "No store loads or saves as a user the browser could not confirm. On an unavailable lookup nothing is published (client-identity.ts:94-97): PreferencesSync makes no request and holds both stores read-only, grocery history and onboarding go to their failed view, the grocery list and Coach stores are given no account, and the goal store now goes to not-loaded: no read, no fetch, writers refuse (proved, see DAT-09.01). A store is given an account only by an auth event that carries a session or by a lookup that authenticated. An id from an event is the browser's stored session, not checked with the auth server at that moment, but every read and write that follows is: the routes compare expectedUserId or the owner header with the verified session (goal-context/route.ts:96, and the preferences, grocery-history, onboarding-draft, grocery-list and day-log routes as before), the stores check the owner of each response, and direct reads go through row-level security with the session token. The one wrong answer left is the known leftover in the browser auth client: a refresh 500 or 429 tells every store signed out.",
+    "account_isolation": "Still holds. user_id comes from the verified session in every route; body and header ids are only compared. New in this range: goal-context PUT reads and writes goal targets with the service key, which bypasses row-level security, so the scoping is in the code. It is: every call passes the verified user.id (goal-context/route.ts:104, :117, :132, :143), after the owner compare at :96 (skipping it fails 1 test). Read in the migration, not run: goal_target_state, save_goal_with_history and save_profile_targets_with_history take p_owner, lock and write only that owner's rows, are executable by service_role only, and a plan id that belongs to another account is refused (20261203130000_goal_writes_through_the_server.sql:136, :145-146 and :361-368). The integration summary still goes through the member's own client.",
+    "fail_closed": "Server: yes for every failure I could produce, as at cdb9b078; the goal-context route answers the shared 503 before any read or write (answering it as signed out fails 7 tests). Client: yes for a failed lookup and for a failed or unfinished document load (onboarding draft, grocery history, grocery list, preferences, units), and now for the goal store too. No for one case: a refresh 500 or 429 in the browser reads as signed out (known leftover).",
+    "server_side_confirmation": "Account deletion unchanged: signed challenge bound to the session user, expiry, single-use nonce. The goal change confirmation was reworked in this range and was left to its own reviewer, as before.",
+    "metering": "Unchanged. The photo route settles identity before the network limit and the estimator, and it is not on the identity-free list. src/app/api/food/photo-estimate/route.ts is identical to cdb9b078; src/lib/food/photo-estimate.ts changed and was not reviewed here.",
+    "sql": "This group changes no SQL. The goal-writes migration of another group was read for owner scoping and grants only. The database gate was not run."
+  },
+  "not_checked": [
+    "A hosted auth server: every auth answer was a stub or a local fake server, as the brief requires. Open questions that need one: whether every refresh rejection carries an error code, and how a repeated refresh token is treated after a lost answer.",
+    "A real browser at this head. No build, no Playwright run and no built-server probe was repeated, because no file they exercise changed since cdb9b078. The goal store fix was proved in jsdom with a stubbed auth client, not on a rendered /app/log page.",
+    "The log page leftover was judged by reading the page, not by rendering it.",
+    "Commits after 67365c20. C HEAD was e30ce636 at the end: the log page, totals-summary.tsx and one new test differ. Low finding 2 describes 67365c20 and may already be answered there.",
+    "The goal change confirmation token, the Coach half of DAT-07.01 and the rest of the 308 changed lines of coach/turn/route.ts: only the identity lines, the owner header check and the snapshot source were read.",
+    "The database gate. The goal-writes migration was read, not applied.",
+    "The TZ runs of the workout-log test were not repeated; its files are unchanged."
+  ],
+  "commands": [
+    {
+      "command": "git -C C rev-parse HEAD (start and end of the pass)",
+      "result": "67365c205d8bfecad5bc249b5a4929a2bccd9304 at the start, 47b1cef1 is an ancestor; e30ce63622e8eab76edb51013a5c8d3a18edfe21 at the end, 3 files differ, none reviewed"
+    },
+    {
+      "command": "git checkout --detach 67365c20 in the worktree; git status --short",
+      "result": "clean"
+    },
+    {
+      "command": "git diff --stat cdb9b078..67365c20 over this group's paths",
+      "result": "8 files; core identity, label, workout-log, grocery and Supabase client files unchanged"
+    },
+    {
+      "command": "npx vitest run tests/unit --testTimeout=60000",
+      "result": "178 files, 1900 tests passed"
+    },
+    {
+      "command": "npm run typecheck; npm run lint",
+      "result": "exit 0; exit 0"
+    },
+    {
+      "command": "r3/goal.sh: six mutations of the goal store fix against tests/unit/dat-09-01-goal-store-not-loaded.test.tsx",
+      "result": "failed 3, 2, 1, 1, 3, 1 of 6; worktree clean after each"
+    },
+    {
+      "command": "r3/regress.sh and r3/regress2.sh: onboarding catch to server; onboarding unavailable callback to server; goal-context PUT unbounded (whole suite); goal-context PUT unavailable answered as signed out (whole suite); owner compare skipped (whole suite); direct getUser in settings-client; coach/history DELETE unavailable guard removed",
+      "result": "failed 1, 1, 1, 7, 1, 1, 4"
+    },
+    {
+      "command": "r3/regress2.sh and r3/regress3.sh, whole suite: coach/turn failed lookup answered as sample; answered 401; coach/audit failed lookup answered as sample",
+      "result": "passed 1900 of 1900; passed 1900 of 1900; failed 1. Medium finding 1"
+    },
+    {
+      "command": "r2/batch1.sh, r2/batch2.sh and r2/batch3.sh again at this head: all 35 mutations of the second pass",
+      "result": "same counts as at cdb9b078. batch1 and batch3: grocery guard 3 of 34, listLoaded 2, onboarding catch 1, draftModeAfterLoad 3, history catch 1, historyModeAfterLoad 3, both unavailable callbacks 1 each, day-log PATCH unbounded 2 of 52, body-log limit 1, account/delete 3, grocery-history limit 1, workout-log server zone 2 of 4, label for signed-in 1 of 2, day-log PATCH and workout-log DELETE unavailable guard 1 of 51 each. batch2: page header check removed 16 of 283, sign-in value to preview 1, classifier status rule 16, bad_jwt dropped 11, session not hidden 21, day-log on the identity-free list 21, header not stripped 2, hold-back removed 38, retry bound off 8, bound cuts a late success 1, identity-free 503 again 11, user with error accepted 7, client classifier always signed out 30 of 85, unavailable published as signed out 20, INITIAL_SESSION believed 9, PreferencesSync ignores unavailable 1, direct getUser 1, aliased lookup 0 (passes, low finding), owner compare skipped 2"
+    },
+    {
+      "command": "grep for request.json, text, formData, arrayBuffer, blob, request.body under src/app/api; count of readBoundedJson",
+      "result": "none; 17 call sites in 13 files"
+    },
+    {
+      "command": "grep for auth.getUser( and auth.getSession( under src",
+      "result": "api-identity.ts:52, client-identity.ts:46, the named launch-preflight exception and one .bak file that is not compiled"
+    },
+    {
+      "command": "grep for goalPlanLoaded, getGoalContextSnapshot, useGoalContextStore, buildSnapshot, body.snapshot",
+      "result": "goalPlanLoaded has no reader outside the store; buildSnapshot is called once, for the sample session; body.snapshot is read only on the no-user branch"
+    },
+    {
+      "command": "onboarding mutation pair: git diff -U0 hunk header after each expression",
+      "result": "line 472 (catch) and line 484 (unavailable callback): two different guards, each fails 1 test"
+    },
+    {
+      "command": "git status --short in the worktree; lsof on ports 3614 and 3615",
+      "result": "clean; nothing listening"
+    }
+  ],
+  "commands_at_cdb9b078": [
+    {
+      "command": "git -C C rev-parse HEAD; git -C <worktree> checkout --detach cdb9b078",
+      "result": "cdb9b078cfb5f31cc10dd75878f2335d7b0fef70 in both at the start. git merge-base --is-ancestor 832fcec4 HEAD succeeds. At the end C HEAD was 5c7a3cbc; git diff --name-only cdb9b078..5c7a3cbc -- src tests lists no file of this group."
+    },
+    {
+      "command": "npx vitest run tests/unit",
+      "result": "163 files, 1756 tests: 1753 passed, 3 timed out at 5000 ms while other agents were running (coach-turn-provider-access, des-01-theme-token-audit, sec-08-05-energy-consistency). Re-run of those three files once: 21 passed."
+    },
+    {
+      "command": "Mutation: remove the unknown-mode guard at src/lib/use-grocery-list.ts:362-364; vitest on dat-09-01-grocery-load-guard, dat-09-01-grocery-page, dat-09-client-writes, dat-09-01-onboarding-page",
+      "result": "3 failed, 31 passed. Restored, status clean."
+    },
+    {
+      "command": "Mutation: listLoaded forced true at grocery-list/page.tsx:136; same files",
+      "result": "2 failed, 32 passed."
+    },
+    {
+      "command": "Mutations on the rebuilt client-writes tests: onboarding catch to setDraftMode(\"server\"); draftModeAfterLoad always server; grocery history catch to setHistoryMode(\"server\"); historyModeAfterLoad always server; unavailable callback of each page to server",
+      "result": "1, 3, 1, 3, 1 and 1 failed of 34. None survived."
+    },
+    {
+      "command": "Mutation: remove the header check at app-identity.ts:15-17; vitest on the ten server identity files",
+      "result": "16 failed, 267 passed."
+    },
+    {
+      "command": "Mutation: sign-in value falls to the sample session on a preview host (app-identity.ts:14)",
+      "result": "1 failed, 282 passed."
+    },
+    {
+      "command": "Mutation: classifier reads AuthApiError 400, 401, 403 as signed out again",
+      "result": "16 failed, 267 passed."
+    },
+    {
+      "command": "Mutation: bad_jwt removed from the verdict codes",
+      "result": "11 failed, 272 passed."
+    },
+    {
+      "command": "Mutation: user with an error or no id accepted again (api-identity.ts:56)",
+      "result": "7 failed, 276 passed."
+    },
+    {
+      "command": "Mutation: session not hidden on identity-free paths (middleware.ts:134)",
+      "result": "21 failed, 262 passed."
+    },
+    {
+      "command": "Mutation: /api/day-log added to IDENTITY_FREE_API_PATHS",
+      "result": "21 failed, 265 passed."
+    },
+    {
+      "command": "Mutation: identity-free routes answer 503 again (middleware.ts:142)",
+      "result": "11 failed, 272 passed."
+    },
+    {
+      "command": "Mutation: client header not stripped (middleware.ts:63)",
+      "result": "2 failed, 281 passed."
+    },
+    {
+      "command": "Mutation: bare removal not held back (middleware.ts:148)",
+      "result": "38 failed, 245 passed."
+    },
+    {
+      "command": "Mutation: retry bound off (middleware.ts:73)",
+      "result": "8 failed, 275 passed."
+    },
+    {
+      "command": "Mutation: bound also cuts a late successful refresh (middleware.ts:85)",
+      "result": "1 failed, 282 passed."
+    },
+    {
+      "command": "Mutations on src/lib/client-identity.ts; vitest on the seven client identity files: classifier always signed out; unavailable published as signed out; INITIAL_SESSION with no session believed; owner compare skipped",
+      "result": "30, 20, 9 and 2 failed of 85."
+    },
+    {
+      "command": "Mutation: PreferencesSync ignores unavailable (preferences-sync.tsx:157-158)",
+      "result": "1 failed, 84 passed."
+    },
+    {
+      "command": "Mutation: direct c.auth.getUser() added to settings-client.tsx; then the aliased form",
+      "result": "Direct: 1 failed, 84 passed. Aliased: 85 passed (low finding)."
+    },
+    {
+      "command": "Mutations on tests/unit/mkt-01-bounded-json-routes.test.ts: day-log PATCH to request.json; body-log limit to 4 MiB; account/delete to request.json; grocery-history limit plus one byte",
+      "result": "2, 1, 3 and 1 failed of 52."
+    },
+    {
+      "command": "Mutation: workout-log/route.ts:55 to the server zone; vitest dat-07-workout-log-day. Then TZ=Pacific/Kiritimati, America/Los_Angeles, UTC on the unmutated file",
+      "result": "2 failed of 4. 4 passed in each zone."
+    },
+    {
+      "command": "Mutation: label shown to a signed-in session; vitest dat-09-session-mode-label",
+      "result": "1 failed, 1 passed."
+    },
+    {
+      "command": "Mutations: unavailable guard removed from day-log PATCH, then from workout-log DELETE; vitest dat-09-api-identity",
+      "result": "1 failed of 51 each."
+    },
+    {
+      "command": "Temporary probe test through proxy and updateSession with the installed auth client and stubbed fetch (source /private/tmp/fw-final-lane-2/r2/probe2.test.ts, output probe2.out)",
+      "result": "Gateway 401 on user and on token, 403 with no code, 400 validation_failed, 200 {} and refresh 429: unavailable, no Set-Cookie. bad_jwt in both wire shapes, refresh_token_not_found and user_not_found: signed out, cookie cleared. Refresh ok then user 500: 503 and the new session cookie is written. Five identity-free routes and four sign-in pages: forwarded with no session cookie and no Set-Cookie; trailing slash and sub-path 503. Forged header in both values: stripped. Refresh 503 every time: 1405 ms, 4 calls. Refresh succeeding after 2.5 s: cookie written."
+    },
+    {
+      "command": "Same probe file, browser part: createClient from @supabase/supabase-js with memory storage, driven through subscribeAuthenticatedUserIds",
+      "result": "Expired session with refresh 429, and with refresh 500: events SIGNED_OUT then INITIAL_SESSION, published [null], stored session removed. Valid session with user 500, user 403 bad_jwt or a network error: the account from the session event stays published, lookup unavailable, nothing removed."
+    },
+    {
+      "command": "npm run build with NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:3615 and a synthetic anon key; npm run start:test on 3614 as a preview host, then as a production host; fake auth server on 3615; 70 requests per host (scripts and outputs in /private/tmp/fw-final-lane-2/r2: integration.sh, fake-auth.cjs, preview-probe.out, prod-probe.out)",
+      "result": "Build exit 0. Results as stated in the item notes and security answers. Both servers stopped by their own process ids; ports 3614 and 3615 free."
+    },
+    {
+      "command": "FUELWELL_TEST_SUITE=preview FUELWELL_PLAYWRIGHT_BASE_URL=http://127.0.0.1:3614 npx playwright test tests/preview-mode-label.spec.ts --project=chromium",
+      "result": "4 passed."
+    },
+    {
+      "command": "git status --short in the worktree after every mutation, probe and build",
+      "result": "Empty each time. The temporary probe test was copied into tests/unit for its run and removed straight after."
+    }
+  ]
+}

@@ -1,32 +1,13 @@
 import { Resend } from "resend";
+import { FOUNDERS_ACCESS_NOTICE, FOUNDERS_EMAIL_OFFER_TERM } from "@/lib/campaign-copy";
 
-type WelcomeEmailArgs = {
-  email: string;
-};
+type WelcomeEmailArgs = { email: string; deliveryId: string };
 
-function getFromAddress(): string {
-  return (
-    process.env.FOUNDERS_EMAIL_FROM ??
-    "Max Laureano <max@fuelwellhealth.com>"
-  );
-}
-
-function getReplyTo(): string | undefined {
-  return process.env.FOUNDERS_EMAIL_REPLY_TO ?? "max@fuelwellhealth.com";
-}
-
-const DEFAULT_FOUNDERS_CC = [
-  "Max@FuelWellHealth.com",
-  "Robby@FuelWellHealth.com",
-];
-
-function getCcAddresses(): string[] {
-  const raw = process.env.FOUNDERS_EMAIL_CC;
-  if (!raw) return DEFAULT_FOUNDERS_CC;
-  return raw
-    .split(",")
-    .map((address) => address.trim())
-    .filter(Boolean);
+function getCcAddresses(recipient: string): string[] {
+  const addresses = (process.env.FOUNDERS_EMAIL_CC ?? "").split(",")
+    .map(address => address.trim().toLowerCase())
+    .filter(address => address && address !== recipient.toLowerCase());
+  return [...new Set(addresses)];
 }
 
 export function buildFoundersWelcomeEmail(): {
@@ -58,20 +39,13 @@ export function buildFoundersWelcomeEmail(): {
                 </p>
 
                 <p style="margin:0 0 14px 0;">
-                  We&rsquo;re currently kicking off a small pilot group in early May to test, break, and improve
-                  everything before opening things up more broadly. That group is helping us make sure what
-                  we&rsquo;re building actually works the way it&rsquo;s supposed to.
-                </p>
-
-                <p style="margin:0 0 14px 0;">
-                  The plan is to open up the Founders 100 shortly after, with a target launch of
-                  <strong>June 30th.</strong>
+                  ${FOUNDERS_ACCESS_NOTICE.replace("’", "&rsquo;")}
                 </p>
 
                 <p style="margin:0 0 8px 0;">When that opens up, you&rsquo;ll be one of the first to:</p>
                 <ul style="margin:0 0 14px 24px;padding:0;">
                   <li style="margin-bottom:4px;">get full access to the app</li>
-                  <li style="margin-bottom:4px;">lock in discounted pricing (50 percent off) for life</li>
+                  <li style="margin-bottom:4px;">${FOUNDERS_EMAIL_OFFER_TERM}</li>
                   <li style="margin-bottom:4px;">have a direct hand in shaping how we build and improve it</li>
                 </ul>
 
@@ -123,13 +97,11 @@ export function buildFoundersWelcomeEmail(): {
 
 Thank you for joining FuelWell! We really appreciate you signing up for the FuelWell Founders 100. It means a lot to have you involved this early.
 
-We're currently kicking off a small pilot group in early May to test, break, and improve everything before opening things up more broadly. That group is helping us make sure what we're building actually works the way it's supposed to.
-
-The plan is to open up the Founders 100 shortly after, with a target launch of June 30th.
+${FOUNDERS_ACCESS_NOTICE}
 
 When that opens up, you'll be one of the first to:
 - get full access to the app
-- lock in discounted pricing (50 percent off) for life
+- ${FOUNDERS_EMAIL_OFFER_TERM}
 - have a direct hand in shaping how we build and improve it
 
 More than anything, this group is important to us because we're not trying to build just another tracking app. The whole goal with FuelWell is to help people make better decisions throughout the day — the moments where consistency usually breaks down.
@@ -150,38 +122,17 @@ max@fuelwellhealth.com | 320-459-7934
   return { subject, html, text };
 }
 
-export async function sendFoundersWelcomeEmail({
-  email,
-}: WelcomeEmailArgs): Promise<void> {
+export async function sendFoundersWelcomeEmail({ email, deliveryId }: WelcomeEmailArgs): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) {
-    console.warn(
-      "RESEND_API_KEY is not set; skipping Founders 100 welcome email to",
-      email,
-    );
-    return;
-  }
-
-  const resend = new Resend(apiKey);
-  const { subject, html, text } = buildFoundersWelcomeEmail();
-
-  const cc = getCcAddresses().filter(
-    (address) => address.toLowerCase() !== email.toLowerCase(),
-  );
-
-  const { error } = await resend.emails.send({
-    from: getFromAddress(),
+  const from = process.env.FOUNDERS_EMAIL_FROM?.trim();
+  if (!apiKey || !from) throw new Error("Founders delivery is not configured.");
+  const cc = getCcAddresses(email);
+  const { error } = await new Resend(apiKey).emails.send({
+    from,
     to: email,
-    cc: cc.length > 0 ? cc : undefined,
-    replyTo: getReplyTo(),
-    subject,
-    html,
-    text,
-  });
-
-  if (error) {
-    throw new Error(
-      `Resend failed to send welcome email: ${error.name ?? "unknown"} — ${error.message ?? ""}`,
-    );
-  }
+    cc: cc.length ? cc : undefined,
+    replyTo: process.env.FOUNDERS_EMAIL_REPLY_TO?.trim() || undefined,
+    ...buildFoundersWelcomeEmail(),
+  }, { idempotencyKey: `founders-welcome/${deliveryId}` });
+  if (error) throw new Error("Founders delivery was not accepted.");
 }

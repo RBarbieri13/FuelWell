@@ -6,7 +6,7 @@ export function GET(): Response {
   try {
     return Response.json(createReleaseManifest(), {
       headers: {
-        "Cache-Control": "public, max-age=31536000, immutable",
+        "Cache-Control": "no-store",
       },
     });
   } catch (error) {

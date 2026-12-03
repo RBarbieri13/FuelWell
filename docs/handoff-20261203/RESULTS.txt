@@ -1,0 +1,14 @@
+FuelWell local verification | 2026-12-03 | VERIFIED NOW
+Exact commands, environment, coverage boundaries and all seven test names: TESTS.md. The lines below are excerpts from individual processes, not an aggregated historical run.
+
+unit: Test Files  77 passed (77) | Tests  586 passed (586)
+nov18-unit: Test Files  68 passed (68) | Tests  529 passed (529)
+preview: 30 passed (15.1s)
+preview-retry: 7 failed
+mock: 5 passed (7.2s)
+mobile: 38 passed (3.8m)
+nov18-smoke-serial: 13 passed (8.6s)
+nov18-mobile-serial: 38 passed (3.9m)
+ios: ** BUILD SUCCEEDED **
+coach: "status": "PASS",
+preview: 7 failed; 30 passed. Rerun: same seven failed; no baseline updates.

@@ -1,0 +1,205 @@
+{
+  "lane": "5b",
+  "head": "f4e5a81ee0363552151be863d4601f6414c30340",
+  "scope_violations": [
+    "src/app/app/dashboard/dashboard-data.ts"
+  ],
+  "items": [
+    {
+      "id": "DAT-01.07",
+      "verdict": "partly",
+      "test_bites": "read-only",
+      "note": "Failure decision is right: isMealPlanUnavailable needs days empty + status error + mode unknown, set only by a failed load; resolveDashboardInputs treats only PGRST116 as a new account and every other profiles or daily_logs error as unavailable. Retry is one fetch per click, deduped by initializePromise, no loop. Dashboard preview returns before the reads so never shows unavailable; meal plan preview does show unavailable on a failed /api/meal-plan fetch (asserted by the test), which is correct fail-visible behaviour. Gaps: while a retry is loading the page falls back to the empty-account 'Plan this week' card with an enabled Start button; the dashboard goal_plans read error still falls back silently; page wiring is not tested (tests cover the extracted helpers only; new helpers make a pre-fix run fail to import, not fail on behaviour)."
+    },
+    {
+      "id": "DAT-07.03",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Removed the visibilitychange listener in src/lib/calendar-day.ts: 3 of 16 fail (reverted, status clean). Zone dates checked: Berlin 2026-03-29 and 2026-10-25 are the last Sundays of March and October; Sydney and Lord Howe 2026-10-04 is the first Sunday of October (23 h and 23.5 h days); Havana 2026-03-08 verified with Intl: 04:59Z is 03-07 23:59 GMT-5 and 05:00Z is 03-08 01:00 GMT-4, a 23 h day; Chicago 2026-11-11 is after the 2026-11-01 fallback so UTC-6 is right; Tokyo has no DST and covers east of UTC. Timer rollover for a continuously open tab is in the older calendar-day.test.ts."
+    },
+    {
+      "id": "DAT-07.04",
+      "verdict": "partly",
+      "test_bites": "no",
+      "note": "Unit half only. serverCalendarDay is the only real code exercised. The API leg is calendarDate(new Date(), requestTimeZone(req)) and the client leg is calendarDate(new Date(), deviceTimeZone()), both rebuilt inside the test, so the three agree by construction. Proved: changing src/app/api/day-log/route.ts:63 to calendarDate(new Date(), \"UTC\") leaves the test 8 of 8 green (reverted, status clean)."
+    },
+    {
+      "id": "SEC-08.04",
+      "verdict": "partly",
+      "test_bites": "read-only",
+      "note": "All 8 literal BETWEEN terms in 20261120000100 plus the ceiling upper bound are compared both ends, and the drift self-test is real. It reads one historical migration file only, so a later migration that alters or replaces the constraint (the normal way drift happens, since existing migrations must not be edited) is not seen. It does not iterate goalLimits, so a key added to the policy only passes. target_weight_kg 35..300 and weekly_rate_kg 0..1.5 are duplicated in goalPlanSchema, goal-tools goalUpdateSchema and the SQL and are not compared."
+    },
+    {
+      "id": "SEC-08.05",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "Rule: reject when |macroEnergy - calories| / max(macroEnergy, calories) > 0.7, so accepted macro energy is 0.3x to 3.33x calories; checked only after floor <= calories <= ceiling passes. Restored the base policy (keeping the two new exports): 3 of 6 SEC-08.05 tests fail (reverted, status clean). Writers covered: PUT /api/user-state/goal-context (route.ts:22 and persistGoalPlan persistence.ts:325), Coach update_goal_plan (goal-tools.ts:72, both confirmationTarget and run), Coach propose_target_change (goal-tools.ts:259). Bypass: direct authenticated INSERT/UPDATE on public.goal_plans (grant in 20260809173000 line 60, RLS FOR ALL own rows) with only the range CHECK; profiles calorie/protein/carbs/fat targets (onboarding, settings) have no energy rule at any layer, though both UI writers derive them from calculateMacroTargets. Signed-in read paths do not re-validate (server-goal-context.ts and goal-context-sync.tsx map rows without parsing). One read path does: the preview Coach turn parses the browser-held goal plan with goalPlanSchema (preview-snapshot.ts:42, coach/turn/route.ts:440) and returns 400 on failure; see the preview finding. Regression check: full suite 638 of 638; onboarding defaults, DEFAULT_TARGETS and SAMPLE_TARGETS pass; calculateMacroTargets reaches at least 0.329 on a wider grid (female, 130 kg, 100 cm, 100 y, sedentary, aggressive_loss: 1214 kcal vs 1810), not 0.28 as the code comment says; inputs are bounded only by height >= 36 in and weight >= 60 lb, and the clamps cap any output at 0.467 (calories 1200, protein 400, carbs 80, fat 37 = 2253 kcal). A stored plan that is already inconsistent now blocks any partial Coach goal edit (for example goal_reason only) until macros are fixed. Calorie-only Coach edits beyond 3.33x or below 0.3x of the current macro energy now fail where they passed before. Tightest tolerance that keeps every pre-lane test green is 0.6665 (0.666 fails 'shares inclusive calorie limits' at 7000 vs 2335 kcal = 0.6664); calculateMacroTargets alone needs at most 0.467. So 0.7 is set by one fixture that keeps old macros while clamping calories, and still accepts 2000 kcal with 6330 kcal of macros. The named 1200/400/800/250 example is rejected in the app layer; the database still accepts it."
+    },
+    {
+      "id": "SEC-08.07",
+      "verdict": "partly",
+      "test_bites": "read-only",
+      "note": "Protein, carbs, fat: min-1 fail, min and max pass, max+1 fail, each failing only on the bound under test (checked macro energy stays inside 0.7). Floor min-1/min, floor max/max+1 and ceiling max/max+1 each isolate one bound. Inclusive sense matches zod .min/.max and SQL BETWEEN. Calories 1199 and 7001 and ceiling 1199 are also rejected by the floor/target/ceiling cross-check, so they would stay red if the per-field calorie bound were lost; only the pinned goalLimits test guards that. Database-side boundary cases (tests/database) are not added; the database still accepts the contradictory 1200/400/800/250 set the gap names."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "id": "SEC-08.05",
+      "file": "supabase/migrations/20260809173000_account_controls_and_authenticated_grants.sql",
+      "line": 60,
+      "summary": "Energy rule is app-layer only; the gap says contradictory targets are accepted 'at every layer' and the database still accepts them, including direct authenticated writes that bypass every goalPlanSchema caller.",
+      "failure_scenario": "A signed-in client calls supabase.from('goal_plans').update({ macro_targets: { calories: 1200, protein: 400, carbs: 800, fat: 250 } }).eq('user_id', uid): goal_plans_target_limits passes and RLS allows it; dashboard and Coach then read and use the contradictory plan without re-validation.",
+      "suggested_fix": "In a SQL lane, add a NOT VALID CHECK on goal_plans mirroring the energy rule (or revoke direct INSERT/UPDATE from authenticated so writes go only through the validated RPCs), and add a tests/database case for 1200/400/800/250."
+    },
+    {
+      "severity": "medium",
+      "id": "SEC-08.05",
+      "file": "src/lib/goal-target-policy.ts",
+      "line": 29,
+      "summary": "Tolerance 0.7 is pinned by one pre-existing fixture, not by product need; it accepts macros carrying 0.3x to 3.33x the calorie target.",
+      "failure_scenario": "{ calories: 2000, protein: 400, carbs: 800, fat: 170 } (6330 kcal of macros) is accepted; tests/unit/sec-08-05-energy-consistency.test.ts asserts this as passing. calculateMacroTargets can never exceed a 0.467 gap (clamp bound), and 0.6665 is the floor forced by tests/unit/goal-target-policy.test.ts:11 (7000 kcal with 2335 kcal of macros).",
+      "suggested_fix": "Owner to approve a tolerance; 0.5 accepts every possible calculateMacroTargets output. Change goal-target-policy.test.ts:11 so the clamped plan also scales its macros (as a real calorie-only edit would need to), then tighten the constant."
+    },
+    {
+      "severity": "medium",
+      "id": "SEC-08.05",
+      "file": "src/lib/coach/tools/goal-tools.ts",
+      "line": 72,
+      "summary": "A stored plan written before the rule, or written directly to the table, now blocks every partial Coach goal edit because updatedGoal re-validates the merged plan.",
+      "failure_scenario": "Stored plan 1200 kcal with 400/800/250; user asks Coach to change only goal_reason; confirmationTarget throws 'Protein, carbs and fat must roughly add up', so the user cannot change anything until they also rewrite macros. Same for a profile-derived default plan whose profile targets are inconsistent.",
+      "suggested_fix": "Either migrate or flag existing inconsistent rows before release, or have the Coach message explain that macros must be updated in the same change."
+    },
+    {
+      "severity": "medium",
+      "id": "SEC-08.05",
+      "file": "src/lib/coach/preview-snapshot.ts",
+      "line": 42,
+      "summary": "The preview Coach turn re-validates the browser-held goal plan with goalPlanSchema on every request, so a preview plan stored before this rule now makes every preview Coach turn fail with 400.",
+      "failure_scenario": "Builds before a41c033b (2026-08-10) persisted Coach set_goal_plan mutations to localStorage key fuelwell-goal-plan-v1:preview via setGoalPlan; previewGoal() (use-goal-context.ts:51) still reads that key without parsing. A stored preview plan of 7000 kcal with 1800 kcal of macros passed the old floor/ceiling rule; now coach/turn/route.ts:440 returns 'Invalid preview day.' on every turn until site data is cleared. Preview sample user only; no real account data affected.",
+      "suggested_fix": "Parse the stored preview plan with goalPlanSchema in previewGoal() and fall back to the default plan when it fails, so a legacy plan is dropped on read instead of rejecting every turn."
+    },
+    {
+      "severity": "medium",
+      "id": "DAT-01.07",
+      "file": "src/app/app/meal-plan/page.tsx",
+      "line": 155,
+      "summary": "During a retry the unavailable card disappears and the empty-account 'Plan this week' card with an enabled 'Start this week' button is shown, because status becomes 'loading'; if the retry then loads the real plan, a click on Start overwrites it.",
+      "failure_scenario": "Load fails, user taps Try again on a slow network; status=loading so isMealPlanUnavailable is false and the empty card renders; user taps Start this week; createStarterMealPlan awaits the in-flight init (which returns the saved plan), then replacePlan ignores current and PUTs the seed days over the saved week (use-meal-plan.ts:399). The overwrite race already existed on first load; the new retry path makes it reachable right after a failure.",
+      "suggested_fix": "Render a loading state (or keep the unavailable card with a busy Try again) while persistence.status is 'loading' or mode is 'unknown', and only show the empty-account card when mode is authenticated or preview with zero days."
+    },
+    {
+      "severity": "medium",
+      "id": "DAT-01.07",
+      "file": "src/app/app/dashboard/page.tsx",
+      "line": 78,
+      "summary": "loadServerDailyGoalContext is called without requireSuccessfulReads, so a goal_plans or integration read error still silently falls back to profile-derived targets on the dashboard.",
+      "failure_scenario": "User has an active goal plan of 1800 kcal and a profile target of 2300; the goal_plans read returns a 57P01 error; dashboard shows 2300 kcal as today's target with no unavailable message.",
+      "suggested_fix": "Pass requireSuccessfulReads: true and render the same unavailable card when it throws."
+    },
+    {
+      "severity": "medium",
+      "id": "DAT-07.04",
+      "file": "tests/unit/dat-07-04-day-agreement.test.ts",
+      "line": 29,
+      "summary": "API and client legs are recomputed in the test, so the test cannot catch a regression in the day-log route or in the client store.",
+      "failure_scenario": "Proved: route.ts:63 changed to calendarDate(new Date(), \"UTC\") and the test stays 8 of 8 green. Removing the TIME_ZONE_HEADER from use-day-log.ts:204 would also stay green.",
+      "suggested_fix": "Import GET from src/app/api/day-log/route.ts, mock @/lib/supabase/server createClient the way tests/unit/authenticated-storage-routes.test.ts does and mock @/lib/day-log-repository loadDayMeals; call GET with the header and no date at the fake instants and assert loadDayMeals receives the expected date and zone. For the client leg, stub fetch, drive use-day-log initialisation and assert the request date and the header value."
+    },
+    {
+      "severity": "medium",
+      "id": "SEC-08.04",
+      "file": "tests/unit/sec-08-04-limits-match-migration.test.ts",
+      "line": 6,
+      "summary": "Test reads one historical migration and a fixed term list; drift added in a later migration or a limit added to goalLimits only is not detected; target_weight_kg and weekly_rate_kg duplicates are not compared.",
+      "failure_scenario": "A new migration drops goal_plans_target_limits and re-adds it with protein BETWEEN 40 AND 450: the test still passes. Adding goalLimits.fiber with no SQL counterpart: still passes. Changing goal-tools.ts target_weight_kg max to 250: still passes.",
+      "suggested_fix": "Scan every file in supabase/migrations for the latest definition of each named constraint, assert every goalLimits key maps to a term, and move the weight and rate bounds into goalLimits so the schema, the Coach tool and the test share them."
+    },
+    {
+      "severity": "low",
+      "id": "SEC-08.05",
+      "file": "src/lib/goal-target-policy.ts",
+      "line": 25,
+      "summary": "Comment says calculateMacroTargets stays within 0.28 across all inputs; a reachable input gives 0.329 and the clamp bound is 0.467.",
+      "failure_scenario": "female, 130 kg, 100 cm, age 100, sedentary, lose, aggressive_loss: 1214 kcal with 287/80/38 g (1810 kcal); onboarding allows height from 36 in.",
+      "suggested_fix": "State the clamp bound (0.467) instead of a sampled figure."
+    },
+    {
+      "severity": "low",
+      "id": "DAT-01.07",
+      "file": "src/app/app/dashboard/dashboard-data.ts",
+      "line": 21,
+      "summary": "PGRST116 from .single() also covers zero rows hidden by RLS, so an auth or policy fault on profiles still shows default targets as a new account.",
+      "failure_scenario": "A policy regression hides the user's own profile row; the dashboard shows DEFAULT_TARGETS with no error.",
+      "suggested_fix": "Accept PGRST116 as new only when onboarding is known incomplete, or confirm the row absence with a second signal."
+    },
+    {
+      "severity": "low",
+      "id": "DAT-01.07",
+      "file": "src/app/app/dashboard/page.tsx",
+      "line": 68,
+      "summary": "Try again is a Link to the same URL; with staleTimes.dynamic defaulting to 0 in Next 16 it should refetch the page segment, but this was not verified in a browser and router.refresh() would be deterministic. A loadDayMeals throw still reaches the default Next error page because no error.tsx exists under src/app/app.",
+      "failure_scenario": "Not observed; same-URL soft navigation behaviour unverified.",
+      "suggested_fix": "Use a small client button calling router.refresh(), and add src/app/app/dashboard/error.tsx with the same unavailable card."
+    },
+    {
+      "severity": "low",
+      "id": null,
+      "file": "src/app/app/dashboard/dashboard-data.ts",
+      "line": 1,
+      "summary": "New non-component helper outside the literal write list (dashboard page and the components that render targets and totals).",
+      "failure_scenario": "None functional; dashboard folder only and no other lane touches it.",
+      "suggested_fix": "Accept as part of the dashboard page change or fold it into page.tsx."
+    }
+  ],
+  "commands": [
+    {
+      "command": "npx vitest run <6 new lane test files>",
+      "result": "6 files, 52 of 52 pass"
+    },
+    {
+      "command": "npx vitest run tests/unit",
+      "result": "83 files, 638 of 638 pass"
+    },
+    {
+      "command": "restore base src/lib/goal-target-policy.ts (plus GOAL_ENERGY_TOLERANCE and macroEnergy exports); vitest sec-08-05 + sec-08-07",
+      "result": "3 failed, 15 passed; git checkout, status clean"
+    },
+    {
+      "command": "remove visibilitychange listener in src/lib/calendar-day.ts; vitest dat-07-calendar-day + calendar-day",
+      "result": "3 failed, 13 passed; git checkout, status clean"
+    },
+    {
+      "command": "src/app/api/day-log/route.ts:63 -> calendarDate(new Date(), \"UTC\"); vitest dat-07-04-day-agreement",
+      "result": "8 of 8 still pass (test does not reach the route); git checkout, status clean"
+    },
+    {
+      "command": "scratch vitest config aliasing an instrumented goal-target-policy copy, pre-lane unit tests only, TOL=1",
+      "result": "largest accepted gap 0.6664 (7000 vs 2335 kcal)"
+    },
+    {
+      "command": "same with TOL=0.666 / TOL=0.6665",
+      "result": "0.666: 1 failure (goal-target-policy.test.ts shares inclusive calorie limits); 0.6665: 618 of 618 pass"
+    },
+    {
+      "command": "scratch grid over calculateMacroTargets (3 genders, 20-400 kg step 2, 100-250 cm step 5, age 13-100 step 3, 5 activity, 3 goals, 11 aggressiveness values)",
+      "result": "max gap 0.3293"
+    },
+    {
+      "command": "grep goalPlanSchema|persistGoalPlan|goal_plans in src and supabase/migrations",
+      "result": "writers listed in SEC-08.05 note; authenticated keeps INSERT/UPDATE on goal_plans"
+    },
+    {
+      "command": "git -C W status --short (end)",
+      "result": "empty"
+    },
+    {
+      "command": "node Intl check of America/Havana around 2026-03-08",
+      "result": "05:00Z is 01:00 GMT-4; day is 23 h"
+    },
+    {
+      "command": "grep migrations for dynamic or bulk REVOKE on goal_plans",
+      "result": "none; 20261118000200 loop only creates triggers; authenticated keeps INSERT/UPDATE"
+    }
+  ]
+}

@@ -1,7 +1,10 @@
 "use client";
 
+import { useSessionOwner } from "@/components/auth/preview-identity";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { confirmSessionOwner, IDENTITY_UNAVAILABLE_MESSAGE } from "@/lib/client-identity";
 import { createClient } from "@/lib/supabase/client";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -71,6 +74,7 @@ export function ProfileClient({
   isPreview = false,
 }: ProfileClientProps) {
   const router = useRouter();
+  const expectedOwner = useSessionOwner();
   const { units } = useUnits();
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
   const [editingName, setEditingName] = useState(false);
@@ -112,16 +116,16 @@ export function ProfileClient({
     setSavingName(true);
     setNameError(null);
     const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      setNameError("Your session expired. Please sign in again.");
+    const owner = await confirmSessionOwner(expectedOwner, supabase);
+    if (!owner.ok) {
+      setNameError(owner.reason === "unavailable" ? IDENTITY_UNAVAILABLE_MESSAGE : "Your session expired. Please sign in again.");
       setSavingName(false);
       return;
     }
     try {
       await updateProfileAndVerify(
         supabase as unknown as ProfileUpdateClient,
-        user.id,
+        owner.userId,
         { display_name: normalizedName }
       );
       setCurrentDisplayName(normalizedName ?? "");
@@ -142,12 +146,11 @@ export function ProfileClient({
     }
 
     const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (user) {
-      clearUserScopedIdentityCaches(user.id);
-      clearPreferencesForUser(user.id);
+    // The account the server resolved for this page, so the clear cannot be
+    // skipped by a lookup that fails.
+    if (expectedOwner) {
+      clearUserScopedIdentityCaches(expectedOwner);
+      clearPreferencesForUser(expectedOwner);
     }
     await supabase.auth.signOut();
     router.push("/login");
@@ -315,17 +318,19 @@ export function ProfileClient({
             )}
 
             <div className="space-y-2">
-              <Link href="/app/settings#health-profile" className="block">
-                <Button variant="secondary" className="w-full">
-                  <Pencil className="h-4 w-4" />
-                  Edit targets in Settings
-                </Button>
+              <Link
+                href="/app/settings#health-profile"
+                className="fw-press inline-flex min-h-11 w-full select-none items-center justify-center gap-2 rounded-[1.15rem] border border-primary-100 bg-surface/92 px-4 py-3 text-sm font-bold text-primary-800 shadow-e1 hover:border-primary-200 hover:bg-primary-50 active:bg-primary-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2"
+              >
+                <Pencil className="h-4 w-4" />
+                Edit targets in Settings
               </Link>
-              <Link href="/app/onboarding" className="block">
-                <Button variant="ghost" className="w-full">
-                  <Settings className="h-4 w-4" />
-                  Retake the setup quiz
-                </Button>
+              <Link
+                href="/app/onboarding"
+                className="fw-press inline-flex min-h-11 w-full select-none items-center justify-center gap-2 rounded-[1.15rem] px-4 py-3 text-sm font-bold text-ink-muted hover:bg-primary-50 hover:text-primary-800 active:bg-primary-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2"
+              >
+                <Settings className="h-4 w-4" />
+                Retake the setup quiz
               </Link>
             </div>
           </Card>

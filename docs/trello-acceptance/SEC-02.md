@@ -1,0 +1,34 @@
+# SEC-02 | Protect the paid live-preflight inference probe
+
+- Commit: 88e3dc8149cca07a07fa23ac00e728f9769c717f
+- Account mode: local fixture accounts (synthetic rows in a throwaway local Postgres 17, plus unit mocks; no real sign-in, no provider key, preview sample user never reaches metering)
+
+## Commands run
+| Command | Result |
+|---|---|
+| export PATH=/Users/robert.barbieri/.nvm/versions/node/v22.20.0/bin:$PATH; cd W; `npx vitest run` on 12 lane files (launch-preflight-route, launch-preflight, live-launch-preflight, paid-usage, photo-estimate-route, photo-estimate, provider-health, release-observations, coach-turn-provider-access, coach-provider-client, coach-client-store, ci-release-gates) | 12 files, 74 tests passed |
+| `npm run test:unit` in W | 77 files, 586 tests passed |
+| `run-db-gate.sh W 54404 tests/database/coach-metering.sh tests/database/release-probes.sh` | migrations applied: 33, Postgres 17.12; coach-metering.sh PASS, release-probes.sh PASS |
+| Mutation: removed `FOR UPDATE` locks in coach_reserve_usage (W, reverted with `git checkout`), reran coach-metering.sh | FAIL `Unexpected concurrent results: reserved reserved`, so the gate detects a lost lock |
+| Mutation: appended `GRANT INSERT, UPDATE ON public.coach_usage TO authenticated` (W, reverted), reran coach-metering.sh | FAIL `Untrusted write access or mutable audit log` |
+| `vitest run --config /private/tmp/fw-lane-4/scratch/vitest.config.ts` (scratch extra.test.ts, probe.test.ts, not in repo) | 2 files, 21 tests passed |
+| `run-db-gate.sh W 54404 /private/tmp/fw-lane-4/scratch/db-extra.sh` (scratch, not in repo) | PASS; six racing sessions gave 2 reserved, 4 budget |
+| `run-db-gate.sh W 54404 /private/tmp/fw-lane-4/scratch/db-delete.sh` (scratch, not in repo) | FAIL by design: after a confirmed account deletion another plan member can reserve spend that was refused before |
+| `git -C W status --short` | prints nothing after the mutation runs |
+
+## Items
+| ID | State | Evidence | Gap or unblocker |
+|---|---|---|---|
+| SEC-02.01 | verified | src/app/api/launch-preflight/route.ts:16-34 liveProbeOwner and :47-51 POST need operator auth (secret header, or bearer whose user id equals LAUNCH_PREFLIGHT_BILLING_USER_ID); unset billing user returns null, so 403; src/app/api/launch-preflight/route.ts:53-55 deployment binding must be verified, else 409 before any probe; src/lib/live-launch-preflight.ts:57-63 probe goes through meteredProviderCall('preflight'), 16 output tokens, 15 s timeout; src/app/api/launch-preflight/route.ts:65-70 result is stored by recordObservation and returned with probeId; tests/unit/launch-preflight-route.test.ts: 'rejects missing credentials and ordinary signed-in accounts', 'bills the configured operator with secret/bearer authentication' ran and passed (`npx vitest run` on 12 lane files (launch-preflight-route, launch-preflight, live-launch-preflight, paid-usage, photo-estimate-route, photo-estimate, provider-health, release-observations, coach-turn-provider-access, coach-provider-client, coach-client-store, ci-release-gates)) | Throttling is the shared per-member meter, not a probe-specific cool-down. |
+| SEC-02.02 | verified | src/app/api/launch-preflight/route.ts:36-45 GET returns only previewReady, deploymentBinding, evidence read from the stored observation; `?live=1` returns 405; src/app/api/coach/provider-health/route.ts:4-14 GET makes no provider call, reads stored evidence only; tests/unit/launch-preflight-route.test.ts 'keeps GET read-only' asserts getLiveLaunchPreflight not called (ran, passed); grep of src: the only callers of a paid client are api/coach/turn, food/photo-estimate and live-launch-preflight, all inside meteredProviderCall |  |
+| SEC-02.03 | verified | src/app/api/launch-preflight/route.ts:41-44 GET and provider-health route:5 reuse latestObservation (src/lib/release-observations.ts:46-54), fresh for 2 h (:8); src/lib/release-observations.ts:29-44 stale or future evidence is reported unknown | POST itself always runs a new probe; it does not short-circuit on a fresh stored result. Reuse is by every reader, bounded by the meter for writers. |
+| SEC-02.04 | verified | tests/unit/launch-preflight-route.test.ts: no credentials and an ordinary signed-in account both return 403 with getLiveLaunchPreflight never called (ran, passed); scratch /private/tmp/fw-lane-4/scratch/probe.test.ts: defaultProviderProbe makes zero provider calls when no billing identity, and when reserve answers rate, budget, ineligible or error (ran, passed); src/app/api/launch-preflight/route.ts:8-14 timing-safe secret compare, empty secret or empty expected value never matches |  |
+| SEC-02.05 | verified | tests/database/coach-metering.sh:99 a 'preflight' reservation returns 'rate' once the member per-minute limit is reached (ran in run-db-gate.sh, PASS); tests/database/coach-metering.sh:45-54 plan budget cannot be over-reserved by overlapping calls (PASS); supabase/migrations/20261118090000_coach_paid_usage.sql:105-109 budget and rate checks in coach_reserve_usage; tests/unit/paid-usage.test.ts 'never dispatches a denied rate request' (ran, passed); scratch probe.test.ts: reserved gives exactly one create call, operation 'preflight', max_tokens 16, timeout 15000 (ran, passed) | The bound is the operator's plan limits, which the owner provisions. No default limits exist, so an unprovisioned operator is ineligible and the probe fails. |
+| SEC-02.06 | owner-blocked | tools/release/test-ios-candidate-ui.sh:163-167 operator POSTs (curl --request POST) to /api/launch-preflight with a bearer token and requires configurationReady, liveReady and probeId; tools/release/test-ios-candidate-ui.sh:271-277 and .github/workflows/ios-testflight.yml:204 the workflow calls the script before upload; tests/unit/ci-release-gates.test.ts 'authenticates the protected live preflight before TestFlight upload' ran, passed | Unblock: Provider spending ceiling and funded gateway. A real metered inference call needs a funded provider and an operator plan; none is run here. |
+| SEC-02.07 | verified | /Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/SEC-02.md records full SHA 88e3dc8149cca07a07fa23ac00e728f9769c717f, account mode, commands with results and blocked checks |  |
+
+## Skipped or blocked checks
+- SEC-02.06: a real operator-run live probe needs a funded gateway and a provisioned operator plan (Provider spending ceiling and funded gateway). Not run; no provider key was set or used.
+- Hosted deployment, ingress headers and operator secrets were not touched.
+- Scratch evidence lives under /private/tmp/fw-lane-4/scratch and is not part of the repo; items that rest only on it carry a note or a gap.
+- Rule used for owner-blocked: only where the item text itself needs real inference or a hosted account.

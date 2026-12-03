@@ -66,6 +66,7 @@ export function providerModelCandidates(config: CoachProviderConfig, model: stri
 export function createCoachProviderClient(config: CoachProviderConfig) {
   return new Anthropic({
     apiKey: config.credential,
+    maxRetries: 0, // Every dispatched retry needs its own durable reservation.
     ...(config.baseURL ? { baseURL: config.baseURL } : {}),
   });
 }

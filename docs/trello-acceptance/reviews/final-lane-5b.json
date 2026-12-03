@@ -1,0 +1,224 @@
+{
+  "group": "lane-5b",
+  "head": "e30ce63622e8eab76edb51013a5c8d3a18edfe21",
+  "reviewed_from": "Worktree /Users/robert.barbieri/Developer/fw-lanes/final-lane-5b, git checkout --detach e30ce636, git status --short empty before and after. Supersedes the reviews at 11140d5f, e11c895b and 67365c20.",
+  "items": [
+    {
+      "id": "DAT-01.07",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Server pages (Today, score, nutrition, daily-review, progress, settings, profile) and the meal plan fail to an unavailable state, proved by mutation in the earlier passes and unchanged since (git diff --stat 67365c20..e30ce636 touches only log/page.tsx, totals-summary.tsx and one new test). /app/log now reads goalPlanLoaded: TotalsSummary shows totals with no target, percent or over-under and a 'did not load' or 'Loading' status until the plan loads (totals-summary.tsx:104-133); restaurant picks wait for the plan (log/page.tsx:347-362); the goal impact is not built from the placeholder (log/page.tsx:189-201). Mutations: targetsLoaded dropped 2 fail, restaurant gate dropped 1 fails, goal impact gate dropped 0 fail (low finding). Other readers of the goal store do not present placeholder plan targets as the member's: activity/page.tsx:139 reads only integrationSummary gated by integrationLoaded; settings-client.tsx:342-346 reads only integrationSummary for the Garmin control, no targets; coach client-store.ts:692-730 builds a snapshot from goalPlan but sends it only for the preview scope (client-store.ts:842-844), signed-in turns use the server snapshot; goal-context-sync.tsx:114 reads only persistenceError."
+    },
+    {
+      "id": "DAT-07.03",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "No file of this item changed since 11140d5f (git diff --stat e11c895b..67365c20 on calendar-day.ts, calendar-day-sync.tsx, server-calendar-day.ts is empty). dat-07-calendar-day and calendar-day tests pass at 67365c20. Earlier mutations stand: visibilitychange listener deleted 3 fail, zone dropped from the day key 1, cookie write deleted 3, zone-change refresh removed 2."
+    },
+    {
+      "id": "DAT-07.04",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "No file of this item changed since e11c895b (pages, use-day-log.ts, day-log route, fuelwell-data.ts, spec). dat-07-04 day-agreement, day-log-route-day, score-calendar-day and day-log-write-zone pass at 67365c20. Mutations at e11c895b stand: UTC day on Today, score, nutrition, daily-review, progress 2 fail each; write zone header dropped 1 fail; GET header guarded by calendar-day-agreement.spec.ts, 3 of 3 red at 11140d5f."
+    }
+  ],
+  "prior_high": [
+    {
+      "source": "reviews/final-lane-5b.json at 11140d5f",
+      "summary": "Full unit suite red: 2 tests in dat-04-05-app-query-coverage.test.ts",
+      "status": "closed",
+      "proof": "npx vitest run at e11c895b: 1483 of 1483 pass."
+    },
+    {
+      "source": "reviews/final-lane-5b.json at e11c895b",
+      "summary": "settings/page.tsx:38 ignores the profiles read error and its save writes over the unloaded profile",
+      "status": "closed",
+      "proof": "Fixed in 7442c9cf (ancestor of 67365c20): settings/page.tsx:52 returns 'Settings are unavailable' on a non-PGRST116 error. tests/unit/set-load-settings-page-unavailable.test.tsx: branch set to if (false) 1 failed; PGRST116 treated as failure 1 failed; restored 6 of 6 with the profile test."
+    },
+    {
+      "source": "reviews/final-lane-5b.json at e11c895b (medium)",
+      "summary": "profile/page.tsx:29 shows default targets on a profiles read error",
+      "status": "closed",
+      "proof": "Fixed in d866c220: profile/page.tsx:42 returns 'Profile is unavailable'. tests/unit/dat-01-07-profile-page-unavailable.test.tsx: branch set to if (false) 1 failed; PGRST116 treated as failure 1 failed."
+    },
+    {
+      "source": "reviews/final-lane-5b.json at 67365c20 (medium)",
+      "summary": "log/page.tsx:485 shows placeholder plan targets while the goal store is not loaded",
+      "status": "closed",
+      "proof": "Fixed in dc2d9a9f (ancestor of e30ce636). tests/unit/dat-01-07-log-page-targets-not-loaded.test.tsx renders the real page: targetsLoaded prop dropped 2 failed; restaurant gate dropped 1 failed; full suite 1904 of 1904 with each mutation's other tests green."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "id": "DAT-01.07",
+      "file": "src/app/app/log/page.tsx",
+      "line": 192,
+      "summary": "The goal impact gate (goalPlanLoaded ? buildMealGoalImpact(...) : null) has no test that bites: the committed test renders statically and never logs a meal.",
+      "failure_scenario": "Mutation: goalPlanLoaded replaced by true at log/page.tsx:192; npx vitest run tests/unit 1904 of 1904 pass. A regression would show a GoalImpactCard against the placeholder 2000 kcal plan after a meal is logged while the plan has not loaded.",
+      "suggested_fix": "In a jsdom test, configure the not-loaded goal store, log a food through the page and assert no GoalImpactCard renders."
+    },
+    {
+      "severity": "low",
+      "id": null,
+      "file": "src/app/app/coach/page.tsx",
+      "line": 219,
+      "summary": "Client profile read ignores its error and sets goal lose and diet none for the Coach page context.",
+      "failure_scenario": "Profiles read fails in the browser; the Coach page profile shows goal lose although the user maintains.",
+      "suggested_fix": "Leave the profile unset on error, as on a missing user."
+    },
+    {
+      "severity": "low",
+      "id": "DAT-01.07",
+      "file": "src/app/app/dashboard/dashboard-unavailable.tsx",
+      "line": 9,
+      "summary": "The shared card reads 'Today is unavailable' on score, nutrition, daily review and progress.",
+      "failure_scenario": "Progress page profiles read fails; the heading says Today is unavailable on the Progress screen.",
+      "suggested_fix": "Pass a page title into DashboardUnavailable."
+    },
+    {
+      "severity": "low",
+      "id": "DAT-01.07",
+      "file": "src/app/app/dashboard/error.tsx",
+      "line": 1,
+      "summary": "The error boundary covers /app/dashboard and /app/dashboard/score only; a loadDayMeals throw on nutrition, daily-review or progress reaches the default Next error page. Fails closed, no default shown.",
+      "failure_scenario": "find src/app -name error.tsx returns only dashboard/error.tsx; a meals read throw on /app/nutrition shows the framework error page.",
+      "suggested_fix": "Move error.tsx to src/app/app or add one per segment."
+    }
+  ],
+  "security_answers": {
+    "account_isolation": "Unchanged: every page takes user from resolveAppIdentity, day-log route from readApiIdentity (route.ts:40-43), meal plan checks the echoed owner (use-meal-plan.ts:279-282, :373, :378-383). New pages pass user.id only from identity (e.g. nutrition/page.tsx goal context userId).",
+    "fail_closed": "Lane 5b server pages, settings and profile fail closed on profiles, daily_logs and goal_plans errors. Meal plan never saves before a successful load (use-meal-plan.ts:341); goal store refuses edits in not-loaded mode (use-goal-context.ts:230-235); /app/log shows totals without targets until the plan loads (totals-summary.tsx:104). Unknown zone cookie uses UTC (server-calendar-day.ts:9), accepted because CalendarDaySync rewrites it and refreshes.",
+    "server_side_confirmation": "Not applicable: no confirmation path in lane 5b files.",
+    "metering": "Not applicable: no paid call in lane 5b files.",
+    "sql": "Not applicable: fixes/post-dash.json and fixes/lane-5b.json file lists for these IDs name no supabase/ path."
+  },
+  "not_checked": [
+    "Signed-in pages in a real browser: real sign-in not allowed; the unavailable state is unreachable in preview, so it is proved by render tests only.",
+    "error.tsx retry in a real Next runtime: tested in jsdom only.",
+    "Playwright spec not re-run: use-day-log.ts, the spec and calendar-day files are unchanged since the 11140d5f run."
+  ],
+  "commands": [
+    {
+      "command": "git -C worktree checkout --detach e30ce636; git rev-parse HEAD; git status --short; git merge-base --is-ancestor dc2d9a9f HEAD",
+      "result": "e30ce63622e8eab76edb51013a5c8d3a18edfe21, clean, ancestor"
+    },
+    {
+      "command": "git diff --stat 67365c20..e30ce636 -- src tests",
+      "result": "log/page.tsx, totals-summary.tsx, dat-01-07-log-page-targets-not-loaded.test.tsx only"
+    },
+    {
+      "command": "npx vitest run --testTimeout=60000 tests/unit/dat-01-07-log-page-targets-not-loaded.test.tsx",
+      "result": "4 of 4 pass"
+    },
+    {
+      "command": "log/page.tsx targetsLoaded={goalPlanLoaded} removed; npx vitest run --testTimeout=60000 tests/unit",
+      "result": "2 failed | 1902 passed"
+    },
+    {
+      "command": "log/page.tsx restaurant gate removed",
+      "result": "1 failed | 1903 passed"
+    },
+    {
+      "command": "log/page.tsx goal impact gate set to true",
+      "result": "1904 of 1904 pass, no test bites"
+    },
+    {
+      "command": "grep -rn 'useGoalContextStore|getGoalContextSnapshot' src",
+      "result": "activity, log, settings-client, goal-context-sync, coach client-store; read each"
+    },
+    {
+      "command": "git status --short after every mutation and at end",
+      "result": "empty"
+    },
+    {
+      "command": "[at 67365c20] git -C worktree checkout --detach 67365c20; git rev-parse HEAD; git status --short",
+      "result": "67365c205d8bfecad5bc249b5a4929a2bccd9304, clean"
+    },
+    {
+      "command": "[at 67365c20] git merge-base --is-ancestor 7442c9cf HEAD; same for d866c220",
+      "result": "both ancestors"
+    },
+    {
+      "command": "[at 67365c20] git diff --stat e11c895b..67365c20 -- lane paths plus settings, profile, log, use-goal-context, goal-context-sync",
+      "result": "only profile/page.tsx, profile-client.tsx, settings/page.tsx, goal-context-sync.tsx, use-goal-context.ts changed"
+    },
+    {
+      "command": "[at 67365c20] npx vitest run --testTimeout=60000 set-load-settings-page-unavailable dat-01-07-profile-page-unavailable",
+      "result": "6 of 6 pass"
+    },
+    {
+      "command": "[at 67365c20] settings/page.tsx unavailable branch to if (false)",
+      "result": "1 failed | 5 passed"
+    },
+    {
+      "command": "[at 67365c20] settings/page.tsx error check without the PGRST116 exception",
+      "result": "1 failed | 5 passed"
+    },
+    {
+      "command": "[at 67365c20] profile/page.tsx unavailable branch to if (false)",
+      "result": "1 failed | 5 passed"
+    },
+    {
+      "command": "[at 67365c20] profile/page.tsx error check without the PGRST116 exception",
+      "result": "1 failed | 5 passed"
+    },
+    {
+      "command": "[at 67365c20] npx vitest run --testTimeout=60000 <13 lane test files>",
+      "result": "126 of 126 pass"
+    },
+    {
+      "command": "[at 67365c20] grep -rn goalPlanLoaded src outside use-goal-context.ts",
+      "result": "no reader"
+    },
+    {
+      "command": "[at 67365c20] git status --short after every mutation and at end",
+      "result": "empty"
+    },
+    {
+      "command": "[at e11c895b] npx vitest run",
+      "result": "147 files, 1483 of 1483 pass"
+    },
+    {
+      "command": "[at e11c895b] npx tsc --noEmit -p .",
+      "result": "exit 0"
+    },
+    {
+      "command": "[at e11c895b] npx eslint on the changed dashboard, nutrition, daily-review, progress files and new tests",
+      "result": "exit 0"
+    },
+    {
+      "command": "[at e11c895b] /private/tmp/fw-final-lane-5b/mut3.sh inputs branch removed on Today, score, nutrition, daily-review, progress",
+      "result": "2, 2, 1, 1, 1 failed"
+    },
+    {
+      "command": "[at e11c895b] mut3.sh goal branch removed on each of the five pages",
+      "result": "1 failed each"
+    },
+    {
+      "command": "[at e11c895b] mut3.sh resolveDashboardInputs without logResult on Today and score",
+      "result": "1 failed each"
+    },
+    {
+      "command": "[at e11c895b] mut3.sh error.tsx without retry; activityUnavailable prop dropped",
+      "result": "1 failed; 2 failed"
+    },
+    {
+      "command": "[at e11c895b] mut3.sh UTC day on Today, nutrition, daily-review, progress, score",
+      "result": "2 failed each"
+    },
+    {
+      "command": "[at e11c895b] mut3.sh zone header dropped on writes (use-day-log.ts:375)",
+      "result": "1 failed"
+    },
+    {
+      "command": "[at e11c895b] mut3.sh zone header dropped on GET",
+      "result": "units green; guarded by calendar-day-agreement.spec.ts, 3 of 3 red at 11140d5f"
+    },
+    {
+      "command": "[at e11c895b] grep retry in node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/error.md; next version",
+      "result": "retry prop stable since v16.3.0; next 16.4.6"
+    }
+  ],
+  "prior_high_note": "reviews/lane-5b.json and lane-5b-rework.json hold one high, SEC-08.05 at 20260809173000:60, owned by the other reviewer; none for DAT-01.07, DAT-07.03 or DAT-07.04. Status not judged here."
+}

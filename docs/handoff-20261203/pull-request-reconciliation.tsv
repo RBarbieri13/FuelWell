@@ -1,0 +1,112 @@
+PR	state	base	head	head_sha	merge_sha	merge_sha_in_main	title
+1	merged	main	feature/wip-stitch-images-and-admin	0718c8528954d02fb925e56747e8b123ceedf9c0	268bd8cf2dc24b33e8d81b8329b7a277fce09410	yes	Light-theme Performance Overview + Stitch carousel + coach polish
+2	merged	main	chore/branch-workflow-rules	5a4905526d6920f50a581ab73ed7b34b7b058161	0f7b94e23518be612dcfc23a1cee29f7f8e911ca	yes	Add branch-per-task workflow rules
+3	merged	main	claude/fix-agents-typos-ZehEJ	eed4cb22426fa4b2b09811d675bfb8d2ea54beab	d1db5e100c898766e991aa3098218adb6bd1a47a	yes	Add 'Founded March 2026' badge to footer
+4	merged	main	feature/pricing-cleanup-and-fixes	4bda82e19c3c9e41efca139949cd29f1379ad7fa	8299377eb639fa1a541ab33eb1bb345ca2ebe5be	yes	Update pricing, require full name, remove perf graphic + Smart Scales
+5	merged	main	feature/new-carousel-screens	bcfd37f5e06b4d7ad8f81ac21ade7b3340de5242	8eee17c9459009f848e507847ccd95cc1c72c338	yes	Replace hero carousel with 5 Stitch screen images
+6	merged	main	feature/carousel-taller	078150b5d4a7d5a881c93e58871b9d815966bc81	f381e09ee82e55803cb3f174050de847366fa607	yes	Increase carousel phone frame height
+7	merged	main	feature/owner-dashboard	ae91fc5c6ac100ffe6036af3089348ab521f2682	80f6e5262cddabf1b1c217cb153d581e7c31b89d	yes	Add owner dashboard at /admin
+8	merged	main	feature/app-screens-carousel	23b2b70669164c631e80a75bf8f9a6048431442f	3b100cb818397d790468329b4d1940ed7f36b0fd	yes	Add app screens carousel to features page
+9	merged	main	feature/fix-founders-signup	3ba598872ae6faba7cede5ab6f822affb24934f1	5675527e0d8bbb4a81acd195ad1677e6db1133ee	yes	Fix Founders 100 signup form error
+10	merged	main	feature/revert-home-carousel	d02fc17320e0f58aff89a82b5d35a16664cf86cb	3b740b4475e6c4d58381e80ae9dfc68b505c3788	yes	Revert home carousel to original JSX screens
+11	merged	main	feature/restore-stitch-carousel	c206fbf290919c0fef5aadf31b20b71b28d6b577	3a59989ebf72268fd46120556e07529126712bb5	yes	Restore Stitch image carousel on home page
+12	merged	main	feature/fullwidth-image-carousel	e59ac1ce8bf1cb676f3bcc822ba48160babcae10	61963b8c88adff2ab4396aa4d4033faad63bb1f1	yes	Replace carousel with full-width image showcase
+13	merged	main	feature/carousel-contain-narrow	6d9c739d4e8f1c6136f41ea5b276047114abddd1	a07c8e94ce462df7f28075c56a5bbf43e90227fa	yes	Show full Workouts + Insights carousel screens
+14	merged	main	feature/fix-signup-table-name	d9b621d53dbb7bec4279d92e2394977069f22d64	c6873affc30d09d562aea59e6b7204d1daa4ad2c	yes	Fix signup: use correct Supabase table and columns
+15	merged	main	feature/update-features-carousel	0f6c5b94a9cbf6f2672a7735c86830c60f5a1119	54eeaf5686ff16fdce3501c70e3711a24c2333e7	yes	Update features carousel: swap 3 slides for 2 new ones
+16	merged	main	feature/contact-admin-linkedin	ca815480a8e773a3966c3ca3eb0550d65ac4d8be	23a1e16de9b26c546c6882dce68f4b3687c1d62e	yes	Update contact emails, fix admin data, add LinkedIn preview
+17	merged	main	feature/auto-deploy-workflow	ebe17d90401136e25ba85f298a7ac591d122c51f	d1eca8d12e31713c884888b00c000a540de2e036	yes	Auto-deploy main to Fly.io via GitHub Actions
+18	merged	main	feature/hero-cta-and-pro-benefits	d66a7b257eb63945ebf878f0562dbbbd2bef46c5	5838d85b86a24b012fedd91bc283042b5ef93828	yes	Reframe hero CTA + rebalance Pro/Premium features
+19	merged	main	feature/logo-recolor-47e7b0	444335fad71744f45c50f47a5543037916902318	63419cb58e88b084fb20feff569a8a55490c8b8c	yes	Recolor logos to new brand green #47e7b0
+20	merged	main	feature/founders-50-off-pricing	a990104cbf45f3e13dd2f1a3dbefbdc44af3e8b2	dbf59d9a5341703da83b1a5c8c338e2768fb3e2c	yes	Founders 100: update pricing to 50% off
+21	merged	main	feature/navbar-font-and-shading	a37553379b02ad2d9b9a81e4ef41cbf561fae733	81fababa01f83f50127b97af933afd968844ad68	yes	Enlarge top nav font and strengthen header shading
+22	merged	main	claude/add-founders-welcome-email-7Vhuv	b65558b43765f5ab945b9e9f7854951515452fc5	dc68cb802adf8da7f5dacd42b5571864fe84e278	yes	Send Founders 100 welcome email on signup
+23	merged	main	claude/add-founders-welcome-email-7Vhuv	52af8336c1e7bfeed5f0f23438c5c5bdaf925608	69cea451d0b86bd052aa90b4d0d3fa846838747f	yes	Update Founders 100 welcome email copy and logo
+24	merged	main	feature/founders-100-pricing-50-percent	0a82b5419acb8035c4c1d625e9206d718fd85b81	a5d6f44b22f0f997b3d76d6c8431d04be23f1a0e	yes	Match Founders 100 signup pricing to lifetime 50% off promise
+25	merged	main	claude/explore-fuelwell-project-4meGP	4cf6fc42ec85f97b30bb346270cc98f41838e837	303e99333c51eaa01153e2ee5cc565eb4f1ffa3b	yes	Add gap analysis worksheet and phase plan docs
+26	merged	main	max/remove-founding-spots-button	9f559a2ea2206992686f610ac83bc2b6515b2acf	2fd0572f2ef6ff12f9985db829f9dd21eabcd580	yes	Remove founding spots button, make it plain text
+27	closed	main	feature/phase-0-realignment	c64a3e183136dfe31d5e14958ae9c2420d3ad5c8			Roll back premature DESIGN.md, mark Phase 0 in progress
+28	merged	main	feature/phase-1-foundations	c79ce2d3e8ffdcdfa99be56578658860f99105f5	e1ea8f8fd0a4f7228b874de7ffb4b83d4b2c9647	yes	Phase 1 — Foundations (Xcode skeleton, SPM topology, Theme drift guard)
+29	merged	feature/phase-1-foundations	feature/phase-2-architecture	b035cf23881a1ab11bf312ce534016411d098bff	ac9d00ff59c4021cd9461396c8284687e5206865		Phase 2 — Architecture clients and schema
+30	closed	main	feature/phase-1-foundations	ac9d00ff59c4021cd9461396c8284687e5206865			Merge Phase 2 architecture into main
+31	merged	main	feature/phase-2-architecture-main	7dc4604aec851fe23f65502e8ec362bf344f8350	46059664c85630ee2d5708c5168b344a08cf8879	yes	Phase 2 — Architecture clients and schema
+32	merged	main	feature/moonchild-project-setup	1308cce342b64ee6330e5bbbe7880bbf93ef5f4d	f167b8de705827166404ff248404d968fdbb7bc6	yes	Set up Moonchild design workflow
+33	merged	main	feature/ai-agent-skills-library	f3ed8a9e657d930fd1b32e2772ee913ae5d41037	26de2295f235352149b9c839562a48ad5c72e796	yes	Install FuelWell agent skills
+34	merged	main	feature/phase-3-onboarding-foundation	a5fbe406144bab9233c0f5f105d4ccc269ab8449	93de2abd97c0ffdb792d91f30f0048878595d98a	yes	Phase 3 — Tab shell foundation
+35	merged	main	feature/phase-3-macro-foundation	3cc77010163a6c010c88c0de8a5034f172e6831b	4ec15fadac652adf4638816f030a39fe38dda33b	yes	Phase 3 — Macro foundation
+36	merged	main	feature/phase-3-nutrition-feature	257e0721e1fc53147e4040948662d2517b70548d	d6d8b05cc736fbcb97e1f44ddee994e4b763333e	yes	Phase 3 — Nutrition feature foundation
+37	merged	main	feature/phase-3-route-nutrition	82c7180bd115b6a334fea37128bd985e14d9446d	2c307bdc569fbdbf29f778b6103ac6ea6007aacf	yes	Phase 3 — Route Meals tab to Nutrition
+38	merged	main	feature/fix-live-simulator-watch-main	cd37031c68c51b1e92f5a975ee8c69a31c90e891	f06aac991cd2a60be4ff0efcbb106c5e74c7d792	yes	Fix live simulator main watcher
+39	merged	main	feature/phase-3-add-meal-sheet	a4fbcfaf1300196f435250eb6ac83419d3979431	9b6b89050e75a6a3e61a22b3549ac8c660ad4186	yes	Phase 3 — Add photo-first meal sheet
+40	merged	main	feature/phase-3-meal-photo-capture	0c331c1a717555158e23501a33763c6e3aa33a1d	9eaabc51893cb8bf9a0c916f1a0de258e7ae9a5c	yes	Phase 3 — Add meal photo capture
+41	merged	main	feature/phase-3-durable-meals-core	b52000edd035f5494bb0c04ba066da7a5f193d4b	0f4b8fcb1c1aca9c6d86715691853ec91bd1aa7e	yes	Phase 3 — Durable Meals & Nutrition core
+42	merged	main	feature/phase-3-meals-nutrition-hub	92ccbfec7cf6a352c15e581dc56b495e39499fb6	1834c091be35728b463328073bbf497a525be0bf	yes	Phase 3 — Meals & Nutrition hub
+43	merged	main	feature/phase-3-restaurant-guidance	ce885142e309aabcf7f5849c90f5c900f6cbeac1	ecf61ce306f7f274545c26113ef704370322b826	yes	Phase 3 — Restaurant Guidance flow
+44	merged	main	feature/phase-3-meal-history	20639f6ac878cfce33bf4ddd65c6faca34d649fc	5056f46507c356be4eb29947fadf5f9e7f2c1515	yes	Phase 3 — Meal History flow
+45	merged	main	feature/phase-3-recipe-browser	1d7d724e1710df4d8f80083f4313336f2daaee47	ea9b89063c0220981eb9cfbd92b40f09043f434e	yes	Phase 3 — Recipe Browser flow
+46	merged	main	feature/phase-3-grocery-list	6194da1bd55433b01f6d4f63671a6b053fe02818	6103c2c66863c3de63c2678dfb150bd344fa3d6d	yes	Phase 3 — Grocery List flow
+47	merged	main	feature/phase-3-craft-complete	bd581436aeac49aa6abc2922b60dd69f3106093b	5c5606738f116137ad49a4738e6ddca1542ecb17	yes	Phase 3 — Craft completion surfaces
+48	merged	main	feature/phase-4-quality-foundation	b30d2bd7a67ac4ae2a86ebf56cba96cd170cb6ab	59db6b30bab05bd4fcbe866c84a170c390b8fd76	yes	Phase 4 — Quality foundation
+49	merged	main	feature/phase-4-ui-accessibility-quality	3093e9362ff5bbe556485440e46eb95201e6f97b	c927863645fa33becd0505f507f1e7eb5fc7c596	yes	Phase 4 — UI quality and accessibility coverage
+50	merged	main	feature/phase-4-component-gallery-dynamic-type	7d134f631e053391a6db4853652b1ceed3f89002	0854a3ce8b3475e17b82b9e1c2beb8827b90b218	yes	Phase 4 — Component gallery and Dynamic Type coverage
+51	merged	main	feature/phase-4-gallery-snapshot-baselines	6ae7de9c269e002890c47f3b21414cdb3d05a426	554b9090e41bda225e9b9ff04665353dc34d1be4	yes	Phase 4 — Gallery snapshot baselines
+52	merged	main	feature/phase-4-feature-state-coverage	2d073482aef331b8d4d57e1a3920aba675b06f3f	b2124bec928e02df9dafd6d73e40146dcdc58c2b	yes	Phase 4 — Feature state coverage
+53	merged	main	feature/phase-4-performance-runbook	afef6b1cfb87a48c936429470a323d429243a98b	65666b76ad3d1d2a881ca43be57fddef3024cf26	yes	Phase 4 — Performance and runbook readiness
+54	merged	main	feature/phase-4-brand-fonts	e9788b7801f1fed10c84cf29136159992edce504	02f7ede514527959acaf8ed0cfbeae5bd8c1fb6b	yes	Phase 4 — Brand font readiness
+55	merged	main	feature/phase-4-kill-switch-readiness	caea30653a253074fc45bdd4b28ebc1fba5b72e0	85f8ac19221c9308e73efe627d778a989c31592e	yes	Phase 4 — Kill-switch readiness
+56	merged	main	feature/phase-4-release-privacy-readiness	a5740d563eaf82112671ec45b3c75d22e1ed03ed	a00ded8e3245ce9c6efd1e18d4cc3cfa58b6a2b5	yes	Phase 4 — Release privacy readiness
+57	merged	main	feature/phase-4-staging-kill-switch-drill	9db84d758a80e375bea5a807cc3ef8b89d960b2e	6dd7d0ae988ed6ee9012e3be4cbf3767c4afae3e	yes	Phase 4 — Staging kill-switch drill tooling
+58	merged	main	feature/phase-4-release-gate-checker	1f6dc270b3c804c9df0779a36e5e0cea44193054	a9dba0bb98183f08ce3ae171f07aeeb9a889d90a	yes	Phase 4 — Release gate checker
+59	merged	main	feature/phase-5-ship-foundations	32e45585be8cbb51dfcc9308cc27bc0deb94efc3	ba5f7ff3858d0ae859e483e4d4934daf04c10e47	yes	Phase 5 — Ship foundations release train
+60	merged	main	feature/phase-6-operate-readiness	a302cde6f2b2bfcd481d3d1903fc603a4d650d71	e379b229eb8634a7da64f979fe7910d399b7ec35	yes	Phase 6 — Operate readiness
+61	merged	main	feature/phase-7-founding-100-foundations	acccd35605e9c17d3dba1435621902dc74d273f3	97e59b27a11e46c9319b96beda146c77cd5e8c83	yes	Phase 7 — Founding 100 foundations
+62	merged	main	feature/phase-7-commerce-account-linkage	a45acb7302b86336e7aeb1efe20507c499d5929a	862e8ef1d7ef017cb3fce830e6c1bab2e9ba1d25	yes	Phase 7 — Commerce account linkage
+63	merged	main	fix/phase-7-review-followup	19939e27a1177d2cdd9fdfed5c94a6a52a520f33	9cc28e7233f9d3f67496a38e5a600dbd7d6a586d	yes	Fix Phase 7 review feedback
+64	merged	main	feature/phase-7-live-commerce-rpc	fc3887fa9fc8a63e54e679b4a7b14f2a83fe0ccd	68f09853347ea2d2674a606776b5c02ffbd0f3a0	yes	Phase 7 — Live commerce RPC client
+65	merged	main	feature/phase-7-server-validation-endpoint	981f32be46ab57aed97b09b82490b35a1eca8bad	407f368c66fbbc57decc146abe14b01d876c9a7b	yes	Phase 7 — Server subscription validation endpoint
+66	merged	main	feature/phase-7-live-auth-session	16ea15cc3e715159eac73e04469f44157f9fc836	541de2d1055c6a16604a58e31e7502899ed157d6	yes	Phase 7 — Live Supabase auth session
+67	merged	main	update-nav-logo	498dba78b56e9abf6e3882410c639e2c74c7dfa6	877086be62b058fd0749c2bdfb578892cf06a2d6	yes	Update nav logo to new FW icon
+68	merged	main	increase-logo-size	73ef245aa199fb760d0e0ae68be4fec32c52f8b9	8c53dfe8d2fc880b62482de5d05c0a0d0b9ad36b	yes	Increase nav logo size from 40px to 56px
+69	merged	main	fix-logo-size-bg	172999c1c41b7ff0759e858d9f97231e5cd6bdde	0bfd1e866db58cad9992e4bb10a5a07a0bf0ed43	yes	Fix logo: increase to 72px and remove grey background
+70	merged	main	fix-logo-transparent-bg	a2cf3a03f761194d819959205d3c07ef9a9bb991	b6b7aba56fc4ba657eec8270cd1ddf422a18692a	yes	Fix logo: remove grey background (make transparent)
+71	merged	main	fix-logo-bg-v2	f0831f8b164aa6ce59c0e601cc8fc8e916c4f781	cd83af61a24b68fce44131ab004e2af951cc06ed	yes	Fix logo transparent background v2
+72	merged	main	fix-logo-rename	b1aa4b4737dd5152c8bd075532abd3e96802b70f	006a3606ed1aaa8a8b95b8d6308cfe8131d2d8b5	yes	Fix logo: rename to fw-logo.png to bust Next.js image cache
+73	merged	main	fix-logo-alignment	8b4757a6542b84909270d8a2777b97ccf3fe8a0d	eb5b0e0abd2292f6489a97bc5268baa33a157062	yes	Fix logo and text vertical alignment in navbar
+74	merged	main	feature/build-dashboard	ef1e832bec6931a8dd3d4e0a7b2a06fd8a92ca12	9421e9a8897691599aa1c30d796806f5d356a6a4	yes	Add live build-status dashboard (tools/build-dashboard)
+75	merged	main	feature/design-skill-workflow	baae6017c74a3b4635a21e147408e6841bbd8b21	655ee5ed5d33e4847f045a417bc1c9f918d94c88	yes	Install design workflow skills
+76	merged	main	feature/codex-execution-handoff	df1cc1f350fa3fd0cf947b42452f06f898664be5	92d5c0d895a5a049e68f7602c6c7a3bd6a11aa12	yes	Add Codex execution handoff + in-repo execution plan
+77	merged	main	feature/w1-coach-proxy-foundation	e5a89514e566b06da7689621b5382a33a250245a	4a7045e586553a501ab4b22d66c1216b48063948	yes	W1 coach proxy foundation
+78	merged	main	feature/w2-schema-apply-foundation	743b39e8377b0420f3bb232e10ab329574c26caa	6f78937da6365c19f55b66964c9787730edce08d	yes	W2 Supabase migration foundation
+79	merged	main	feature/w3-live-dependency-toggle	70d0d1ecfbb65a62f4bbe60eea7edca972a3ca4e	d756f1be934d613d6992ad1e34222a20e16f0501	yes	W3: Live dependency wiring toggle
+80	merged	main	feature/w4-auth-onboarding-profile-foundation	dd7f7e6d519a4845ccf4e2d3ada9b9eb5e01c75a	a77213000c5710c743de52bec4ff626ba2e97116	yes	Add W4 auth onboarding foundation
+81	merged	main	feature/w5-coach-brain-foundation	78c4068da48b0a1dfa7a247fa696887ceab68ad2	14ad67f7e1eb29fdb60d03bb40c5733669b676a9	yes	W5 - Coach brain foundation
+82	closed	feature/w5-coach-brain-foundation	feature/w6-feature-completeness	79fbfcfaa14524723033b82124a8b6a16b002ea8			W6 - Feature navigation foundation
+83	merged	main	feature/w6-feature-navigation-main	efe6096e920d9dfc7e811517a49666300d6c55ec	a5024cb60eea4152f531d11a8c8de1b0d0de3729	yes	W6 - Feature navigation foundation
+84	merged	main	feature/w6-menu-help-hierarchy	2df62d1f83b2e69b1ea49df580e17241ee6d5732	3fd44c7db849b881360937452e03b1cfab027d3d	yes	W6 - Menu and help hierarchy
+85	merged	main	feature/w6-closeout-readiness	82c1ecc39aefa9e43e49df3190e029c2d195ed99	3ccb877786ce5b56495dd0378a940122478de6fa	yes	W6 - Closeout readiness
+86	merged	main	feature/w7-release-readiness-hardening	6f7fcbe14c52e9ee01f0564c5c45a6e4b7c2911e	ea101f356220c95e4285c355186afb0690324b1b	yes	W7 - Release readiness gate hardening
+87	merged	main	feature/w2-sqlite-persistence-foundation	a1cd8d5e43b2bd34fd5439e6c3796921d6aa9b82	1929dcf7af26aa6da0e2ff5d25efedf6acef1589	yes	W2 - SQLite persistence foundation
+88	merged	main	feature/w1-coach-proxy-hardening	2dcbe1823578484607e94e665705c5c6e166ef94	b53de0c15b6efcf57ba95ad25f863be13df2d4ca	yes	W1 - Coach proxy hardening
+89	merged	main	feature/w6-progress-activity-detail-foundation	d641e7a0cb7f898b37777d420e1a11456bbf4142	243239f1ab162e491c135b0bf3130ff7e7a97da2	yes	W6 - Navigation detail foundation
+90	merged	main	feature/w7-ci-coverage-readiness	4795a8db5853ec53377f8b791b79a93caa533ede	411e2fd26f5bb38cb52856f9781cf0b689fd1f45	yes	W7 - CI coverage readiness
+91	merged	main	feature/w10-execution-cockpit-readiness	ba36936bb56a04b300a1547927618d95ab16984f	bf52cebc272f85124c21e32905e648d48225a885	yes	W10 - Execution cockpit queue
+92	merged	main	feature/w9-release-evidence-readiness	31998abc51c28cbaeb6013a4f1985b1c27ffb010	f7c8c276a26d6a7b2a9c11188a076e2b5b15fa19	yes	W9 - App Store evidence readiness
+93	merged	main	feature/w2-staging-schema-evidence	aafdfc10b341cb719b21425ed0c2922cf31563eb	999bd2af8fc95e03c7350eb69a5d484f08d73ddc	yes	W2 - Staging schema evidence probe
+94	merged	main	feature/w2-migration-manifest-checks	89accb3bedf09fa8a3f5e9842838a98adf4755be	ae77c125a4857e097badc27b8e7b9a1587b90933	yes	W2 - Migration manifest and checksum guardrails
+95	merged	main	feature/w1-coach-proxy-contract-hardening	23b85c17b60b0a152edde94875548509751f9e4c	6c9775b3df24eddc72541970efd8cada0eb8edd0	yes	W1 - Coach proxy auth contract hardening
+96	merged	main	feature/w6-deep-destinations-and-affordances	d8b43eb2dbffdd8b0306e13ac7bda3ad3ba541f5	7e2a1460a28899182c4b2af91ddc4987f04692b1	yes	W6 - Deep destinations and affordances
+97	merged	main	feature/w5-coach-brain-context	56c81d911c80d525f93f0e29f98b2c555ea574b3	0242e3791f54bc1645734e6b8fffed1cd2e4d9b5	yes	W5 - Coach prompt and proactive nudge contract
+98	merged	main	feature/w4-account-controls	fb09ae28fdea0609ca9d24ab5a1de43e15474191	7b399df471619abda473b05fde4ba9d005ed2a0d	yes	W4 - Account action feedback hardening
+99	merged	main	feature/w9-testflight-ci	5c185569ef4841b8d78c69e02050585d4533f73e	2ff896b83cfe2c9460464e8f2854709a483761fa	yes	W9 - Internal TestFlight upload route
+100	merged	main	feature/testflight-signing-bootstrap	bc2771593423383850d250796a00cd95fc5326f3	4eb4b4f98df03fcad57a073331b7b361ad976396	yes	W9 - TestFlight signing bootstrap
+101	merged	main	feature/testflight-bootstrap-api-key	d573892a22cb23eb73c9eb29bcbf4b328a3b263c	45996a98a60bb1cdd0bdbe1c2b9856c8469f7c36	yes	W9 - Use API key for signing bootstrap
+102	merged	main	feature/testflight-fastlane-path-fix	98f90e54f1eb2dc7ef9a12e980af3f37cca411e6	704ab72315d45b244c3c65bef4f95dc96290e1e7	yes	W9 - Fix Fastlane release gate path
+103	merged	main	feature/ios-ui-polish-loops	68ea7aff4bcf4073b3fa9e032c803f11e9199aa5	23041ad14510c98c4f237ced4aab6bf696d2a863	yes	iOS UI polish loops — DesignSystem, Dashboard hierarchy, charts, native fidelity
+104	merged	feature/coach-agentic-overhaul	feature/fw-design-system-v2	33425979a9c7b862f48bcf9d39e1e1d4d5c93a1f	1df0581eecf25f92221d210b39e02d55a0193f3c		[codex] Apply FW design system v2 to web app
+105	open	feature/testflight-fast-upload	feature/fw-design-system-v2-ios	16c7cf86e51b49b953e497c2679069493d98efd6			[codex] Apply FW design system v2 to iOS app
+106	merged	feature/coach-agentic-overhaul	feature/fw-design-system-v2	7d0d29bc995fc994f3deff70bb597ca75d04e880	bd9e41f3c7ad98915833b62c0ea18d5ed3d1934e		[codex] Address FuelWell preview review comments
+107	merged	feature/coach-agentic-overhaul	feature/fw-design-system-v2	00d92eededcc4261a6e78275100e17a2defb523c	7413506d68e0f05c414d5c21ab79fe083f5894bf		[codex] Run FuelWell polish loops
+108	open	main	feature/bevel-design-migration	b660ffdf8346e7babd7a8e39e5ba14e89fb0019a			Enhance FuelWell iOS with Bevel-inspired UI patterns
+109	merged	main	update-launch-date	e25946886f29922386e9975000637cef3c88a832	142d56dd1f398fa1ccca9e81a4247b92603cb03e	yes	Update launch date to Fall 2026
+110	merged	main	feature/restore-public-founders-site	2d817e370557f35eb7fe259f548383c1520339fa	7b15e64fb7cfe8e7ab408e70e1372ba9f50bbb7b	yes	Restore Founders 100 public website
+111	merged	main	feature/public-site-design-system-polish	2a25ea8331cdb06eb84836a8119c1325dfcbd35e	edb3707908d17f974271fb3317b9817e5bdd9440	yes	Polish public marketing design system

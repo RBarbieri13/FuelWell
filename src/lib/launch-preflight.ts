@@ -1,6 +1,9 @@
+import { createReleaseManifest } from "./release-manifest";
+import { resolveCoachProviderConfig } from "./coach/provider-client";
 import { existsSync } from "fs";
 import path from "path";
-import { version } from "../../package.json";
+import packageMetadata from "../../package.json";
+import type { LiveArea, LiveAreas } from "./release-observations";
 
 export type PreflightState = "pass" | "warn" | "fail";
 
@@ -16,8 +19,9 @@ export type PreflightCheck = {
 export type LaunchPreflight = {
   generatedAt: string;
   version: string;
+  deploymentBinding: "verified" | "unknown";
   previewReady: boolean;
-  productionReady: boolean;
+  configurationReady: boolean;
   checks: PreflightCheck[];
   routeChecks: Array<{ label: string; path: string; required: boolean }>;
 };
@@ -47,24 +51,28 @@ const routeChecks = [
 ];
 
 export function getLaunchPreflight(): LaunchPreflight {
-  const hasCoachProvider =
-    present(process.env.VERCEL_OIDC_TOKEN) ||
-    present(process.env.AI_GATEWAY_API_KEY) ||
-    (process.env.VERCEL_ENV !== "production" && present(process.env.ANTHROPIC_API_KEY));
+  let deploymentBinding: LaunchPreflight["deploymentBinding"] = "unknown";
+  try {
+    createReleaseManifest();
+    deploymentBinding = "verified";
+  } catch {
+    // An unbound local build can still serve preview and fixture tests.
+  }
+  const hasCoachProvider = Boolean(resolveCoachProviderConfig());
   const hasSupabase =
     present(process.env.NEXT_PUBLIC_SUPABASE_URL) &&
     present(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
-  const previewMode =
-    present(process.env.FUELWELL_PREVIEW_MODE) ||
-    present(process.env.NEXT_PUBLIC_FUELWELL_PREVIEW_MODE) ||
-    process.env.VERCEL_ENV === "preview";
+  const previewMode = process.env.VERCEL_ENV !== "production" &&
+    /^(1|true|yes|on)$/i.test(process.env.FUELWELL_PREVIEW_MODE ?? "");
   const hasBaseRls = migrationExists("20260611180000_base_schema.sql");
+  const hasProfilePreferences = migrationExists("20260612120000_profiles_preferences_jsonb.sql");
   const hasCoachRls = migrationExists("20260611180100_coach_tables.sql");
   const hasKnowledgeRls = migrationExists("20260620170000_coach_knowledge_bases.sql");
   const hasArtifactStorage = migrationExists("20260627042014_coach_uploaded_artifacts.sql");
   const hasGoalContext = migrationExists("20260612170000_goal_loop_integrations.sql");
   const hasFitnessGrocery = migrationExists("20260712200713_fitness_grocery_foundation.sql");
   const hasBodyLog = migrationExists("20260712213000_body_log_entries.sql");
+  const hasServerAuthoritativeState = migrationExists("20260810040034_server_authoritative_user_app_state.sql");
 
   const checks: PreflightCheck[] = [
     {
@@ -91,7 +99,7 @@ export function getLaunchPreflight(): LaunchPreflight {
       id: "preview-mode",
       label: "Preview mode guard",
       detail: previewMode
-        ? "Preview mode is enabled or the deployment is a Vercel preview."
+        ? "A server-side preview flag is configured for a nonproduction environment."
         : "Preview mode flag is not explicit. Localhost still previews, but hosted review should set preview mode deliberately.",
       state: previewMode ? "pass" : "warn",
       requiredForPreview: true,
@@ -104,6 +112,16 @@ export function getLaunchPreflight(): LaunchPreflight {
         ? "Base schema migration with user-scoped nutrition/profile policies is present in the repo."
         : "Base schema migration was not found. User data isolation cannot be proven from this checkout.",
       state: hasBaseRls ? "pass" : "fail",
+      requiredForPreview: false,
+      requiredForProduction: true,
+    },
+    {
+      id: "profile-preferences-schema",
+      label: "Profile preferences persistence",
+      detail: hasProfilePreferences
+        ? "The profile preference document used by onboarding and Settings is defined in a tracked migration."
+        : "The profile preferences migration is missing. Onboarding and Settings cannot be declared durable.",
+      state: hasProfilePreferences ? "pass" : "fail",
       requiredForPreview: false,
       requiredForProduction: true,
     },
@@ -158,6 +176,16 @@ export function getLaunchPreflight(): LaunchPreflight {
       requiredForProduction: true,
     },
     {
+      id: "server-authoritative-state-schema",
+      label: "Server-authoritative user state",
+      detail: hasServerAuthoritativeState
+        ? "Authenticated app state is defined in a tracked, user-owned migration instead of relying on browser storage."
+        : "The server-authoritative user state migration is missing. Signed-in state cannot be declared durable or isolated.",
+      state: hasServerAuthoritativeState ? "pass" : "fail",
+      requiredForPreview: false,
+      requiredForProduction: true,
+    },
+    {
       id: "file-storage",
       label: "Uploaded artifact storage",
       detail: hasArtifactStorage
@@ -181,16 +209,48 @@ export function getLaunchPreflight(): LaunchPreflight {
   const previewReady = checks.every(
     (check) => !check.requiredForPreview || check.state !== "fail"
   );
-  const productionReady = checks.every(
+  const configurationReady = checks.every(
     (check) => !check.requiredForProduction || check.state === "pass"
   );
 
   return {
     generatedAt: new Date().toISOString(),
-    version,
+    version: packageMetadata.version,
+    deploymentBinding,
     previewReady,
-    productionReady,
+    configurationReady,
     checks,
     routeChecks,
   };
+}
+
+export type CheckBadge = "verified" | "configured" | "staged" | "needs-setup";
+
+export const CHECK_BADGE_LABEL: Record<CheckBadge, string> = {
+  verified: "Ready",
+  configured: "Configured, not verified",
+  staged: "Staged",
+  "needs-setup": "Needs setup",
+};
+
+// The only checks a live observation can vouch for. Every other check reads a flag or a
+// tracked file that no probe confirms on the deployment, so it never shows as ready.
+const LIVE_AREA_FOR_CHECK: Partial<Record<string, LiveArea["id"]>> = {
+  "coach-provider": "provider",
+  supabase: "database",
+};
+
+/** Configuration alone never reads as healthy: a passing check is ready only when its live area is verified. */
+export function checkBadge(check: PreflightCheck, live: LiveAreas): CheckBadge {
+  if (check.state === "fail") return "needs-setup";
+  if (check.state === "warn") return "staged";
+  const area = LIVE_AREA_FOR_CHECK[check.id];
+  return area && live.areas.some((candidate) => candidate.id === area && candidate.state === "verified")
+    ? "verified"
+    : "configured";
+}
+
+/** The preview gates are configuration with no live check behind them, so the tile says no more than that. */
+export function previewStatusLabel(previewReady: boolean) {
+  return previewReady ? "Configured" : "Review";
 }

@@ -4,7 +4,7 @@ import { ArrowLeft, GitPullRequest } from "lucide-react";
 import { getSnapshot } from "@/lib/data";
 import { StatusBadge, fmtDate } from "@/components/ui";
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 export default async function PhasePage({
   params,

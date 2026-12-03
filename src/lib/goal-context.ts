@@ -1,3 +1,4 @@
+import { clampGoal, goalLimits } from "./goal-target-policy";
 import {
   DEFAULT_TARGETS,
   remaining,
@@ -92,8 +93,10 @@ export function buildDefaultGoalPlan(input?: {
   const activityBump = activeCalories >= 650 ? 250 : activeCalories >= 350 ? 150 : 0;
   const targets = {
     ...baseTargets,
-    calories: baseTargets.calories + activityBump,
-    carbs: baseTargets.carbs + (activityBump ? Math.round(activityBump / 4) : 0),
+    calories: clampGoal(baseTargets.calories + activityBump, "calories"),
+    carbs: clampGoal(baseTargets.carbs + activityBump / 4, "carbs"),
+    protein: clampGoal(baseTargets.protein, "protein"),
+    fat: clampGoal(baseTargets.fat, "fat"),
   };
   const primaryGoal = normalizePrimaryGoal(input?.goal);
   return {
@@ -105,8 +108,8 @@ export function buildDefaultGoalPlan(input?: {
         : "Use logged meals and daily context to make the next useful nutrition choice.",
     proteinStrategy: primaryGoal === "perform" ? "performance" : "high-protein",
     trainingPriority: primaryGoal === "perform" ? "hybrid" : "general",
-    calorieFloor: Math.max(1200, targets.calories - 350),
-    calorieCeiling: targets.calories + 350,
+    calorieFloor: clampGoal(targets.calories - 350, "floor"),
+    calorieCeiling: clampGoal(targets.calories + 350, "calories"),
     macroTargets: targets,
     adaptationPolicy: "conservative",
     status: "active",
@@ -135,16 +138,18 @@ export function buildPreviewGarminSummary(date: string): IntegrationDailySummary
 export function adaptTargetsForIntegration(
   targets: MacroTargets,
   integration?: IntegrationDailySummary,
+  calorieCeiling: number = goalLimits.calories[1],
 ): MacroTargets {
   if (!integration || integration.status === "disconnected" || integration.status === "error") {
     return targets;
   }
   const active = integration.activeCalories ?? 0;
   const calorieBump = active >= 700 ? 300 : active >= 400 ? 180 : active >= 250 ? 100 : 0;
+  const calories = Math.min(calorieCeiling, clampGoal(targets.calories + calorieBump, "calories"));
   return {
-    calories: targets.calories + calorieBump,
+    calories,
     protein: targets.protein,
-    carbs: targets.carbs + Math.round(calorieBump / 4),
+    carbs: clampGoal(targets.carbs + (calories - targets.calories) / 4, "carbs"),
     fat: targets.fat,
   };
 }
@@ -161,9 +166,8 @@ export function buildDailyGoalContext(input: {
   const goalPlan = input.goalPlan ?? buildDefaultGoalPlan({
     goal: input.profile?.goal,
     targets: input.targets,
-    activeCalories: input.integration?.activeCalories,
   });
-  const targets = adaptTargetsForIntegration(goalPlan.macroTargets, input.integration);
+  const targets = adaptTargetsForIntegration(goalPlan.macroTargets, input.integration, goalPlan.calorieCeiling);
   const left = {
     calories: remaining(input.totals.calories, targets.calories),
     protein: remaining(input.totals.protein, targets.protein),
@@ -178,7 +182,7 @@ export function buildDailyGoalContext(input: {
       : "";
   return {
     date: input.date,
-    goalPlan: { ...goalPlan, macroTargets: targets },
+    goalPlan,
     targets,
     totals: input.totals,
     remaining: left,

@@ -33,6 +33,9 @@ on:
           - preview
           - production
 
+permissions:
+  contents: read
+
 concurrency:
   group: ios-testflight-${{ github.ref }}
   cancel-in-progress: false
@@ -61,7 +64,12 @@ env:
   FUELWELL_CANDIDATE_ENVIRONMENT: ${{ inputs.candidate_environment }}
   FUELWELL_UI_TEST_EMAIL: ${{ secrets.FUELWELL_UI_TEST_EMAIL }}
   FUELWELL_UI_TEST_PASSWORD: ${{ secrets.FUELWELL_UI_TEST_PASSWORD }}
+  FUELWELL_UI_TEST_SECOND_EMAIL: ${{ secrets.FUELWELL_UI_TEST_SECOND_EMAIL }}
+  FUELWELL_UI_TEST_SECOND_PASSWORD: ${{ secrets.FUELWELL_UI_TEST_SECOND_PASSWORD }}
+  NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
   FUELWELL_RELEASE_TEST_DEVICE: "iPhone 17"
+  FUELWELL_RELEASE_TEST_DEVICES: "iPhone 16e,iPhone 17 Pro Max"
 
 jobs:
   testflight:
@@ -71,8 +79,29 @@ jobs:
     # (attempt 9 hung 5.5h at codesign before setup_ci was added).
     timeout-minutes: 75
     steps:
+      - name: Validate candidate commit format
+        working-directory: ${{ runner.temp }}
+        run: |
+          [[ "${FUELWELL_CANDIDATE_GIT_SHA}" =~ ^[0-9a-f]{40}$ ]] || { echo "A full lowercase commit SHA is required." >&2; exit 1; }
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_git_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify checked out candidate SHA
+        working-directory: .
+        run: |
+          if [ -z "$(git for-each-ref --contains="${FUELWELL_CANDIDATE_GIT_SHA}" --format='%(refname)' refs/remotes/origin/)" ]; then
+            echo "Candidate must be reachable from a branch of this repository." >&2
+            exit 1
+          fi
+          actual_sha="$(git rev-parse HEAD)"
+          if [ "${actual_sha}" != "${FUELWELL_CANDIDATE_GIT_SHA}" ]; then
+            echo "Checked out ${actual_sha}, expected candidate ${FUELWELL_CANDIDATE_GIT_SHA}" >&2
+            exit 1
+          fi
 
       - name: Select Xcode
         # App Store Connect requires the iOS 26 SDK; versioned installs are
@@ -106,6 +135,7 @@ jobs:
         working-directory: .
         run: |
           npm ci
+          npm audit --omit=dev --audit-level=high
           npx playwright install chromium webkit
 
       - name: Install Ruby dependencies
@@ -129,6 +159,18 @@ jobs:
 
       - name: Check theme drift
         run: scripts/check-theme-drift.sh
+
+      - name: Run Networking package tests
+        working-directory: ios/Packages/Networking
+        run: |
+          mkdir -p ../../build/reports
+          rm -rf ../../build/reports/Networking.xcresult
+          xcodebuild test \
+            -scheme Networking \
+            -destination "platform=iOS Simulator,name=${FUELWELL_RELEASE_TEST_DEVICE}" \
+            -skipMacroValidation \
+            -skipPackagePluginValidation \
+            -resultBundlePath ../../build/reports/Networking.xcresult
 
       - name: Run full test suite
         # FuelWellUITests require candidate-bound build settings and are
@@ -163,3 +205,10 @@ jobs:
 
       - name: Upload internal TestFlight build
         run: bundle exec fastlane beta
+
+      - name: Preserve uploaded build provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: testflight-provenance-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ios/build/reports/testflight-upload.json
+          if-no-files-found: error

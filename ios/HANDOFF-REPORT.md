@@ -1,3 +1,5 @@
+> **Status: native-only prototype or future work. Not part of the shipping iPhone app, which is a release-bound WKWebView. See [ios/README.md](README.md).**
+
 # FuelWell - Phase 1 Foundations - Codex Handoff Report
 
 **Date:** 2026-05-23T21:03:23Z

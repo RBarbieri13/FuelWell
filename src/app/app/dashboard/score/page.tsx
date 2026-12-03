@@ -1,28 +1,26 @@
 import Link from "next/link";
-import { headers } from "next/headers";
 import { Activity, ArrowLeft, ArrowRight, HeartPulse, Salad } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
+import { resolveAppIdentity } from "@/lib/app-identity";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { ProgressMeter } from "@/components/ui/progress-meter";
 import {
   buildScoreContributors,
   calculateHealthScore,
-  DEFAULT_TARGETS,
-  todayIsoDate,
   type MacroTotals,
 } from "@/lib/fuelwell-data";
-import { getSampleDay, isPreviewHost } from "@/lib/preview-session";
-import { loadServerDailyGoalContext } from "@/lib/server-goal-context";
+import { getSampleDay } from "@/lib/preview-session";
+import { serverCalendarDay } from "@/lib/server-calendar-day";
+import { loadDashboardGoalContext, resolveDashboardInputs } from "../dashboard-data";
+import { DashboardUnavailable } from "../dashboard-unavailable";
 
 /** One glyph plate treatment, matched to the dashboard's contributor rows. */
 const ICON_PLATE =
   "flex h-11 w-11 shrink-0 items-center justify-center rounded-[1rem] bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100";
 
 export default async function ScoreDetailPage() {
-  const host = (await headers()).get("host");
-  if (isPreviewHost(host)) {
+  const identity = await resolveAppIdentity();
+  if (identity.mode === "preview") {
     const sample = getSampleDay();
     const contributors = buildScoreContributors(
       sample.totals,
@@ -34,48 +32,38 @@ export default async function ScoreDetailPage() {
     return <ScoreDetail contributors={contributors} healthScore={healthScore} />;
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  const today = todayIsoDate();
+  const { supabase, user } = identity;
+  const { date: today } = await serverCalendarDay();
 
   const [profileResult, logResult] = await Promise.all([
     supabase
       .from("profiles")
       .select("calorie_target, protein_target, carbs_target, fat_target, goal")
-      .eq("id", user!.id)
+      .eq("id", user.id)
       .single(),
     supabase
       .from("daily_logs")
       .select("calories_consumed, protein_consumed, carbs_consumed, fat_consumed")
-      .eq("user_id", user!.id)
+      .eq("user_id", user.id)
       .eq("log_date", today)
       .maybeSingle(),
   ]);
 
-  const targets = {
-    calories: profileResult.data?.calorie_target ?? DEFAULT_TARGETS.calories,
-    protein: profileResult.data?.protein_target ?? DEFAULT_TARGETS.protein,
-    carbs: profileResult.data?.carbs_target ?? DEFAULT_TARGETS.carbs,
-    fat: profileResult.data?.fat_target ?? DEFAULT_TARGETS.fat,
-  };
-  const totals: MacroTotals = {
-    calories: Number(logResult.data?.calories_consumed ?? 0),
-    protein: Number(logResult.data?.protein_consumed ?? 0),
-    carbs: Number(logResult.data?.carbs_consumed ?? 0),
-    fat: Number(logResult.data?.fat_consumed ?? 0),
-  };
+  const inputs = resolveDashboardInputs(profileResult, logResult);
+  if (inputs.unavailable) return <DashboardUnavailable />;
+  const totals: MacroTotals = inputs.fallbackTotals;
 
   const mealCount = totals.calories > 0 ? 1 : 0;
-  const goalContext = await loadServerDailyGoalContext(supabase, {
-    userId: user!.id,
+  const goalResult = await loadDashboardGoalContext(supabase, {
+    userId: user.id,
     date: today,
     meals: [],
     totals,
-    targets,
-    profile: { goal: profileResult.data?.goal },
+    targets: inputs.profileTargets,
+    profile: { goal: inputs.profile?.goal },
   });
+  if (goalResult.unavailable) return <DashboardUnavailable />;
+  const { goalContext } = goalResult;
   const contributors = buildScoreContributors(totals, goalContext.targets, mealCount);
   const healthScore = calculateHealthScore(contributors);
 
@@ -238,11 +226,12 @@ function ScoreDetail({
         ))}
       </div>
 
-      <Link href="/app/dashboard" className="inline-block rounded-[1.15rem]">
-        <Button variant="secondary">
-          <ArrowLeft className="h-4 w-4" strokeWidth={2} />
-          Back to dashboard
-        </Button>
+      <Link
+        href="/app/dashboard"
+        className="fw-press inline-flex min-h-11 select-none items-center justify-center gap-2 rounded-[1.15rem] border border-primary-100 bg-surface/92 px-4 py-3 text-sm font-bold text-primary-800 shadow-e1 hover:border-primary-200 hover:bg-primary-50 active:bg-primary-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2"
+      >
+        <ArrowLeft className="h-4 w-4" strokeWidth={2} />
+        Back to dashboard
       </Link>
       </div>
     </div>

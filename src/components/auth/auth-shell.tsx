@@ -1,10 +1,9 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { usePreviewIdentity } from "@/components/auth/preview-identity";
 import Link from "next/link";
 import { ArrowRight, BadgeCheck, Leaf, Sparkles, type LucideIcon } from "lucide-react";
 import { Logo } from "@/components/ui/logo";
-import { isPreviewHost } from "@/lib/preview-session";
 import { cn } from "@/lib/utils/cn";
 
 interface AuthShellProps {
@@ -28,15 +27,7 @@ export function AuthShell({
   footer,
   className,
 }: AuthShellProps) {
-  // Preview jargon stays off the production front door: the card only renders
-  // once the client confirms a genuine preview context (same isPreviewHost
-  // signal the app shell uses — localhost or FUELWELL_PREVIEW_MODE deploys).
-  // Server snapshot is false so production HTML never contains the card.
-  const showPreviewCard = useSyncExternalStore(
-    subscribeNever,
-    () => isPreviewHost(window.location.host),
-    () => false
-  );
+  const showPreviewCard = usePreviewIdentity();
 
   return (
     // dvh, not vh: on iOS Safari a 100vh column is taller than the visible
@@ -46,7 +37,7 @@ export function AuthShell({
       <div className="grid min-h-dvh lg:grid-cols-[0.88fr_1fr]">
         <aside className="fw-dark-panel relative hidden overflow-hidden rounded-none border-0 p-10 lg:flex lg:flex-col lg:justify-between xl:p-12">
           <div className="relative z-10 flex items-center justify-between gap-4">
-            <Logo href="/" size="lg" className="[&_span]:text-white" />
+            <Logo href="/" size="lg" tone="inverse" />
             <Link
               href="/"
               className="inline-flex min-h-11 items-center rounded-full border border-white/15 bg-white/10 px-4 text-xs font-black text-white/80 transition-colors duration-150 hover:bg-white/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-300 focus-visible:ring-offset-2 focus-visible:ring-offset-primary-950"
@@ -107,18 +98,18 @@ export function AuthShell({
 
         {/* The notch owns the top-left corner in landscape, and the home
             indicator the bottom edge; the card must clear both. */}
-        <section className="flex min-h-dvh items-center justify-center pb-[max(env(safe-area-inset-bottom),2rem)] pl-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)] pt-[max(env(safe-area-inset-top),2rem)] sm:pl-8 sm:pr-8 lg:py-12">
-          <div className={cn("w-full max-w-md", className)}>
+        <section className="flex min-h-dvh min-w-0 items-center justify-center pb-[max(env(safe-area-inset-bottom),2rem)] pl-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)] pt-[max(env(safe-area-inset-top),2rem)] sm:pl-8 sm:pr-8 lg:py-12">
+          <div className={cn("w-full min-w-0 max-w-md", className)}>
             <div className="mb-6 flex items-center justify-between gap-4 lg:hidden">
               <div className="flex min-w-0 items-center gap-3">
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[1.15rem] bg-gradient-to-br from-primary-500 to-teal-600 text-white shadow-e2">
                   <Leaf className="h-5 w-5" strokeWidth={2} />
                 </span>
-                <Logo size="lg" href="/" />
+                <Logo size="sm" href="/" />
               </div>
               <Link
                 href="/"
-                className="-mx-2 inline-flex min-h-11 items-center rounded-full px-2 text-sm font-black text-primary-700 transition-colors hover:text-primary-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2"
+                className="inline-flex min-h-11 shrink-0 items-center rounded-full px-2 text-sm font-black text-primary-700 transition-colors hover:text-primary-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2"
               >
                 Home
               </Link>
@@ -151,11 +142,6 @@ export function AuthShell({
       </div>
     </main>
   );
-}
-
-// The preview-host signal never changes within a page lifetime.
-function subscribeNever() {
-  return () => {};
 }
 
 /**

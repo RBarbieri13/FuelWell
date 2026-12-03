@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils/cn";
 import {
@@ -42,10 +48,24 @@ import {
   CalorieBalanceChart,
   type ActivityOutputSignal,
 } from "@/components/daily-detail/calorie-balance-chart";
+import { DailyReviewSection } from "./daily-review-section";
+import {
+  activitySignalsDetail,
+  pendingActivityValue,
+  resolveActivityLogState,
+  resolveActivitySource,
+  type ActivityLogState,
+  type ActivitySource,
+} from "./activity-source";
+import { usePreviewIdentity, useSessionOwner } from "@/components/auth/preview-identity";
 import { FitnessWorkoutManager } from "@/components/daily-detail/fitness-workout-manager";
 import { NutritionEditPanel } from "@/components/daily-detail/nutrition-edit-panel";
 import { useDayLog } from "@/lib/use-day-log";
-import { useWorkoutLog } from "@/lib/use-workout-log";
+import {
+  initializeWorkoutLog,
+  useWorkoutLog,
+  type WorkoutLogPersistence,
+} from "@/lib/use-workout-log";
 import {
   formatMealType,
   percentOf,
@@ -180,9 +200,24 @@ function activityFromWorkout(workout: WorkoutEntry): ActivityRecord {
   };
 }
 
-function buildActivityLog(workouts: WorkoutEntry[]) {
+function buildActivityLog({ workouts, includeSamples }: ActivitySource) {
   const logged = workouts.map(activityFromWorkout);
-  return [...logged, ...baseActivityLog];
+  return includeSamples ? [...logged, ...baseActivityLog] : logged;
+}
+
+function useActivitySource(): ActivitySource & {
+  persistence: WorkoutLogPersistence;
+  logState: ActivityLogState;
+} {
+  const { workouts, persistence } = useWorkoutLog();
+  const preview = usePreviewIdentity();
+  const owner = useSessionOwner();
+  const source = useMemo(
+    () => resolveActivitySource({ preview, owner, persistence, workouts }),
+    [preview, owner, persistence, workouts]
+  );
+  const logState = resolveActivityLogState({ preview, owner, persistence });
+  return { ...source, persistence, logState };
 }
 
 /**
@@ -297,10 +332,35 @@ function pillLinkClass(
   );
 }
 
+const primaryActionLinkClass =
+  "fw-press inline-flex min-h-11 select-none items-center justify-center gap-2.5 rounded-[1.15rem] bg-gradient-to-b from-primary-500 to-teal-600 px-6 py-3 text-base font-bold text-white shadow-glow hover:from-primary-400 hover:to-teal-500 hover:shadow-e3 active:from-primary-700 active:to-primary-800 active:shadow-e1 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2";
+
+const phoneDailyReviewQuery = "(max-width: 767px)";
+
+function subscribeToPhoneDailyReview(callback: () => void) {
+  const query = window.matchMedia(phoneDailyReviewQuery);
+  query.addEventListener("change", callback);
+  return () => query.removeEventListener("change", callback);
+}
+
+function getPhoneDailyReviewSnapshot() {
+  return window.matchMedia(phoneDailyReviewQuery).matches;
+}
+
+function getServerPhoneDailyReviewSnapshot() {
+  return false;
+}
+
 export function FitnessDetailSurface() {
-  const { workouts } = useWorkoutLog();
-  const activityLog = useMemo(() => buildActivityLog(workouts), [workouts]);
+  const activitySource = useActivitySource();
+  const { workouts, logState, persistence } = activitySource;
+  const activityLog = useMemo(() => buildActivityLog(activitySource), [activitySource]);
   const fitnessTotals = useMemo(() => calculateFitnessTotals(activityLog), [activityLog]);
+  const [retrying, setRetrying] = useState(false);
+  const retry = () => {
+    setRetrying(true);
+    void initializeWorkoutLog(true).finally(() => setRetrying(false));
+  };
 
   return (
     <div className="fw-app-surface">
@@ -323,16 +383,62 @@ export function FitnessDetailSurface() {
           action="Add workout"
         />
 
-        <FitnessSummaryCards totals={fitnessTotals} />
+        {logState === "ready" && <FitnessSummaryCards totals={fitnessTotals} />}
 
         <section className="space-y-4">
-          {activityLog.map((activity) => (
-            <ActivityLogCard key={activity.id} activity={activity} />
-          ))}
+          {logState === "loading" ? (
+            <Card
+              role="status"
+              variant="tinted"
+              className="flex items-start gap-3 rounded-[1.5rem] border-primary-200/70 bg-primary-50/55"
+            >
+              <Skeleton className="mt-0.5 h-5 w-5 shrink-0 rounded-full bg-primary-100" />
+              <span className="min-w-0">
+                <p className="text-sm font-black text-primary-800">Loading your activity log...</p>
+                <p className="mt-1 text-xs font-semibold leading-5 text-primary-900/65">
+                  FuelWell is checking your saved workouts before showing today&apos;s activity.
+                </p>
+              </span>
+            </Card>
+          ) : logState === "unavailable" ? (
+            <Card
+              role="alert"
+              variant="tinted"
+              className="flex flex-col gap-4 rounded-[1.5rem] border-accent-200 bg-accent-100/55 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <span className="flex min-w-0 items-start gap-3">
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface text-accent-700 ring-1 ring-inset ring-accent-200">
+                  <Info className="h-3.5 w-3.5" strokeWidth={2.5} />
+                </span>
+                <span className="min-w-0">
+                  <p className="text-sm font-black text-accent-700">Activity log could not load</p>
+                  <p className="mt-1 text-xs font-semibold leading-5 text-accent-700/80">
+                    Today&apos;s activity is unknown until your saved workouts load.
+                    {persistence.error ? ` ${persistence.error}` : ""}
+                  </p>
+                </span>
+              </span>
+              <Button variant="secondary" size="sm" loading={retrying} onClick={retry}>
+                Try again
+              </Button>
+            </Card>
+          ) : activityLog.length === 0 ? (
+            <Card className="rounded-[1.5rem]">
+              <EmptyState
+                size="inline"
+                icon={Activity}
+                title="No activity logged today."
+                description="Workouts and activities you log will show up here."
+                action={{ label: "Add workout", href: "/app/workouts" }}
+              />
+            </Card>
+          ) : (
+            activityLog.map((activity) => <ActivityLogCard key={activity.id} activity={activity} />)
+          )}
         </section>
 
         <div id="edit-activity" className="scroll-mt-24">
-          <FitnessWorkoutManager />
+          {logState === "ready" && <FitnessWorkoutManager />}
         </div>
 
         <Card className="rounded-[1.5rem] px-5 py-5 md:px-6">
@@ -459,11 +565,12 @@ export function NutritionDetailSurface({
                       </p>
                     </div>
                   </div>
-                  <Link href="/app/log" className="inline-flex shrink-0">
-                    <Button variant="tonal" className="rounded-full px-5">
-                      <Plus className="h-4 w-4" strokeWidth={2.25} />
-                      Add dinner
-                    </Button>
+                  <Link
+                    href="/app/log"
+                    className={cn(pillLinkClass("primary"), "shrink-0 px-5")}
+                  >
+                    <Plus className="h-4 w-4" strokeWidth={2.25} />
+                    Add dinner
                   </Link>
                 </Card>
               )}
@@ -508,19 +615,32 @@ export function DailyReviewSurface({
   meals: MealRecord[];
   targets: MacroTargets;
 }) {
-  const { workouts, persistence: workoutPersistence } = useWorkoutLog();
+  const activitySource = useActivitySource();
+  const { persistence: workoutPersistence, logState } = activitySource;
   const { meals, hydrateDayLog } = useDayLog();
+  const [retrying, setRetrying] = useState(false);
+  const retry = () => {
+    setRetrying(true);
+    void initializeWorkoutLog(true).finally(() => setRetrying(false));
+  };
+  const isPhone = useSyncExternalStore(
+    subscribeToPhoneDailyReview,
+    getPhoneDailyReviewSnapshot,
+    getServerPhoneDailyReviewSnapshot
+  );
   const [overviewExpanded, setOverviewExpanded] = useState(true);
-  const [summaryExpanded, setSummaryExpanded] = useState(true);
-  const [detailsExpanded, setDetailsExpanded] = useState(true);
+  const [summaryExpandedOverride, setSummaryExpandedOverride] = useState<boolean | null>(null);
+  const [detailsExpandedOverride, setDetailsExpandedOverride] = useState<boolean | null>(null);
   const [nutritionExpanded, setNutritionExpanded] = useState(true);
   const [fitnessExpanded, setFitnessExpanded] = useState(true);
+  const summaryExpanded = summaryExpandedOverride ?? !isPhone;
+  const detailsExpanded = detailsExpandedOverride ?? !isPhone;
 
   useEffect(() => {
     hydrateDayLog(initialMeals);
   }, [hydrateDayLog, initialMeals]);
 
-  const activityLog = useMemo(() => buildActivityLog(workouts), [workouts]);
+  const activityLog = useMemo(() => buildActivityLog(activitySource), [activitySource]);
   const fitnessTotals = useMemo(() => calculateFitnessTotals(activityLog), [activityLog]);
   const activityOutputSignals = useMemo(
     () => activityLog.map(activityOutputSignal),
@@ -529,6 +649,11 @@ export function DailyReviewSurface({
   const totals = sumMeals(meals);
   const netCalories = Math.max(0, totals.calories - fitnessTotals.calories);
   const calorieRoom = remaining(totals.calories, targets.calories);
+  const pendingActivity = pendingActivityValue(logState);
+  const pendingActivityDetail =
+    logState === "loading"
+      ? "Checking your saved workouts before counting activity."
+      : "Unknown until your saved workouts load.";
 
   return (
     <div className="fw-app-surface">
@@ -543,6 +668,7 @@ export function DailyReviewSurface({
 
       <div className="fw-page-inner space-y-4 md:space-y-6 pb-28 md:pb-8">
         <DailyReviewSection
+          testId="daily-review-overview-section"
           icon={Sparkles}
           eyebrow="Overview"
           title="Today's whole picture"
@@ -554,24 +680,39 @@ export function DailyReviewSurface({
           <div className="space-y-4">
             <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <TargetTile label="Food in" current={totals.calories} target={targets.calories} unit="kcal" tone="primary" icon={Flame} href="/app/nutrition" />
-              <TargetTile
-                label="Active burn"
-                current={fitnessTotals.calories}
-                target={fitnessTargets.activeCalories}
-                unit="kcal"
-                tone="accent"
-                icon={Dumbbell}
-                href="/app/fitness"
-                footnote={
-                  fitnessTotals.plannedCalories > 0
-                    ? `Completed only · ${fitnessTotals.plannedCalories.toLocaleString()} kcal still planned`
-                    : "Completed activity only"
-                }
-              />
+              {pendingActivity ? (
+                <SimpleSummaryCard
+                  label="Active burn"
+                  value={pendingActivity}
+                  detail={pendingActivityDetail}
+                  tone="accent"
+                  icon={Dumbbell}
+                  href="/app/fitness"
+                />
+              ) : (
+                <TargetTile
+                  label="Active burn"
+                  current={fitnessTotals.calories}
+                  target={fitnessTargets.activeCalories}
+                  unit="kcal"
+                  tone="accent"
+                  icon={Dumbbell}
+                  href="/app/fitness"
+                  footnote={
+                    fitnessTotals.plannedCalories > 0
+                      ? `Completed only · ${fitnessTotals.plannedCalories.toLocaleString()} kcal still planned`
+                      : "Completed activity only"
+                  }
+                />
+              )}
               <SimpleSummaryCard
                 label="Net calories"
-                value={netCalories.toLocaleString()}
-                detail={`${calorieRoom.toLocaleString()} kcal left of the food target · completed burn adds ${fitnessTotals.calories.toLocaleString()} kcal back`}
+                value={pendingActivity ?? netCalories.toLocaleString()}
+                detail={
+                  pendingActivity
+                    ? `${calorieRoom.toLocaleString()} kcal left of the food target · net waits for your activity log`
+                    : `${calorieRoom.toLocaleString()} kcal left of the food target · completed burn adds ${fitnessTotals.calories.toLocaleString()} kcal back`
+                }
                 tone="teal"
                 icon={Target}
                 href="#energy-ledger"
@@ -582,12 +723,13 @@ export function DailyReviewSurface({
         </DailyReviewSection>
 
         <DailyReviewSection
+          testId="daily-review-summary-section"
           icon={ShieldCheck}
           eyebrow="Daily summary"
           title="What needs attention"
           description="A short read on logged meals, movement signals, and the next place to review."
           expanded={summaryExpanded}
-          onToggle={() => setSummaryExpanded((value) => !value)}
+          onToggle={() => setSummaryExpandedOverride((value) => !(value ?? !isPhone))}
           collapsedText="Daily summary collapsed. Expand it to see the meal count, activity count, and next best review."
         >
           <div className="space-y-4">
@@ -602,8 +744,8 @@ export function DailyReviewSurface({
               />
               <SimpleSummaryCard
                 label="Activity entries"
-                value={`${activityLog.length}`}
-                detail="Workouts and movement counted today."
+                value={pendingActivity ?? `${activityLog.length}`}
+                detail={pendingActivity ? pendingActivityDetail : "Workouts and movement counted today."}
                 tone="accent"
                 icon={Activity}
                 href="#fitness-log"
@@ -623,11 +765,12 @@ export function DailyReviewSurface({
             </section>
             {/* The single primary action on Daily review — everything else on
                 this page steps down to tonal pills and card links. */}
-            <Link href="/app/coach" className="inline-flex w-full sm:w-auto">
-              <Button className="w-full rounded-full px-5 sm:w-auto">
-                <Sparkles className="h-4 w-4" strokeWidth={2.25} />
-                Ask coach what to do next
-              </Button>
+            <Link
+              href="/app/coach"
+              className={cn(primaryActionLinkClass, "w-full rounded-full px-5 text-sm sm:w-auto")}
+            >
+              <Sparkles className="h-4 w-4" strokeWidth={2.25} />
+              Ask coach what to do next
             </Link>
           </div>
         </DailyReviewSection>
@@ -637,16 +780,19 @@ export function DailyReviewSurface({
             meals={meals}
             targets={targets}
             activityOutputSignals={activityOutputSignals}
+            includeSamples={activitySource.includeSamples}
+            activityLogState={logState}
           />
         </section>
 
         <DailyReviewSection
+          testId="daily-review-details-section"
           icon={Salad}
           eyebrow="Details"
           title="Nutrition and fitness logs"
           description="Expand only the ledger you need when reviewing or editing the day."
           expanded={detailsExpanded}
-          onToggle={() => setDetailsExpanded((value) => !value)}
+          onToggle={() => setDetailsExpandedOverride((value) => !(value ?? !isPhone))}
           collapsedText="Log sections are collapsed. Expand Details when you want to edit meals or activity for this day."
         >
             <section className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -676,13 +822,13 @@ export function DailyReviewSurface({
                 id="fitness-log"
                 icon={Activity}
                 title="Fitness log"
-                detail={`${activityLog.length} activity signal${activityLog.length === 1 ? "" : "s"} counted today`}
+                detail={activitySignalsDetail(logState, activityLog.length)}
                 href="/app/fitness"
                 action="Edit day"
                 expanded={fitnessExpanded}
                 onToggle={() => setFitnessExpanded((value) => !value)}
               >
-                {workoutPersistence.mode === "unknown" || workoutPersistence.status === "loading" ? (
+                {logState === "loading" ? (
                   // Nested inside an already-raised panel, so these status
                   // cards are inset rather than a second floating layer.
                   <Card
@@ -699,28 +845,44 @@ export function DailyReviewSurface({
                       </p>
                     </span>
                   </Card>
-                ) : workoutPersistence.status === "error" ? (
+                ) : logState === "unavailable" ? (
                   <Card
                     role="alert"
                     variant="tinted"
                     padding="none"
-                    className="flex items-start gap-3 rounded-[1.25rem] border-accent-200 bg-accent-100/55 px-5 py-4"
+                    className="flex flex-col gap-4 rounded-[1.25rem] border-accent-200 bg-accent-100/55 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
                   >
-                    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface text-accent-700 ring-1 ring-inset ring-accent-200">
-                      <Info className="h-3.5 w-3.5" strokeWidth={2.5} />
+                    <span className="flex min-w-0 items-start gap-3">
+                      <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface text-accent-700 ring-1 ring-inset ring-accent-200">
+                        <Info className="h-3.5 w-3.5" strokeWidth={2.5} />
+                      </span>
+                      <span className="min-w-0">
+                        <p className="text-sm font-black text-accent-700">Activity log could not load</p>
+                        <p className="mt-1 text-xs font-semibold leading-5 text-accent-700/80">
+                          Today&apos;s activity is unknown until your saved workouts load.
+                          {workoutPersistence.error ? ` ${workoutPersistence.error}` : ""}
+                        </p>
+                      </span>
                     </span>
-                    <span className="min-w-0">
-                      <p className="text-sm font-black text-accent-700">Activity log could not load</p>
-                      <p className="mt-1 text-xs font-semibold leading-5 text-accent-700/80">
-                        {workoutPersistence.error || "Refresh to try the saved workout check again."}
-                      </p>
-                    </span>
+                    <Button variant="secondary" size="sm" loading={retrying} onClick={retry}>
+                      Try again
+                    </Button>
                   </Card>
                 ) : (
                   <div data-testid="workout-log-ready" className="contents">
-                    {activityLog.map((activity) => (
-                      <ActivityLogCard key={activity.id} activity={activity} compact />
-                    ))}
+                    {activityLog.length === 0 ? (
+                      <EmptyState
+                        size="inline"
+                        icon={Activity}
+                        title="No activity logged today."
+                        description="Workouts and activities you log will show up here."
+                        action={{ label: "Add workout", href: "/app/workouts" }}
+                      />
+                    ) : (
+                      activityLog.map((activity) => (
+                        <ActivityLogCard key={activity.id} activity={activity} compact />
+                      ))
+                    )}
                   </div>
                 )}
               </CollapsibleLogPanel>
@@ -728,82 +890,6 @@ export function DailyReviewSurface({
         </DailyReviewSection>
       </div>
     </div>
-  );
-}
-
-function DailyReviewSection({
-  icon: Icon,
-  eyebrow,
-  title,
-  description,
-  expanded,
-  onToggle,
-  collapsedText,
-  children,
-}: {
-  icon: LucideIcon;
-  eyebrow: string;
-  title: string;
-  description: string;
-  expanded: boolean;
-  onToggle: () => void;
-  collapsedText: string;
-  children: ReactNode;
-}) {
-  const contentId = useId();
-  return (
-    // Tinted tray at e1; the header plate above it carries the only lift
-    // (fw-lift-edge = inset highlight + e2) so the region reads as one depth
-    // step rather than two stacked drop shadows.
-    <section className="rounded-[2rem] border border-primary-200/90 bg-primary-50/35 p-3 shadow-e1 md:p-4">
-      <div className="fw-lift-edge rounded-[1.5rem] border border-white/85 bg-surface/72 px-4 py-3.5 md:px-5">
-        {/* The whole header is the disclosure control: it sits at the top of
-            the region it collapses, and the chevron points down toward that
-            region (rotated while it's open). */}
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-expanded={expanded}
-          aria-controls={contentId}
-          className="group flex w-full items-start justify-between gap-3 rounded-[1rem] text-left transition-colors duration-200 ease-out-soft hover:bg-primary-50/50 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2"
-        >
-          <span className="flex min-w-0 gap-3">
-            <span className="mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-[0.9rem] bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100">
-              <Icon className="h-5 w-5" strokeWidth={2} />
-            </span>
-            <span className="min-w-0">
-              <span className="block text-[0.6875rem] font-black uppercase tracking-[0.14em] text-primary-700">
-                {eyebrow}
-              </span>
-              <span className="mt-0.5 block font-heading text-xl font-black tracking-tight text-ink md:text-3xl">
-                {title}
-              </span>
-              <span className="mt-1 block max-w-3xl text-sm font-semibold leading-6 text-ink-muted md:text-base">
-                {description}
-              </span>
-            </span>
-          </span>
-          <span className="mt-1 inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-surface px-4 py-2.5 text-sm font-black text-primary-700 shadow-e1 ring-1 ring-inset ring-primary-100 transition-colors duration-200 ease-out-soft group-hover:bg-primary-50">
-            <ChevronDown
-              className={cn(
-                "h-4 w-4 transition-transform duration-200 ease-out-soft",
-                expanded && "rotate-180"
-              )}
-              strokeWidth={2.25}
-            />
-            <span className="hidden sm:inline">{expanded ? "Collapse" : "Expand"}</span>
-          </span>
-        </button>
-      </div>
-
-      {expanded ? (
-        <div id={contentId} className="mt-3 md:mt-4">{children}</div>
-      ) : (
-        <div className="mt-4 rounded-[1.2rem] bg-surface/78 px-4 py-3 text-sm font-bold leading-6 text-ink-muted ring-1 ring-inset ring-primary-100">
-          {collapsedText}
-        </div>
-      )}
-    </section>
   );
 }
 
@@ -824,22 +910,30 @@ function DetailHero({
 }) {
   return (
     <Card padding="none" className="rounded-[1.35rem] px-5 py-4 md:px-6 md:py-5">
-      <SectionHeader
-        as="h2"
-        icon={Icon}
-        eyebrow={label}
-        title={title}
-        description={copy}
-        className="items-center"
-        action={
-          <Link href={href} className="block">
-            <Button size="lg" className="w-full whitespace-nowrap rounded-full px-6 sm:w-auto">
-              <Plus className="h-4 w-4" strokeWidth={2.25} />
-              {action}
-            </Button>
-          </Link>
-        }
-      />
+      <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-2 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-start sm:gap-x-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.9rem] bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100 sm:row-span-3 sm:mt-0.5">
+          <Icon className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
+        </span>
+        <p className="min-w-0 text-[0.6875rem] font-black uppercase tracking-[0.14em] text-primary-700">
+          {label}
+        </p>
+        <h2 className="col-span-2 font-heading text-xl font-black tracking-tight text-ink sm:col-span-1 sm:col-start-2">
+          {title}
+        </h2>
+        <p className="col-span-2 text-sm font-semibold leading-6 text-ink-muted sm:col-span-1 sm:col-start-2">
+          {copy}
+        </p>
+        <Link
+          href={href}
+          className={cn(
+            primaryActionLinkClass,
+            "col-span-2 mt-1 w-full whitespace-nowrap rounded-full sm:col-span-1 sm:col-start-3 sm:row-span-3 sm:row-start-1 sm:mt-0 sm:w-auto sm:self-center"
+          )}
+        >
+          <Plus className="h-4 w-4" strokeWidth={2.25} />
+          {action}
+        </Link>
+      </div>
     </Card>
   );
 }

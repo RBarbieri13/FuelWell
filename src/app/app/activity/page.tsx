@@ -1,5 +1,6 @@
 "use client";
 
+import { usePreviewIdentity, useSessionOwner } from "@/components/auth/preview-identity";
 import Link from "next/link";
 import { useMemo } from "react";
 import {
@@ -22,6 +23,8 @@ import { Card } from "@/components/ui/card";
 import { SectionHeader } from "@/components/ui/section-header";
 import { useWorkoutLog } from "@/lib/use-workout-log";
 import type { WorkoutEntry } from "@/lib/coach/types";
+import { useGoalContextStore } from "@/lib/use-goal-context";
+import { activitySignalNotice, activitySource, type ActivitySourceLabel, type ActivitySourceOrigin } from "./timeline-source";
 
 const activitySummary = {
   dateLabel: "Today",
@@ -46,7 +49,8 @@ type TimelineEntry = {
   minutes: number;
   title: string;
   detail: string;
-  source: "Sample" | "Logged";
+  source: "Sample" | ActivitySourceLabel;
+  origin?: ActivitySourceOrigin;
   status: "done" | "watch" | "next";
   href?: string;
 };
@@ -62,13 +66,15 @@ function loggedTimelineEntries(workouts: WorkoutEntry[]): TimelineEntry[] {
   return workouts.map((workout) => {
     const loggedAt = new Date(workout.loggedAt);
     const calories = Math.round(workout.calories ?? 0);
+    const source = activitySource(workout);
     return {
       id: workout.id,
       time: loggedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
       minutes: loggedAt.getHours() * 60 + loggedAt.getMinutes(),
       title: workout.name,
       detail: `${workout.category} · ${workout.durationMin} min${calories > 0 ? ` · ${calories} active kcal` : ""}`,
-      source: "Logged",
+      source: source.label,
+      origin: source.origin,
       status: "done",
       href: "/app/fitness",
     };
@@ -112,9 +118,12 @@ const statusDot = {
   next: "bg-accent-500",
 } as const;
 
-function SourceBadge({ children }: { children: string }) {
-  const variant =
-    children === "Estimated" ? "warning" : children === "Sample" ? "neutral" : "success";
+const originVariant = { logged: "success", manual: "info", estimated: "warning" } as const;
+
+function SourceBadge({ children, origin }: { children: string; origin?: ActivitySourceOrigin }) {
+  const variant = origin
+    ? originVariant[origin]
+    : children === "Estimated" ? "warning" : children === "Sample" ? "neutral" : children === "Manual" ? "info" : "success";
 
   return (
     <Badge variant={variant} size="sm">
@@ -124,15 +133,55 @@ function SourceBadge({ children }: { children: string }) {
 }
 
 export default function ActivityPage() {
-  const { workouts } = useWorkoutLog();
+  const { workouts, persistence } = useWorkoutLog();
+  const preview = usePreviewIdentity();
+  const owner = useSessionOwner();
+  const goalContext = useGoalContextStore();
+  // Until the goal context has loaded, the store holds a placeholder summary.
+  const signal = activitySignalNotice(goalContext.integrationSummary, goalContext.integrationLoaded);
+  const signalNotice = signal ? (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-[1rem] bg-surface-muted px-3 py-2.5 ring-1 ring-inset ring-hairline">
+      <span className="text-sm font-black text-ink">{signal.title}</span>
+      <Badge variant="neutral" size="sm" dot>{signal.label}</Badge>
+      <p className="w-full text-sm font-semibold leading-6 text-ink-muted">{signal.detail}</p>
+    </div>
+  ) : null;
   const timeline = useMemo(
     () =>
-      [...sampleTimeline, ...loggedTimelineEntries(workouts)].sort(
+      [...(preview ? sampleTimeline : []), ...loggedTimelineEntries((preview && persistence.mode === "preview") || (owner && persistence.mode === "authenticated" && persistence.userId === owner) ? workouts : [])].sort(
         (a, b) => a.minutes - b.minutes
       ),
-    [workouts]
+    [workouts, preview, owner, persistence.mode, persistence.userId]
   );
   const loggedCount = workouts.length;
+
+  if (!preview) {
+    const ready = owner && owner === persistence.userId && persistence.mode === "authenticated";
+    return (
+      <div className="fw-app-surface">
+        <header className="fw-page-header"><div className="fw-page-inner py-5 md:py-7">
+          <h1 className="fw-heading text-2xl md:text-4xl">Activity</h1>
+          <p className="fw-muted mt-1">Today’s logged workouts and activities</p>
+        </div></header>
+        <section className="fw-page-inner py-5">
+          <Card className="space-y-3">
+            <h2 className="fw-heading text-xl">Today’s timeline</h2>
+            {signalNotice}
+            {persistence.status === "error" ? <p role="alert">Activity is unavailable. Refresh to try again.</p>
+              : !ready ? <p role="status">Loading activity…</p>
+              : timeline.length ? <ol className="divide-y divide-hairline">
+                {timeline.map((entry) => <li key={entry.id} className="py-3">
+                  <time className="text-sm text-ink-muted">{entry.time}</time>
+                  <p className="font-bold">{entry.title} <SourceBadge origin={entry.origin}>{entry.source}</SourceBadge></p>
+                  <p>{entry.detail}</p>
+                </li>)}
+              </ol> : <p>Your timeline will show the workouts and activities you log today.</p>}
+            <Link className="inline-block py-3 font-bold text-primary-700 underline" href="/app/fitness">Log an activity</Link>
+          </Card>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="fw-app-surface">
@@ -169,14 +218,16 @@ export default function ActivityPage() {
                 <p className="mt-4 max-w-3xl text-base font-semibold leading-7 text-white/74">
                   {activitySummary.verdictDetail}
                 </p>
-                <div className="mt-6 grid grid-cols-3 gap-2 md:gap-3">
-                  {metrics.slice(0, 3).map((metric) => (
+                <div className="mt-6 grid grid-cols-2 gap-2 min-[390px]:grid-cols-3 md:gap-3">
+                  {metrics.slice(0, 3).map((metric, index) => (
                     <div
                       key={metric.label}
-                      className="min-w-0 rounded-[1.05rem] bg-white/10 px-3 py-3 ring-1 ring-inset ring-white/12 backdrop-blur md:rounded-[1.25rem] md:px-5 md:py-4"
+                      className={`min-w-0 rounded-[1.05rem] bg-white/10 px-3 py-3 ring-1 ring-inset ring-white/12 backdrop-blur md:rounded-[1.25rem] md:px-5 md:py-4 ${
+                        index === 2 ? "col-span-2 min-[390px]:col-span-1" : ""
+                      }`}
                     >
-                      <p className="truncate font-heading text-xl font-black tabular-nums text-white md:text-2xl">{metric.value}</p>
-                      <p className="mt-1 truncate text-[10px] font-black uppercase tracking-[0.08em] text-white/58 md:text-xs md:tracking-[0.12em]">{metric.label}</p>
+                      <p className="font-heading text-xl font-black tabular-nums leading-tight text-white md:text-2xl">{metric.value}</p>
+                      <p className="mt-1 text-[10px] font-black uppercase leading-tight tracking-[0.08em] text-white/58 md:text-xs md:tracking-[0.12em]">{metric.label}</p>
                     </div>
                   ))}
                 </div>
@@ -361,6 +412,7 @@ export default function ActivityPage() {
                   : `${loggedCount} logged workout${loggedCount === 1 ? "" : "s"} mixed in.`}
               </span>
             </p>
+            {signalNotice && <div className="mt-3">{signalNotice}</div>}
             {/* A continuous rail turns a stack of rows into a day: the dots
                 sit on one axis, so "morning" and "tonight" read as distance. */}
             <div className="mt-2">
@@ -385,7 +437,7 @@ export default function ActivityPage() {
                       </p>
                       <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-2 md:mt-0">
                         <p className="min-w-0 text-base font-black text-ink md:text-lg">{item.title}</p>
-                        <SourceBadge>{item.source}</SourceBadge>
+                        <SourceBadge origin={item.origin}>{item.source}</SourceBadge>
                       </div>
                       <p className="mt-1 text-sm font-semibold leading-6 text-ink-muted">{item.detail}</p>
                     </div>

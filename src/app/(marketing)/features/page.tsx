@@ -64,11 +64,11 @@ const coreFeatures = [
     icon: Camera,
     title: "Photo-Based Food Logging",
     description:
-      "Snap a photo of your plate or scan a barcode — FuelWell auto-identifies foods, estimates portions, and logs your macros instantly.",
+      "Snap a photo of your plate or describe it — FuelWell suggests foods for you to review before anything is logged.",
     bullets: [
-      "Take a photo and let AI identify everything on your plate",
-      "Scan packaged items for instant nutrition data",
-      "Auto-estimate portions with visual recognition",
+      "Take a photo and get suggested foods to review",
+      "Search foods by name when you\u2019d rather type",
+      "Each food starts from a standard serving you can adjust",
       "Edit and refine entries with a single tap",
     ],
     image: "/features/smarter-food.png",

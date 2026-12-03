@@ -1,0 +1,160 @@
+{
+  "lane": "6",
+  "head": "cc08a48a2720ea59463c80275d93c5e2c7acea7f",
+  "scope_violations": [],
+  "items": [
+    {
+      "id": "MKT-01.02",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Restoring the old regex fails 14 of 48 tests. Probes: commas, semicolons, angle brackets, quotes, inner spaces, inner CR/LF, %0d%0a, zero-width chars, trailing dot, IP literals, labels over 63 chars all rejected. Leading/trailing whitespace and a trailing CRLF are trimmed by zod and then accepted, which is safe normalisation. No ReDoS (4 KB adversarial input under 1 ms). Non-ASCII local parts and Unicode domains were accepted by the old regex and are now rejected; see low finding."
+    },
+    {
+      "id": "MKT-01.04",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "Removing the 415 check fails 3 tests. 'application/json; charset=utf-8' and 'Application/JSON; charset=utf-8' pass (route.ts:34 splits on ';', trims, lowercases). The check runs before readBoundedJson and createServiceClient (route.ts:34-38). The only caller, src/components/signup-form.tsx:101, sends 'Content-Type: application/json'. founders-signup.test.ts change only adds the header to the submit helper; no assertion changed. Checklist cases (null, arrays, numeric strings, oversized fields, invalid JSON, unexpected objects) are covered and controlled. But the two byte-bound tests the gap asked for do not bite: with the 4096 limit raised to 10,000,000 all 48 tests still pass (see high finding). No other test covers readBoundedJson. 415 check proved; body-bound tests not."
+    },
+    {
+      "id": "MKT-03.01",
+      "verdict": "partly",
+      "test_bites": "read-only",
+      "note": "Launch line and access notice now live in src/lib/campaign-copy.ts and are read by the home page and the email; email snapshot unchanged and passing. Offer wording is still scattered literals and contradictory (page.tsx:205 and email.ts:48/104 'for life' vs founders-100-content.tsx:31 'as long as you stay subscribed'); no test covers it. Offer strings confirmed byte-identical to base (only line shifts). Remaining half is owner-blocked on the offer terms decision. Checklist wording (founder approval, centralise campaign dates, test the email snapshot): no campaign date exists to centralise, snapshot is tested, founder approval is owner-blocked."
+    },
+    {
+      "id": "MKT-03.04",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Putting 'Launching Spring 2027 — lock in your spot now' back in page.tsx fails 2 tests, including the recursive source scan of src/app/(marketing). New hero line has no date. Wording 'Founders 100 spots are open' is new copy the owner has not approved."
+    },
+    {
+      "id": "PRD-01.06",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "Restoring base features/page.tsx fails all 3 tests. Checklist wording (no image estimate auto-saved or presented as verified) is met for the description: photo-estimate-review.tsx:95 'never auto-logs', log/page.tsx:236 logs only a reviewed candidate. The gap's barcode half is not closed (high finding) and 'let AI identify everything on your plate' is unchanged (low finding). Coach log_custom_meal half is out of lane."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "id": "MKT-01.04",
+      "file": "tests/unit/mkt-01-signup-hardening.test.ts",
+      "line": 81,
+      "summary": "The lying content-length test and the chunked oversize test cannot fail on the byte bound. The first body has name 'x'.repeat(6000), which zod rejects at max(201); the second is 6144 spaces, which is invalid JSON. Either gives 400 with no bound at all.",
+      "failure_scenario": "Change readBoundedJson(request, 4096) to readBoundedJson(request, 10000000) in route.ts: all 48 tests in the file still pass, so a removed or raised body limit ships unnoticed.",
+      "suggested_fix": "Send an otherwise valid body such as JSON.stringify({ email: 'a@example.com' }) followed by 5000 spaces (valid JSON, valid fields, over 4096 bytes), both with a lying content-length of 20 and as a chunked stream, and assert 400 and no service client."
+    },
+    {
+      "severity": "high",
+      "id": "PRD-01.06",
+      "file": "src/app/(marketing)/features/page.tsx",
+      "line": 70,
+      "summary": "New bullet 'Scan a barcode to pull up nutrition for items in our catalog' and the description 'or scan a barcode' still overstate the product: there is no camera scan, the user types a code into a numeric input (src/components/log/barcode-lookup.tsx:66,76), and the catalog is 5 demo codes 000000000101-105 (src/lib/food/barcode-adapter.ts:11-17). The gap names the 5-code sample catalog explicitly. The test only bans instant/auto words, so it cannot catch this. The fixer reports this gap fixed; by the rubric a fix that leaves the named contradiction is high.",
+      "failure_scenario": "A visitor reads the features page, scans a real cereal box barcode in the app, and gets no match because only five demo codes exist and there is no scanner.",
+      "suggested_fix": "Owner-approved wording such as 'Try barcode lookup with sample codes from our demo catalog', or drop the barcode claim until a real scanner and catalog exist; add a test that the section says sample or demo when it mentions barcodes."
+    },
+    {
+      "severity": "medium",
+      "id": "MKT-03.01",
+      "file": "src/app/(marketing)/page.tsx",
+      "line": 205,
+      "summary": "Offer wording is not in the single reviewed module and remains contradictory across surfaces; the gap's 'offer wording ... no single reviewed module' half is open. Owner-blocked: the fixer was told not to change the offer terms. Note founders-100-content.tsx also contradicts itself (line 31 'as long as you stay subscribed' vs line 204 'Lock in these rates for life').",
+      "failure_scenario": "Home page and welcome email promise '50% off for life' while /founders-100 (founders-100-content.tsx:31) says 'for as long as you stay subscribed'; a change to one is not caught by any test.",
+      "suggested_fix": "After the owner picks the term, move the offer line into campaign-copy.ts, read it from all three surfaces, and pin it in the test."
+    },
+    {
+      "severity": "low",
+      "id": "MKT-01.02",
+      "file": "src/app/api/signup/route.ts",
+      "line": 10,
+      "summary": "Internationalised addresses are now rejected. The old regex /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/ accepted non-ASCII local parts and Unicode domains; the new one is ASCII-only (punycode domains still pass). Small regression for a consumer form, with a generic 400 message.",
+      "failure_scenario": "josé@example.com or user@bücher.de returned 200 at base and now returns 400 'A valid email and signup details are required.'",
+      "suggested_fix": "Owner decision. If kept, say so in the form error text; if not, allow \\p{L}\\p{N} in local part and domain labels with the u flag, after confirming the email provider accepts SMTPUTF8 recipients."
+    },
+    {
+      "severity": "low",
+      "id": "MKT-03.04",
+      "file": "tests/unit/mkt-03-campaign-copy.test.ts",
+      "line": 15,
+      "summary": "Dated-claim guard only matches season or month followed by a 4-digit year and only scans src/app/(marketing).",
+      "failure_scenario": "'Launching in 2027', 'Coming Q2 2027', 'early 2027' or \"Fall '26\" in a marketing page, or any dated line in src/components/signup-form.tsx, passes the test.",
+      "suggested_fix": "Also match (launch|launching|coming|available)\\W+(in\\s+)?(early|late|q[1-4])?\\s*20\\d\\d and include marketing components in the scan."
+    },
+    {
+      "severity": "medium",
+      "id": "MKT-03.04",
+      "file": "src/lib/campaign-copy.ts",
+      "line": 3,
+      "summary": "New hero line 'Founders 100 spots are open — lock in your spot now' is fixer-written copy making an unconditional availability claim. /founders-100 computes spotsRemaining from claimed spots (founders-100-content.tsx:101,350) and can show 0, and the welcome email says access opens later. Not a date, but not owner-approved and can become false.",
+      "failure_scenario": "Once 100 spots are claimed, /founders-100 shows 0 spots remaining while the home hero still says spots are open.",
+      "suggested_fix": "Owner to approve the line; or use wording that holds at any count, e.g. 'Join the Founders 100 waitlist', until the owner decides."
+    },
+    {
+      "severity": "low",
+      "id": "PRD-01.06",
+      "file": "src/app/(marketing)/features/page.tsx",
+      "line": 69,
+      "summary": "Unchanged bullet 'Take a photo and let AI identify everything on your plate' still presents the estimate as complete identification; the fixer flagged it borderline.",
+      "failure_scenario": "Unknown foods are mapped to the nearest fuzzy match (gap PRD-01.05: 'kimchi stew' -> Ribeye steak), so 'identify everything' overstates it.",
+      "suggested_fix": "e.g. 'Take a photo and get suggested foods to review'."
+    }
+  ],
+  "commands": [
+    {
+      "command": "git -C W diff --name-only 88e3dc81..HEAD",
+      "result": "10 files, all inside the lane write list"
+    },
+    {
+      "command": "npx vitest run tests/unit/mkt-01-signup-hardening.test.ts tests/unit/mkt-03-campaign-copy.test.ts tests/unit/prd-01-features-copy.test.ts tests/unit/founders-email.test.ts tests/unit/founders-signup.test.ts",
+      "result": "5 files, 75 passed"
+    },
+    {
+      "command": "revert 415 check in route.ts; vitest mkt-01-signup-hardening",
+      "result": "3 failed / 45 passed; restored"
+    },
+    {
+      "command": "restore old email regex in route.ts; vitest mkt-01-signup-hardening",
+      "result": "14 failed / 34 passed; restored"
+    },
+    {
+      "command": "hero set to 'Launching Spring 2027 — lock in your spot now'; vitest mkt-03-campaign-copy",
+      "result": "2 failed / 1 passed, scan reported page.tsx:210; restored"
+    },
+    {
+      "command": "git show 88e3dc81:features/page.tsx > features/page.tsx; vitest prd-01-features-copy",
+      "result": "3 failed; restored"
+    },
+    {
+      "command": "git -C W status --short (after reverts)",
+      "result": "empty"
+    },
+    {
+      "command": "node /private/tmp/fw-review-6/probe.mjs",
+      "result": "regex probes as summarised in MKT-01.02 note; old vs new compared"
+    },
+    {
+      "command": "diff offer strings ('for life', 'subscribed') base vs HEAD in email.ts, page.tsx, founders-100-content.tsx",
+      "result": "identical text, line shifts only"
+    },
+    {
+      "command": "run-db-gate.sh W 54416 marketing-signup.sql marketing-welcome-race.sh marketing-legacy-link.sql",
+      "result": "PG 17.12, 33 migrations, 3 passed 0 failed"
+    },
+    {
+      "command": "npx vitest run tests/unit",
+      "result": "80 files, 641 passed"
+    },
+    {
+      "command": "npx eslint on the 8 changed source and test files",
+      "result": "exit 0, no output"
+    },
+    {
+      "command": "readBoundedJson limit 4096 -> 10000000 in route.ts; vitest mkt-01-signup-hardening",
+      "result": "48 passed (body-bound tests do not bite); restored, status empty"
+    },
+    {
+      "command": "git grep -n 'api/signup' (repo-wide) and git grep 'Access-Control-Allow'",
+      "result": "only caller src/components/signup-form.tsx (sends application/json); no CORS allow headers in repo"
+    }
+  ]
+}

@@ -1,12 +1,23 @@
 "use client";
 
+import { useSessionOwner } from "@/components/auth/preview-identity";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { confirmSessionOwner, IDENTITY_UNAVAILABLE_MESSAGE } from "@/lib/client-identity";
 import { createClient } from "@/lib/supabase/client";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { SectionHeader } from "@/components/ui/section-header";
 import { cn } from "@/lib/utils/cn";
 import {
@@ -31,6 +42,7 @@ import {
   type Gender,
   type Goal,
 } from "@/lib/macros";
+import { assessGoalChange, dailyTargets } from "@/lib/goal-change-impact";
 import {
   User,
   Mail,
@@ -61,6 +73,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import {
+  GoalChangeConfirmationRequiredError,
   clearUserScopedIdentityCaches,
   combineHeightParts,
   normalizeAllergies,
@@ -69,6 +82,7 @@ import {
   splitHeightInches,
   toggleAllergySelection,
   updateProfileAndVerify,
+  type GoalChangeConfirmation,
   type ProfileUpdateClient,
 } from "@/lib/profile-preferences";
 
@@ -322,6 +336,7 @@ export function SettingsClient({
   initialUnits,
 }: SettingsClientProps) {
   const router = useRouter();
+  const expectedOwner = useSessionOwner();
   const { units, setUnits } = useUnits();
   const { diets, allergies } = usePreferences();
   const {
@@ -343,6 +358,27 @@ export function SettingsClient({
   const [savedHealth, setSavedHealth] = useState(false);
   const [intakeError, setIntakeError] = useState<string | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
+  // What the health profile form held at the last load or save, so cancelling a
+  // target change can put the form back to the stored values.
+  const [storedHealthForm, setStoredHealthForm] = useState(() => ({
+    displayName,
+    profileInputs: normalizeProfileInputs(initialProfileInputs),
+    intakePrefs: normalizeIntakePreferences(initialIntakePreferences),
+  }));
+  const [goalConfirmation, setGoalConfirmation] = useState<GoalChangeConfirmation | null>(null);
+  const [goalConfirmationRenewed, setGoalConfirmationRenewed] = useState(false);
+  const [exportingData, setExportingData] = useState(false);
+  const [exportMessage, setExportMessage] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deletePreparing, setDeletePreparing] = useState(false);
+  const [deleteChallenge, setDeleteChallenge] = useState<{
+    confirmationPhrase: string;
+    expiresAt: string;
+  } | null>(null);
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const [deleteSubmitting, setDeleteSubmitting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     if (initialUnits) setUnits(initialUnits);
@@ -351,33 +387,42 @@ export function SettingsClient({
   useEffect(() => {
     if (!isPreview) return;
 
-    const savedProfileInputs = readPreviewStorage<
-      Partial<ProfileInputs> & { displayName?: unknown }
-    >(
-      PREVIEW_PROFILE_INPUTS_KEY
-    );
-    if (savedProfileInputs) {
-      setProfileInputs(normalizeProfileInputs(savedProfileInputs));
-      if (typeof savedProfileInputs.displayName === "string") {
-        setDisplayNameValue(savedProfileInputs.displayName);
+    const frame = requestAnimationFrame(() => {
+      const savedProfileInputs = readPreviewStorage<
+        Partial<ProfileInputs> & { displayName?: unknown }
+      >(
+        PREVIEW_PROFILE_INPUTS_KEY
+      );
+      const stored: Partial<typeof storedHealthForm> = {};
+      if (savedProfileInputs) {
+        stored.profileInputs = normalizeProfileInputs(savedProfileInputs);
+        setProfileInputs(stored.profileInputs);
+        if (typeof savedProfileInputs.displayName === "string") {
+          stored.displayName = savedProfileInputs.displayName;
+          setDisplayNameValue(savedProfileInputs.displayName);
+        }
       }
-    }
 
-    // The completed intake quiz is the freshest identity source in preview:
-    // without this, the name chosen during onboarding never shows up here.
-    const onboardingName = readPreviewOnboardingOverride()?.data?.displayName?.trim();
-    if (onboardingName && typeof savedProfileInputs?.displayName !== "string") {
-      setDisplayNameValue(onboardingName);
-    }
+      // The completed intake quiz is the freshest identity source in preview:
+      // without this, the name chosen during onboarding never shows up here.
+      const onboardingName = readPreviewOnboardingOverride()?.data?.displayName?.trim();
+      if (onboardingName && typeof savedProfileInputs?.displayName !== "string") {
+        stored.displayName = onboardingName;
+        setDisplayNameValue(onboardingName);
+      }
 
-    const savedIntakePreferences = readPreviewStorage<
-      Partial<IntakePreferences> & { units?: unknown }
-    >(PREVIEW_INTAKE_PREFERENCES_KEY);
-    if (savedIntakePreferences) {
-      const { units: savedUnits, ...savedIntake } = savedIntakePreferences;
-      setIntakePrefs(normalizeIntakePreferences(savedIntake));
-      if (isUnitSystem(savedUnits)) setUnits(savedUnits);
-    }
+      const savedIntakePreferences = readPreviewStorage<
+        Partial<IntakePreferences> & { units?: unknown }
+      >(PREVIEW_INTAKE_PREFERENCES_KEY);
+      if (savedIntakePreferences) {
+        const { units: savedUnits, ...savedIntake } = savedIntakePreferences;
+        stored.intakePrefs = normalizeIntakePreferences(savedIntake);
+        setIntakePrefs(stored.intakePrefs);
+        if (isUnitSystem(savedUnits)) setUnits(savedUnits);
+      }
+      setStoredHealthForm((current) => ({ ...current, ...stored }));
+    });
+    return () => cancelAnimationFrame(frame);
   }, [isPreview, setUnits]);
 
   // First-load reconciliation: the Preferences card reads the local preference
@@ -414,12 +459,11 @@ export function SettingsClient({
 
     setSigningOut(true);
     const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (user) {
-      clearUserScopedIdentityCaches(user.id);
-      clearPreferencesForUser(user.id);
+    // The account the server resolved for this page, so the clear cannot be
+    // skipped by a lookup that fails.
+    if (expectedOwner) {
+      clearUserScopedIdentityCaches(expectedOwner);
+      clearPreferencesForUser(expectedOwner);
     }
     await supabase.auth.signOut();
     router.push("/login");
@@ -448,12 +492,13 @@ export function SettingsClient({
     setHealthError(null);
   }
 
-  async function persistProfileInputs() {
+  async function persistProfileInputs(confirmation?: GoalChangeConfirmation) {
     const weightKg = lbToKg(profileInputs.weightLb);
     const heightCm = inchesToCm(profileInputs.heightIn);
     const age = calculateAge(profileInputs.dateOfBirth);
     const allergyList = normalizeAllergies(parseCommaList(profileInputs.allergies));
-    const macroTargets = calculateMacroTargets({
+    // A confirmed save reuses the exact targets the confirmation was issued for.
+    const macroTargets = confirmation?.targets ?? calculateMacroTargets({
       gender: profileInputs.gender,
       weightKg,
       heightCm,
@@ -464,11 +509,25 @@ export function SettingsClient({
     });
 
     if (isPreview) {
+      const existingOverride = readPreviewOnboardingOverride() ?? {};
+      if (!confirmation) {
+        // Preview has no account to sign a confirmation for, so it applies the
+        // same rule locally to keep the save flow identical.
+        const { calories, protein, carbs, fat } = existingOverride.macros ?? {};
+        const stored = calories && protein && carbs && fat
+          ? dailyTargets({ calories, protein, carbs, fat })
+          : null;
+        const impact = assessGoalChange(stored, dailyTargets(macroTargets));
+        if (impact.requiresConfirmation) {
+          throw new GoalChangeConfirmationRequiredError({
+            token: null, expiresAt: null, summary: impact.summary, changes: impact.changes, targets: macroTargets,
+          });
+        }
+      }
       writePreviewStorage(PREVIEW_PROFILE_INPUTS_KEY, {
         ...profileInputs,
         displayName: displayNameValue,
       });
-      const existingOverride = readPreviewOnboardingOverride() ?? {};
       writePreviewOnboardingOverride({
         ...existingOverride,
         data: {
@@ -485,14 +544,12 @@ export function SettingsClient({
     }
 
     const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) throw new Error("Your session expired. Please sign in again.");
+    const owner = await confirmSessionOwner(expectedOwner, supabase);
+    if (!owner.ok) throw new Error(owner.reason === "unavailable" ? IDENTITY_UNAVAILABLE_MESSAGE : "Your session changed. Please sign in again.");
 
     await updateProfileAndVerify(
       supabase as unknown as ProfileUpdateClient,
-      user.id,
+      owner.userId,
       {
         display_name: normalizeDisplayName(displayNameValue),
         date_of_birth: profileInputs.dateOfBirth,
@@ -509,7 +566,9 @@ export function SettingsClient({
         protein_target: macroTargets.protein,
         carbs_target: macroTargets.carbs,
         fat_target: macroTargets.fat,
-      }
+      },
+      undefined,
+      confirmation?.token ?? undefined
     );
     mergePreferences({ allergies: allergyList });
   }
@@ -523,15 +582,13 @@ export function SettingsClient({
     }
 
     const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) throw new Error("Your session expired. Please sign in again.");
+    const owner = await confirmSessionOwner(expectedOwner, supabase);
+    if (!owner.ok) throw new Error(owner.reason === "unavailable" ? IDENTITY_UNAVAILABLE_MESSAGE : "Your session changed. Please sign in again.");
 
     const { data, error } = await supabase
       .from("profiles")
       .select("preferences_jsonb")
-      .eq("id", user.id)
+      .eq("id", owner.userId)
       .single();
     if (error) throw new Error(error.message);
     const current = (data?.preferences_jsonb ?? {}) as Record<string, unknown>;
@@ -546,7 +603,7 @@ export function SettingsClient({
         };
     await updateProfileAndVerify(
       supabase as unknown as ProfileUpdateClient,
-      user.id,
+      owner.userId,
       { preferences_jsonb: preferencesJsonb }
     );
   }
@@ -558,6 +615,7 @@ export function SettingsClient({
     try {
       await persistIntakePreferences();
       setSavedIntake(true);
+      setStoredHealthForm((current) => ({ ...current, intakePrefs }));
     } catch (saveError) {
       setIntakeError(saveError instanceof Error ? saveError.message : "Preferences save failed.");
     } finally {
@@ -565,7 +623,7 @@ export function SettingsClient({
     }
   }
 
-  async function saveHealthProfile() {
+  async function saveHealthProfile(confirmation?: GoalChangeConfirmation) {
     setSavingHealth(true);
     setSavingIntake(true);
     setSavedHealth(false);
@@ -573,17 +631,130 @@ export function SettingsClient({
     setHealthError(null);
     setIntakeError(null);
     try {
-      await persistProfileInputs();
+      await persistProfileInputs(confirmation);
       await persistIntakePreferences();
       setSavedHealth(true);
       setSavedIntake(true);
+      setGoalConfirmation(null);
+      setStoredHealthForm({ displayName: displayNameValue, profileInputs, intakePrefs });
     } catch (saveError) {
-      setHealthError(saveError instanceof Error ? saveError.message : "Profile save failed.");
+      if (saveError instanceof GoalChangeConfirmationRequiredError) {
+        // Nothing was saved. A second request while confirming means the first
+        // confirmation expired or the stored targets moved, so show the new one.
+        setGoalConfirmation(saveError.confirmation);
+        setGoalConfirmationRenewed(confirmation !== undefined);
+      } else {
+        setGoalConfirmation(null);
+        setHealthError(saveError instanceof Error ? saveError.message : "Profile save failed.");
+      }
     } finally {
       setSavingHealth(false);
       setSavingIntake(false);
     }
   }
+
+  function cancelGoalChange() {
+    setGoalConfirmation(null);
+    setDisplayNameValue(storedHealthForm.displayName);
+    setProfileInputs(storedHealthForm.profileInputs);
+    setIntakePrefs(storedHealthForm.intakePrefs);
+  }
+
+  async function handleExportData() {
+    if (isPreview) {
+      setExportError("Sign in to download a real account export.");
+      setExportMessage(null);
+      return;
+    }
+
+    setExportingData(true);
+    setExportMessage(null);
+    setExportError(null);
+
+    setExportMessage("Your export is opening. On iPhone, choose where to save or share it.");
+    // WKWebView intercepts this attachment navigation to open the native share sheet.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign("/api/account/export");
+    window.setTimeout(() => setExportingData(false), 800);
+  }
+
+  async function openDeleteDialog() {
+    if (isPreview) {
+      setDeleteError("Sign in to delete a real FuelWell account.");
+      return;
+    }
+
+    setDeleteDialogOpen(true);
+    setDeletePreparing(true);
+    setDeleteConfirmation("");
+    setDeleteChallenge(null);
+    setDeleteError(null);
+
+    try {
+      const response = await fetch("/api/account/delete", {
+        method: "POST",
+        cache: "no-store",
+      });
+      const payload = (await response.json()) as {
+        error?: string;
+        confirmationPhrase?: string;
+        expiresAt?: string;
+      };
+      if (!response.ok || !payload.confirmationPhrase || !payload.expiresAt) {
+        throw new Error(payload.error ?? "Could not start account deletion.");
+      }
+      setDeleteChallenge({
+        confirmationPhrase: payload.confirmationPhrase,
+        expiresAt: payload.expiresAt,
+      });
+    } catch (error) {
+      setDeleteError(
+        error instanceof Error ? error.message : "Could not start account deletion."
+      );
+    } finally {
+      setDeletePreparing(false);
+    }
+  }
+
+  async function confirmDeleteAccount() {
+    if (!deleteChallenge) return;
+
+    setDeleteSubmitting(true);
+    setDeleteError(null);
+    const supabase = createClient();
+
+    try {
+      const response = await fetch("/api/account/delete", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmation: deleteConfirmation }),
+      });
+      const payload = (await response.json()) as { error?: string; deleted?: boolean; deletedUserId?: string };
+      if (!response.ok || !payload.deleted || !payload.deletedUserId) {
+        throw new Error(payload.error ?? "Account deletion failed.");
+      }
+
+      clearUserScopedIdentityCaches(payload.deletedUserId);
+      clearPreferencesForUser(payload.deletedUserId);
+      await supabase.auth.signOut().catch(() => undefined);
+      router.replace("/login?accountDeleted=1");
+      router.refresh();
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : "Account deletion failed.");
+      setDeleteSubmitting(false);
+    }
+  }
+
+  const deletePhraseMatches =
+    deleteChallenge !== null &&
+    deleteConfirmation.trim().toLowerCase() ===
+      deleteChallenge.confirmationPhrase.trim().toLowerCase();
+  const deleteExpiresLabel = deleteChallenge
+    ? new Date(deleteChallenge.expiresAt).toLocaleString([], {
+        dateStyle: "medium",
+        timeStyle: "short",
+      })
+    : null;
 
   return (
     <div className="fw-app-surface">
@@ -592,27 +763,32 @@ export function SettingsClient({
           <div>
             <h1 className="fw-heading text-2xl md:text-4xl">Settings</h1>
             <p className="fw-muted mt-1 text-sm md:text-base">Account, preferences, integrations, and data controls</p>
-            <nav
-              aria-label="Settings sections"
-              className="-mx-1 mt-3 flex gap-2 overflow-x-auto px-1 pb-1 md:hidden"
-            >
-              {[
-                ["#account", "Account"],
-                ["#preferences", "Preferences"],
-                ["#health-profile", "Health"],
-                ["#coach-preferences", "Intake"],
-                ["#data", "Data"],
-                ["#session", "Session"],
-              ].map(([href, label]) => (
-                <a
-                  key={href}
-                  href={href}
-                  className="fw-press inline-flex min-h-11 shrink-0 items-center rounded-full bg-surface/85 px-3.5 py-1.5 text-xs font-black text-primary-800 ring-1 ring-inset ring-primary-100 hover:bg-primary-50 hover:ring-primary-200"
-                >
-                  {label}
-                </a>
-              ))}
-            </nav>
+            <label className="relative mt-3 block md:hidden">
+              <span className="sr-only">Jump to a settings section</span>
+              <select
+                defaultValue=""
+                aria-label="Settings sections"
+                onChange={(event) => {
+                  const target = document.querySelector(event.currentTarget.value);
+                  target?.scrollIntoView({
+                    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+                      ? "auto"
+                      : "smooth",
+                    block: "start",
+                  });
+                }}
+                className="min-h-11 w-full appearance-none rounded-[1rem] bg-surface/90 px-4 py-2.5 pr-10 text-sm font-black text-primary-800 outline-none ring-1 ring-inset ring-primary-100 focus:ring-2 focus:ring-primary-500"
+              >
+                <option value="" disabled>Jump to a section</option>
+                <option value="#account">Account</option>
+                <option value="#preferences">Preferences</option>
+                <option value="#health-profile">Health profile</option>
+                <option value="#coach-preferences">Coach intake</option>
+                <option value="#data">Data and privacy</option>
+                <option value="#session">Session</option>
+              </select>
+              <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-primary-700">⌄</span>
+            </label>
           </div>
           <Badge className="shrink-0 px-4 py-2 text-sm tabular-nums">v{appVersion}</Badge>
         </div>
@@ -828,7 +1004,7 @@ export function SettingsClient({
                     )}
                   </span>
                   <Button
-                    onClick={saveHealthProfile}
+                    onClick={() => saveHealthProfile()}
                     loading={savingHealth}
                     className="hidden rounded-full md:inline-flex"
                   >
@@ -1090,7 +1266,7 @@ export function SettingsClient({
             </div>
 
             <Button
-              onClick={saveHealthProfile}
+              onClick={() => saveHealthProfile()}
               loading={savingHealth}
               className="w-full rounded-full md:hidden"
             >
@@ -1188,7 +1364,26 @@ export function SettingsClient({
           <div className="grid gap-4 xl:grid-cols-2">
             <div id="data" className="min-w-0 scroll-mt-24">
               <ActionCard icon={Download} title="Export your data" detail="Download your logs and preferences as a file.">
-                <Badge variant="neutral">Coming soon</Badge>
+                <div className="flex max-w-[14rem] flex-col items-end gap-2 text-right">
+                  <Badge variant={isPreview ? "neutral" : exportMessage ? "success" : "info"}>
+                    {isPreview ? "Sign in required" : "JSON download"}
+                  </Badge>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={handleExportData}
+                    loading={exportingData}
+                    disabled={isPreview}
+                  >
+                    Export data
+                  </Button>
+                  {exportMessage && (
+                    <p className="text-xs font-semibold leading-5 text-primary-800">{exportMessage}</p>
+                  )}
+                  {exportError && (
+                    <p className="text-xs font-semibold leading-5 text-red-700">{exportError}</p>
+                  )}
+                </div>
               </ActionCard>
             </div>
             <div id="privacy" className="min-w-0 scroll-mt-24">
@@ -1202,8 +1397,13 @@ export function SettingsClient({
               </ActionCard>
             </div>
             <div id="support" className="min-w-0 scroll-mt-24">
-              <ActionCard icon={HelpCircle} title="Get help" detail="A support contact and coach-data review path arrive with the public release.">
-                <Badge variant="neutral">Coming soon</Badge>
+              <ActionCard icon={HelpCircle} title="Get help" detail="Troubleshoot account, Coach, logging, privacy, or access problems and prepare a useful issue report.">
+                <Link
+                  href="/support"
+                  className="fw-press inline-flex min-h-11 items-center justify-center rounded-2xl bg-primary-50 px-4 py-2 text-sm font-black text-primary-800 ring-1 ring-inset ring-primary-100 hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600"
+                >
+                  Open support
+                </Link>
               </ActionCard>
             </div>
           </div>
@@ -1254,17 +1454,174 @@ export function SettingsClient({
                 <div className="min-w-0">
                   <p className="text-base font-black text-red-700">Delete account</p>
                   <p className="mt-1 text-sm font-semibold leading-6 text-ink-muted">
-                    Permanently removes your account, logs, preferences, and coach history.
-                    Self-serve deletion and the support contact to request it arrive with the
-                    public release.
+                    Permanently removes your account, logs, preferences, coach history,
+                    connected integrations, and private coach attachments.
                   </p>
                 </div>
               </div>
-              <Badge variant="error">Coming soon</Badge>
+              <div className="flex max-w-[14rem] flex-col items-end gap-2 text-right">
+                <Badge variant={isPreview ? "neutral" : "error"}>
+                  {isPreview ? "Sign in required" : "Destructive"}
+                </Badge>
+                <Button variant="danger" size="sm" onClick={openDeleteDialog} disabled={isPreview}>
+                  <Trash2 className="h-4 w-4" />
+                  Delete account
+                </Button>
+                {deleteError && !deleteDialogOpen && (
+                  <p className="text-xs font-semibold leading-5 text-red-700">{deleteError}</p>
+                )}
+              </div>
             </div>
           </Card>
         </Section>
       </div>
+
+      <Dialog
+        open={deleteDialogOpen}
+        onOpenChange={(open) => {
+          setDeleteDialogOpen(open);
+          if (!open) {
+            setDeleteConfirmation("");
+            setDeleteChallenge(null);
+            setDeletePreparing(false);
+            setDeleteSubmitting(false);
+            setDeleteError(null);
+          }
+        }}
+      >
+        <DialogContent
+          aria-label="Delete FuelWell account"
+          className="max-w-lg rounded-[1.75rem] bg-surface p-0 text-ink shadow-e4 ring-1 ring-inset ring-hairline"
+        >
+          <div className="p-5 md:p-6">
+            <DialogHeader className="gap-3">
+              <div className="flex items-start gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[1rem] bg-red-50 text-red-600 ring-1 ring-inset ring-red-100">
+                  <Trash2 className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
+                </span>
+                <div className="min-w-0">
+                  <DialogTitle className="text-lg font-black text-red-700">
+                    Delete account
+                  </DialogTitle>
+                  <DialogDescription className="mt-1 text-sm font-semibold leading-6 text-ink-muted">
+                    This permanently removes your FuelWell account, stored logs, goals,
+                    coach history, and private coach attachments.
+                  </DialogDescription>
+                </div>
+              </div>
+            </DialogHeader>
+
+            <div className="mt-5 space-y-4">
+              <div className="rounded-[1.15rem] bg-red-50 px-4 py-3 ring-1 ring-inset ring-red-100">
+                <p className="text-sm font-semibold leading-6 text-red-700">
+                  Type the exact phrase below to confirm deletion. This confirmation expires
+                  at {deleteExpiresLabel ?? " shortly"}.
+                </p>
+                <p className="mt-2 rounded-[0.95rem] bg-surface px-3 py-2 text-sm font-black text-red-700 ring-1 ring-inset ring-red-100">
+                  {deleteChallenge?.confirmationPhrase ?? "Preparing confirmation…"}
+                </p>
+              </div>
+
+              <TextField
+                label="Delete confirmation phrase"
+                value={deleteConfirmation}
+                onChange={setDeleteConfirmation}
+                placeholder="Type the phrase exactly"
+                disabled={deletePreparing || deleteSubmitting || !deleteChallenge}
+              />
+
+              {deleteError && (
+                <p
+                  role="alert"
+                  className="rounded-[1rem] bg-red-50 px-4 py-3 text-sm font-semibold leading-6 text-red-700 ring-1 ring-inset ring-red-100"
+                >
+                  {deleteError}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <DialogFooter className="rounded-b-[1.75rem] border-hairline bg-surface-muted/80">
+            <Button
+              variant="danger"
+              onClick={confirmDeleteAccount}
+              loading={deleteSubmitting}
+              disabled={deletePreparing || !deletePhraseMatches}
+            >
+              <Trash2 className="h-4 w-4" />
+              Permanently delete
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => setDeleteDialogOpen(false)}
+              disabled={deleteSubmitting}
+            >
+              Cancel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={goalConfirmation !== null}
+        onOpenChange={(open) => {
+          if (!open && !savingHealth) cancelGoalChange();
+        }}
+      >
+        <DialogContent
+          aria-label="Confirm target change"
+          className="rounded-[1.75rem] bg-surface p-0 text-ink shadow-e4 ring-1 ring-inset ring-hairline sm:max-w-lg"
+        >
+          <div className="p-5 md:p-6">
+            <DialogHeader className="gap-3">
+              <div className="flex items-start gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[1rem] bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100">
+                  <Target className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
+                </span>
+                <div className="min-w-0">
+                  <DialogTitle className="text-lg font-black text-ink">
+                    Confirm target change
+                  </DialogTitle>
+                  <DialogDescription className="mt-1 text-sm font-semibold leading-6 text-ink-muted">
+                    Saving this health profile makes a large change to your daily targets.
+                    Nothing is saved until you confirm.
+                  </DialogDescription>
+                </div>
+              </div>
+            </DialogHeader>
+
+            <ul className="mt-5 divide-y divide-hairline rounded-[1.15rem] bg-surface-muted ring-1 ring-inset ring-hairline">
+              {(goalConfirmation?.changes ?? []).map((change) => {
+                const [label, value] = change.split(": ");
+                return (
+                  <li key={change} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
+                    <span className="text-sm font-bold text-ink-muted">{label}</span>
+                    <span className="text-sm font-black tabular-nums text-ink">{value}</span>
+                  </li>
+                );
+              })}
+            </ul>
+            {goalConfirmationRenewed && (
+              <p role="status" className="mt-4 text-sm font-semibold leading-6 text-ink-muted">
+                That confirmation is no longer valid. Review the change again.
+              </p>
+            )}
+          </div>
+
+          {/* The shared footer bleeds past padded content; this dialog has none. */}
+          <DialogFooter className="mx-0 mb-0 rounded-b-[1.75rem] border-hairline bg-surface-muted/80">
+            <Button
+              onClick={() => goalConfirmation && saveHealthProfile(goalConfirmation)}
+              loading={savingHealth}
+            >
+              Confirm change
+            </Button>
+            <Button variant="secondary" onClick={cancelGoalChange} disabled={savingHealth}>
+              Cancel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -1509,6 +1866,7 @@ function TextField({
   type = "text",
   placeholder,
   hideLabel = false,
+  disabled = false,
 }: {
   label: string;
   value: string;
@@ -1516,6 +1874,7 @@ function TextField({
   type?: string;
   placeholder?: string;
   hideLabel?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <label className="block">
@@ -1532,6 +1891,7 @@ function TextField({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
+        disabled={disabled}
         className={cn(
           "w-full rounded-2xl border border-hairline-strong bg-surface px-4 py-3 text-sm font-bold text-ink outline-none transition-colors duration-200 ease-out-soft placeholder:text-ink-faint hover:border-primary-200 focus:border-primary-300 focus:ring-2 focus:ring-primary-200",
           !hideLabel && "mt-2"

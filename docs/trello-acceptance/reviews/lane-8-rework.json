@@ -1,0 +1,113 @@
+{
+  "lane": "8",
+  "head": "56733fdc4e8000cd8f175d257fcbb603d640b725",
+  "first_review_findings": [
+    {
+      "summary": "PRD-01.02 reconcileCalories overwrites generated calories at load time, so the validator cannot fail (recipes-data.ts:605)",
+      "severity": "high",
+      "status": "closed",
+      "evidence": "reconcileCalories removed; generator offsets corrected (tofu -60 -> +26, yogurt 0 -> -16, recipes-data.ts:620-623). Scratch node comparison base 88e3dc81 vs HEAD: 612 = 612 recipes, 612 unique ids, same order, only perServing.calories differs, on 80 rows (all tofu-* and yogurt-*, all tagged seeded), identical to the 80 before/after pairs in fixes/lane-8.json; max deviation 6.51%. Tofu offset +200: seed-data-verifier 1 failed ('tofu-power-bowl-classic 680 vs 506' ...), reverted, 9 of 9. No test, fixture, spec, snapshot, sample plan or Coach fixture references any of the 80 ids or titles (grep of src, tests, supabase, scripts, tools, ios; only founders-email snapshot exists); consumers read perServing.calories live."
+    },
+    {
+      "summary": "PRD-02.03 disconnected-signal state not built (timeline-source.ts:7)",
+      "severity": "high",
+      "status": "closed",
+      "evidence": "activitySignalNotice (timeline-source.ts:40-49) shows Disconnected for every status other than connected or preview_sample, same rule as settings-client.tsx:806-816; page.tsx:139 reads it from useGoalContextStore. Mutation returning null -> 4 of 23 fail; reverted. See new medium on the pre-hydration state."
+    },
+    {
+      "summary": "PRD-02.03 mobile-component-clipping.spec.ts:315 expects Logged on every row",
+      "severity": "high",
+      "status": "closed",
+      "evidence": "Spec diff vs base is +4 -1: one import line and the one assertion. New assertion uses the exact label activitySourceLabel(workout) yields, so for a correct page it is as strict as the old exact 'Logged' match; an empty or unknown badge text fails getByText(label,{exact:true}). The added expect(ACTIVITY_SOURCE_LABELS).toContain(label) is tautological. Hosted branch not run (needs hosted origin). No other branch touches this file."
+    },
+    {
+      "summary": "PRD-02.03 estimated burns carry non-estimate labels",
+      "severity": "medium",
+      "status": "closed",
+      "evidence": "coach/database -> 'Logged · est. kcal', manual_activity -> 'Manual · est. kcal' when calories > 0; manual_edit, missing, unknown -> 'Estimated' (timeline-source.ts:20-31). Unknown source mutated to Logged -> 8 of 23 fail; reverted."
+    },
+    {
+      "summary": "DOC-01.06 scanner misses bracket, destructured and shell reads; six App Review names undocumented",
+      "severity": "high",
+      "status": "closed",
+      "evidence": "jsEnvReads covers process.env.X, process.env['X'], destructuring; *Ref fields in scripts/tools JSON; shellEnvReads covers ${X:-} and unassigned $X. Probe (temporary src/lib/zz-rr-probe.ts with bracket and destructuring, tools/zz-rr-probe.sh with ${X:-x}) -> 1 failed naming all three; files removed. Ignore list (PATH, HOME, PWD, TMPDIR, BASH_SOURCE, CI, GITHUB_*, PG*) holds no FuelWell setting: PG* are read only by tests/database/*.sh against the local 127.0.0.1 fuelwell_test cluster. ENVIRONMENT.md diff has names, owners, defaults only; no keys, URLs or secret values."
+    },
+    {
+      "summary": "DOC-01.08 docs/ios-guide/APP_STORE_GRAPH_FINAL_REPORT_20260809.md unbannered with live migration steps",
+      "severity": "high",
+      "status": "closed",
+      "evidence": "Seven files bannered; each diff is a single @@ -0,0 +1,N @@ hunk, 0 deletions, and the file after the banner lines is byte-identical to base (cmp). Banner links resolve (README.md, docs/SUPABASE-MIGRATION-MANIFEST.md). Dates match git add dates. Test walks docs/ recursively excluding docs/trello-acceptance and docs/handoff-20261203."
+    }
+  ],
+  "new_findings": [
+    {
+      "severity": "medium",
+      "id": "PRD-02.03",
+      "file": "src/app/app/activity/page.tsx",
+      "line": 139,
+      "summary": "Yes: a signed-in user with a connected signal sees 'Disconnected' until the goal context hydrates, and keeps seeing it if that load fails.",
+      "failure_scenario": "Store default is disconnectedIntegrationSummary() (use-goal-context.ts:63-65); GoalContextSync replaces it only after three Supabase reads (goal-context-sync.tsx:180). Until then page.tsx:139 renders 'Garmin Connect · Disconnected, No wearable data reaches this timeline'. If any of the three reads errors, goal-context-sync.tsx:190 only reports an error toast and the notice stays Disconnected. Settings has the same flash, so the rule matches, but the label is untruthful while loading. Reach is limited today: Settings marks Garmin 'Coming soon' (settings-client.tsx:795).",
+      "suggested_fix": "Expose a hydrated or loaded flag from the goal-context store for signed-in mode and render no signal notice (or 'Checking connection') until it is set; show an unavailable notice, not Disconnected, after a read error."
+    },
+    {
+      "severity": "low",
+      "id": "PRD-02.03",
+      "file": "tests/mobile-component-clipping.spec.ts",
+      "line": 316,
+      "summary": "The spec derives the expected label from the function under test, so a wrong mapping in activitySourceLabel would pass it; the unit test pins the mapping table, which covers this. The file is outside the lane-8 write list (no other branch touches it).",
+      "failure_scenario": "activitySource maps manual_activity to 'Logged': unit test fails, Playwright spec still passes.",
+      "suggested_fix": "None needed beyond keeping the unit mapping test; note the out-of-list edit at merge."
+    },
+    {
+      "severity": "low",
+      "id": "DOC-01.06",
+      "file": "tests/unit/doc-01-06-environment-variables.test.ts",
+      "line": 85,
+      "summary": "Workflows are scanned for vars.X only; secrets.X and inline run: shell are not. All 17 workflow secrets are documented today, so nothing is missing now.",
+      "failure_scenario": "A new secrets.FUELWELL_NEW_KEY in a workflow with no ENVIRONMENT.md entry passes the test.",
+      "suggested_fix": "Add secrets.X to the workflow regex."
+    }
+  ],
+  "commands": [
+    {
+      "command": "npx vitest run <7 lane 8 unit files>",
+      "result": "7 files, 46 of 46 pass"
+    },
+    {
+      "command": "npx vitest run tests/unit",
+      "result": "81 files, 620 of 620 pass"
+    },
+    {
+      "command": "node --experimental-strip-types compare RECIPES at 88e3dc81 vs HEAD (scratch copies under /private/tmp/fw-rereview/cmp)",
+      "result": "612/612, same ids and order, 80 calorie-only changes (tofu, yogurt, all seeded), matches fixer list exactly, max deviation 0.0651"
+    },
+    {
+      "command": "recipes-data.ts tofu offset 26 -> 200; vitest seed-data-verifier",
+      "result": "1 failed, 8 passed; git checkout; 9 of 9"
+    },
+    {
+      "command": "timeline-source.ts notice -> return null; vitest prd-02-03",
+      "result": "4 failed, 19 passed; git checkout"
+    },
+    {
+      "command": "timeline-source.ts fallback -> Logged; vitest prd-02-03",
+      "result": "8 failed, 15 passed; git checkout"
+    },
+    {
+      "command": "temporary probe files with bracket, destructured and shell env reads; vitest doc-01-06",
+      "result": "1 failed naming FW_RR_PROBE_B, _D, _SHELL; files removed"
+    },
+    {
+      "command": "per bannered file: tail after banner | cmp with base",
+      "result": "7 of 7 IDENTICAL, single prepend hunk each"
+    },
+    {
+      "command": "grep ids and titles of the 80 changed recipes in src tests supabase scripts tools ios",
+      "result": "no references outside recipes-data.ts"
+    },
+    {
+      "command": "git -C lane-8 status --short (end)",
+      "result": "empty"
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import { commitLogChange, type LogWrite } from "@/lib/log-transaction";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { WorkoutEntry } from "@/lib/coach/types";
 
@@ -46,27 +47,15 @@ type ActivityRow = {
   notes: string | null;
 };
 
-function errorMessage(error: { message?: string } | null, fallback: string) {
-  return error?.message || fallback;
-}
-
 function finiteNumber(value: number | string | null | undefined) {
   if (value === null || value === undefined) return undefined;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
-function entryKey(prefix: string, date: string, id: string) {
-  return `${prefix}${date}:${id}`;
-}
-
 function clientId(key: string, prefix: string, date: string) {
   const datedPrefix = `${prefix}${date}:`;
   return key.startsWith(datedPrefix) ? key.slice(datedPrefix.length) : key;
-}
-
-function isActivity(entry: WorkoutEntry) {
-  return entry.source === "manual_activity";
 }
 
 function workoutSource(source: string): WorkoutEntry["source"] {
@@ -189,199 +178,16 @@ export async function loadWorkoutLog(
   ].sort((a, b) => a.loggedAt.localeCompare(b.loggedAt));
 }
 
-async function saveActivity(
-  supabase: SupabaseClient,
-  userId: string,
-  date: string,
-  entry: WorkoutEntry,
-) {
-  const idempotencyKey = entryKey(ACTIVITY_KEY_PREFIX, date, entry.id);
-  const { error } = await supabase.from("activity_entries").upsert(
-    {
-      user_id: userId,
-      idempotency_key: idempotencyKey,
-      activity_date: date,
-      activity_type: entry.category,
-      source: "manual_activity",
-      started_at: entry.loggedAt,
-      duration_minutes: entry.durationMin,
-      calories_burned: entry.calories ?? null,
-      distance_meters:
-        entry.distanceMiles === undefined ? null : entry.distanceMiles * 1609.344,
-      metadata: { name: entry.name, ...(entry.met === undefined ? {} : { met: entry.met }) },
-      notes: entry.notes ?? null,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "user_id,idempotency_key" },
-  );
-  if (error) throw new Error(error.message);
-}
-
-async function saveSession(
-  supabase: SupabaseClient,
-  userId: string,
-  date: string,
-  entry: WorkoutEntry,
-) {
-  const idempotencyKey = entryKey(WORKOUT_KEY_PREFIX, date, entry.id);
-  const { data: existing, error: existingError } = await supabase
-    .from("workout_sessions")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("idempotency_key", idempotencyKey)
-    .maybeSingle();
-  if (existingError) throw new Error(existingError.message);
-
-  const { data: session, error: sessionError } = await supabase
-    .from("workout_sessions")
-    .upsert(
-      {
-        user_id: userId,
-        idempotency_key: idempotencyKey,
-        workout_library_id: entry.category,
-        title: entry.name,
-        status: "completed",
-        session_date: date,
-        started_at: entry.loggedAt,
-        ended_at: entry.loggedAt,
-        duration_minutes: entry.durationMin,
-        calories_burned: entry.calories ?? null,
-        source: entry.source ?? "manual",
-        notes: entry.notes ?? null,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id,idempotency_key" },
-    )
-    .select("id")
-    .single();
-  if (sessionError || !session) {
-    throw new Error(errorMessage(sessionError, "Workout session could not be saved."));
-  }
-
-  try {
-    const exercises = entry.exercises ?? [];
-    const exerciseRows = exercises.map((exercise, position) => ({
-      user_id: userId,
-      workout_session_id: session.id,
-      idempotency_key: `${idempotencyKey}:exercise:${position}`,
-      name: exercise.name,
-      position,
-      target_sets: exercise.sets ?? null,
-      target_reps: exercise.reps === undefined ? null : String(exercise.reps),
-      updated_at: new Date().toISOString(),
-    }));
-
-    if (exerciseRows.length > 0) {
-      const { error } = await supabase
-        .from("workout_exercises")
-        .upsert(exerciseRows, { onConflict: "user_id,idempotency_key" });
-      if (error) throw new Error(error.message);
-    }
-
-    const { data: savedExercises, error: savedExerciseError } = await supabase
-      .from("workout_exercises")
-      .select("id,idempotency_key,position")
-      .eq("user_id", userId)
-      .eq("workout_session_id", session.id);
-    if (savedExerciseError) throw new Error(savedExerciseError.message);
-
-    const activeExerciseKeys = exerciseRows.map((row) => row.idempotency_key);
-    const staleExerciseIds = (savedExercises ?? [])
-      .filter((row) => !activeExerciseKeys.includes(row.idempotency_key))
-      .map((row) => row.id);
-    if (staleExerciseIds.length > 0) {
-      const { error } = await supabase
-        .from("workout_exercises")
-        .delete()
-        .eq("user_id", userId)
-        .eq("workout_session_id", session.id)
-        .in("id", staleExerciseIds);
-      if (error) throw new Error(error.message);
-    }
-
-    for (const savedExercise of savedExercises ?? []) {
-      const exercise = exercises[savedExercise.position];
-      if (!exercise || !activeExerciseKeys.includes(savedExercise.idempotency_key)) continue;
-      const setCount = Math.max(0, exercise.sets ?? 0);
-      const setRows = Array.from({ length: setCount }, (_, index) => ({
-        user_id: userId,
-        workout_session_id: session.id,
-        workout_exercise_id: savedExercise.id,
-        idempotency_key: `${savedExercise.idempotency_key}:set:${index + 1}`,
-        set_number: index + 1,
-        reps: exercise.reps ?? null,
-        weight_kg: exercise.weightKg ?? null,
-        completed: true,
-        completed_at: entry.loggedAt,
-        updated_at: new Date().toISOString(),
-      }));
-      if (setRows.length > 0) {
-        const { error } = await supabase
-          .from("workout_sets")
-          .upsert(setRows, { onConflict: "user_id,idempotency_key" });
-        if (error) throw new Error(error.message);
-      }
-      const { error: staleSetError } = await supabase
-        .from("workout_sets")
-        .delete()
-        .eq("user_id", userId)
-        .eq("workout_exercise_id", savedExercise.id)
-        .gt("set_number", setCount);
-      if (staleSetError) throw new Error(staleSetError.message);
-    }
-  } catch (error) {
-    if (!existing) {
-      await supabase
-        .from("workout_sessions")
-        .delete()
-        .eq("user_id", userId)
-        .eq("id", session.id);
-    }
-    throw error;
-  }
-}
-
 export async function saveWorkoutEntry(
-  supabase: SupabaseClient,
-  userId: string,
-  date: string,
-  entry: WorkoutEntry,
+  supabase: SupabaseClient, userId: string, date: string, entry: WorkoutEntry, write?: LogWrite,
 ): Promise<WorkoutEntry[]> {
-  if (isActivity(entry)) await saveActivity(supabase, userId, date, entry);
-  else await saveSession(supabase, userId, date, entry);
+  await commitLogChange(supabase, userId, date, "UTC", "save_workout", entry, write);
   return loadWorkoutLog(supabase, userId, date);
 }
 
 export async function deleteWorkoutEntry(
-  supabase: SupabaseClient,
-  userId: string,
-  date: string,
-  entryId: string,
+  supabase: SupabaseClient, userId: string, date: string, entryId: string, write?: LogWrite,
 ): Promise<WorkoutEntry[]> {
-  const keys = [
-    {
-      table: "workout_sessions",
-      dateColumn: "session_date",
-      key: entryKey(WORKOUT_KEY_PREFIX, date, entryId),
-    },
-    {
-      table: "activity_entries",
-      dateColumn: "activity_date",
-      key: entryKey(ACTIVITY_KEY_PREFIX, date, entryId),
-    },
-  ] as const;
-  let deleted = false;
-  for (const candidate of keys) {
-    const { data, error } = await supabase
-      .from(candidate.table)
-      .delete()
-      .eq("user_id", userId)
-      .eq(candidate.dateColumn, date)
-      .eq("idempotency_key", candidate.key)
-      .select("id");
-    if (error) throw new Error(error.message);
-    deleted = deleted || (data?.length ?? 0) > 0;
-  }
-  if (!deleted) throw new Error("Workout or activity was not found.");
+  await commitLogChange(supabase, userId, date, "UTC", "delete_workout", { id: entryId }, write);
   return loadWorkoutLog(supabase, userId, date);
 }

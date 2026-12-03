@@ -1,5 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
-import { mkdir } from "node:fs/promises";
+import { test, expect, type Page } from "./helpers/test";
 
 /**
  * Rich-inline artifact rendering gate. Deterministic (no provider call):
@@ -9,8 +8,6 @@ import { mkdir } from "node:fs/promises";
  * transcript must mount the real components at desktop (1280x800) and iOS
  * (390x844) viewports with zero console errors.
  */
-
-const EVIDENCE_DIR = ".loop/coach-engine-graph/evidence";
 
 const ARTIFACTS = [
   {
@@ -130,7 +127,7 @@ async function openStubbedCoach(page: Page) {
       body: sseBody(),
     })
   );
-  await page.addInitScript(() => localStorage.removeItem("fuelwell-coach-chat-v1"));
+  await page.addInitScript(() => sessionStorage.removeItem("fuelwell-coach-chat-v1:preview"));
   await page.goto("/app/coach");
   await expect(page.getByLabel("Message Coach")).toBeVisible();
 }
@@ -158,9 +155,10 @@ async function runRichInlineTurn(page: Page, screenshotName: string) {
   await expect(page.getByTestId("artifact-weight_trend").locator("svg polyline")).toBeVisible();
   await expect(page.getByTestId("artifact-macro_history").locator("svg rect").first()).toBeVisible();
   await expect(page.getByTestId("artifact-recipe_detail").getByText("Chicken Grain Bowl")).toBeVisible();
-  await expect(
-    page.getByTestId("artifact-workout_plan").getByRole("button", { name: /start .*workout/i })
-  ).toBeVisible();
+  const workout = page.getByTestId("artifact-workout_plan");
+  await expect(workout.getByText("Bench press", { exact: true })).toBeVisible();
+  await expect(workout.getByText("Sign in to track this workout across messages.")).toBeVisible();
+  await expect(workout.getByRole("button", { name: /start .*workout/i })).toHaveCount(0);
   await expect(page.getByTestId("artifact-daily_recap").getByText("Daily recap")).toBeVisible();
 
   const overflow = await page.evaluate(() => ({
@@ -175,8 +173,7 @@ async function runRichInlineTurn(page: Page, screenshotName: string) {
   // Evidence: capture with the weight-trend chart (the target e2e artifact)
   // scrolled into view — the transcript auto-scrolls to the newest card.
   await page.getByTestId("artifact-weight_trend").first().scrollIntoViewIfNeeded();
-  await mkdir(EVIDENCE_DIR, { recursive: true });
-  await page.screenshot({ path: `${EVIDENCE_DIR}/${screenshotName}`, fullPage: true });
+  await page.screenshot({ path: test.info().outputPath(screenshotName), fullPage: true });
 
   expect(errors, `console errors: ${JSON.stringify(errors)}`).toEqual([]);
 }
