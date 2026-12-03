@@ -109,6 +109,33 @@ do $$ declare bad text; begin
   select string_agg(label || ' -> ' || outcome, E'\n') into bad from results where outcome <> 'rejected';
   if bad is not null then raise exception E'forged child not rejected as expected:\n%', bad; end if;
 end $$;
+-- Naming B as the row's owner must not turn the recipe rule into a lookup: B's private
+-- recipe and an id that matches nothing get the same answer, so A learns neither that a
+-- recipe exists nor whose it is.
+do $$
+declare
+  probe record;
+  recipe text;
+  answers text[];
+begin
+  for probe in select * from (values
+    ('insert', $q$insert into public.grocery_items(user_id,grocery_list_id,name,source_recipe_id) values('b0000000-0000-4000-8000-00000000000b','b4000000-0000-4000-8000-000000000001','probe',%L)$q$),
+    ('update', $q$update public.grocery_items set user_id='b0000000-0000-4000-8000-00000000000b', source_recipe_id=%L where id='a5000000-0000-4000-8000-000000000001'$q$)
+  ) as t(write,stmt) loop
+    answers := '{}';
+    foreach recipe in array array['ba000000-0000-4000-8000-000000000001','ffffffff-0000-4000-8000-000000000001'] loop
+      begin
+        execute format(probe.stmt, recipe);
+        answers := answers || 'ACCEPTED'::text;
+      exception when others then
+        answers := answers || (sqlstate || ' ' || sqlerrm);
+      end;
+    end loop;
+    if answers[1] is distinct from answers[2] or answers[1] not like '23503 %' then
+      raise exception E'the % that names B as owner tells B''s private recipe from a missing one:\n  private: %\n  missing: %', probe.write, answers[1], answers[2];
+    end if;
+  end loop;
+end $$;
 reset role;
 -- B's children untouched, B session has exactly its own rows
 do $$ begin

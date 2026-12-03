@@ -9,9 +9,15 @@
 -- shared recipe: that reference gets a trigger that accepts the writer's own recipe or a
 -- shared one.
 --
--- Existing rows are not checked (NOT VALID keys, and the trigger looks at new values only),
--- so this cannot fail on stored data and changes no row. Validation is a later owner step:
--- once each query below returns no rows, run
+-- Existing rows are not scanned (NOT VALID keys, and the trigger looks at new values only),
+-- so applying this cannot fail on stored data and changes no row. A stored cross-owner row
+-- is still judged afterwards in one case: PostgreSQL re-checks a key, valid or not, when a
+-- row version written earlier in the same transaction is updated again. One UPDATE that
+-- leaves the reference alone succeeds; a second UPDATE of that row inside the same
+-- transaction fails with 23503, even when it does not touch the reference either. Run the
+-- audit queries below before applying and repair what the first four report (set the
+-- reference to NULL or to the owner's own parent). Validation is a later owner step: once
+-- each query returns no rows, run
 --   ALTER TABLE public.meals VALIDATE CONSTRAINT meals_daily_log_owner_fk;
 --   ALTER TABLE public.goal_events VALIDATE CONSTRAINT goal_events_goal_plan_owner_fk;
 --   ALTER TABLE public.daily_goal_contexts VALIDATE CONSTRAINT daily_goal_contexts_goal_plan_owner_fk;
@@ -42,8 +48,16 @@ DO $$
 DECLARE
   redundant record;
 BEGIN
-  -- Every statement here needs its table only for an instant, but would queue behind a
-  -- long transaction and block the table meanwhile. Give up instead; a re-run is safe.
+  -- This block takes ACCESS EXCLUSIVE on seven tables (daily_logs, goal_plans,
+  -- connected_accounts, meals, goal_events, daily_goal_contexts and
+  -- integration_daily_summaries), builds three unique indexes under it and keeps every
+  -- lock until it commits, so reads and writes of all seven wait for the whole block. The
+  -- trigger at the end of the file takes SHARE ROW EXCLUSIVE on grocery_items, which holds
+  -- up writes there but not reads. Queued behind a long transaction, any of these would
+  -- block its table for everyone behind it meanwhile. Give up instead; a re-run is safe.
+  -- The setting lasts for the transaction: it covers the grocery_items trigger when the
+  -- file is applied in one transaction, as tools/supabase/apply-migrations.sh does.
+  -- Applied statement by statement, that last statement waits without a limit.
   PERFORM set_config('lock_timeout', '5s', true);
 
   IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid='public.daily_logs'::regclass AND conname='daily_logs_id_user_key') THEN
@@ -93,12 +107,15 @@ BEGIN
   END LOOP;
 END $$;
 
--- Definer, because the answer must not depend on which recipes the writing role may
--- read. A recipe that does not exist and one the writer may not use fail alike, so the
--- error does not reveal which ids exist. A shared recipe that its owner later makes
--- private keeps the references made while it was shared.
+-- Runs with the writer's own rights, so it finds only the recipes row-level security
+-- shows that writer: their own and shared ones. With the owner's rights it would answer
+-- for whichever user the new row names, before row-level security refuses the row, and
+-- so confirm that an id is that user's private recipe. A recipe that does not exist and
+-- one the writer may not use fail alike, so the error does not reveal which ids exist or
+-- whose they are. A shared recipe that its owner later makes private keeps the references
+-- made while it was shared.
 CREATE OR REPLACE FUNCTION public.require_usable_source_recipe() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 BEGIN
   IF NEW.source_recipe_id IS NULL THEN RETURN NEW; END IF;
   IF TG_OP = 'UPDATE' AND NEW.source_recipe_id IS NOT DISTINCT FROM OLD.source_recipe_id
