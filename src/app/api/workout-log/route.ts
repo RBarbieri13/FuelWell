@@ -1,10 +1,10 @@
+import { readBoundedJson } from "@/lib/bounded-json";
 import { requestLogWrite, readLogRevision, LogConflict } from "@/lib/log-transaction";
 import { rejectChangedOwner } from "@/lib/request-owner";
 import { z } from "zod";
 import type { WorkoutEntry } from "@/lib/coach/types";
-import { todayIsoDate } from "@/lib/fuelwell-data";
-import { hasSupabaseConfig } from "@/lib/preview-session";
-import { createClient } from "@/lib/supabase/server";
+import { calendarDate, requestTimeZone } from "@/lib/calendar-day";
+import { identityUnavailable, readApiIdentity } from "@/lib/api-identity";
 import {
   deleteWorkoutEntry,
   loadWorkoutLog,
@@ -34,10 +34,9 @@ const workoutSchema = z.object({
 });
 
 async function authenticatedClient() {
-  if (!hasSupabaseConfig()) return null;
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  return user ? { supabase, userId: user.id } : null;
+  const identity = await readApiIdentity();
+  if (identity.status !== "authenticated") return identity.status;
+  return { supabase: identity.supabase, userId: identity.user.id };
 }
 
 function failure(error: unknown) {
@@ -47,10 +46,16 @@ function failure(error: unknown) {
 
 export async function GET(request: Request) {
   const auth = await authenticatedClient();
-  if (!auth) return Response.json({ signedIn: false, workouts: [] });
-  const parsedDate = dateSchema.safeParse(
-    new URL(request.url).searchParams.get("date") ?? todayIsoDate(),
-  );
+  if (auth === "unavailable") return identityUnavailable();
+  if (auth === "signed-out") return Response.json({ signedIn: false, workouts: [] });
+  let date = new URL(request.url).searchParams.get("date");
+  if (date === null) {
+    // Resolve the zone only when it decides the day, so a request that names a
+    // date is not newly rejected over its zone header.
+    try { date = calendarDate(new Date(), requestTimeZone(request)); }
+    catch { return Response.json({ error: "Invalid time zone." }, { status: 400 }); }
+  }
+  const parsedDate = dateSchema.safeParse(date);
   if (!parsedDate.success) {
     return Response.json({ error: "Invalid workout log date." }, { status: 400 });
   }
@@ -69,12 +74,13 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const auth = await authenticatedClient();
-  if (!auth) return Response.json({ error: "Authentication required." }, { status: 401 });
+  if (auth === "unavailable") return identityUnavailable();
+  if (auth === "signed-out") return Response.json({ error: "Authentication required." }, { status: 401 });
   const write = requestLogWrite(request);
   const conflict = rejectChangedOwner(request, auth.userId);
   if (conflict) return conflict;
   const parsed = z.object({ date: dateSchema, workout: workoutSchema }).safeParse(
-    await request.json(),
+    await readBoundedJson(request, 128 * 1024).catch(() => null),
   );
   if (!parsed.success) {
     return Response.json({ error: "Invalid workout payload." }, { status: 400 });
@@ -100,14 +106,15 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   const auth = await authenticatedClient();
-  if (!auth) return Response.json({ error: "Authentication required." }, { status: 401 });
+  if (auth === "unavailable") return identityUnavailable();
+  if (auth === "signed-out") return Response.json({ error: "Authentication required." }, { status: 401 });
   const write = requestLogWrite(request);
   const conflict = rejectChangedOwner(request, auth.userId);
   if (conflict) return conflict;
   const parsed = z.object({
     date: dateSchema,
     workoutId: z.string().trim().min(1).max(300),
-  }).safeParse(await request.json());
+  }).safeParse(await readBoundedJson(request, 8 * 1024).catch(() => null));
   if (!parsed.success) {
     return Response.json({ error: "Invalid workout delete request." }, { status: 400 });
   }

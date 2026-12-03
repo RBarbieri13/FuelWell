@@ -1,17 +1,14 @@
+import { readBoundedJson } from "@/lib/bounded-json";
 import { rejectChangedOwner } from "@/lib/request-owner";
 import { z } from "zod";
 import { loadWeeklyMealPlan, replaceWeeklyMealPlan } from "@/lib/meal-plan-repository";
 import { planDaysSchema, weekStartSchema } from "@/lib/meal-plan-types";
-import { hasSupabaseConfig } from "@/lib/preview-session";
-import { createClient } from "@/lib/supabase/server";
+import { identityUnavailable, readApiIdentity } from "@/lib/api-identity";
 
 async function authenticatedClient() {
-  if (!hasSupabaseConfig()) return null;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  return user ? { supabase, userId: user.id } : null;
+  const identity = await readApiIdentity();
+  if (identity.status !== "authenticated") return identity.status;
+  return { supabase: identity.supabase, userId: identity.user.id };
 }
 
 function failure(error: unknown) {
@@ -21,7 +18,8 @@ function failure(error: unknown) {
 
 export async function GET(request: Request) {
   const auth = await authenticatedClient();
-  if (!auth) return Response.json({ signedIn: false, days: [] });
+  if (auth === "unavailable") return identityUnavailable();
+  if (auth === "signed-out") return Response.json({ signedIn: false, days: [] });
 
   const parsedWeek = weekStartSchema.safeParse(
     new URL(request.url).searchParams.get("weekStart"),
@@ -45,14 +43,15 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   const auth = await authenticatedClient();
-  if (!auth) return Response.json({ error: "Authentication required." }, { status: 401 });
+  if (auth === "unavailable") return identityUnavailable();
+  if (auth === "signed-out") return Response.json({ error: "Authentication required." }, { status: 401 });
   const conflict = rejectChangedOwner(request, auth.userId);
   if (conflict) return conflict;
 
   const parsed = z.object({
     weekStart: weekStartSchema,
     days: planDaysSchema,
-  }).safeParse(await request.json().catch(() => null));
+  }).safeParse(await readBoundedJson(request, 128 * 1024).catch(() => null));
   if (!parsed.success) {
     return Response.json({ error: "Invalid meal plan payload." }, { status: 400 });
   }

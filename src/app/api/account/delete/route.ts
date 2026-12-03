@@ -1,7 +1,8 @@
+import { readBoundedJson } from "@/lib/bounded-json";
 import { removeCoachObjects } from "@/app/api/account/objects";
 import { createServiceClient } from "@/lib/supabase/service";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
+import { identityUnavailable, readApiIdentity } from "@/lib/api-identity";
 import { hasSupabaseConfig } from "@/lib/preview-session";
 import {
   accountCacheHeaders,
@@ -23,14 +24,12 @@ export async function POST() {
     return createJsonError("Supabase is not configured for account deletion.", 503);
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
+  const identity = await readApiIdentity();
+  if (identity.status === "unavailable") return identityUnavailable();
+  if (identity.status === "signed-out") {
     return createJsonError("Authentication required.", 401);
   }
+  const { user } = identity;
 
   const challenge = createDeleteChallenge(user);
   if (!challenge) {
@@ -60,16 +59,14 @@ export async function DELETE(request: Request) {
     return createJsonError("Supabase is not configured for account deletion.", 503);
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
+  const identity = await readApiIdentity();
+  if (identity.status === "unavailable") return identityUnavailable();
+  if (identity.status === "signed-out") {
     return createJsonError("Authentication required.", 401);
   }
+  const { supabase, user } = identity;
 
-  const parsed = deleteSchema.safeParse(await request.json().catch(() => null));
+  const parsed = deleteSchema.safeParse(await readBoundedJson(request, 4 * 1024).catch(() => null));
   if (!parsed.success) {
     return createJsonError("Invalid account deletion confirmation.", 400);
   }
