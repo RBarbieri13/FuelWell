@@ -4,6 +4,8 @@ In Settings, a signed-in member can select **Export your data** to download a JS
 
 Selecting **Delete account** in Settings issues a ten-minute confirmation for the signed-in account. After the member enters the phrase, the server consumes the one-time confirmation and removes the owner's objects from private Coach storage. Database finalization verifies that storage is empty and removes the login and its dependent rows. The app clears the confirmed owner's local caches and signs out. Members should clear site data on other devices and manage their own downloaded copies.
 
+One kind of record outlives the login for a short time. Coach cost records from the 24 hours before deletion are kept so that the shared plan's rolling spending limit does not drop while the provider cost stands. Each kept record loses the member's id and gets a new random record id, and holds only the plan, model, operation, token and search counts, cost and time. Later Coach requests remove these records in small batches once they are more than 24 hours old; no scheduled job does it, so they stay longer if nobody uses Coach. On a small plan the plan and the times could point back to one person, so treat these records as pseudonymous, not anonymous. The public privacy page does not describe this yet.
+
 Storage failure may leave some files already removed. The route retains the account and reports the incomplete operation. Close and reopen the deletion dialog to obtain a fresh confirmation and retry the remaining cleanup. Export before starting deletion if a copy is needed.
 
 ## Operational scope
