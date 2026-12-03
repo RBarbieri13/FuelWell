@@ -953,7 +953,18 @@ export async function POST(request: Request) {
                 });
                 continue;
               }
-              const proposed = await proposeAction(def, parsedInput);
+              let proposed: Awaited<ReturnType<typeof proposeAction>>;
+              try {
+                proposed = await proposeAction(def, parsedInput);
+              } catch {
+                // What was thrown may hold database or validation text, so the model gets a fixed sentence.
+                toolResults.push({
+                  type: "tool_result", tool_use_id: tu.id,
+                  content: "This action could not be prepared, so nothing was changed. Tell the user it did not go through and that they can ask again.",
+                  is_error: true,
+                });
+                continue;
+              }
               if (proposed !== true) {
                 toolResults.push({
                   type: "tool_result", tool_use_id: tu.id,

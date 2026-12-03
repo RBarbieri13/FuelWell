@@ -360,6 +360,33 @@ describe("signed-in Coach turns", () => {
     expect(mocks.persistCoachMutations).not.toHaveBeenCalled();
   });
 
+  it("never confirms a plan the tool now refuses, even when the token matches a target with no state", async () => {
+    // A refusal has no state, so this token's target hash still matches: only the route's guard stops run.
+    let refused = false;
+    const run = vi.fn();
+    mocks.getTool.mockReturnValue({
+      name: "update_goal_plan", destructive: true, schema: z.object({}),
+      confirmationTarget: () => refused
+        ? { refusal: "Not saved, because these targets do not agree." }
+        : { state: undefined, label: "Apply goal changes?" },
+      run,
+    });
+    const { POST } = await import("@/app/api/coach/turn/route");
+    const action = { name: "update_goal_plan", input: {} };
+    const proposal = await (await POST(submit({ ...action, mode: "propose" }))).text();
+    const token = JSON.parse(proposal.split("\n")[0].slice("data: ".length)).token;
+    expect(token).toBeTruthy();
+    refused = true;
+    const body = await (await POST(submit({ ...action, token }))).text();
+    expect(body).toContain("couldn't verify that confirmation");
+    expect(run).not.toHaveBeenCalled();
+    expect(mocks.consumedConfirmationNonces.size).toBe(0);
+    expect(mocks.persistCoachMutations).not.toHaveBeenCalled();
+    expect(mocks.insertSupabaseAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ resultSummary: "rejected-confirmed-tool", args: { reason: "missing_target" } }),
+    );
+  });
+
   it("binds proposals to the current target and durably consumes cancellations", async () => {
     let target = "first version";
     const run = vi.fn();
