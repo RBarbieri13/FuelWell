@@ -1,0 +1,340 @@
+{
+  "group": "lane-3",
+  "head": "4168e5016792c206061d042b1d8184d59e9e7394",
+  "round": 2,
+  "reviewed_from": "Detached worktree /Users/robert.barbieri/Developer/fw-lanes/final-lane-3-r2 at 4168e5016792c206061d042b1d8184d59e9e7394 (merge, second parent e893573d). C's HEAD was that SHA when this round started and moved to 67365c205d8bfecad5bc249b5a4929a2bccd9304 while it ran; of this group's source only src/lib/coach/persistence.ts differs there, plus a new goal migration 20261203130000, and neither was reviewed. Nothing tracked was changed and nothing was committed; git status --short in the worktree is empty. The round 1 file is kept at /private/tmp/fw-final-lane-3/r2/final-lane-3.round1.json.",
+  "items": [
+    {
+      "id": "SEC-09.03",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Unchanged since round 1: git diff --quiet bf72370e 4168e501 is clean for client-store.ts, chat-storage.ts, preferences-sync.tsx and both sec-09 test files, and the whole unit suite passes at 4168e501 (171 files, 1850 tests). The round 1 mutation proof stands: onReset emptied fails hook test b, the mirror effect ignoring items fails a to d, reset() keeping the transcript fails 4. Server side the owner is still the session user (turn/route.ts:402-413, expected-owner mismatch is 409). Two round 1 findings in this area were not touched by the fixer and are carried below (one medium, one low)."
+    },
+    {
+      "id": "SEC-09.04",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Unchanged since round 1 (same clean diff as SEC-09.03). Only the preview scope is written to sessionStorage; sign-out moves the scope to signed-out. Round 1 mutations stand: every scope given the preview key fails 9 tests, write guard removed fails 5. New in this round: the history API now returns image:true on a photo turn (persistence.ts:128); the browser does not store it."
+    },
+    {
+      "id": "DAT-06.05",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Unchanged since round 1: tool-transaction.ts, the grocery test and coach-undo.sql are identical at both SHAs. Round 1 mutation stands (commit path sending new item ids fails 1 test). coach-undo.sql passes in the full gate on port 54430."
+    },
+    {
+      "id": "OPS-03.02",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Re-proved at 4168e501 because the code changed. A failed confirmation commit now keeps its SQLSTATE (atomic-confirmation.ts:92-94); 'used' and 'changed or expired' are answers, not failures, and are not logged as failed commits (route.ts:623); a failed cancel commit and a failed pre-commit audit row are logged with the trace id (route.ts:694-699, 893-898). Mutations: SQLSTATE dropped fails 1; audit failure not logged fails 1; outcomes logged as failures fails 3; commit failure not logged fails 5. The round 1 medium at atomic-confirmation.ts:82 is fixed. Still console.error only; no drain or alert exists."
+    },
+    {
+      "id": "OPS-03.05",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "The round 1 gap is fixed. A used card is recognised after signature, owner and session are checked and before the state comparison (route.ts:875-883); the retry is answered with what the first use did, the page is told to reload, and one 'confirmation-replayed' audit row is written with the card's request id (route.ts:737-757). Receipt replay rows now carry the request id and are capped at one a minute (persistence.ts:321-329). Provider incidents are filed under the action's trace id and keep the attempt id (route.ts:560-566, migration 20261203120000). Mutations at 4168e501: no replayed row fails 5; no held pre-check fails 3; receipt row without request id fails 2; incident back to per-attempt id fails 1; no reload fails 2; no cap fails 1; first-use lookup without the owner filter fails 1; first use guessed from two rows fails 1; 'applied' claimed when the first use is unknown fails 3. On Postgres 17, across three separate transactions, each used card matches exactly one audit row by owner, tool and timestamp (saved, cancelled, saved). Limits, none of them a hole: the first-use lookup was proved in SQL, not through PostgREST; the one-a-minute cap is check then insert, so concurrent retries can each add a row; in the lost-race branch the reload for preferences and goal plan carries the snapshot read at request start, applied to the page without a write."
+    },
+    {
+      "id": "DAT-07.01",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Coach and weight-trend half unchanged since round 1: progress-tools.ts, src/app/api/workout-log and both dat-07 tests are identical at both SHAs. Round 1 mutation stands (local-time stepping fails 4 of 8). Workout-log half (lane 2, 169efe03) unchanged. Other lanes added dat-07-04 tests; they pass in the full suite and were not judged here."
+    },
+    {
+      "id": "PRD-01.06",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "Coach half only. Closed for a turn that carries an image and for the turn right after it: every tool run that would add a meal is held (route.ts:674-684), nothing is committed, a signed card lists each food with its portion and four numbers, and the tap saves once as a photo estimate whatever tool the model chose. edit_meal resolves the source of changed numbers on the server, signs it into the card and stores it; a generated food reads 'FuelWell estimate'; user_stated needs each number next to its macro word (round 1 probe D3 now resolves to an estimate). Mutations at 4168e501: hold removed fails 14; previous-turn image ignored fails 2; card match always true fails 1; tap not treated as image fails 4; card save keyed by turn fails 2; log_meal ignoring the image fails 4; edit ignoring the image fails 2; user row saved without the image flag fails 1; photo tap skipping the used check fails 1; generated food as database fails 1; edit trusting the model's source fails 3; card input keeping the model's claim fails 4; recipe ignoring the image fails 2; card not signing the numbers fails 2; many cards a turn fails 1; photo tap skipping the signature fails 1. Not closed: the image is remembered for exactly one typed turn. Photo, one question, then 'ok log it' saves with no card as FuelWell food database; so does photo, typed 'yes', typed 'yes' again (high finding). A cancel tap does not move the window (no user row is saved by a cancel), so photo, cancel tap, typed 'log it' is still held; that sequence does not hold the item open. Also noted: a PDF attachment is sent to the model (route.ts:326-329) and is not counted as an image (route.ts:493), read from code only."
+    }
+  ],
+  "prior_high": [
+    {
+      "source": "reviews/lane-3.json",
+      "summary": "src/lib/coach/chat-storage.ts:36: sign-out flipped the chat scope to 'preview' before the hook cleared account A, so a reply still streaming was written to sessionStorage under the shared preview key.",
+      "status": "closed",
+      "proof": "Unchanged since round 1: git diff --quiet bf72370e 4168e501 -- src/lib/coach/chat-storage.ts src/lib/coach/client-store.ts tests/unit/sec-09-coach-chat-hook-isolation.test.tsx is clean. chat-storage.ts:47-49 sets 'signed-out'; client-store.ts:399-401 keys storage by the transcript's own scope; hook test b passes at 4168e501 and failed under the round 1 mutations."
+    },
+    {
+      "source": "reviews/lane-3.json",
+      "summary": "src/lib/coach/tools/meal-tools.ts:101: an estimate or photo estimate logged by log_custom_meal was labelled 'Macro source: FuelWell food database.'",
+      "status": "closed",
+      "proof": "meal-tools.ts:101 takes the label from the resolved source; on an image turn nothing is saved and the card input is forced to photo_estimate (photo-review.ts:39-41). prd-01-06-photo-review.test.ts 'log_custom_meal on an image turn saves nothing, shows the numbers, then saves once as a photo estimate' passes and fails when the hold or the forced card input is removed."
+    },
+    {
+      "source": "reviews/final-lane-3.json round 1",
+      "summary": "src/lib/coach/tools/meal-tools.ts:264: log_meal on a turn that carries a photo was stored as food_database and shown as 'Verified match', 'Macro source: FuelWell food database.'",
+      "status": "closed",
+      "proof": "For the scenario as written. meal-tools.ts:312-316 labels a food picked on an image turn as a photo estimate and route.ts:681-682 holds it on a card. Probe F1 and F5 through the real route: photo turn and the turn after it give a card and 0 saves; the tap stores photo_estimate; mutation 'log_meal ignores the image' fails 4 tests. The same symptom two typed turns after the photo is the new high finding below."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "id": "PRD-01.06",
+      "file": "src/app/api/coach/turn/route.ts",
+      "line": 475,
+      "summary": "The server remembers an image for one typed turn only (previousTurnHadImage reads the last saved user row; imageDerived at 492-493). From the second typed turn after a photo, a meal the model logs from that photo is saved in the same turn with no card, and log_meal stores it as food_database with 'Macro source: FuelWell food database.' The model still has its own description of the photo in the 20 messages it is given. Same symptom as the round 1 high, one turn further out. The existing test 'an image two turns back does not hold a typed log' (tests/unit/prd-01-06-photo-review.test.ts:459) covers a typed fast-path log only, with no model call, so no test has to be inverted.",
+      "failure_scenario": "Probe G2 through the real route, mocked provider. Turn 1: photo and 'what is on this plate?', the model answers in text. Turn 2: 'how much protein is that?'. Turn 3: 'ok log it', the model calls log_meal(chicken breast, 150). Result: 0 cards, 1 save, stored nutritionSource food_database, tool result macro_source 'database', note 'Macro source: FuelWell food database.' Probe G1: turn 1 photo and 'log what is on this plate' gives a card; turn 2 typed 'yes' gives a second card; turn 3 typed 'yes, save it' saves with no card as food_database. Tapping the two old cards afterwards saves the meal twice more as photo estimates (3 copies). With log_custom_meal the turn 3 save reads 'estimate from your description'. How often a real model does this was not measured (no paid call).",
+      "suggested_fix": "Hold a meal the model proposes while any user turn in the history it is given carries the image flag and no photo card for it has been confirmed since; let the typed fast path with the user's own food and numbers save as now. Record on the tap's row that the photo was reviewed so the window closes there, not after one turn. Add a route test for photo, question, 'log it' and for typed 'yes' twice with the model calling log_meal."
+    },
+    {
+      "severity": "medium",
+      "id": "PRD-01.06",
+      "file": "src/lib/coach/persistence.ts",
+      "line": 70,
+      "summary": "The hold on the turn after a photo depends on the image flag being written to the user row (line 70) and read back (line 128). No test covers either line: the route tests mock persistence and persistence.test.ts never mentions the flag.",
+      "failure_scenario": "Mutation: content_jsonb saved without the image flag and the read at line 128 removed, both at once, whole unit suite: 171 files, 1850 of 1850 tests pass. Each alone: 205 of 205 pass in the 18 Coach test files. In both cases 'yes log that' after a photo would save with no card and no test would notice.",
+      "suggested_fix": "Add a persistence test: saveMessages with image true writes content_jsonb.image, loadRecentMessages returns image true for that row and nothing for a row without it."
+    },
+    {
+      "severity": "medium",
+      "id": "PRD-01.06",
+      "file": "src/app/api/coach/turn/route.ts",
+      "line": 927,
+      "summary": "The save a photo card makes does not use the card up; it is found by its receipt. Cancel checks for that receipt, then records the cancel, with nothing held between the two requests. Disclosed by the fixer. Read from code (924-937 and 654-657), not reproduced.",
+      "failure_scenario": "Yes and Cancel for one card reach the server together. Both pass the used check at 924. Cancel finds no receipt yet and commits 'Cancelled. Nothing was saved.'; the confirm then commits the meal. The user is told nothing was saved and the meal is in the day log.",
+      "suggested_fix": "Make the confirm use the card in the same transaction as the save (pass the nonce to commit_coach_tool or call commit_coach_confirmation first), so the second request sees 'used'."
+    },
+    {
+      "severity": "medium",
+      "id": "SEC-09.03",
+      "file": "src/lib/coach/client-store.ts",
+      "line": 463,
+      "summary": "Carried from round 1, file unchanged and not in the fixer's claims. After the cache clear the chat can only come back on an auth event with a different user id. If sign-out fails, Coach stays empty and sendMessage does nothing, with no message, until the page is mounted again.",
+      "failure_scenario": "Round 1 probe C4: clearUserScopedIdentityCaches('user-a'), sign-out fails, then TOKEN_REFRESHED for user-a. subscribeAuthenticatedUserIds drops the unchanged id (preferences-sync.tsx:48), so hydrateUser never runs: items stay empty and a typed message sends no request. It fails closed and leaks nothing.",
+      "suggested_fix": "In the cleared listener, re-read the user after the sign-out call settles and hydrate again if the same account is still signed in; or show a 'Reload Coach' notice in the signed-out scope."
+    },
+    {
+      "severity": "medium",
+      "id": "PRD-01.06",
+      "file": "src/app/api/coach/turn/route.ts",
+      "line": 681,
+      "summary": "The hold does not look at who supplied the numbers. A meal the user types with their own numbers on the turn after a photo is held and worded as a photo estimate; in preview it is refused with a sign-in sentence (route.ts:633), which has no route test.",
+      "failure_scenario": "Probe F7: photo and 'what is on this plate?', then 'log oatmeal 300 calories for breakfast'. Result: a card 'Save this photo estimate to breakfast? oatmeal: 300 kcal ... These numbers are estimated from your photo', and the tap stores photo_estimate. Nothing reads as verified.",
+      "suggested_fix": "When the typed fast path parsed the food and numbers from the user's own message and the request itself carries no image, save as now or word the card as a typed entry."
+    },
+    {
+      "severity": "low",
+      "id": "SEC-09.03",
+      "file": "tests/unit/sec-09-coach-chat-hook-isolation.test.tsx",
+      "line": 164,
+      "summary": "Carried from round 1, file unchanged. Every hook scenario clears the caches before the auth event, so session expiry and a second-tab sign-in are exercised at controller level only.",
+      "failure_scenario": "Round 1 mutation: hydrateUser skips reset for the null user. The hook file passes 4 of 4; only 'session expiry mid-stream' in sec-09-coach-chat-identity.test.ts fails. The merged code is correct.",
+      "suggested_fix": "Add two hook cases: SIGNED_OUT with no cache clear while A streams, and SIGNED_IN for B while A streams with B's history returning 500."
+    }
+  ],
+  "round1_findings": [
+    {
+      "was": "high PRD-01.06 meal-tools.ts:264 log_meal on a photo turn shown as verified",
+      "now": "fixed for the photo turn and the next turn; open two turns out (new high)"
+    },
+    {
+      "was": "medium PRD-01.06 route.ts:975 image estimate saved in the same turn",
+      "now": "fixed: held on a signed card, 0 saves until the tap"
+    },
+    {
+      "was": "medium PRD-01.06 meal-tools.ts:388 edit_meal source and generated food label",
+      "now": "fixed: source resolved on the server, signed, stored by migration 20261203120000; coach-edited-meal-source.sql passes"
+    },
+    {
+      "was": "medium OPS-03.05 route.ts:754 retried confirmed action untraced",
+      "now": "fixed"
+    },
+    {
+      "was": "medium route.ts:956 refusal branches untested",
+      "now": "fixed: both round 1 mutations now fail (2 tests and 1 test)"
+    },
+    {
+      "was": "medium route.ts:956 floor and ceiling throw ended the turn",
+      "now": "fixed: refusal with the numbers, and a failure preparing a card gives the model a fixed sentence"
+    },
+    {
+      "was": "medium OPS-03.02 atomic-confirmation.ts:82 error class and unlogged failures",
+      "now": "fixed"
+    },
+    {
+      "was": "medium OPS-03.05 route.ts:623 replay rows uncapped, no request id, incidents per attempt",
+      "now": "fixed; the cap is check then insert"
+    },
+    {
+      "was": "medium SEC-09.03 client-store.ts:463 chat stays empty after a failed sign-out",
+      "now": "open, unchanged"
+    },
+    {
+      "was": "medium PRD-01.06 meal-macro-source.ts:49 user_stated matched by value, image fact per request",
+      "now": "fixed for value matching; the image fact now reaches one turn (new high covers the rest)"
+    },
+    {
+      "was": "medium history/route.ts:52 raw database error to the browser",
+      "now": "fixed: fixed sentence, error class logged"
+    },
+    {
+      "was": "low SEC-09.03 hook test does not cover expiry",
+      "now": "open, unchanged"
+    }
+  ],
+  "rewritten_assertions": [
+    {
+      "file": "tests/unit/sec-08-05-coach-goal-write-rule.test.ts",
+      "judgement": "not weakened",
+      "note": "toThrow(/floor and ceiling/) became a refusal with the range, persisted false and no mutations, in both confirmationTarget and run. The throw was the defect (it ended the turn). The rule is still enforced: range rule off fails 3 tests, schema rule off fails 1, both off fails 4. No threshold changed (goal-tools.ts:76-96)."
+    },
+    {
+      "file": "tests/unit/goal-target-policy.test.ts",
+      "judgement": "not weakened",
+      "note": "Same change for a 1300 kcal target under the floor: now asserts the refusal sentence, persisted false and an empty mutation list. Fails with the range rule off."
+    },
+    {
+      "file": "tests/unit/prd-01-coach-photo-turn-gate.test.ts",
+      "judgement": "old expectation was wrong under the item",
+      "note": "Three tests expected 1 save on an image turn; the item says no image estimate is auto-saved. They now expect 0 saves, the review card, the photo wording and no 'user-entered' or 'food database' text. The no-image control test is unchanged. Fails with the hold removed."
+    },
+    {
+      "file": "tests/unit/prd-01-coach-custom-meal-label.test.ts",
+      "judgement": "not weakened",
+      "note": "'1,620 calories 32 48 30' moved from user_stated to estimate, and the labelled form is asserted as user_stated. Stricter: bare numbers are no longer taken as the user's macros."
+    },
+    {
+      "file": "other pre-existing Coach tests",
+      "judgement": "not weakened",
+      "note": "coach-turn-confirmation, adopt-l3-coach-turn-guards and ops-03-coach-action-trace lost no assertion; their mocks now throw the typed outcome. coach-confirmation-guards.sql and coach-tool-transaction-guards.sql narrowed catch-all handlers to the function's own refusal text. No .skip, .only or todo added."
+    }
+  ],
+  "migrations": [
+    {
+      "file": "supabase/migrations/20261203120000_coach_incident_trace_and_edited_meal_source.sql",
+      "safe_to_apply": "yes",
+      "stored_rows": "None read or changed. Replaces two functions: queue_coach_incident(uuid,uuid,jsonb) and commit_coach_confirmation_in_zone(11 arguments).",
+      "locks": "No table lock; CREATE OR REPLACE FUNCTION only. lock_timeout is set to 5s for the DO block's transaction and reads 0 again after it (probe).",
+      "idempotent": "Yes. Applied two more times in the probe with no error; settings and grants unchanged and a confirmed edit still saves afterwards.",
+      "preflight": "SELECT count(*) FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname IN ('queue_coach_incident','commit_coach_confirmation_in_zone'); expected 2 (from 20261120001600 and 20261120001200). Apply before the app code of 4168e501 serves traffic: with the old functions the new app stores no source for an edited meal, and every failed provider attempt of one action shares one row id so the second is dropped by ON CONFLICT DO NOTHING. The new functions are safe under the old app.",
+      "rollback": "Re-run the two CREATE statements from 20261120001600 (queue_coach_incident) and 20261120001200 (commit_coach_confirmation_in_zone) as CREATE OR REPLACE. No data to restore.",
+      "checks": "Both SECURITY DEFINER with search_path '' (pg_proc.proconfig); execute false for anon and authenticated, no PUBLIC grant, true for service_role; SET ROLE authenticated gets insufficient_privilege on both. Owner check on the edited meal: m.user_id = p_owner in the UPDATE, and account B naming account A's meal raises 'Meal changed' with A's item unchanged. An item id that is not a uuid raises and nothing is written; Coach item ids are always uuids (src/lib/coach/ids.ts). No dynamic SQL. No table is touched, so RLS is unchanged."
+    }
+  ],
+  "security_answers": {
+    "account_isolation": "No changed path reads or writes another user's rows. Owner is the session user (turn/route.ts:402-413, 424); the photo card is issued for that userId and conversation (route.ts:636-640); the card's save is keyed by owner, conversation and card nonce (route.ts:654, tool-transaction.ts:13-18); the first-use lookup and the replay cap filter on the session user (atomic-confirmation.ts:27, 33; persistence.ts:324-326); the migration updates meal_items only where meals.user_id = p_owner. Probe: account B with A's card and the same session id is refused 'wrong_user'; on Postgres B naming A's meal raises 'Meal changed'. user_id never comes from the request body.",
+    "fail_closed": "No card can be issued (no session, no secret, preview): nothing is saved (route.ts:633-641). A card whose meal no longer matches saves nothing (route.ts:676-680). A failed first audit row stops the commit and is logged (694-699). A failed replay audit is logged and the answer stands, with no write. A used card whose first use cannot be read back is answered with a fixed sentence that does not claim it was applied (route.ts:754-756; mutation fails 3 tests). History DELETE failure returns a fixed sentence (history/route.ts:52-55).",
+    "confirmation": "Photo meal card, probed through the real route. Skip: a tap with no token on the photo turn or the turn after gets a new card and 0 saves. Forge: changed input 'wrong_input', another tool 'wrong_tool', edited payload 'invalid_signature', all 0 saves. Reuse across accounts or sessions: 'wrong_user', 'wrong_session', 0 saves. Expired after 10 minutes. Replay: second and third tap answer 'already saved', 1 save in total (receipt keyed by the card, kept 1 day). Cancel uses the card up; cancel after the save commits nothing. A typed 'yes' one turn after a photo is held and saves only on the tap as a photo estimate, for log_meal and log_custom_meal. A typed 'yes' two turns later is not held and can be saved as FuelWell food database: this keeps PRD-01.06 at partly. A typed 'log it' after a cancel tap is held, because the cancel saves no user row; that one does not keep it at partly. Destructive cards: full state and revision check still precedes every commit (route.ts:885-892); the earlier check only decides whether a used card is answered as a retry. A plan the tool now refuses is rejected on confirm with run not called.",
+    "metering": "Not reviewed here: src/lib/coach/paid-usage.ts and the metering SQL belong to the lane 4 reviewer. The held photo turn makes the same provider calls as before; the tap makes none.",
+    "sql": "See migrations[0].checks. Full gate at 4168e501 on port 54430: 43 migrations, 35 of 35 fixtures pass, including coach-edited-meal-source.sql and coach-incident-trace.sql."
+  },
+  "health_boundaries": "src/lib/coach/system-prompt.ts is unchanged since 88e3dc81. New user-facing sentences (photo-review.ts:50-62, goal-tools.ts:80-82, 92) are about saving and arithmetic only; no diagnosis, medical claim, date, price or legal term.",
+  "not_checked": [
+    "The rendered confirm card in a browser. ConfirmCard.tsx changed for every confirm card; the fixer measured 1280x800 and 390x844 only. A dev server through the symlinked node_modules was not started.",
+    "Any behaviour of a real model, including how often it logs a photo meal two turns later: no paid provider call.",
+    "The first-use lookup through PostgREST and concurrent requests for one card: proved in SQL and read from code only.",
+    "src/lib/coach/paid-usage.ts and the metering SQL (lane 4 reviewer); the marketing half of PRD-01.06.",
+    "Changes after 4168e501 (persistence.ts and migration 20261203130000 at 67365c20)."
+  ],
+  "commands": [
+    {
+      "command": "git -C C worktree add --detach /Users/robert.barbieri/Developer/fw-lanes/final-lane-3-r2 4168e501",
+      "result": "HEAD 4168e5016792c206061d042b1d8184d59e9e7394; status empty at the end"
+    },
+    {
+      "command": "npx vitest run --testTimeout=60000 (whole unit suite)",
+      "result": "171 files, 1850 tests passed"
+    },
+    {
+      "command": "npx tsc --noEmit -p . ; npx eslint src/lib/coach src/app/api/coach src/components/coach",
+      "result": "both exit 0"
+    },
+    {
+      "command": "docs/trello-acceptance/tools/run-db-gate.sh <worktree> 54430 (every fixture)",
+      "result": "Postgres 17.12, 43 migrations, 35 passed, 0 failed; PASS coach-edited-meal-source.sql, PASS coach-incident-trace.sql"
+    },
+    {
+      "command": "run-db-gate.sh <worktree> 54430 /private/tmp/fw-final-lane-3/r2/probe-db-r2.sh",
+      "result": "PASS: 3 cards used in 3 transactions each match 1 audit row; edited source stored on the edited item only; B naming A's meal raises 'Meal changed'; migration applied twice more; lock_timeout 0 afterwards; both functions definer, search_path '', no anon, authenticated or PUBLIC execute"
+    },
+    {
+      "command": "git diff --quiet bf72370e 4168e501 -- client-store.ts chat-storage.ts progress-tools.ts tool-transaction.ts preferences-sync.tsx src/app/api/workout-log, the sec-09, dat-06 and dat-07 tests, migration 20261203100300, coach-receipt-replay-audit.sql, coach-undo.sql",
+      "result": "clean: unchanged since round 1"
+    },
+    {
+      "command": "probe F and G (real route, mocked provider, history fed from saved rows): /private/tmp/fw-final-lane-3/r2/zz-r2-probe-f.test.ts, zz-r2-probe-g.test.ts. probe-g.json is the per-turn record. In probe-f.json the F4 turn 2 figures were read after turn 3, and the F5 'other conversation' tap saved only because the test mocks ensureConversation to one id; neither is a finding",
+      "result": "photo then typed yes: card, 0 saves; photo, question, 'ok log it': 0 cards, 1 save as food_database; photo with card, cancel tap, 'log it anyway': card, 0 saves; photo, 'yes', 'yes, save it': card, card, then 1 save as food_database with no card; forged, changed, foreign and expired taps: 0 saves; three taps of one card: 1 save"
+    },
+    {
+      "command": "38 mutations, each run against 18 Coach test files (205 tests) and reverted: /private/tmp/fw-final-lane-3/r2/muts/spec.js, summary.log",
+      "result": "36 caught, 2 not caught (image flag not stored, image flag not loaded); worktree status empty after the run"
+    },
+    {
+      "command": "mutation: hold removed (route.ts:681)",
+      "result": "14 failed"
+    },
+    {
+      "command": "mutation: previous-turn image ignored (route.ts:475)",
+      "result": "2 failed"
+    },
+    {
+      "command": "mutation: card match always true (route.ts:944)",
+      "result": "1 failed"
+    },
+    {
+      "command": "mutation: tap not treated as an image turn (route.ts:666)",
+      "result": "4 failed"
+    },
+    {
+      "command": "mutation: card save keyed by the turn, not the card (route.ts:654)",
+      "result": "2 failed"
+    },
+    {
+      "command": "mutation: log_meal ignores the image (meal-tools.ts:315)",
+      "result": "4 failed"
+    },
+    {
+      "command": "mutation: edit source ignores the image (meal-macro-source.ts:134)",
+      "result": "2 failed"
+    },
+    {
+      "command": "mutation: user row saved without the image flag (route.ts:497)",
+      "result": "1 failed"
+    },
+    {
+      "command": "mutation: image flag not written (persistence.ts:70); also run against persistence.test.ts and 3 more files",
+      "result": "0 failed of 205 and 0 of 55"
+    },
+    {
+      "command": "mutation: image flag not read (persistence.ts:128); same files",
+      "result": "0 failed of 205 and 0 of 55"
+    },
+    {
+      "command": "mutation: image flag neither written nor read (persistence.ts:70 and 128), whole unit suite",
+      "result": "171 files, 1850 of 1850 tests pass"
+    },
+    {
+      "command": "grep -l 'FUNCTION public.queue_coach_incident\\|FUNCTION public.commit_coach_confirmation_in_zone' supabase/migrations/*.sql",
+      "result": "20261120001200, 20261120001600 and 20261203120000 only: no other redefinition"
+    },
+    {
+      "command": "mutations: photo tap skips the used check; generated food as database; edit trusts the model's source; card input keeps the model's claim; recipe ignores the image; card does not sign the numbers; many cards a turn; photo tap skips the signature",
+      "result": "1, 1, 3, 4, 2, 2, 1, 1 failed"
+    },
+    {
+      "command": "mutations OPS-03.05: no confirmation-replayed row; no held pre-check; receipt row without request id; incident per attempt; no reload on replay; no replay cap; first-use lookup without owner; first use guessed; applied claimed when unknown",
+      "result": "5, 3, 2, 1, 2, 1, 1, 1, 3 failed"
+    },
+    {
+      "command": "mutations OPS-03.02: confirmation commit drops SQLSTATE; audit failure not logged; outcomes logged as failures; commit failure not logged",
+      "result": "1, 1, 3, 5 failed"
+    },
+    {
+      "command": "mutations refusal and history: refusal read as a card (route.ts:1155); confirm accepts a refused plan (887); prepare failure ends the turn (1146); history DELETE raw error",
+      "result": "2, 1, 1, 2 failed"
+    },
+    {
+      "command": "mutations goal rule: range rule off; schema rule off; both off",
+      "result": "3, 1, 4 failed"
+    },
+    {
+      "command": "git diff bf72370e 4168e501 over pre-existing Coach tests, counting removed assertion lines; grep for .skip, .only, todo",
+      "result": "removed lines only in the four named files plus two SQL fixtures that narrowed catch-all handlers; none skipped"
+    },
+    {
+      "command": "git -C <worktree> status --short after every mutation and probe",
+      "result": "empty"
+    }
+  ]
+}

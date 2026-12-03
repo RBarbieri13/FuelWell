@@ -1,0 +1,191 @@
+{
+  "group": "goal",
+  "head": "67365c205d8bfecad5bc249b5a4929a2bccd9304",
+  "reviewed_from": "Detached worktree /Users/robert.barbieri/Developer/fw-lanes/final-goal at 67365c20, the SHA named in the task. C's HEAD was 67365c20 when the review started and moved to e30ce636 while it ran; 67365c20..e30ce636 changes only src/app/app/log/page.tsx, src/components/log/totals-summary.tsx and one new unit test (commit dc2d9a9f, DAT-01.07), none of the goal confirmation files, migrations or database fixtures. Round 1 of this file (head 11140d5f) is kept at /private/tmp/fw-final-goal/r2/final-goal.round1.json. Scratch for this round: /private/tmp/fw-final-goal/r2/.",
+  "items": [
+    {
+      "id": "SEC-08.02",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "Closed since round 1, each proved. (1) The database: role authenticated has SELECT only on goal_plans and goal_events and no UPDATE on calorie_target, protein_target, carbs_target, fat_target or onboarding_complete; 31 own-row write forms tried as the member (update, mixed update, upsert, MERGE, delete, truncate, COPY, lock, the old and the new rpcs, the Coach commit functions, create view, create function) are all refused and the stored rows are unchanged (/private/tmp/fw-final-goal/r2/probe-member.out). No view exists in public; the only function a member can execute that writes profiles is merge_own_profile_preferences, which writes preferences_jsonb only. (2) First plan: only a true first write is exempt, decided in the database (supabase/migrations/20261203130000_goal_writes_through_the_server.sql:112-116); three writes on a not-onboarded account answer 200, 409, 409. (3) Plan fields: the token binds the whole plan except updatedAt (src/app/api/user-state/goal-context/route.ts:112) and a pause is assessed on the targets left in force (:109-111). (4) Retake and first-run setup have a confirm step (src/app/app/onboarding/page.tsx:764-768, :1644-1700). (5) A confirmation is spent by first use (FWG02) and a write on a stale state is refused (FWG01). Mutations that bite: 14 of 14 in the migration against tests/database/goal-writes-through-the-server.sql; 25 of 28 in the route and its libraries; 2 of 2 in the onboarding page. What is missing, one finding: the pause confirmation is skipped when the request spells the active plan's id differently (upper case, no hyphens, braces). The route compares the id as text (src/app/api/user-state/goal-context/route.ts:109) and the database casts it to uuid (supabase/migrations/20261203130000_goal_writes_through_the_server.sql:134), so the route sees another plan and the database pauses the active one. Reach is a hand-made request on the member's own account; no page sends a goal plan. Thresholds not judged."
+    },
+    {
+      "id": "SEC-08.06",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Every writer now leaves one goal_events row in the same transaction as the change: the server's plan save and the Coach confirmation through write_goal_plan_with_history (supabase/migrations/20261203130000_goal_writes_through_the_server.sql:124-153, :331), the profile targets save at :220-227. The row holds user_id, created_at, before_jsonb (the stored state read under the owner's row lock), after_jsonb and approval, which is user-confirmed, coach-confirmed or NULL (:53-54). Nobody can change or delete a row: member, anon and service_role have SELECT only (:66-67), proved for each role; rows leave only with the account (finish_confirmed_account_deletion run in the probe). Mutations that bite: approval dropped on the profile path, on the plan path and on the Coach path, before_jsonb emptied, goal_events writable by service_role, the write key taken from the request header, the confirmed flag forced false. Stored rows from before the migration keep approval NULL on purpose, because members could write that table then. The one unconfirmed pause in the SEC-08.02 finding is recorded truthfully with approval NULL; its fix belongs to SEC-08.02."
+    }
+  ],
+  "prior_high": [
+    {
+      "source": "reviews/final-goal.json round 1 (also reviews/final-lane-7.json, reviews/final-lane-5b.json)",
+      "summary": "Unit suite red: 2 of 1429 failing in tests/unit/dat-04-05-app-query-coverage.test.ts because of this group's queries.",
+      "status": "closed",
+      "proof": "npx vitest run --testTimeout=60000 at 67365c20: 178 files, 1900 of 1900 pass; a second whole-suite run with one scratch file: 179 files, 1901 pass. Mutation: one goal rpc statement renamed in tests/database/app-queries.sql makes 'calls every RPC with exactly the named arguments the application passes' fail."
+    },
+    {
+      "source": "reviews/final-goal.json round 1",
+      "summary": "Accounts that had not finished onboarding were never asked to confirm, through Settings.",
+      "status": "closed",
+      "proof": "supabase/migrations/20261203130000_goal_writes_through_the_server.sql:112-116 and src/app/api/user-state/goal-context/route.ts:135. tests/unit/sec-08-02-first-plan-exemption.test.ts passes and fails under three mutations (first write decided by onboarding in the route: 4 fail; in storedGoalTargets: 2 fail; firstTargetWrite forced true in SQL: fixture fails with 'the first write stayed open after a target was written'). Database probe: fresh account first write accepted, state then reads firstTargetWrite false, also for an account whose targets and onboarding flag are NULL."
+    },
+    {
+      "source": "reviews/final-goal.json round 1",
+      "summary": "Retake the setup quiz could not finish when the result was high-impact.",
+      "status": "closed",
+      "proof": "src/app/app/onboarding/page.tsx:764-768 and :1644-1700. tests/unit/sec-08-02-retake-confirm-step.test.tsx 5 of 5 pass; confirm branch removed: 5 fail; token not resent: 3 fail. Not seen in a browser."
+    },
+    {
+      "source": "reviews/lane-5b.json",
+      "summary": "SEC-08.05 energy rule missing in the database.",
+      "status": "closed",
+      "proof": "tests/database/goal-energy-rule.sql and goal-limit-boundaries.sql PASS in both full gate runs at 67365c20, now on both the direct and the function paths; the fixture also refuses profiles_target_macro_energy and goal_plans_target_macro_energy through the new functions (tests/database/goal-writes-through-the-server.sql:146-166)."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "id": "SEC-08.02",
+      "file": "src/app/api/user-state/goal-context/route.ts",
+      "line": 109,
+      "summary": "Pausing or completing the active plan is not confirmed when the request spells the plan id differently from the stored text. goalPlanWriteSchema accepts any string of 1 to 128 characters as id (src/lib/goal-target-policy.ts:40). The route decides whether the write takes the active plan out of force by text equality (goalPlan.id === state.plan.id); the database casts the id to uuid (supabase/migrations/20261203130000_goal_writes_through_the_server.sql:134), so upper case, no hyphens or braces name the same row. The route then treats the write as 'some other plan', assesses no change and saves unconfirmed. This is the one confirmation that can still be skipped, and the reason SEC-08.02 is partly. Rated medium, not high, on the same scale as round 1 for the pause path and for own-row writes: it needs a hand-made request (no page sends a goal plan), it works only for pausing or completing the member's own active plan, the targets left in force can only be the member's own stored profile targets and never a value chosen in the request, no other account is reachable, and the history row is written truthfully with approval NULL. If the owner reads 'a gap that is not closed' strictly, treat it as high; the fix is the same.",
+      "failure_scenario": "Route, scratch test /private/tmp/fw-final-goal/r2/zz-final-goal-id-probe.test.ts (output probe-id-route.log): active plan 2400 kcal with floor 2050, profile 1500 kcal. PUT the plan with status paused and the stored id: 409. Same body with the id in upper case, without hyphens or in braces, status paused or completed: 200, confirmationRequired absent, one write with confirmed false and reason 'User goal context update'. Database, probe-id.out: save_goal_with_history with id 'D0000000-0000-4000-8000-00000000000D', status paused, p_confirmed false returns the stored plan id; the plan row reads paused, goal_target_state reads plan null, the history row reads approval NULL, before.plan.status active, after.status paused. Daily calories in force go from 2400 to 1500 with no confirmation.",
+      "suggested_fix": "Accept only 'goal-default...' or a canonical lower-case uuid as id in goalPlanWriteSchema, and compare normalised ids at route.ts:109. In write_goal_plan_with_history raise unless p_goal->>'id' LIKE 'goal-default%' or p_goal->>'id' = target::text. Stronger: let save_goal_with_history refuse an unconfirmed write (p_confirmed false) whose target row is the stored active plan and whose new status is not active, so the rule does not depend on the route. Add the three spellings to tests/unit/sec-08-02-plan-fields-binding.test.ts and one case to tests/database/goal-writes-through-the-server.sql."
+    },
+    {
+      "severity": "medium",
+      "id": "SEC-08.02",
+      "file": "supabase/migrations/20261203130000_goal_writes_through_the_server.sql",
+      "line": 85,
+      "summary": "The migration has no window in which both builds work. It drops the function and the grants the previous build writes with in the same step that adds the new ones. From apply until the new build serves, nobody can save daily targets or a goal plan and no new member can finish setup. It fails closed and writes nothing, so it is a short outage and not a hole. A tab still on the previous build after the deploy cannot finish setup until it reloads.",
+      "failure_scenario": "Previous build's statements run as role authenticated on the migrated schema (probe-member.out, OLD BUILD lines): goal_events insert 42501; profile target update 42501; the onboarding profile update that carries onboarding_complete 42501, so none of the quiz answers are saved; save_goal_with_history with four arguments 42883. A Settings save of the other profile columns still works. Coach goal confirmations keep working because the migration replaces commit_coach_confirmation under the same signature. Other order, by reading: the new build on the old schema calls goal_target_state, which does not exist, and answers 500 'Unable to read the stored goal targets.' for every target save.",
+      "suggested_fix": "Either accept the window and apply then deploy back to back at a quiet time, with SUPABASE_SERVICE_ROLE_KEY checked first, or split the file: first add the column, the new functions and the Coach change; deploy; then revoke the member grants and drop the old function. Tell a tab on the previous build to reload when its profile update is refused with 42501."
+    },
+    {
+      "severity": "medium",
+      "id": "SEC-08.02",
+      "file": "src/lib/profile-preferences.ts",
+      "line": 231,
+      "summary": "Setup is marked complete before the answers are saved. updateProfileAndVerify sends the targets and the completeOnboarding flag to the server first (:231-236), which sets onboarding_complete in that write, and only then updates the other profile columns from the browser (:241-246). When the second step fails the account is onboarded with targets but without date of birth, weight, height, activity or goal. Before this change onboarding_complete travelled with the answers in one update. Disclosed by the fixer as a known residual.",
+      "failure_scenario": "New member finishes the quiz, the server write succeeds, the browser update fails (connection lost, or session expired between the two calls). The page shows the error. If the member leaves instead of pressing Complete setup again, the dashboard treats the account as set up and Settings shows the built-in defaults for the missing answers, which a later Save would store. tests/unit/sec-08-02-retake-confirm-step.test.tsx 'closes the confirm step and shows the error when the answers fail to save after a confirmed change' pins the error message, not the stored state.",
+      "suggested_fix": "For an account that is not yet onboarded save the answers first and call the server with completeOnboarding last, or pass the answers to save_profile_targets_with_history so one transaction writes both."
+    },
+    {
+      "severity": "medium",
+      "id": "DAT-09.01",
+      "file": "src/app/app/log/page.tsx",
+      "line": 120,
+      "summary": "The log page reads goalPlan from the store without goalPlanLoaded and builds its daily targets from it (:144-151). While the plan is not loaded (identity lookup unavailable, or the first read still pending or failed) the totals bar and the meal impact card (:192, :346, :485) show the placeholder plan's numbers as the member's targets. Display only: nothing on the page saves them, and the notice from GoalContextSync is on screen in the unavailable case. Its fallback, useDayLog().targets, is the constant SAMPLE_TARGETS (src/lib/use-day-log.ts:497), so there is nothing truthful to fall back to. True at the reviewed SHA 67365c20. Commit dc2d9a9f, merged to the branch as e30ce636 after this review started, makes the totals, the goal impact and the restaurant picks wait for goalPlanLoaded; read only, not run by me.",
+      "failure_scenario": "By reading, not run in a browser. Identity lookup unavailable: configureGoalContextNotLoaded leaves goalPlan as the default plan and goalPlanLoaded false (src/lib/use-goal-context.ts:309-324); the log page shows calories and macros left against 2000 kcal defaults for a member whose plan says otherwise.",
+      "suggested_fix": "Already on the branch as dc2d9a9f: confirm tests/unit/dat-01-07-log-page-targets-not-loaded.test.tsx bites and drop this finding. Otherwise read goalPlanLoaded at :120 and hide or label the target numbers while it is false."
+    },
+    {
+      "severity": "low",
+      "id": null,
+      "file": "docs/ENVIRONMENT.md",
+      "line": 10,
+      "summary": "SUPABASE_SERVICE_ROLE_KEY is now needed for every save of daily targets or a goal plan and for finishing setup (src/app/api/user-state/goal-context/route.ts:69-74 answers 503 without it). The environment table still lists only administrative persistence, release checks, metering and marketing capture as what an unset key disables.",
+      "failure_scenario": "An environment without the key: every new member is stopped at the last setup step with 'Goal storage is unavailable right now, so this change was not saved.' and the document does not name the cause.",
+      "suggested_fix": "Add goal target saves and setup completion to that row, and to the rollout notes for 20261203130000."
+    },
+    {
+      "severity": "low",
+      "id": "SEC-08.02",
+      "file": "src/app/api/user-state/goal-context/route.ts",
+      "line": 51,
+      "summary": "Three bindings can be removed with every goal test green. None can be exploited: (a) scope fixed to one value at :52 (the two scopes sign differently shaped inputs); (b) the missing-secret guard at :48-50 removed (issueGoalChangeConfirmation returns null and :57 still answers 503); (c) completeOnboarding left out of the signed input at :138 (a member may set that flag without confirmation anyway). Also, an unconfirmed plan save whose Idempotency-Key header equals the id of an approved history row answers 500 with 'This confirmation was already used.' (:78-82, :122-124).",
+      "failure_scenario": "Mutations l3-scope-fixed, l4-secret-guard-removed and j9-complete-flag-unbound: 88 of 88, 88 of 88 and 98 of 98 pass (/private/tmp/fw-final-goal/r2/jbatch1.out, jbatch3.out).",
+      "suggested_fix": "Add one test per binding or drop the claim from the comments. Answer the header collision with 409."
+    },
+    {
+      "severity": "low",
+      "id": "SEC-08.05",
+      "file": "src/app/api/coach/turn/route.ts",
+      "line": 1184,
+      "summary": "Older neighbour, unchanged, outside this group's diff: the catch for non-destructive Coach tools still sends 'Tool failed: ' plus the thrown message to the model. The goal refusal path itself is now right and tested: a refusal is returned at :770 before any token is issued, reaches the model as the tool's sentence at :1158, and a throw while preparing a card gets a fixed sentence (:1143-1152).",
+      "failure_scenario": "A non-destructive tool that throws a validation or database error hands its text to the model. Mutations on the goal path now bite: refusal dropped in the model loop 2 tests fail, refusal return removed 3 fail.",
+      "suggested_fix": "Replace the thrown message at :1184 with a fixed sentence unless the error is a known user-safe type."
+    }
+  ],
+  "migrations": [
+    {
+      "file": "supabase/migrations/20261203130000_goal_writes_through_the_server.sql",
+      "safe_to_apply": "Yes for stored data, with the rollout order below. Not safe to apply and leave: the previous build cannot save targets or finish setup against it.",
+      "stored_rows": "None rewritten. Seeded profiles, goal_plans and goal_events rows as the previous build left them (approval-prefixed reasons, a plan with 72.50 kg, a profile with NULL targets), applied the file, and compared row hashes: identical for all three tables (goal_events compared without the new column). goal_events.approval is NULL on every existing row; old reason-prefixed approvals are not marked. The check constraint validated with those rows present.",
+      "locks": "ACCESS EXCLUSIVE on public.goal_events for ADD COLUMN and ADD CONSTRAINT NOT VALID (:50-54), then one scan for VALIDATE (:61) under SHARE UPDATE EXCLUSIVE. Each block sets lock_timeout 5s (:49, :60). Under tools/supabase/apply-migrations.sh, which runs each file with --single-transaction, the ACCESS EXCLUSIVE lock is held until the file commits, so goal_events is blocked for readers and writers for the length of the scan. Grants, revokes, DROP FUNCTION and CREATE OR REPLACE FUNCTION take no table lock. tests/database/migration-lock-timeout.sh covers goal_events and passes.",
+      "idempotent": "Yes. Applied twice on the seeded schema: second run exits 0, pg_dump -s differs by 0 lines, table and column ACLs identical. The profiles revoke and column grant are one block (:72-83), so a re-run never leaves the member without UPDATE.",
+      "preflight": "SELECT count(*) FROM public.goal_events; and the pg_locks query in the file header (:44-46), which must show no long transaction on goal_events. Confirm SUPABASE_SERVICE_ROLE_KEY is set for the server that will run the new build, and that COACH_CONFIRMATION_SECRET or one of its fallbacks is set. Run tools/supabase/apply-migrations.sh plan; the manifest hashes for 20261203100100, 20261203120000 and 20261203130000 match the files at 67365c20.",
+      "required_rollout_order": "1. Preflight. 2. Apply 20261203120000 and 20261203130000 in order (130000 replaces commit_coach_confirmation; no migration between 20261120001200 and 130000 redefines it, checked by grep and by diffing pg_get_functiondef before and after: only the set_goal_plan branch differs, ACL unchanged). 3. Deploy the build at 67365c20 or later at once. 4. Post-apply check, every line must be false or NULL, because the hosted grantor was never verified: SELECT has_table_privilege('authenticated','public.goal_events','INSERT,UPDATE,DELETE'), has_table_privilege('authenticated','public.goal_plans','INSERT,UPDATE,DELETE'), has_table_privilege('service_role','public.goal_events','INSERT,UPDATE,DELETE'), has_table_privilege('authenticated','public.profiles','INSERT,DELETE'), has_column_privilege('authenticated','public.profiles','calorie_target','UPDATE'), has_column_privilege('authenticated','public.profiles','onboarding_complete','UPDATE'), has_function_privilege('authenticated','public.save_profile_targets_with_history(uuid,jsonb,jsonb,boolean,boolean,text,uuid)','EXECUTE'), has_function_privilege('authenticated','public.save_goal_with_history(uuid,jsonb,jsonb,boolean,text,uuid)','EXECUTE'), has_function_privilege('authenticated','public.goal_target_state(uuid)','EXECUTE'), to_regprocedure('public.save_goal_with_history(uuid,jsonb,text,uuid)') IS NOT NULL; 5. A later migration that adds a profiles column must grant UPDATE on it to authenticated itself.",
+      "gate": "docs/trello-acceptance/tools/run-db-gate.sh on port 54440, twice on fresh clusters: PostgreSQL 17.12, 44 migrations, 36 of 36 fixtures PASS both times. Replay with psql --single-transaction per file against an autocommit replay: pg_dump -s 6143 lines each, 0 differing."
+    }
+  ],
+  "security_answers": {
+    "member_writes": "With their own token a member can no longer write targets, plan fields, goal_events or onboarding_complete by any database path. Catalog at 67365c20 (/private/tmp/fw-final-goal/r2/catalog.out): authenticated and anon hold SELECT only on profiles, goal_plans and goal_events; no column grant on the five columns; no INSERT on profiles, so an upsert is refused even for permitted columns; no view or materialized view in public; no default privileges in the local stand-in. Of the ten functions whose source touches these tables or columns, authenticated can execute one, merge_own_profile_preferences, which is SECURITY INVOKER and writes preferences_jsonb. Probe as the member on own rows, 31 write forms: all refused with 42501 or 42883; COPY needs a server file role; MERGE and INSERT ON CONFLICT need the revoked privileges. Still member-writable and not a target source: daily_goal_contexts.targets_jsonb, read only by the account export (src/app/api/account/shared.ts:270). The one way left to move the targets in force without confirmation goes through the route, see the id spelling finding.",
+    "account_isolation": "The owner is always the verified session's user: readApiIdentity at src/app/api/user-state/goal-context/route.ts:85, user.id passed as p_owner at :104, :117, :132, :143; body.expectedUserId is only compared (:93-98). The three service rpcs are called from src/lib/goal-change-confirmation.ts:84, :134 and src/lib/coach/persistence.ts:345 and nowhere else. In the database a plan id that belongs to another account is refused ('Goal unavailable', supabase/migrations/20261203130000_goal_writes_through_the_server.sql:145-146), another account's history key is refused, account B reads 0 of A's rows.",
+    "fail_closed": "Identity unavailable: shared 503 before the body is read (src/app/api/user-state/goal-context/route.ts:86); mutation to 401 fails 7 tests. Service client cannot be built: 503, nothing read or written (:102-103, :130-131); mutation fails 1 test. State read fails or returns nothing: throws (src/lib/goal-change-confirmation.ts:85), 500, no write; mutation fails 1 test. No secret: 503 for a high-impact change (:48-50, :57). Stale state: FWG01, 409, nothing written. Settings no longer renders the form after a failed profile read (src/app/app/settings/page.tsx:52-66; mutation fails 1 test). Goal store on an unavailable identity lookup: not-loaded state, both writers refuse (src/lib/use-goal-context.ts:230-236, :259-265; 2 mutations fail 3 tests each).",
+    "server_side_confirmation": "Skip: 409, no write, except the id spelling finding. Forge, expiry, other account, other login session, changed stored state, Coach token: refused as in round 1; user and session binding mutations each fail 2 tests. Different plan fields: the token signs the whole plan except updatedAt; a token is refused for another id, primary goal, weekly rate, target weight, status or reason (mutation to numbers only fails 7 tests). Replay: the write key is derived from the token nonce (src/lib/goal-change-confirmation.ts:66-67), so a second use is refused by the database with FWG02 even after the account has returned to the same state (proved in the fixture and in my probe, for both scopes and across accounts); the route then answers with a fresh 409. Atomic: the change and its goal_events row are one function call; a failed history insert leaves no change (fixture) and a refused write leaves no row.",
+    "writers": "Settings and onboarding: updateProfileAndVerify, server columns stripped before the browser update (src/lib/profile-preferences.ts:238-239; mutation fails 2 tests). Coach goal tool: commit_coach_confirmation, definer, service only; committed in the fixture and in my probe, row carries coach-confirmed and the stored state. A Coach card issued before a Settings change returns 'changed' afterwards, because profiles and goal_plans writes advance coach_action_revisions. Account deletion: finish_confirmed_account_deletion run as service_role removes the profile and its history. Signup: handle_new_user is a definer trigger and still inserts the profile row (every fixture inserts auth.users after the migration). No .upsert, .insert or .delete on profiles, goal_plans or goal_events anywhere in src; no reference to these tables or columns in ios, scripts, tools or Playwright helpers other than tools/supabase/check-web-lineage.sql. tests/database/app-queries.sql runs the three rpcs as service_role with the named arguments the source sends, and the coverage test fails when one is removed.",
+    "previous_build": "See the rollout finding. Between apply and deploy: target and plan saves and setup completion fail with a permission or missing-function error and write nothing; reads, other profile edits, logging and Coach confirmations work. After the deploy an old tab can save targets in Settings but cannot finish setup until it reloads.",
+    "metering": "Not applicable. No paid call on this route.",
+    "sql": "goal_target_state, save_goal_with_history and save_profile_targets_with_history are SECURITY DEFINER with search_path '' and EXECUTE for service_role only; write_goal_plan_with_history and goal_plan_as_json are executable by no app role; commit_coach_confirmation keeps definer, search_path '' and its ACL. RLS is on for the three tables. The only dynamic SQL is the column grant at supabase/migrations/20261203130000_goal_writes_through_the_server.sql:82, built with quote_ident from the catalog. No migration older than 20261203 was edited since 88e3dc81."
+  },
+  "not_loaded_store": {
+    "src/app/app/log/page.tsx": "Medium at 67365c20, see finding: placeholder targets shown as the member's while goalPlanLoaded is false, display only. Addressed on the branch after the reviewed SHA by dc2d9a9f.",
+    "src/lib/coach/client-store.ts:701": "No defect for a signed-in account. buildSnapshot is sent only in the preview scope (:843); a signed-in turn sends the last message alone and the server loads its own day snapshot (src/app/api/coach/turn/route.ts:464-474). In preview the store is loaded. Nothing to rate above low.",
+    "other_readers": "activity page and Settings read only the integration summary and check integrationLoaded; setGoalPlan has no caller outside the store. A read that fails after the account is confirmed leaves the store signed in with a default plan and goalPlanLoaded false (src/lib/goal-context-sync.tsx:189-194); a goal plan PUT from that state would meet the server's own stored read."
+  },
+  "commands": [
+    {
+      "command": "git -C fw-lanes/final-goal checkout --detach 67365c20; git -C C rev-parse HEAD at start and at end",
+      "result": "Worktree 67365c205d8bfecad5bc249b5a4929a2bccd9304, git status --short empty at the end. C was 67365c20 at the start and e30ce636 at the end; the difference is the log page change only."
+    },
+    {
+      "command": "git -C C diff --stat 67365c20..e30ce636; git -C C log --oneline 67365c20..e30ce636",
+      "result": "3 files: src/app/app/log/page.tsx, src/components/log/totals-summary.tsx, tests/unit/dat-01-07-log-page-targets-not-loaded.test.tsx (new). Commits dc2d9a9f and merge e30ce636. Read only; not run and not mutation-tested in this review."
+    },
+    {
+      "command": "npx vitest run --testTimeout=60000 (whole unit suite)",
+      "result": "178 files, 1900 of 1900 pass. Second run with one scratch file: 179 files, 1901 pass. No timing failure."
+    },
+    {
+      "command": "docs/trello-acceptance/tools/run-db-gate.sh <worktree> 54440, twice",
+      "result": "PostgreSQL 17.12, 44 migrations applied, 36 fixtures passed, 0 failed, both runs (/private/tmp/fw-final-goal/r2/db-gate-1.log, db-gate-2.log)."
+    },
+    {
+      "command": "r2/pg-up.sh tx 54440 tx all; pg_dump -s; r2/pg-up.sh auto 54440 auto all; pg_dump -s; diff",
+      "result": "All 44 migrations apply with psql --single-transaction per file. Schema dumps 6143 lines each, 0 differing lines (replay.log)."
+    },
+    {
+      "command": "Staged cluster on 54460: migrations to 20261203120000, seed-before.sql, apply 130000, apply again",
+      "result": "Row hashes of profiles, goal_plans and goal_events unchanged; constraint validated; second apply exit 0; pg_dump -s 0 differing lines; ACLs identical; commit_coach_confirmation differs only in the set_goal_plan branch, ACL same."
+    },
+    {
+      "command": "psql -f r2/catalog.sql; r2/probe-member.sql; r2/probe-service.sql; r2/probe-id.sql",
+      "result": "Member: 31 write forms refused, reads and permitted columns work, previous build's statements refused. Service: FWG01, FWG02, retry, second active plan refused by idx_goal_plans_one_active with the state still readable, 72.50 against 72.5 equal, NULL-target profile, Coach card 'changed' after a Settings write, account deletion. Id spelling: upper case, no hyphens and braces all pause the active plan unconfirmed."
+    },
+    {
+      "command": "r2/sqlmut.sh, 14 mutations of the migration, each followed by tests/database/goal-writes-through-the-server.sql and a restore",
+      "result": "14 of 14 make the fixture fail: FWG02 and FWG01 dropped on each path, execute granted to the member, onboarding_complete left granted, approval dropped on three paths, before_jsonb emptied, goal_events writable by service_role, goal_plans UPDATE for the member, first write always open, owner check dropped. Fixture passes again after restore."
+    },
+    {
+      "command": "r2/jbatch1.sh, jbatch2.sh, jbatch3.sh: 38 source mutations with vitest --testTimeout=60000, each reverted with git checkout",
+      "result": "34 make at least one test fail. 3 survive and are in the low finding (scope fixed, secret guard removed, completeOnboarding unbound). 1 is an equivalent mutant (owner taken from the already-compared expectedUserId)."
+    },
+    {
+      "command": "npx vitest run tests/unit/zz-final-goal-id-probe.test.ts (scratch, now r2/zz-final-goal-id-probe.test.ts)",
+      "result": "Stored id with status paused 409; upper case, no hyphens and braces with paused or completed 200, no confirmation, one unconfirmed write."
+    },
+    {
+      "command": "grep for .upsert, .insert, .delete, rpc names and the five columns across src, ios, scripts, tools, tests; git diff 11140d5f..67365c20 on the edited pre-existing tests; grep for skip and only",
+      "result": "No missed writer. Edited assertions follow the new write path and their replacements bite. No skip or only in the goal test files."
+    }
+  ],
+  "not_checked": [
+    "The hosted project: who granted the table privileges there and whether its service_role and default privileges match the local stand-in. Nothing was applied to a hosted database. The post-apply query in the migrations entry covers it.",
+    "The Settings and onboarding confirm dialogs, the Settings unavailable card and the log page in a browser with a signed-in account: no real sign-in allowed. Judged from code and rendered unit tests.",
+    "The route against a real database in one process: the unit tests use a stand-in for the three functions, the fixture proves the functions, and tests/database/app-queries.sql plus the coverage test tie the argument names together.",
+    "The previous build was not run; its statements were run by hand against the migrated schema.",
+    "The Coach turn with a real model: no paid call.",
+    "Threshold values in src/lib/goal-change-impact.ts: provisional and with the owner. Also with the owner: profile target changes are measured against the profile columns while a plan is active, and several small steps add up."
+  ]
+}

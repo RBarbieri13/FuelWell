@@ -1,0 +1,112 @@
+{
+  "group": "lane-6",
+  "head": "cec66813d8560e32606bda96346436b01bc231ae",
+  "reviewed_from": "Detached worktree /Users/robert.barbieri/Developer/fw-lanes/final-lane-6 moved to cec66813 (git rev-parse HEAD = cec66813d856...). Re-review of the diff f42a8a2c..cec66813 for the lane-6 paths, plus the findings of the first final review at f42a8a2c.",
+  "items": [
+    {
+      "id": "MKT-01.02",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "route.ts:14-21 now trims, normalises to NFC, lowercases, then checks shape, 64-octet local part, Default_Ignorable_Code_Point, NFKC stability and no combining mark at the start of a local part or label, all before createServiceClient. The NFD and NFC spellings of one address now store and hash as one value (test asserts signup_email and recipient_hash equal). Mutations: NFC removed 2 fail, NFKC refine removed 5 fail, leading-mark refine removed 2 fail, base regex earlier 26 fail. Error body unchanged and independent of registration."
+    },
+    {
+      "id": "MKT-01.04",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Unchanged since f42a8a2c. 415 before any body read or service client (route.ts content-type check); 4096-byte bound proved earlier by mutation (limit 10000000: 3 fail). No response reveals whether an address is registered."
+    },
+    {
+      "id": "MKT-03.01",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Every offer, price, discount, guarantee, no-payment, scarcity and launch sentence the public site shows now comes from src/lib/campaign-copy.ts (34 constants, pinned verbatim in mkt-03-offer-terms.test.ts). Left as literals and listed by the fixer: trust badges 'No contracts', 'Cancel anytime', 'Limited to 100 Members' and the live-count branch 'Limited availability — N spots remaining'. The owner inventory at campaign-copy.ts:9-32 records duration wording, rate basis, discount wording, no-payment lines, guarantee lines and the /terms legal sentence TERMS_FOUNDERS_PRICING_SENTENCE. No invented date, price or legal term: rendered text of /founders-100, /founders-100/signup, /terms and /v2/founders-100 is identical at f42a8a2c and cec66813. Guard bites: a new 'Lifetime pricing, guaranteed forever.' literal fails 1 test. Owner still chooses the term; that does not keep the item open."
+    },
+    {
+      "id": "MKT-03.04",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Hero reads LAUNCH_STATUS_LINE with no date. Date guard widened to launch/launching/coming/available + optional early/late/Qn + year, scanning src/app/(marketing) and src/components and every campaign-copy string; 'Founded March 2026' allow-listed by file and exact line. Mutation 'Launching early 2027.' added to terms/page.tsx: 1 fail. Restoring 'Launching Fall 2026' in the hero failed 2 tests earlier."
+    },
+    {
+      "id": "PRD-01.06",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Marketing half only, public /features. features/page.tsx:67 'suggests foods for you to review before anything is logged' and :71 'Each food starts from a standard serving you can adjust' match photo-estimate.ts:86 and :179. No scan, barcode, instant, auto or photo-portion claim. Base page restored: 4 of 5 fail earlier; 'Precise portion measurement from the photo' now fails 'does not tie portion size to the photo'. The /v2/features preview page still overstates, see medium finding. Coach half judged by another reviewer."
+    }
+  ],
+  "prior_high": [
+    {
+      "source": "reviews/lane-6.json",
+      "summary": "tests/unit/mkt-01-signup-hardening.test.ts:81 body-bound tests could not fail on the byte limit",
+      "status": "closed",
+      "proof": "At f42a8a2c: readBoundedJson limit 4096 -> 10000000 gave 3 failed | 80 passed. Route and these tests unchanged in f42a8a2c..cec66813 apart from added MKT-01.02 cases."
+    },
+    {
+      "source": "reviews/lane-6.json",
+      "summary": "src/app/(marketing)/features/page.tsx:70 barcode scan claim",
+      "status": "closed",
+      "proof": "features/page.tsx:66-73 at cec66813 has no scan or barcode wording; prd-01-features-copy.test.ts 'makes no scan or barcode claim' fails on the base page."
+    },
+    {
+      "source": "reviews/final-lane-6.json (f42a8a2c)",
+      "summary": "MKT-03.01 offer sentences outside campaign-copy.ts, terms sentence missing from the owner note, guard missing 'lifetime'",
+      "status": "closed",
+      "proof": "git grep for for life|lifetime|50%|locked in|no payment|money-back|only 100 over src/app/(marketing), src/app/(marketing-preview), src/components/signup-form.tsx finds only constant references; TERMS_FOUNDERS_PRICING_SENTENCE named at campaign-copy.ts:17-18; mutation M8 ('Lifetime pricing, guaranteed forever.' in founders-100-content.tsx) -> 1 failed | 3 passed, restored."
+    }
+  ],
+  "earlier_findings_status": [
+    { "finding": "high MKT-03.01 offer literals outside campaign-copy.ts", "status": "closed", "proof": "see prior_high" },
+    { "finding": "medium PRD-01.06 portion-from-photo wording at features/page.tsx:71", "status": "closed", "proof": "line 71 now 'Each food starts from a standard serving you can adjust'; M9 'Precise portion measurement from the photo' -> 1 failed | 5 passed, restored" },
+    { "finding": "medium MKT-01.02 no Unicode normalisation", "status": "closed", "proof": "route.ts:15 .normalize('NFC') and :19-20 NFKC and leading-mark refines; NFD/NFC pair test passes; dropping NFC -> 2 failed (incl. 'stores the NFD and NFC spellings of one address as one value'); dropping NFKC refine -> 5 failed" },
+    { "finding": "low MKT-01.02 signup-form.tsx browser email validation blocks non-ASCII", "status": "open", "proof": "signup-form.tsx:204 type=\"email\", form at :159 without noValidate, isValidEmail at :51; left for the owner per fixes/post-copy.json" },
+    { "finding": "low MKT-03.04 narrow date guard", "status": "closed", "proof": "'Launching early 2027.' in terms/page.tsx -> 1 failed | 4 passed, restored" }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "id": "PRD-01.06",
+      "file": "src/app/(marketing-preview)/v2/features/page.tsx",
+      "line": 348,
+      "summary": "Preview features page still says FuelWell 'detects individual items, estimates portions, and logs everything automatically' (:348) and lists 'Automatic portion estimation' (:351), plus 'Instant macro breakdown' (:352). This contradicts review-before-save and the database-serving portion (photo-estimate.ts:86, :179). Reachability: /v2, /v2/about, /v2/features and /v2/founders-100 are served to anyone without sign-in (src/proxy.ts:6), no noindex in the v2 layout, reachable from the v2 navbar and footer (src/components/v2/navbar-v2.tsx:13, footer-v2.tsx:5). Not linked from the main site navigation or any main marketing page, and the repo has no sitemap or robots file, so it is reachable only by direct URL or an external link. prd-01-features-copy.test.ts reads only the main features page.",
+      "failure_scenario": "Someone given or finding /v2/features reads that portions are estimated and everything logs automatically; in the app the photo only names foods, starts from a standard serving and nothing logs without review.",
+      "suggested_fix": "Owner to reword the v2 section to match /features or take /v2 out of publicPages; extend prd-01-features-copy.test.ts to the v2 page."
+    },
+    {
+      "severity": "low",
+      "id": "MKT-01.02",
+      "file": "src/components/signup-form.tsx",
+      "line": 204,
+      "summary": "Carried, still open and left for the owner: input type='email' without noValidate (form at :159) and isValidEmail at :51 keep the browser from submitting a non-ASCII local part, so the route's internationalised acceptance is unreachable from the public form.",
+      "failure_scenario": "A visitor types 'jos\\u00e9@example.com' and the browser refuses to submit, though the API would accept it.",
+      "suggested_fix": "Owner decision; if intl addresses are wanted, use type='text' with inputMode='email' and rely on the server check."
+    },
+    {
+      "severity": "low",
+      "id": "MKT-03.01",
+      "file": "tests/unit/mkt-03-offer-terms.test.ts",
+      "line": 11,
+      "summary": "The offer-literal guard is a keyword list, and the allow list is keyed on file plus matched token. A new offer sentence without one of its keywords passes, and a second '$3' or 'Founding Members' token in an allow-listed file passes.",
+      "failure_scenario": "Mutation M8b: founders-100-content.tsx benefit description set to 'Half price forever, cancel anytime.' -> mkt-03-offer-terms and mkt-03-single-source-copy 19 passed.",
+      "suggested_fix": "Add half price|forever|free|discount|guarantee|no payment|% off to offerLiteral and key allow-list entries by line text, not token."
+    }
+  ],
+  "commands": [
+    { "command": "git -C fw-lanes/final-lane-6 checkout --detach cec66813; git rev-parse HEAD", "result": "cec66813d8560e32606bda96346436b01bc231ae" },
+    { "command": "git diff --stat f42a8a2c..cec66813 -- lane-6 marketing, signup-form, campaign-copy, api/signup, tests/unit", "result": "11 source files and 5 lane test files changed; remaining test changes belong to other lanes" },
+    { "command": "npx vitest run 7 lane test files", "result": "7 files, 142 passed" },
+    { "command": "M8 founders-100-content.tsx description -> 'Lifetime pricing, guaranteed forever.'; vitest mkt-03-offer-terms", "result": "1 failed | 3 passed; restored" },
+    { "command": "M8b description -> 'Half price forever, cancel anytime.'; vitest mkt-03-offer-terms mkt-03-single-source-copy", "result": "19 passed (guard misses it); restored" },
+    { "command": "M9 features bullet -> 'Precise portion measurement from the photo'; vitest prd-01-features-copy", "result": "1 failed | 5 passed; restored" },
+    { "command": "M10 .normalize('NFC') removed in route.ts; vitest mkt-01-signup-hardening", "result": "2 failed | 89 passed (NFD/NFC pair test and NFD accept case); restored" },
+    { "command": "M11 NFKC refine removed; vitest mkt-01-signup-hardening", "result": "5 failed (fullwidth, ligature, superscript cases); restored" },
+    { "command": "M12 leading-mark refine removed; vitest mkt-01-signup-hardening", "result": "2 failed | 89 passed; restored" },
+    { "command": "M13 'Launching early 2027.' added to terms/page.tsx; vitest mkt-03-campaign-copy", "result": "1 failed | 4 passed; restored" },
+    { "command": "git status --short in worktree after every mutation", "result": "empty" },
+    { "command": "next dev --webpack -p 3612 at cec66813 and at f42a8a2c; curl /founders-100 /founders-100/signup /terms /v2/founders-100; compare title, meta description and tag-stripped text", "result": "all 4 routes identical; /terms contains 'lifetime pricing locked at their enrollment rate'; /founders-100 shows '/mo for life' x2, 'save 50%' x2. Turbopack dev refused the symlinked node_modules, so webpack dev was used. Servers stopped by PID, port 3612 free, worktree back at cec66813" },
+    { "command": "git diff f42a8a2c..cec66813 marketing files | grep className|style=", "result": "only lines whose text became a constant; class strings unchanged; no new font, radius, border or shadow values; styling stays in marketing routes" },
+    { "command": "git grep /v2 in src/proxy.ts, src/components, src/app/(marketing); git ls-files | grep sitemap|robots", "result": "/v2 routes public in proxy.ts:6; linked only from v2 navbar/footer and v2 pages; no sitemap or robots file" },
+    { "command": "npx eslint on changed lane files", "result": "exit 0" },
+    { "command": "npx vitest run tests/unit", "result": "143 files, 1407 passed" },
+    { "command": "npx tsc --noEmit -p .", "result": "exit 0, no output" }
+  ]
+}

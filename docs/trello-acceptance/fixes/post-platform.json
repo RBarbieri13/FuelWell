@@ -1,0 +1,45 @@
+[
+  {
+    "id": "DAT-04.07",
+    "status": "fixed",
+    "commit": "66818ff80fa9f5d60b7ea01ba29924f42121fc14",
+    "files": [
+      "ios/supabase/archive/202605240001_phase2_architecture.sql",
+      "ios/supabase/archive/202605260001_phase7_founding100.sql",
+      "ios/supabase/archive/202605260002_phase7_account_linkage.sql",
+      "tests/database/native-archive-guard.sh",
+      "tests/database/marketing-legacy-link.sql",
+      "tests/database/marketing-link-audit.sql"
+    ],
+    "test": "tests/database/native-archive-guard.sh, new mode continue_past_errors (file without its \\set ON_ERROR_STOP line fed on stdin with ON_ERROR_STOP=0, the statement stream of an interactive paste) asserting no native object and an unchanged schema; new mode continue_with_error_rollback, the same stream with ON_ERROR_ROLLBACK=on; include mode now requires the caller's next statement to hit the aborted transaction",
+    "proof": "Before: run-db-gate.sh W 54466 with the guard fixture: continue_past_errors FAIL on all 3 files, created founding100_reservations, reserve_founding100, link_marketing_signup_to_user, founders_100, coach_messages and more; reviewer's pty reproduction (file plus \\q into script -q /dev/null psql -X -n) left subscription_entitlements, founding100_reservations, reserve_founding100 and link_marketing_signup_to_user present. After: guard fixture PASS, 7 modes x 3 files refused, opt-out still applies each file; pty reproduction leaves all four absent for every file. Full gate 28 passed 0 failed, plus a scratch check that no throwaway database, native object or audit_reader_fixture role remains. Mutations, reverted: opt-in 'off' in marketing-legacy-link.sql FAIL with the refusal; wrong expected row in marketing-link-audit.sql FAIL. Follow-up: with ON_ERROR_ROLLBACK=on, which a psqlrc may set, psql rolled back only the guard and the final commit kept everything; continue_with_error_rollback FAIL on all 3 files before 66818ff8, PASS after; pty paste with ON_ERROR_ROLLBACK=interactive leaves no native object in any file. Final gate 28 passed 0 failed plus the leftover check.",
+    "note": "Two commits: 22d9b3145a836a43b19b06395fe93ab0cca115f7 then 66818ff80fa9f5d60b7ea01ba29924f42121fc14. Shape chosen: begin; on line 1, then \\set ON_ERROR_ROLLBACK off and \\set ON_ERROR_STOP on, commit; as the last line. None of the 3 files had a top-level begin/commit (their begin/end are PL/pgSQL bodies) or a non-transactional statement. begin goes first so a client that splits on semicolons still opens the transaction before the \\set line errors. Because the files now commit, the opt-out is session level (set fuelwell.allow_native_archive = 'on') and the opt-out run and both marketing fixtures load the archive into a throwaway copy of the test database (create database ... template, from the postgres database) that they drop; fixture assertions unchanged and still inside a rolled-back transaction. GUI SQL clients not run; a non-psql client that wraps each statement in its own savepoint stays uncovered. Outside the write list, stale wording: ios/supabase/archive/README.md says the compatibility test 'loads its fixtures into a disposable database transaction'; it should say it loads the archived files into a throwaway copy of the test database that is dropped afterwards."
+  },
+  {
+    "id": "DOC-01.07",
+    "status": "fixed",
+    "commit": "a34e6e9e1049663366e14ba4ee908805e0a49bf7",
+    "files": [
+      "docs/ALPHA-STABILIZATION.md",
+      "tests/unit/doc-01-release-register.test.ts"
+    ],
+    "test": "tests/unit/doc-01-release-register.test.ts > links no repository file that carries a private mailbox URL",
+    "proof": "Before: npx vitest run tests/unit/doc-01-release-register.test.ts: 1 failed 4 passed, hits docs/ALPHA-STABILIZATION.md:48 and :51. After: 5 passed. The test resolves every relative link in the register section, scans each linked text file and every text file under a linked directory, and reports path and line only.",
+    "note": "Local half only. Both mailbox links now read 'owner's mailbox, not linked'; docs/RELEASE-RUNBOOK.md needed no change. Current provider evidence (hosted manifest response, immutable deployment record, rollback target, App Store Connect build) stays with the owner: it needs an approved deployment and provider access. docs/handoff-20261203/VERIFICATION-2026-11-18.md also carries mailbox URLs but the register does not link it."
+  },
+  {
+    "id": "LOWS-7",
+    "status": "fixed",
+    "commit": "a3c43657ec4c8f81f7fb196728d38aa75ca4eb2a",
+    "files": [
+      "tests/unit/ops-02-node-pin.test.ts",
+      "package.json",
+      "package-lock.json",
+      "ios/HANDOFF-REPORT-PHASE4-BRAND-FONTS.md",
+      "ios/README.md"
+    ],
+    "test": "tests/unit/ops-02-node-pin.test.ts > .nvmrc, Dockerfile and every workflow agree with engines.node; > engines.node starts no lower than any locked package's minimum for that major",
+    "proof": "Node pin: web-staging.yml node-version lts/* and node-version-file package.json each fail the workflow test (both reverted). Engines: new test failed on >=22 <23 listing jsdom and the other 22.12/22.13 packages; after engines >=22.13 <23 all 4 pass. npm install --package-lock-only changed only the root engines line; npm ci --ignore-scripts on a clean copy of package.json and package-lock.json exit 0, install scripts not run, 0 EBADENGINE; npm audit --omit=dev exit 0. .nvmrc 22, Dockerfile node:22 and the four setup-node 22 pins all satisfy >=22.13 when they resolve the latest 22. Brand fonts: banner test 35 passed.",
+    "note": "Brand fonts banner kept verbatim because tests/unit/ios-01-handoff-banner.test.ts requires it and is outside the write list; an exception line follows it and ios/README.md What ships now names DesignSystem's bundled fonts. That doc change has no test of its own: adding an assertion to ios-01-handoff-banner.test.ts that the brand fonts report and README mention the shipping fonts would need that file in a write list. Outside the write list, stale: docs/DEPENDENCY-REVIEW.md:34 still quotes the old engines range >=22 <23."
+  }
+]

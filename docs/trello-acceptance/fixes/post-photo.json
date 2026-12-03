@@ -1,0 +1,69 @@
+[
+  {
+    "id": "PRD-01.05",
+    "status": "fixed",
+    "commit": "dee2aaf5d87188fe23beddd8469116381e68d887",
+    "files": [
+      "src/lib/food/photo-estimate.ts",
+      "src/components/log/photo-estimate-review.tsx",
+      "tests/unit/prd-01-photo-estimate-unknowns.test.ts",
+      "tests/unit/photo-estimate.test.ts"
+    ],
+    "test": "tests/unit/prd-01-photo-estimate-unknowns.test.ts: 'never corrects %s into a different food', 'returns no candidate for the lone kind word %s', 'keeps unknown and misspelled names from the photo model unknown', 'keeps only the known food when the photo model names one known and one unknown food'",
+    "proof": "Before (resolver at b2f49431, new tests): npx vitest run tests/unit/prd-01-photo-estimate-unknowns.test.ts tests/unit/photo-estimate.test.ts gives 20 failed, 31 passed. After: 48 passed in the PRD file; photo tests 82 passed. Mutation U22 (vision falls back to searchFoods) fails 2 tests; U18 (nearest fuzzy hit) fails 34. Dictionary sweep of /usr/share/dict/words, 234,289 words, same definition as the reviewer: before 451 resolve, 188 not a word of any food name (identical to the reviewer's list), 111 lone food words resolved to a food not named by that word; after 153 resolve, 0 and 1, the one being 'mahi' to Mahi mahi, which is correct. Scratch probe: /private/tmp/fw-post-photo/scratch/sweep.scratch.test.ts, results /private/tmp/fw-post-photo/sweep-before*.txt and sweep-after*.txt. Gate after npm ci at dee2aaf5: lint 0, typecheck 0, test:unit 0 with 148 files and 1476 tests passed.",
+    "note": "Rule chosen: typo correction dropped from the estimate resolver, because nothing in the repository can tell a real word such as custard from a misspelling; a lone word resolves only when it is a food's whole base name (egg, milk, apple, broccoli), never when it only names a kind such as soup or fruit. 'More than one of that kind' alone could not pass the task's own cases: fruit and curry each have exactly one kind match. Consequence, by design: rice, cheese, bread, salad and chicken now give no candidate, as do chiken breast and brocoli. Existing assertions changed to match: PRD test inputs rice to white rice, bread to white bread, cheese to cottage cheese, the rice/salad kind expectations and the two typo expectations now expect no candidate; photo-estimate.test.ts inputs chicken to chicken breast and 'chicken, rice, broccoli' to 'chicken breast, white rice, broccoli'. The photo placeholder example changed the same way. searchFoods, autocomplete and search-utils are untouched; estimateFromDescription and estimateFromImage are the only callers of the resolver. BLOCKED: tests/smoke.spec.ts:123 types 'chicken, rice', which now yields no draft, so the preview test 'Log: photo draft requires review before saving an estimate' fails waiting for Save reviewed. Needed change outside the write list: fill(\"chicken breast, white rice\") on that line; the unit test shows that text yields two candidates, not verified in the browser. RESIDUAL for the owner: a whole base name still takes the first listed variant. Sweep: 32 lone dictionary words resolve where two or more foods share that base name (list /private/tmp/fw-post-photo/residual.txt). Most are preparations of one food (broccoli, salmon, tofu), but some variants are different foods: wine to Wine, red; pizza to Pizza, cheese; milk to Milk, whole; beer, cereal, spaghetti, olive, tortilla, coffee. Left as is because the task keeps whole-word names and existing assertions need them; every candidate stays a review-required draft."
+  },
+  {
+    "id": "REL-03.05",
+    "status": "fixed",
+    "commit": "a28c04b71afc7f698b256f8fe7b2b79a650b360f",
+    "files": [
+      "src/lib/release-observations.ts",
+      "src/app/app/launch-preflight/page.tsx",
+      "tests/unit/rel-03-launch-preflight-live-areas.test.ts",
+      "tests/unit/rel-03-launch-preflight-public-json.test.ts",
+      "tests/unit/rel-03-05-unreadable-evidence.test.ts",
+      "tests/unit/rel-03-launch-preflight-page.test.ts"
+    ],
+    "test": "rel-03-launch-preflight-live-areas.test.ts 'does not count a workflow attestation without a passing probe' (workflow_at 11:45 after checked_at with provider_ok null and false), 'builds the overall last check from validated times...', 'reports evidence that could not be read...'; rel-03-05-unreadable-evidence.test.ts 'reports %s as unreadable' x5; public JSON 'says the evidence could not be read...'; page test 'says the evidence could not be read...' and 'never prints a stored check time the evidence rejects'",
+    "proof": "Before: the REL test files gave 8 failed of 22 and 4 failed of 16. After: 9 REL files 72 passed; provider-health tests 33 passed. U15 reverted (workflow from timestamps alone): the renamed test fails, 1 of 16.",
+    "note": "workflowPassed requires database_ok and provider_ok true; workflow times show only when the workflow passes. latestObservation returns 'unreadable' for a query error, a thrown client, a missing credential and an unbound manifest; releaseEvidence carries readable false, every area stays unknown with null times and the summary 'Live evidence could not be read. Treat as unknown.' No error text, key or host reaches the page or JSON. The page header now uses validated times: 'Live evidence could not be read.', 'The stored check time is invalid.', or the last check. provider-health/route.ts is unchanged and compiles; it still reads unreadable as unknown. On a server without the service key the page now says the evidence could not be read rather than never checked; not seen in a browser because the preview server needs Supabase env that only the Playwright setup provides."
+  },
+  {
+    "id": "REL-03.03",
+    "status": "fixed",
+    "commit": "2116a79b959762911b08c6ea668fd75154f826a8",
+    "files": [
+      "tests/unit/rel-03-launch-preflight-page.test.ts"
+    ],
+    "test": "tests/unit/rel-03-launch-preflight-page.test.ts 'shows no card as Ready without live evidence, though passing checks exist' and 'says no live check is on record when there is no evidence'",
+    "proof": "Server component rendered with renderToStaticMarkup, host localhost, reader mocked to no row: 6 passed. U16 (pass shows Ready) fails 1 test; U17 (header sentence removed) fails 5 tests.",
+    "note": "Test-only gap, so it passes on unfixed product code; the mutations are the proof it bites."
+  },
+  {
+    "id": "SEC-06.02-duplicate-text",
+    "status": "fixed",
+    "commit": "e597ccebd160aa27b764f714bdb8b6ba2385feaa",
+    "files": [
+      "src/app/api/food/photo-estimate/route.ts",
+      "src/components/log/photo-estimate-review.tsx",
+      "tests/unit/sec-06-02-photo-duplicate-text.test.ts",
+      "tests/unit/sec-06-02-photo-request-key.test.tsx"
+    ],
+    "test": "sec-06-02-photo-duplicate-text.test.ts 'tells the member to choose the photo again...'; sec-06-02-photo-request-key.test.tsx 'sends a new request key after %s' x4 and 'keeps the request key after a usable photo estimate'",
+    "proof": "Before: duplicate text test failed and all 4 new-key cases failed with the same key reused. After: 54 passed across the new files and the existing photo route, sec-03 and dat-09 tests.",
+    "note": "Photo route answers 409 'This photo was already sent. Choose it again to retry.' for the duplicate reason only; other reasons keep the shared text. The client clears its key after any response that is not ok with enabled true, including the 202 fallback, so a retry is a new attempt the per-minute limit counts. A thrown fetch keeps the key on purpose, since the request may have reached the server. MeteringError, reserve, settle and release are unchanged."
+  },
+  {
+    "id": "LOWS-4",
+    "status": "fixed",
+    "commit": "87021b4808bf32108a81a5641f21d75cc20ca35c",
+    "files": [
+      "src/lib/coach/paid-usage.ts",
+      "tests/unit/sec-06-release-hold.test.ts"
+    ],
+    "test": "tests/unit/sec-06-release-hold.test.ts 'a release that %s never hides the original provider error' and 'releases the hold when the request itself was refused with HTTP %i before any event', added assertions only",
+    "proof": "Before: 4 failed of 35 (no log line). After: 35 passed; sec-06 and paid-usage files 49 passed.",
+    "note": "console.warn('coach usage release failed', { attemptId, operation, status }) when the release returns an error, returns anything but true, or throws. No user id, message or key; asserted absent. No log on a successful release. Release statuses unchanged."
+  }
+]

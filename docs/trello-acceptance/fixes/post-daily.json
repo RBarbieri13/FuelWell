@@ -1,0 +1,32 @@
+[
+  {
+    "id": "PRD-02.04",
+    "status": "fixed",
+    "commit": "2144089dd198fa6f4278590ed395c7d9270a7519",
+    "files": [
+      "src/components/daily-detail/detail-surfaces.tsx",
+      "src/components/daily-detail/calorie-balance-chart.tsx",
+      "src/components/daily-detail/activity-source.ts",
+      "tests/unit/trk-daily-review-load-states.test.ts",
+      "docs/THEME-OWNERSHIP.md"
+    ],
+    "test": "tests/unit/trk-daily-review-load-states.test.ts > 'Daily review activity figures follow the activity log state' (6 not-ready cases: loading, failed load, failed retry, each with and without meals; ready and empty; ready with rows) and 'Daily review activity figure decisions'",
+    "proof": "Unfixed UI (detail-surfaces.tsx and calorie-balance-chart.tsx stashed): npx vitest run tests/unit/trk-daily-review-load-states.test.ts -> 6 failed, 8 passed of 14 (all 6 not-ready cases, first failure 'Active burn tile: not to match /Active burn \\d/'). Fixed: same command -> 14 passed. Gate in post-daily worktree: lint 0, typecheck 0, test:unit 139 files 1302 passed, build 0, preview suite 45 passed, mobile bounded 38 passed. Screenshots daily-review-desktop-1280.png and daily-review-iphone-390.png in screenshots/post-daily: no horizontal overflow, no clipped text, no console errors.",
+    "note": "While the log is loading or unavailable, Active burn, Net calories and Activity entries read Loading or Unknown, the Fitness log header reads 'Loading activity signals...' or 'Activity signals unavailable', and the Energy ledger shows a loading or unavailable card instead of a chart or 'No energy data yet today.'; Food in, Protein, calorie room and the Try again control remain. Fitness surface checked: summary cards and manager are already gated on ready and the source check copy carries no count, so no change. Not-ready states verified by SSR render tests only; the preview build is always ready, so screenshots show the ready path; no signed-in browser run because there are no test accounts. THEME-OWNERSHIP rows 31 and 33 also fixed in this commit (DES-01.01 lows)."
+  },
+  {
+    "id": "PRD-02.05",
+    "status": "fixed",
+    "commit": "2144089dd198fa6f4278590ed395c7d9270a7519",
+    "files": [
+      "src/components/daily-detail/detail-surfaces.tsx",
+      "src/components/daily-detail/calorie-balance-chart.tsx",
+      "src/components/daily-detail/activity-source.ts",
+      "tests/unit/trk-daily-review-load-states.test.ts",
+      "docs/THEME-OWNERSHIP.md"
+    ],
+    "test": "tests/unit/trk-daily-review-load-states.test.ts > 'Daily review activity figures follow the activity log state' (6 not-ready cases: loading, failed load, failed retry, each with and without meals; ready and empty; ready with rows) and 'Daily review activity figure decisions'",
+    "proof": "Unfixed UI (detail-surfaces.tsx and calorie-balance-chart.tsx stashed): npx vitest run tests/unit/trk-daily-review-load-states.test.ts -> 6 failed, 8 passed of 14 (all 6 not-ready cases, first failure 'Active burn tile: not to match /Active burn \\d/'). Fixed: same command -> 14 passed. Gate in post-daily worktree: lint 0, typecheck 0, test:unit 139 files 1302 passed, build 0, preview suite 45 passed, mobile bounded 38 passed. Screenshots daily-review-desktop-1280.png and daily-review-iphone-390.png in screenshots/post-daily: no horizontal overflow, no clipped text, no console errors.",
+    "note": "While the log is loading or unavailable, Active burn, Net calories and Activity entries read Loading or Unknown, the Fitness log header reads 'Loading activity signals...' or 'Activity signals unavailable', and the Energy ledger shows a loading or unavailable card instead of a chart or 'No energy data yet today.'; Food in, Protein, calorie room and the Try again control remain. Fitness surface checked: summary cards and manager are already gated on ready and the source check copy carries no count, so no change. Not-ready states verified by SSR render tests only; the preview build is always ready, so screenshots show the ready path; no signed-in browser run because there are no test accounts. Populated account covered by the failed-load cases with a saved workout in the mocked store."
+  }
+]

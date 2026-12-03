@@ -1,0 +1,134 @@
+{
+  "group": "lane-1",
+  "head": "6ff98c0f658c170d230b72e74a058d6d516902fe",
+  "items": [
+    {
+      "id": "PRD-02.01",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Re-checked at 6ff98c0f because activity-source.ts and detail-surfaces.tsx changed. includeSamples is still true only for the preview scope (activity-source.ts:25-28). Mutation includeSamples:true for signed-in -> prd-02-activity-source 6 of 10 failed."
+    },
+    {
+      "id": "PRD-02.02",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Re-checked at 6ff98c0f. Signed-in list is persisted workouts only once loaded for the same owner; empty state only when ready. Mutation returning rows regardless of owner -> prd-02-activity-source 2 of 10 failed."
+    },
+    {
+      "id": "PRD-02.04",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Daily Review now gates every activity-derived figure on logState: Active burn tile and Net calories read Loading or Unknown (detail-surfaces.tsx:652-720), Activity entries (746-748), Fitness log header via activitySignalsDetail (825), Energy ledger returns a loading or unavailable card before any bar or the 'No energy data' state (calorie-balance-chart.tsx:243-271). Fitness page unchanged and still honest. Real store: first fail, retry in flight, retry fail give unavailable, loading, unavailable (probe at f42a8a2c, store code unchanged). New tests cover loading, failed load and failed retry, with and without meals. Mutations: tiles forced ready 6 of 14 failed; ledger prop dropped 6 of 14; ledger guard disabled 6 of 14; header reverted 7 of 14; net value reverted 6 of 14. No signed-in browser run (no accounts)."
+    },
+    {
+      "id": "PRD-02.05",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Populated account: own rows only once loaded; loaded test asserts 'Activity entries 1', '1 activity signal counted today', 'Active burn ... 200 kcal' and the ledger window, so the ready path is unchanged. A failed load with saved rows shows Unknown and no row. Same mutations as PRD-02.04 bite. No signed-in browser run."
+    },
+    {
+      "id": "TST-02.04",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Not re-run at 6ff98c0f: f42a8a2c..6ff98c0f touches none of tests/smoke.spec.ts, tests/helpers/workout-results.ts or workouts-view.tsx. At f42a8a2c both Workouts smoke tests passed on a local webpack dev server; with matchesType forced true in workouts-view.tsx:452 the Cardio+Recovery test failed (Expected < 112, Received 112) while Upper+Strength passed."
+    },
+    {
+      "id": "DES-01.01",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Re-checked at 6ff98c0f because docs/THEME-OWNERSHIP.md changed: both earlier low doc rows are fixed (loading and error tests named, Ingredient sheet points at src/app/app/log/page.tsx). 16 removed tokens still 0 git grep -F hits with a positive control; KNOWN_UNUSED empty; re-adding --color-sage-50 fails the audit; baselines unchanged since 88e3dc81. Remaining owner step needs CI: only tests/theme-ownership.spec.ts calls toHaveScreenshot, playwright.config.ts:23 pathTemplate has no platform suffix so Mac PNGs would be compared on ubuntu-latest, and no docker locally."
+    },
+    {
+      "id": "DEV-01.02",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Re-checked at 6ff98c0f because calorie-balance-chart.tsx changed (now 1048 lines; the added lines are the load-state card, not generator code). Generator still only in sample-history.ts. Mutation steps % 155 -> % 150 -> dev-01-sample-history 1 of 4 failed."
+    }
+  ],
+  "prior_high": [],
+  "findings": [
+    {
+      "severity": "low",
+      "id": "PRD-02.04",
+      "file": "src/components/daily-detail/calorie-balance-chart.tsx",
+      "line": 265,
+      "summary": "Unavailable ledger says 'Try again from the Fitness log', but on phones the Details section holding that button starts collapsed (detail-surfaces.tsx:637), so the control is not visible until Details is expanded.",
+      "failure_scenario": "Phone user, failed workout load: ledger points to Try again; the user must find and expand Details to reach it.",
+      "suggested_fix": "Add a Try again button to the unavailable ledger card, or say 'expand Details' in the copy."
+    }
+  ],
+  "commands": [
+    {
+      "command": "git -C worktree checkout --detach 6ff98c0f; git status --short",
+      "result": "HEAD 6ff98c0f658c170d230b72e74a058d6d516902fe, clean"
+    },
+    {
+      "command": "git -C C diff --stat f42a8a2c..6ff98c0f",
+      "result": "55 files; lane-1 files touched: activity-source.ts, calorie-balance-chart.tsx, detail-surfaces.tsx, docs/THEME-OWNERSHIP.md, trk-daily-review-load-states.test.ts; TST-02.04 files untouched"
+    },
+    {
+      "command": "diff of trk-daily-review-load-states.test.ts",
+      "result": "additions plus a meals mock; no assertion removed or weakened, no .only or .skip"
+    },
+    {
+      "command": "npx vitest run (full unit suite at 6ff98c0f)",
+      "result": "143 files, 1417 passed"
+    },
+    {
+      "command": "npx vitest run trk-daily-review-load-states, prd-02-02-loading, prd-02-activity-source, dev-01-sample-history, des-01-theme-token-audit",
+      "result": "5 files, 46 passed"
+    },
+    {
+      "command": "mutation pendingActivity forced null in detail-surfaces.tsx; vitest trk-daily-review-load-states",
+      "result": "6 failed, 8 passed; restored"
+    },
+    {
+      "command": "mutation drop activityLogState={logState} from the CalorieBalanceChart call",
+      "result": "6 failed, 8 passed; restored"
+    },
+    {
+      "command": "mutation calorie-balance-chart.tsx guard if (activityLogState !== 'ready') -> if (false)",
+      "result": "6 failed, 8 passed; restored"
+    },
+    {
+      "command": "mutation Fitness log header back to a raw count",
+      "result": "7 failed, 7 passed; restored"
+    },
+    {
+      "command": "mutation Net calories value back to netCalories",
+      "result": "6 failed, 8 passed; restored"
+    },
+    {
+      "command": "mutation includeSamples:true for signed-in; vitest prd-02-activity-source",
+      "result": "6 failed, 4 passed; restored"
+    },
+    {
+      "command": "mutation return all workouts regardless of owner; vitest prd-02-activity-source",
+      "result": "2 failed, 8 passed; restored"
+    },
+    {
+      "command": "mutation sample-history.ts steps % 155 -> % 150; vitest dev-01-sample-history",
+      "result": "1 failed, 3 passed; restored"
+    },
+    {
+      "command": "mutation re-add --color-sage-50 in globals.css; vitest des-01",
+      "result": "1 failed, 6 passed; restored"
+    },
+    {
+      "command": "git grep -n -F for the 16 removed tokens; control --color-primary-500",
+      "result": "0 hits each; control 118"
+    },
+    {
+      "command": "git diff --stat 88e3dc81..HEAD -- tests/theme-ownership.spec.ts-snapshots",
+      "result": "empty"
+    },
+    {
+      "command": "at f42a8a2c: playwright smoke -g Workouts on next dev --webpack -p 3611, then with matchesType=true",
+      "result": "2 passed; mutated: Cardio+Recovery failed Expected < 112 Received 112"
+    },
+    {
+      "command": "git -C worktree status --short after all mutations",
+      "result": "empty"
+    }
+  ]
+}

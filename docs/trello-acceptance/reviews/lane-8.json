@@ -1,0 +1,210 @@
+{
+  "lane": "8",
+  "head": "ebefd6312652930e404de6fa5a7f06af2229b750",
+  "scope_violations": [],
+  "items": [
+    {
+      "id": "PRD-02.03",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "Label now derives from WorkoutEntry.source: coach/database -> Logged, manual_activity -> Manual, manual_edit, missing or unknown -> Estimated. No manual or manual_edit row can show Logged. Reverting page.tsx to base fails the render test (1 failed, 1 passed). Disconnected-signal state is not built. The claim that the data model has none is true only of WorkoutEntry: IntegrationStatus ('disconnected' | 'connected' | 'preview_sample' | 'error') exists in src/lib/goal-context.ts:14 and is read through useGoalContext; Settings already renders 'Disconnected'. The item can be finished on web without the web-first or native iOS decision, so it should not end as owner-blocked. Separately, 'database' rows show Logged next to a library estimated burn. The existing e2e test tests/mobile-component-clipping.spec.ts:315 still expects Logged on every row (high)."
+    },
+    {
+      "id": "PRD-01.02",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "Recipe count 612 before and after, same order, 612 unique ids, only perServing.calories differs, on exactly 42 rows, all tagged seeded; all 42 before/after pairs in fixes/lane-8.json match the generated data. The fix is in the generator (reconcileCalories) and is deterministic. No sample plan, Coach fixture, snapshot or test hard-codes any changed recipe id or calorie value. Sample plans use other ids (src/lib/use-meal-plan.ts:37-73). The estimate label still holds: seeded -> generated_recipe_estimate, and recipe-detail.tsx:344 shows 'Estimated from a generated recipe variant.' The validator checks every recipe, the 9 allergen classes, units and duplicate rows. A curated recipe set 20% high fails it (greek-yogurt-power-bowl 424 vs 353). But reconcileCalories rewrites any generated row outside 10% to its macro energy at load time, so the check cannot fail for the 600 generated rows (see finding). Seed gates hold: 1000+ foods, 612 recipes, 300+ workouts (existing assertions). Saved meal plans keep the old calorie copy (low)."
+    },
+    {
+      "id": "DOC-01.06",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "The six named variables plus 12 more are documented with owner, scope and default. The scan covers src, scripts, tools, tests, root *.config.* and vars.NAME in workflows. NEXT_PUBLIC_ names are caught. An undocumented process.env.X added in src fails the test (proved). Bracket access and destructuring are not scanned (proved: both pass silently). Six names read through process.env[name] are undocumented. The doc has names and non-secret defaults only: no keys, no project refs, and the only host is loopback 127.0.0.1."
+    },
+    {
+      "id": "DAT-04.06",
+      "verdict": "closed",
+      "test_bites": "read-only",
+      "note": "Table rows are backed by the repository: 33 migrations = 33 manifest rows; apply-migrations.sh defaults the target to staging (line 83), refuses production without FUELWELL_SUPABASE_ALLOW_PRODUCTION_APPLY=1 (97-98), refuses on a manifest checksum mismatch (155-163) or a missing ledger (176-179); the CI job name and PG* settings match root-web-ci.yml:60-95; the founders_100 export and approval rule matches SUPABASE-MIGRATION-MANIFEST.md:51. Preview, staging and production projects and the staging apply owner are marked 'not designated, owner decision'. One undated second-hand claim (project inactive), low."
+    },
+    {
+      "id": "DOC-01.02",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "All 14 bannered files have 0 deleted lines, and each hunk is banner-only at line 1, so the body is byte-identical to base. Removing the runbook banner fails the test. Dates match the git add date or in-text dates, except video_production_packet.md. The test scans only top-level *.md and docs/*.md. docs/ios-guide/APP_STORE_GRAPH_FINAL_REPORT_20260809.md, MOBILE_REFINEMENT_*.md and docs/ui-loop/*.md are dated reports with no banner. Reviewer call on the six judgment files: ACCOUNT-DATA-LIFECYCLE, FOUNDERS-SIGNUP and THEME-OWNERSHIP are current product descriptions, so maintained (agree). DEVELOPMENT-PLAN-2026-12-03 and HANDOFF-CLAUDE-CODE are current for this run only and should be bannered when it ends (agree for now). DEPENDENCY-REVIEW is a self-dated 20 November audit snapshot, not a maintained guide (disagree with the label). Its dated title is enough, and the file is outside the lane-8 write list anyway."
+    },
+    {
+      "id": "DOC-01.08",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "Both cited documents (COACH-ENGINE-DEPLOYMENT-RUNBOOK, HANDOFF-COACH-AGENTIC) now open with a banner linking README and SUPABASE-MIGRATION-MANIFEST.md. Their original text is unchanged. Still unbannered with live-looking steps: docs/ios-guide/APP_STORE_GRAPH_FINAL_REPORT_20260809.md:89-94 ('apply every pending Supabase migration', 'Create an immutable Vercel deployment'). memory.md:27 ('Run migration SQL in Supabase dashboard') has a historical line but no manifest pointer. Proved: deleting only the manifest line from the runbook banner fails the pointer test."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "id": "PRD-01.02",
+      "file": "src/lib/recipes-data.ts",
+      "line": 605,
+      "summary": "reconcileCalories rewrites any generated row outside 10% to its macro energy at load time, so the new calorie check cannot fail for the 600 generated recipes; drift is hidden instead of flagged.",
+      "failure_scenario": "Change the tofu calorie offset from -60 to +200 (line 630) or mistype a template's baseCalories: seed-data-verifier.test.ts still passes 9/9 (proved), and the bad row ships with calories silently replaced.",
+      "suggested_fix": "Fix the cause in the generator: give tofu a calorie offset that matches its macro offsets, and correct the yogurt snack. Then remove the runtime clamp, or keep it only in the test, so the validator sees the raw generated values."
+    },
+    {
+      "severity": "high",
+      "id": "PRD-02.03",
+      "file": "src/app/app/activity/timeline-source.ts",
+      "line": 7,
+      "summary": "The disconnected-signal state was skipped because 'the data model has none', but IntegrationStatus with 'disconnected' and 'error' exists (src/lib/goal-context.ts:14) and is exposed by useGoalContext. The checklist item is buildable on web now. Integration rows load as connected by default (src/lib/server-goal-context.ts:77), and the settings page shows the state (settings-client.tsx:806-816). This is a live model, not only a type.",
+      "failure_scenario": "A signed-in user whose integration summary is status 'disconnected' or 'error' opens /app/activity. No row or badge says the signal is disconnected, and the page keeps showing burn rows as Logged.",
+      "suggested_fix": "Read the integration summary on the activity page and show a 'Disconnected' or 'Not connected' source state, as recovery/page.tsx does. Do not mark the item owner-blocked."
+    },
+    {
+      "severity": "high",
+      "id": "PRD-02.03",
+      "file": "tests/mobile-component-clipping.spec.ts",
+      "line": 315,
+      "summary": "An existing Playwright assertion expects every logged workout row on /app/activity to show Logged. After this change, manual_activity rows show Manual and manual_edit rows show Estimated. The spec was not updated, and it is outside the lane-8 write list.",
+      "failure_scenario": "In a candidate-mode (hosted) run where the account has a hand-entered walk, rows.getByText(\"Logged\", {exact:true}) is not visible and the 320px test fails. Not run here because candidate mode needs a hosted origin.",
+      "suggested_fix": "Assert the label that activitySourceLabel(workout) derives for each row, and route the spec edit to the lane that owns tests/*.spec.ts."
+    },
+    {
+      "severity": "medium",
+      "id": "PRD-02.03",
+      "file": "src/app/app/activity/timeline-source.ts",
+      "line": 10,
+      "summary": "Estimated burns still carry non-estimate labels. Database rows use the library's estimatedBurn (live-workout-session.tsx:212, workout-log-actions.tsx:84) and show Logged. manual_activity rows use the MET formula (workouts-view.tsx:278, estimateWorkoutCalories) and show Manual. The gap names estimated-calorie entries.",
+      "failure_scenario": "A user adds a 30 min walk by hand: the kcal is MET-estimated and the badge reads Manual. A user logs a library workout: the kcal is a catalog estimate and the badge reads Logged. Neither says Estimated.",
+      "suggested_fix": "Label the event source and the energy separately, for example 'Manual · est. kcal', or show Estimated whenever calories are not measured."
+    },
+    {
+      "severity": "high",
+      "id": "DOC-01.06",
+      "file": "tests/unit/doc-01-06-environment-variables.test.ts",
+      "line": 25,
+      "summary": "The scanner matches only process.env.NAME. Bracket access and destructuring are not seen, and six names read through process.env[name] are undocumented. Shell-script reads are not scanned either. These have no entry: FUELWELL_COVERAGE_FLOOR_PERCENT (tools/release/check-coverage-floor.sh), FUELWELL_LIVE_BRANCH and FUELWELL_WATCH_INTERVAL_SECONDS (tools/simulator-live/watch-main.sh), FUELWELL_POSTHOG_API_KEY (tools/operate/check-operate-readiness.sh) and FUELWELL_UI_TEST_ALLOW_ANONYMOUS (tools/release/test-ios-candidate-ui.sh). Runner names such as FUELWELL_SUPABASE_MANIFEST_FILE are covered only by the pointer to the runner's usage. The spot-checked defaults match source: 750 ms, 8787, 127.0.0.1, fuelwell, ~/.fuelwell/supabase-staging.env and COACH_VERIFY_SMOKE=1.",
+      "failure_scenario": "tools/release/generate-app-store-readiness.mjs:683 and :699 read FUELWELL_APP_REVIEW_CONTACT_FIRST_NAME, _LAST_NAME, _EMAIL, _PHONE, FUELWELL_APP_REVIEW_DEMO_USERNAME and FUELWELL_APP_REVIEW_DEMO_PASSWORD (names from tools/release/data/app-store-submission.json:84-93). None is in docs/ENVIRONMENT.md, and the test passes. A temporary src file with process.env[\"X\"] and const { Y } = process.env also passed (proved).",
+      "suggested_fix": "Document the six App Review names, and extend the regex to cover process.env[\"NAME\"] and destructuring. Also check that names listed in app-store-submission.json *Ref fields are documented."
+    },
+    {
+      "severity": "high",
+      "id": "DOC-01.08",
+      "file": "docs/ios-guide/APP_STORE_GRAPH_FINAL_REPORT_20260809.md",
+      "line": 89,
+      "summary": "Dated report with numbered next steps to apply pending Supabase migrations and create a Vercel deployment has no historical banner or manifest pointer, and the banner test does not scan docs/ subfolders. The two documents the gap cites are fixed, but the acceptance wording ('obsolete documents cannot be mistaken for migration instructions') is not met for this one.",
+      "failure_scenario": "A reader opening docs/ios-guide follows step 2, 'apply every pending Supabase migration', without the manifest or the runner refusal rules. docs/ui-loop/REPORT.md and the ios-guide MOBILE_REFINEMENT reports are likewise unlabeled.",
+      "suggested_fix": "Banner docs/ios-guide/*.md reports and docs/ui-loop/*.md (within the lane-8 write list), add the manifest line where migrations appear, and extend the test to scan docs/**."
+    },
+    {
+      "severity": "low",
+      "id": "PRD-02.03",
+      "file": "src/app/app/activity/timeline-source.ts",
+      "line": 5,
+      "summary": "The comment says it mirrors the fitness view, but fitness maps manual_activity to Estimated (detail-surfaces.tsx:173) while activity now shows Manual. The two views disagree on the same row.",
+      "failure_scenario": "A manual_activity walk shows 'Manual' on /app/activity and 'Estimated' on /app/fitness.",
+      "suggested_fix": "Share one mapping between both views, or correct the comment and make the difference deliberate."
+    },
+    {
+      "severity": "low",
+      "id": "DOC-01.02",
+      "file": "docs/video_production_packet.md",
+      "line": 1,
+      "summary": "Banner date 2026-04-01 is not supported: the file has no date in its text, and git first adds it on 2026-04-04 (85919699).",
+      "failure_scenario": "Reader takes 2026-04-01 as the document date; the only source is the sibling questionnaire's 'April 1, 2026'.",
+      "suggested_fix": "Use 2026-04-04 (first commit) or say 'added 2026-04-04'."
+    },
+    {
+      "severity": "low",
+      "id": "DAT-04.06",
+      "file": "docs/ENVIRONMENT.md",
+      "line": 77,
+      "summary": "'The hosted project last probed is inactive' is undated and second-hand. DEVELOPMENT-PLAN-2026-12-03.md:53 says it comes from SERVICES.md and was not re-checked. A maintained doc states it as fact.",
+      "failure_scenario": "After the project is restored, the maintained environment table still says it is inactive with no date to show it is stale.",
+      "suggested_fix": "Add the probe date and source, or move the status line to the dated release runbook."
+    },
+    {
+      "severity": "low",
+      "id": "DOC-01.02",
+      "file": "tests/unit/doc-01-02-historical-banners.test.ts",
+      "line": 12,
+      "summary": "MAINTAINED lists docs/DEPENDENCY-REVIEW.md, a self-dated 20 November 2026 audit snapshot, as a maintained guide. memory.md (top-level, in the write list) has a historical line but no manifest pointer, while memory.md:27 says 'Run migration SQL in Supabase dashboard'.",
+      "failure_scenario": "Readers or later lanes treat the dependency audit as current guidance. The memory.md migration step has no pointer to the manifest.",
+      "suggested_fix": "Move DEPENDENCY-REVIEW to a 'self-dated' exemption set. Add the manifest line under memory.md's existing banner."
+    },
+    {
+      "severity": "low",
+      "id": "PRD-01.02",
+      "file": "src/lib/use-meal-plan.ts",
+      "line": 87,
+      "summary": "Planned meals store a copy of recipe calories. Plan totals sum the copy (meal-plan/page.tsx:50,125), while logging uses the live recipe value (page.tsx:240).",
+      "failure_scenario": "A saved plan holding tofu-salad-classic shows 330 kcal in the plan total, but Log to today records 411 kcal.",
+      "suggested_fix": "Accept this as known drift for the 42 rows, or have the plan view read calories from the recipe when recipeId resolves."
+    }
+  ],
+  "commands": [
+    {
+      "command": "git -C W diff --name-only 88e3dc81..HEAD",
+      "result": "24 paths, all inside the lane-8 write list; README.md adds one index paragraph"
+    },
+    {
+      "command": "temporary vitest dump of RECIPES from base (git show 88e3dc81:src/lib/recipes-data.ts) and head, compared in node",
+      "result": "612/612, same order, 612 unique ids, 42 calorie-only diffs all seeded, 0 mismatches vs fixes/lane-8.json, 0 non-calorie diffs; max deviation now 9.5%; 0 rows >15% under fibre-adjusted energy"
+    },
+    {
+      "command": "temp edit greek-yogurt-power-bowl calories 360->424; npx vitest run tests/unit/seed-data-verifier.test.ts; git checkout",
+      "result": "1 failed | 8 passed ('greek-yogurt-power-bowl 424 vs 353'); status clean after revert"
+    },
+    {
+      "command": "temp edit perServing: reconcileCalories({ -> ({; vitest seed-data-verifier; git checkout",
+      "result": "1 failed | 8 passed; clean"
+    },
+    {
+      "command": "temp edit tofu calorie offset -60 -> 200; vitest seed-data-verifier; git checkout",
+      "result": "9 passed: generated drift absorbed by reconcileCalories; clean"
+    },
+    {
+      "command": "git show 88e3dc81:src/app/app/activity/page.tsx > page.tsx; vitest prd-02-03-activity-source-label; git checkout",
+      "result": "1 failed | 1 passed ('does not render Logged on a manual or estimated row'); clean"
+    },
+    {
+      "command": "temp src/lib/zz-review-env.ts with process.env.FW_REVIEW_UNDOCUMENTED_A / bracket+destructuring / NEXT_PUBLIC_FW_REVIEW_D; vitest doc-01-06; rm",
+      "result": "dot: failed (caught); bracket+destructuring: passed (missed); NEXT_PUBLIC_: failed (caught); clean"
+    },
+    {
+      "command": "temp remove banner from docs/COACH-ENGINE-DEPLOYMENT-RUNBOOK-2026-06-20.md; vitest doc-01-02-historical-banners; git checkout",
+      "result": "1 failed | 2 passed; clean"
+    },
+    {
+      "command": "git diff -U0 88e3dc81..HEAD per bannered .md; git log --diff-filter=A per file",
+      "result": "0 deleted lines in all 14; hunks banner-only at line 1; dates match except video_production_packet.md"
+    },
+    {
+      "command": "npx vitest run (6 lane test files incl. maintained-doc-links)",
+      "result": "6 files, 22 tests passed"
+    },
+    {
+      "command": "npx vitest run (full unit suite)",
+      "result": "81 files, 597 tests passed"
+    },
+    {
+      "command": "npx tsc --noEmit -p . ; npx eslint <changed src and test files>",
+      "result": "both exit 0"
+    },
+    {
+      "command": "temp delete manifest line (line 2) from runbook banner; vitest doc-01-02-historical-banners; git checkout",
+      "result": "1 failed | 2 passed (pointer test); clean"
+    },
+    {
+      "command": "grep secrets./vars. in workflows and ${VAR} in *.sh against docs/ENVIRONMENT.md",
+      "result": "about 20 names without a backticked entry, several local-only; see DOC-01.06 finding"
+    },
+    {
+      "command": "not run",
+      "result": "Playwright and rendered screenshot QA of the new Manual badge: AGENTS.md requires it for UI changes and the fixer shows none. Candidate-mode e2e needs a hosted origin, which the brief forbids."
+    },
+    {
+      "command": "git -C W status --short (after all temp edits)",
+      "result": "empty"
+    }
+  ]
+}

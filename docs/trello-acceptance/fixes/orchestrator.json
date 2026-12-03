@@ -1,0 +1,72 @@
+[
+ {
+  "id": "PRD-01.06",
+  "status": "fixed",
+  "commit": "11140d5ff47dd2f1d43b86fe9b446f3b856e8b7d",
+  "files": [
+   "src/app/(marketing-preview)/v2/features/page.tsx",
+   "tests/unit/prd-01-features-copy.test.ts"
+  ],
+  "test": "tests/unit/prd-01-features-copy.test.ts (both /features and /v2/features; 4 cases fail on the old wording)",
+  "proof": "The preview features page no longer claims a photo is logged automatically."
+ },
+ {
+  "id": "DAT-04.05",
+  "status": "fixed",
+  "commit": "b2f494312c561b96bd6dc3b4381ed63e2d065ef1",
+  "files": [
+   "tests/unit/dat-04-05-app-query-coverage.test.ts"
+  ],
+  "test": "tests/unit/dat-04-05-app-query-coverage.test.ts (full unit suite 1433 of 1433 at this commit)",
+  "proof": "The query reader takes an explicit undefined argument as the parameter default, so the goal_events and profile-preferences queries resolve against the fixture."
+ },
+ {
+  "id": "DAT-01.07",
+  "status": "fixed",
+  "commit": "d866c22038aefeeebebd6cc3ecb13f7c3a72dfaf",
+  "files": [
+   "src/app/app/profile/page.tsx",
+   "tests/unit/dat-01-07-profile-page-unavailable.test.tsx"
+  ],
+  "test": "tests/unit/dat-01-07-profile-page-unavailable.test.tsx (3 tests; the read-error case fails on the old page)",
+  "proof": "The profile page shows unavailable on a read error instead of default targets."
+ },
+ {
+  "id": "SEC-04.08",
+  "status": "fixed",
+  "commit": "2ac69d22ed8c225d354eb7f50a1779d763eda33e",
+  "files": [
+   "docs/ACCOUNT-DATA-LIFECYCLE.md"
+  ],
+  "test": "tests/database/coach-metering.sh (retained cost records carry no member id)",
+  "proof": "The lifecycle document states what Coach cost records are kept after deletion and for how long."
+ },
+ {
+  "id": "PRD-01.05",
+  "status": "fixed",
+  "commit": "4d9d335d120e89527880c2cefdefe9ab33e10ab7",
+  "files": [
+   "src/lib/food/photo-estimate.ts",
+   "src/components/log/photo-estimate-review.tsx",
+   "tests/unit/prd-01-photo-estimate-unknowns.test.ts",
+   "tests/unit/photo-estimate.test.ts",
+   "tests/smoke.spec.ts"
+  ],
+  "test": "tests/unit/prd-01-photo-estimate-unknowns.test.ts (56 tests; kinds.length < 1 fails 3, dropping the kind label fails 9)",
+  "proof": "A lone kind word with several database foods gives one labelled as one of several; a kind with one member and every typo give nothing. The three original test inputs are restored.",
+  "note": "Smoke test not re-run in a browser at this commit; covered by the full gate."
+ },
+ {
+  "id": "DAT-01.07-log-page",
+  "status": "fixed",
+  "commit": "dc2d9a9f17997e6d050ecf1a6d047fac4bdaf35a",
+  "files": [
+   "src/app/app/log/page.tsx",
+   "src/components/log/totals-summary.tsx",
+   "tests/unit/dat-01-07-log-page-targets-not-loaded.test.tsx"
+  ],
+  "test": "tests/unit/dat-01-07-log-page-targets-not-loaded.test.tsx (4 rendered-page tests; 3 fail without the fix)",
+  "proof": "While the goal plan is loading or could not be loaded the log page shows totals with no target, percent or over-under, no goal impact, and holds restaurant picks.",
+  "note": "Not seen in a signed-in browser. Preview and mobile suites cover the loaded state."
+ }
+]

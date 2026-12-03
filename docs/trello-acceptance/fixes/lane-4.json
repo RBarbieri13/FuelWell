@@ -1,0 +1,69 @@
+[
+  {
+    "id": "REL-03.03",
+    "status": "fixed",
+    "commit": "7e9d8bd0de463b94ac219256dc386ce52affe207",
+    "files": [
+      "src/lib/launch-preflight.ts",
+      "src/lib/release-observations.ts",
+      "src/app/app/launch-preflight/page.tsx",
+      "tests/unit/rel-03-check-badges.test.ts",
+      "tests/unit/rel-03-launch-preflight-live-areas.test.ts"
+    ],
+    "test": "tests/unit/rel-03-check-badges.test.ts (15 tests: all 13 real cards from getLaunchPreflight across no evidence, configured only, stale, at expiry, future time, unparseable time, malformed string, numeric and array evidence, fresh fail, fresh pass) and tests/unit/rel-03-launch-preflight-live-areas.test.ts (14 tests)",
+    "proof": "Before (source at d352bb3f, final test files): check-badges 15 failed, live-areas 14 failed. After: 15 and 14 passed. Mutations, each restored: the old page logic (a passing card is Ready unless it is the unverified provider) 12 fail; Supabase tied to the wrong live area 1 fails; truthy evidence status 7 fail; preview tile says Ready 1 fails. Rendered on the built server in preview mode (port 3541), no credential and no database: 0 Ready, 11 'Configured, not verified', 2 'Needs setup', tile 'Configured'; checked at 375 px and desktop width, no horizontal overflow, no console errors. Lane gate at 69488f25: npm run lint exit 0; npm run typecheck exit 0; npm run test:unit 86 files, 711 passed (645 before); npm run build exit 0; preview suite 37 passed on port 3540.",
+    "note": "checkBadge in src/lib/launch-preflight.ts decides the badge for every card, and the page is a lookup on its result and on CHECK_BADGE_LABEL. Map: coach-provider reads the provider live area, supabase reads the database live area. The other 11 cards read a flag or a tracked file that no live check covers, so a pass shows 'Configured, not verified' and never Ready, even with a fresh live pass. The 'Preview status' tile now says 'Configured' instead of 'Ready'. releaseEvidence counts only a real boolean, so the string \"false\" no longer reads as verified. PLACEMENT: deriveLiveAreas moved from launch-preflight.ts to release-observations.ts, because the unchanged tests/unit/launch-preflight-route.test.ts replaces the whole @/lib/launch-preflight module with a factory that has only getLaunchPreflight; the task named launch-preflight.ts for it, and the card badge function is there. NOT VERIFIED: the Ready badge on a fresh live pass was not seen in a browser, since no database was available; it is covered by the unit test only. UNTOUCHED: the Supabase card's detail sentence ('Signed-in routes can use auth and database reads'); 'Preview ready' on src/app/preview/page.tsx:151 (outside the write list); the reviewer's unlisted findings (workflow shown verified from timestamps without a passing probe, header wording for a future or unparseable time, latestObservation returning null for a read failure)."
+  },
+  {
+    "id": "REL-03.05",
+    "status": "fixed",
+    "commit": "48a0156495882a5246c9e321fdddbabe63b51fc3",
+    "files": [
+      "src/app/api/launch-preflight/route.ts",
+      "src/lib/release-observations.ts",
+      "tests/unit/rel-03-launch-preflight-public-json.test.ts",
+      "tests/unit/rel-03-launch-preflight-live-areas.test.ts"
+    ],
+    "test": "tests/unit/rel-03-launch-preflight-public-json.test.ts (10 tests through the GET handler)",
+    "proof": "Before (source at d352bb3f): 10 failed. After: 10 passed; tests/unit/launch-preflight-route.test.ts (0 diff lines) 6 passed. Mutations, each restored: route passes the configured flag 2 fail; a rejected time repeated per area 2 fail. Built server GET /api/launch-preflight returned liveAreas for database, provider and workflow with state unknown and null times (no evidence on record). Lane gate at 69488f25: npm run lint exit 0; npm run typecheck exit 0; npm run test:unit 86 files, 711 passed (645 before); npm run build exit 0; preview suite 37 passed on port 3540.",
+    "note": "GET /api/launch-preflight now returns liveAreas: for database, provider and workflow, each with id, label, state (verified, failed, unknown), summary, checkedAt and expiresAt, from deriveLiveAreas, the function the page uses (the per-area times were added to it in 7e9d8bd0). The workflow area's last check is its attestation time. A future or unparseable check time gives null times, not the rejected time. PUBLIC EXPOSURE checked: the route passes no configuration flag, so the body is byte-identical with and without a provider credential and never contains the word configured; each area has exactly those six keys; no probe id, credential, provider name, host or account id. Existing fields are unchanged (evidence still carries the raw checkedAt and lastFailureClass as before). Access is not widened: the same public GET, POST unchanged. NOT VERIFIED: liveAreas with real evidence on a deployed database (unit tests only). INHERITED, NOT FIXED: the public JSON now shows the workflow area's state for the first time, and it carries the reviewer's unlisted finding that workflow reads verified from timestamps without a passing probe."
+  },
+  {
+    "id": "PRD-01.05",
+    "status": "fixed",
+    "commit": "69488f251c72ad5fdf1a7cee817a10b510929bda",
+    "files": [
+      "src/lib/food/photo-estimate.ts",
+      "tests/unit/prd-01-photo-estimate-unknowns.test.ts"
+    ],
+    "test": "tests/unit/prd-01-photo-estimate-unknowns.test.ts (30 tests: the 14 reviewer cases, every database name with upper and lower case variants, the existing typo and mixed-description cases)",
+    "proof": "Before (source at d352bb3f, final test file): 19 failed, 11 passed. After: 30 passed, with photo-estimate, photo-estimate-route and sec-03-photo-route tests passing unchanged. Sweep before: of 1,094 database names through estimateFromDescription, 333 returned themselves alone and 761 returned a second or different food because the name was split on its comma. After: 1,094 of 1,094 return themselves alone, in three case variants. Mutations, each restored: any name containing the words 5 fail; a kind allowed for several words 1 fails; substring word match 4 fail; no variety preference 1 fails; database name split on commas 1 fails; 'and' split keeps one half 2 fail; typos for short words 2 fail. The fix is cc85132c; 69488f25 adds one test. Lane gate at 69488f25: npm run lint exit 0; npm run typecheck exit 0; npm run test:unit 86 files, 711 passed (645 before); npm run build exit 0; preview suite 37 passed on port 3540.",
+    "note": "RULE: a description resolves only when every word of three or more letters is in the food's name and it covers what the food is (the words before the first comma). A lone word may name a kind of food by its head word. Words match whole, with plurals; typos only for words of six or more letters, and only when nothing matches as spelled. A database name is never split on its comma or 'and'; 'X and Y' is two foods only when both halves are foods. THE 14: all 14 returned a wrong food at d352bb3f and all 14 changed; 9 now return no candidate and 5 return the named food. No candidate for beef stew, coffee beans, salmon fillet, Kraft mac and cheese, the, food, meal, 100 g, mixed plate. Resolved to the named food: bread gives White bread, sweet potatoes gives Sweet potato, baked, apples gives Apple, cheese gives Cottage cheese, 2%, fish and chips gives Fish and chips. COULD NOT BE SEPARATED, so no candidate: salmon fillet (Salmon exists, but accepting an extra word is what let beef stew through) and Kraft mac and cheese (Mac and cheese exists, but the brand word blocks it). LONE KIND WORDS ARE A GUESS among foods of that kind: rice gives White rice, cooked; chicken gives Rotisserie chicken, mixed; cheese gives Cottage cheese, 2%; bread gives White bread; salad gives Seaweed salad; oil gives Coconut oil; chips gives Pita chips. Existing assertions require 'rice' and 'chicken' to resolve, so this could not be 'no candidate'. All are review-required drafts. NEW NO-CANDIDATE CASES outside the required set, which resolved before: grilled chicken, roasted chicken, chicken soup, chicken salad, turkey sandwich, bowl of rice, ribeye, sushi, burger, burger and fries, one banana, cup of coffee, glass of milk, slice of pizza. Search ranking in search-utils and food-database is untouched (outside the write list); the estimate no longer uses searchFoods. NOT VERIFIED: the vision path with a real model reply (no provider call allowed); it shares the same name resolver and its mocked test passes."
+  },
+  {
+    "id": "SEC-06.02",
+    "status": "fixed",
+    "commit": "e3be816e3e45212a8558c34637fd705c43b3d61a",
+    "files": [
+      "src/lib/coach/paid-usage.ts",
+      "tests/unit/sec-06-release-hold.test.ts"
+    ],
+    "test": "tests/unit/sec-06-release-hold.test.ts (35 tests; errors built by the real SDK over a fake fetch, including messages.stream)",
+    "proof": "Before (source at d352bb3f, final test file): npx vitest run tests/unit/sec-06-release-hold.test.ts gives 21 failed, 14 passed. After: 35 passed, and tests/unit/paid-usage.test.ts (0 diff lines) 8 passed, including 'preserves the hold on ambiguous provider errors'. Mutations, each restored: also release 403, 1 fails; duck-typed status from the error or its body, 6 fail; release call not guarded, 2 fail; never release, 8 fail; p_user taken from the error, 1 fails; decision not guarded, 1 fails. Lane gate at 69488f25: npm run lint exit 0; npm run typecheck exit 0; npm run test:unit 86 files, 711 passed (645 before); npm run build exit 0; preview suite 37 passed on port 3540.",
+    "note": "RELEASES: only an SDK APIError whose status was set from the HTTP response to the request itself and is 401 or 402, on messages.create or messages.stream, before any event. KEEPS: 400, 403, 404, 408, 409, 413, 422, 429, every 5xx including 529; any error event inside a 200 stream, whatever status its body carries; timeouts, aborts, network errors; errors with no status; a plain Error or object with status or statusCode; an error that cannot be inspected; a settlement failure. NOT OBSERVABLE LOCALLY: whether the Vercel AI Gateway bills a failed upstream attempt, and whether it can answer 401 or 402 after a billable upstream attempt. No paid call was made. 401 and 402 are the only statuses the reviewer could tie to the gateway's own credential and billing rejections. BASIS FOR 'no output produced': the SDK sets APIError.status only at node_modules/@anthropic-ai/sdk/client.js:598 from response.status, and builds a mid-stream error at core/streaming.js:113 as APIError(undefined, body). It also rests on one request per metered call (src/app/api/coach/turn/route.ts:815-816, maxRetries 0 at provider-client.ts:69). tests/unit/paid-usage.test.ts pins the call argument to { headers }, so no output probe could be handed to the closure; a closure that made two requests would break this. ProviderNotDispatched: deleted with its branch and test. Nothing threw it, and no failure between the reserve and the network call exists in files this lane owns (photo-estimate.ts builds its request inline from values validated earlier, and the client is built before the reserve). Where it would be wired: src/app/api/coach/turn/route.ts:819-820, buildSystemPrompt(snapshot, retrievedKnowledge) and toCoachAnthropicTools(offerWebSearch) run inside the metered closure opened at line 815; hoisting both above meteredProviderCall makes a throw happen before the reserve, so no release is needed. RATE LIMIT AND REPLAY: a member cannot cause 401 or 402 (server-side credential and billing account), and every refusal a member can cause (400, 413, 422, 429) keeps its hold, so it still counts toward the per-minute limit and still blocks a replay; tested by name. RESIDUAL, NOT CLOSED, needs lane 5 SQL (mark a hold released instead of deleting it): (a) while a 401 or 402 outage lasts, a member's refused attempts are deleted and do not count toward member_requests_per_minute; each costs nothing and returns nothing. (b) On the gateway path only, if attempt 0 got 401 or 402 and a later candidate in the same request settled, a retry with the same Idempotency-Key dispatches attempt 0 again. All candidates share one credential on both provider paths and the direct path has one candidate, so this needs the account state to change mid-request or a per-model 401 or 402. The second charge is metered, so the cap holds. CHANGED ASSERTIONS: the earlier version of this test file asserted a release on 400, 403, 404, 413, 422, 429 and on ProviderNotDispatched; this rework's instructions require the opposite, so those assertions were replaced. The hand-rolled status error is kept as a keep case. NOT DONE (not in this rework's list): logging of each release; public.coach_release_usage is still not on this branch, so against a real database every release is a swallowed error until lane 5 lands it; database gate not run (no SQL touched)."
+  },
+  {
+    "id": "ADOPT-L4",
+    "status": "fixed",
+    "commit": "80bca002d4d03acad2ad62b6d7c60648aa839987",
+    "files": [
+      "tests/unit/rel-03-release-evidence.test.ts",
+      "tests/unit/sec-06-metering-fail-closed.test.ts",
+      "tests/unit/sec-03-photo-route.test.ts",
+      "tests/unit/sec-02-live-probe-metered.test.ts"
+    ],
+    "test": "21 tests from the verifier scratch extra.test.ts and probe.test.ts, split by card",
+    "proof": "npx vitest run on the four files: 21 passed. Lint and typecheck clean after replacing an any with a typed record and a mock.",
+    "note": "db-extra.sh and db-delete.sh left for the database lane."
+  }
+]
