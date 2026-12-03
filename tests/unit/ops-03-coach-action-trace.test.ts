@@ -150,7 +150,7 @@ function submit(idempotencyKey?: string) {
   });
 }
 
-function useGroceryTool() {
+function stubGroceryTool() {
   mocks.getTool.mockReturnValue({
     name: "add_grocery_item", schema: z.object({ name: z.string() }),
     run: async () => ({
@@ -168,7 +168,7 @@ function failCommitOnce() {
 describe("OPS-03.02 a failed action commit leaves a sanitized server record", () => {
   it("logs trace id, tool and error class, and no input, message or database text", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    useGroceryTool();
+    stubGroceryTool();
     failCommitOnce();
     const { POST } = await import("@/app/api/coach/turn/route");
     const text = await (await POST(submit(RAW_KEY))).text();
@@ -223,7 +223,7 @@ describe("OPS-03.02 a failed action commit leaves a sanitized server record", ()
 describe("OPS-03.05 retries of one idempotency key share a trace id", () => {
   async function runRetry(firstKey: string | undefined, secondKey: string | undefined) {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    useGroceryTool();
+    stubGroceryTool();
     mocks.commitCoachTool.mockImplementation(async (tx, _revision, _zone, _trace, result) => {
       await mocks.persistCoachMutations(null, tx.owner, result.mutations);
       return result;
@@ -269,7 +269,7 @@ describe("OPS-03.05 retries of one idempotency key share a trace id", () => {
 
 describe("OPS-03.05 a retry answered from the saved receipt is still traceable", () => {
   it("writes a replay audit row with the same trace id and saves nothing again", async () => {
-    useGroceryTool();
+    stubGroceryTool();
     const transaction = await import("@/lib/coach/tool-transaction");
     mocks.commitCoachTool.mockImplementation(async (tx, _revision, _zone, _trace, result) => {
       await mocks.persistCoachMutations(null, tx.owner, result.mutations);

@@ -140,7 +140,7 @@ function submit(confirmedTool: Record<string, unknown>) {
 }
 
 describe("post-commit write failures", () => {
-  function useGroceryTool() {
+  function stubGroceryTool() {
     mocks.getTool.mockReturnValue({
       name: "add_grocery_item", schema: z.object({}),
       run: async () => ({ modelResult: { name: "Oats" }, persisted: true, mutations: [{ kind: "set_grocery", items: [] }] }),
@@ -152,7 +152,7 @@ describe("post-commit write failures", () => {
   }
 
   it("keeps the committed change and reports an error when saving the chat messages fails", async () => {
-    useGroceryTool();
+    stubGroceryTool();
     const persistence = await import("@/lib/coach/persistence");
     vi.mocked(persistence.saveMessages).mockRejectedValueOnce(new Error("db down"));
     const { POST } = await import("@/app/api/coach/turn/route");
@@ -166,7 +166,7 @@ describe("post-commit write failures", () => {
   });
 
   it("refuses the turn before any action when the coach memory write fails", async () => {
-    useGroceryTool();
+    stubGroceryTool();
     const persistence = await import("@/lib/coach/persistence");
     vi.mocked(persistence.persistCoachKnowledge).mockRejectedValueOnce(new Error("db down"));
     const { POST } = await import("@/app/api/coach/turn/route");
