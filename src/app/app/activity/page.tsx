@@ -23,6 +23,7 @@ import { Card } from "@/components/ui/card";
 import { SectionHeader } from "@/components/ui/section-header";
 import { useWorkoutLog } from "@/lib/use-workout-log";
 import type { WorkoutEntry } from "@/lib/coach/types";
+import { activitySourceLabel, type ActivitySourceLabel } from "./timeline-source";
 
 const activitySummary = {
   dateLabel: "Today",
@@ -47,7 +48,7 @@ type TimelineEntry = {
   minutes: number;
   title: string;
   detail: string;
-  source: "Sample" | "Logged";
+  source: "Sample" | ActivitySourceLabel;
   status: "done" | "watch" | "next";
   href?: string;
 };
@@ -69,7 +70,7 @@ function loggedTimelineEntries(workouts: WorkoutEntry[]): TimelineEntry[] {
       minutes: loggedAt.getHours() * 60 + loggedAt.getMinutes(),
       title: workout.name,
       detail: `${workout.category} · ${workout.durationMin} min${calories > 0 ? ` · ${calories} active kcal` : ""}`,
-      source: "Logged",
+      source: activitySourceLabel(workout),
       status: "done",
       href: "/app/fitness",
     };
@@ -115,7 +116,7 @@ const statusDot = {
 
 function SourceBadge({ children }: { children: string }) {
   const variant =
-    children === "Estimated" ? "warning" : children === "Sample" ? "neutral" : "success";
+    children === "Estimated" ? "warning" : children === "Sample" ? "neutral" : children === "Manual" ? "info" : "success";
 
   return (
     <Badge variant={variant} size="sm">
