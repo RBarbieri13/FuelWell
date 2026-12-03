@@ -1,6 +1,26 @@
 -- Phase 7 Founding 100 subscription foundations.
 -- Apply after 202605240001_phase2_architecture.sql.
 
+-- GUARD: this file belongs to the archived native prototype schema. The
+-- shipping web chain (supabase/migrations/) owns public.coach_messages with a
+-- conversation_id column; applying this file on top of it would create the
+-- original reserve_founding100 (which auto-grants an entitlement) and other
+-- native-only commerce objects. Refuse on a web-chain database. A disposable
+-- compatibility test may opt in with: set fuelwell.allow_native_archive = 'on';
+do $native_archive_guard$
+begin
+  if coalesce(current_setting('fuelwell.allow_native_archive', true), '') <> 'on'
+     and exists (
+       select 1 from information_schema.columns
+       where table_schema = 'public'
+         and table_name = 'coach_messages'
+         and column_name = 'conversation_id'
+     ) then
+    raise exception 'ARCHIVED NATIVE SQL REFUSED: this database has the web migration chain (public.coach_messages.conversation_id). Use a separate native test database.';
+  end if;
+end
+$native_archive_guard$;
+
 create table if not exists subscription_entitlements (
     user_id uuid primary key references auth.users(id) on delete cascade,
     tier text not null check (tier in ('pilot', 'pro', 'premium', 'founding100Lifetime')),
