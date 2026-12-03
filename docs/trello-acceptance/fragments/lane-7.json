@@ -1,0 +1,747 @@
+[
+ {
+  "id": "REL-01.01",
+  "state": "owner-blocked",
+  "evidence": [
+   "tools/release/build-provenance.mjs:7-27 (verifiedBuildSha requires a full 40-hex SHA and a clean checkout or archive stamp)",
+   "next.config.ts:6-12 (SHA compiled in only at PHASE_PRODUCTION_BUILD)",
+   "Dockerfile:8-15 (archive SHA-256 check and tools/release/source-commit.txt equality) and .github/workflows/deploy.yml source step (git archive, --build-arg FUELWELL_RELEASE_GIT_SHA and FUELWELL_ARCHIVE_SHA256)",
+   "`npx vitest run tests/unit/release-manifest.test.ts tests/unit/release-build-provenance.test.ts tests/unit/ci-release-gates.test.ts tests/unit/release-observations.test.ts tests/unit/release/` ran: 9 files, 87 tests passed",
+   "docs/RELEASE-RUNBOOK.md dated register: the failing immutable Vercel deployment, alias and Fly manifest returned HTTP 503 on 2026-11-20; their logs are provider-side and not readable on this Mac"
+  ],
+  "unblock": "Approved immutable deployment",
+  "gap": null,
+  "note": "Reproducible supply path exists and its tests pass; the failing hosted deployment logs and the authoritative SHA for that deployment need provider access."
+ },
+ {
+  "id": "REL-01.02",
+  "state": "verified",
+  "evidence": [
+   "src/lib/release-manifest.ts:34-42,64,84-92 throws on missing or malformed SHA, deployment ID, URL, environment or provider conflict",
+   "src/app/.well-known/fuelwell-release/route.ts returns generic 503 no-store on any throw",
+   "ios/FuelWellApp/Sources/ReleaseManifest.swift:63-81 fetchAndValidate throws unless HTTP 200, response URL equals manifest URL and JSON decodes; ReleaseManifest.swift:46-66 validate rejects any of six field mismatches; FuelWellApp.swift: web view is created only when releaseIsVerified",
+   "FuelWellApp.swift:113-120 an invalid binding sets an error screen with no launch URL",
+   "`npx vitest run tests/unit/release-manifest.test.ts tests/unit/release-build-provenance.test.ts tests/unit/ci-release-gates.test.ts tests/unit/release-observations.test.ts tests/unit/release/` ran: 9 files, 87 tests passed",
+   "`xcodebuild -project ios/FuelWellApp.xcodeproj -scheme FuelWellApp -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO -only-testing:FuelWellAppTests test` ran: TEST SUCCEEDED, 15 tests (FuelWellShellRoutingTests 7, ReleaseManifestTests 8), 0 failures",
+   "Deliberate regression in src/lib/release-manifest.ts (SHA validity and SHA-disagreement checks removed): `npx vitest run tests/unit/release-manifest.test.ts` failed 3 of 22 (requires build evidence, rejects malformed or conflicting VERCEL_GIT_COMMIT_SHA and FUELWELL_RELEASE_GIT_SHA); reverted, `git status --short` empty"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": "The Swift HTTP branch (non-200, redirect, undecodable JSON) is proven by code read only; no Swift test drives fetchAndValidate with a URLProtocol stub. Config, mismatch and server-side 503 paths are tested."
+ },
+ {
+  "id": "REL-01.03",
+  "state": "owner-blocked",
+  "evidence": [
+   "docs/RELEASE-RUNBOOK.md dated register and Rollback sections state there is no verified current immutable candidate and refuse to name the August deployment as a target, so no old identity is fabricated",
+   "tools/release/build-provenance.mjs and Dockerfile:8-15 refuse to stamp an unverified SHA"
+  ],
+  "unblock": "Approved immutable deployment",
+  "gap": null,
+  "note": "A new immutable candidate has to be deployed to a provider; the honest record is in place locally."
+ },
+ {
+  "id": "REL-01.04",
+  "state": "owner-blocked",
+  "evidence": [
+   "Needs an HTTP 200 from a generated immutable origin; no hosted request was made in this pass",
+   "tests/unit/release-manifest.test.ts \"GET /.well-known/fuelwell-release\" ran and passed: 200 with no-store for valid env, 503 for missing provenance"
+  ],
+  "unblock": "Approved immutable deployment",
+  "gap": null,
+  "note": "A deployed immutable origin must exist before its manifest can return 200."
+ },
+ {
+  "id": "REL-01.05",
+  "state": "owner-blocked",
+  "evidence": [
+   "Swift validate (ReleaseManifest.swift:46-66) compares the same six fields the route emits (src/lib/release-manifest.ts:94-100); ios/fastlane/Fastfile:183-217 passes them as FUELWELL_EXPECTED_* build settings",
+   "`FUELWELL_RELEASE_TEST_DEVICE='iPhone 17' tools/release/verify-release-binding.sh` ran: vitest 22 passed, ruby -c Fastfile OK, xcodegen generate OK, simulator binding test OK, printed PASS",
+   "`xcodebuild -project ios/FuelWellApp.xcodeproj -scheme FuelWellApp -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO -only-testing:FuelWellAppTests test` ran: TEST SUCCEEDED, 15 tests (FuelWellShellRoutingTests 7, ReleaseManifestTests 8), 0 failures",
+   "No real candidate manifest was fetched, so a real match is unproven"
+  ],
+  "unblock": "Approved immutable deployment",
+  "gap": null,
+  "note": "Needs the live manifest of an approved immutable deployment compared with the native binding."
+ },
+ {
+  "id": "REL-01.06",
+  "state": "verified",
+  "evidence": [
+   "`xcodebuild -project ios/FuelWellApp.xcodeproj -scheme FuelWellApp -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO -only-testing:FuelWellAppTests test` ran: TEST SUCCEEDED, 15 tests (FuelWellShellRoutingTests 7, ReleaseManifestTests 8), 0 failures; testEveryProvenanceMismatchIsReported asserts all six fields are reported as mismatches",
+   "Deliberate regression in .github/workflows/ios-testflight.yml (the `git rev-parse HEAD` comparison replaced with `if false`): tests/unit/ci-release-gates.test.ts \"builds the exact candidate SHA\" and tests/unit/release-build-provenance.test.ts \"applies the workflow checkout gate\" both failed; reverted, `git status --short` empty",
+   "Deliberate regression in src/lib/release-manifest.ts (SHA validity and SHA-disagreement checks removed): `npx vitest run tests/unit/release-manifest.test.ts` failed 3 of 22 (requires build evidence, rejects malformed or conflicting VERCEL_GIT_COMMIT_SHA and FUELWELL_RELEASE_GIT_SHA); reverted, `git status --short` empty",
+   "tests/unit/release-build-provenance.test.ts \"applies the workflow checkout gate to a mismatched dispatch and an unreferenced candidate\" executes the workflow shell gate against a wrong ref"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "REL-01.07",
+  "state": "owner-blocked",
+  "evidence": [
+   "docs/RELEASE-RUNBOOK.md Rollback section lists the fields to record before promotion and states no verified target exists today (August deployment and invitation lack evidence)"
+  ],
+  "unblock": "Approved immutable deployment",
+  "gap": null,
+  "note": "A rollback target is a previous working immutable deployment recorded with its manifest; none is verifiable offline."
+ },
+ {
+  "id": "REL-01.08",
+  "state": "verified",
+  "evidence": [
+   "docs/trello-acceptance/REL-01.md records commit, account mode (none), commands run with results, and skipped or blocked checks"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "REL-02.01",
+  "state": "verified",
+  "evidence": [
+   ".github/workflows/ios-testflight.yml:82-85 validates `^[0-9a-f]{40}$` before checkout",
+   "ios-testflight.yml:86-91 checkout `ref: inputs.candidate_git_sha`, fetch-depth 0",
+   "ios-testflight.yml:93-104 requires the SHA to be contained in a refs/remotes/origin/ branch and asserts `git rev-parse HEAD` equals it; this step precedes Select Xcode (line 106) and every build step",
+   "`npx vitest run tests/unit/release-manifest.test.ts tests/unit/release-build-provenance.test.ts tests/unit/ci-release-gates.test.ts tests/unit/release-observations.test.ts tests/unit/release/` ran: 9 files, 87 tests passed",
+   "Deliberate regression in .github/workflows/ios-testflight.yml (the `git rev-parse HEAD` comparison replaced with `if false`): tests/unit/ci-release-gates.test.ts \"builds the exact candidate SHA\" and tests/unit/release-build-provenance.test.ts \"applies the workflow checkout gate\" both failed; reverted, `git status --short` empty"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "REL-02.02",
+  "state": "verified",
+  "evidence": [
+   "ios-testflight.yml:61-64 and 86-90 use one candidate SHA for both the native checkout and the expected web manifest SHA, so web and native provenance are identical by construction",
+   "docs/RELEASE-RUNBOOK.md candidate step 3: \"A full SHA must be reachable from an origin branch and match the native checkout\"",
+   "ios/fastlane/Fastfile:229-237 testflight_candidate_markers records git SHA, deployment ID, URL, environment and package version"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "REL-02.03",
+  "state": "verified",
+  "evidence": [
+   "tests/unit/release-build-provenance.test.ts \"applies the workflow checkout gate to a mismatched dispatch and an unreferenced candidate\" extracts the gate from ios-testflight.yml, runs it with bash against a repo whose HEAD differs from the candidate and against an unreferenced SHA; both throw, the matching detached checkout passes",
+   "`npx vitest run tests/unit/release-manifest.test.ts tests/unit/release-build-provenance.test.ts tests/unit/ci-release-gates.test.ts tests/unit/release-observations.test.ts tests/unit/release/` ran: 9 files, 87 tests passed",
+   "Deliberate regression in .github/workflows/ios-testflight.yml (the `git rev-parse HEAD` comparison replaced with `if false`): tests/unit/ci-release-gates.test.ts \"builds the exact candidate SHA\" and tests/unit/release-build-provenance.test.ts \"applies the workflow checkout gate\" both failed; reverted, `git status --short` empty"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "REL-02.04",
+  "state": "owner-blocked",
+  "evidence": [
+   "ios/fastlane/Fastfile:87-93 writes ios/build/reports/testflight-upload.json from testflight_candidate_markers (git SHA, deployment ID, URL, environment, package version) plus build number, upload time and workflow run",
+   "ios-testflight.yml:209-214 uploads it with if-no-files-found: error",
+   "tests/unit/release/app-store-foundations.test.ts:89-91 asserts the markers are used for the changelog and reviewed-build check (string checks only; no test builds the receipt)"
+  ],
+  "unblock": "New TestFlight build on a real iPhone",
+  "gap": null,
+  "note": "The receipt exists only after a real authorized upload; the code that writes it is read, not exercised."
+ },
+ {
+  "id": "REL-02.05",
+  "state": "verified",
+  "evidence": [
+   "docs/trello-acceptance/REL-02.md records commit, account mode (none), commands run with results, and skipped or blocked checks"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "REL-04.01",
+  "state": "owner-blocked",
+  "evidence": [
+   "docs/RELEASE-RUNBOOK.md step 5 describes the App Store Connect inspection; this Mac has no App Store Connect access and no ASC key was used"
+  ],
+  "unblock": "New TestFlight build on a real iPhone",
+  "gap": null,
+  "note": "Read-only App Store Connect inspection needs Apple credentials."
+ },
+ {
+  "id": "REL-04.02",
+  "state": "owner-blocked",
+  "evidence": [
+   "docs/RELEASE-RUNBOOK.md step 5 describes the App Store Connect inspection; this Mac has no App Store Connect access and no ASC key was used",
+   "Runbook step 5 lists the fields to record: version, build, upload time, Git SHA, six manifest fields, group, device/OS, install time"
+  ],
+  "unblock": "New TestFlight build on a real iPhone",
+  "gap": null,
+  "note": "Needs a real build and a tester device."
+ },
+ {
+  "id": "REL-04.03",
+  "state": "owner-blocked",
+  "evidence": [
+   "Runbook steps 3 and 5 keep upload to an authorized manual dispatch and describe inspection separately; no fastlane lane, upload or archive was run in this pass"
+  ],
+  "unblock": "New TestFlight build on a real iPhone",
+  "gap": null,
+  "note": "Constraint on a hosted inspection that has not happened."
+ },
+ {
+  "id": "REL-04.04",
+  "state": "owner-blocked",
+  "evidence": [
+   "docs/RELEASE-RUNBOOK.md step 5 describes the App Store Connect inspection; this Mac has no App Store Connect access and no ASC key was used"
+  ],
+  "unblock": "New TestFlight build on a real iPhone",
+  "gap": null,
+  "note": "Needs a tester-installable build matched to the candidate."
+ },
+ {
+  "id": "REL-04.05",
+  "state": "owner-blocked",
+  "evidence": [
+   "docs/RELEASE-RUNBOOK.md step 5 describes the App Store Connect inspection; this Mac has no App Store Connect access and no ASC key was used",
+   "Runbook dated register: Apple build processing and tester installation are recorded as unverified, not inferred"
+  ],
+  "unblock": "New TestFlight build on a real iPhone",
+  "gap": null,
+  "note": "Needs provider evidence from App Store Connect and a device."
+ },
+ {
+  "id": "REL-04.06",
+  "state": "verified",
+  "evidence": [
+   "docs/trello-acceptance/REL-04.md records commit, account mode (none), commands run with results, and skipped or blocked checks"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "IOS-01.01",
+  "state": "gap",
+  "evidence": [
+   "docs/RELEASE-RUNBOOK.md:3-13 states a web-first qualification position, a surface table and a native-only packages row; ios/project.yml FuelWellApp target depends only on DesignSystem (the shipping graph); the founder decision itself is not recorded"
+  ],
+  "unblock": null,
+  "gap": {
+   "summary": "The 33 ios/HANDOFF-REPORT-*.md files describing native features, and the ios/Features and ios/Packages trees, carry no native-only or future label.",
+   "files": [
+    "docs/RELEASE-RUNBOOK.md",
+    "ios/README.md (new) or a header on each ios/HANDOFF-REPORT-*.md"
+   ],
+   "owner_lane": 7,
+   "priority": "P2",
+   "test_needed": "A unit test that fails if any ios/HANDOFF-REPORT-*.md or ios/Features/ or ios/Packages/ README lacks a native-only or future label, beside a recorded decision entry in the runbook."
+  },
+  "note": "The founder decision itself (Web-first or native iOS decision) is also not recorded; the runbook says it is pending."
+ },
+ {
+  "id": "IOS-01.02",
+  "state": "owner-blocked",
+  "evidence": [
+   "docs/RELEASE-RUNBOOK.md:3 \"Retain the native prototypes while that decision is pending\""
+  ],
+  "unblock": "Web-first or native iOS decision",
+  "gap": null,
+  "note": "Keep or archive follows the founder decision."
+ },
+ {
+  "id": "IOS-01.03",
+  "state": "owner-blocked",
+  "evidence": [
+   "`xcodebuild ... -scheme FuelWellApp -configuration Debug -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO build` ran: BUILD SUCCEEDED",
+   "`xcodebuild -project ios/FuelWellApp.xcodeproj -scheme FuelWellApp -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO -only-testing:FuelWellAppTests test` ran: TEST SUCCEEDED, 15 tests (FuelWellShellRoutingTests 7, ReleaseManifestTests 8), 0 failures",
+   "`xcodebuild ... -scheme FuelWellApp -only-testing:FuelWellUITests/FuelWellCriticalPathUITests/<test> test` (credential-free shell fixture, `--fuelwell-shell-ui-test`, real WKWebView delegate) on iPhone 17 simulator: testExternalLinksAreRoutedOutsideTheFuelWellWebView, testNativeOAuthRequestLeavesTheEmbeddedWebView, testDeepLinkCallbackReturnsIntoTheBoundWebSession, testNativeBackControlReturnsThroughWebHistory all passed, TEST SUCCEEDED",
+   "`FUELWELL_RELEASE_TEST_DEVICE='iPhone 17' tools/release/verify-release-binding.sh` ran: vitest 22 passed, ruby -c Fastfile OK, xcodegen generate OK, simulator binding test OK, printed PASS",
+   "The shell fixture serves a local fuelwell-test:// page, so it proves shell behavior only; the reachable web product through the bound shell is exercised by tools/release/test-ios-candidate-ui.sh, which needs a live candidate and two test accounts and was not run"
+  ],
+  "unblock": "Approved immutable deployment",
+  "gap": null,
+  "note": "Testing the reachable web experience in the shell needs an approved immutable candidate and test accounts."
+ },
+ {
+  "id": "IOS-01.04",
+  "state": "gap",
+  "evidence": [
+   "docs/RELEASE-RUNBOOK.md:7-12 maps web routes and native-only packages to surfaces, but ios/HANDOFF-REPORT-PHASE3-*.md and PHASE4-7 reports (33 files) describe native Nutrition, grocery, recipe, Health and subscription features with no reachable-screen or future/native-only marker, and no README exists under ios/Features or ios/Packages"
+  ],
+  "unblock": null,
+  "gap": {
+   "summary": "Native feature claims in the 33 ios handoff reports are not marked future or native-only.",
+   "files": [
+    "ios/HANDOFF-REPORT-*.md",
+    "ios/README.md (new)"
+   ],
+   "owner_lane": 7,
+   "priority": "P2",
+   "test_needed": "A check that every ios/HANDOFF-REPORT-*.md begins with a status line of shipping, future or native-only."
+  },
+  "note": null
+ },
+ {
+  "id": "IOS-01.05",
+  "state": "verified",
+  "evidence": [
+   "tools/release/test-ios-candidate-ui.sh (read in full): lines 62-87 fetch the candidate manifest and require schema 1 and exact SHA, deployment ID, environment, origin and package version; 114-160 sign in and prove OAuth and two-account isolation; 169-210 run authenticated Coach, persistence and mobile containment against the candidate origin; 250-256 run FuelWellUITests through the CandidateUITests scheme on iPhone 16e and iPhone 17 Pro Max with the six binding build settings and FUELWELL_START_URL set to the candidate origin (not executed here, it needs a live candidate and accounts); tests/unit/ci-release-gates.test.ts \"runs candidate UI journeys on compact and large iPhones\" and the TestFlight mobile containment test passed in `npx vitest run tests/unit/release-manifest.test.ts tests/unit/release-build-provenance.test.ts tests/unit/ci-release-gates.test.ts tests/unit/release-observations.test.ts tests/unit/release/` ran: 9 files, 87 tests passed",
+   ".github/workflows/ios-testflight.yml:198-204 runs verify-release-binding.sh then test-ios-candidate-ui.sh before upload",
+   "`FUELWELL_RELEASE_TEST_DEVICE='iPhone 17' tools/release/verify-release-binding.sh` ran: vitest 22 passed, ruby -c Fastfile OK, xcodegen generate OK, simulator binding test OK, printed PASS"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "IOS-01.06",
+  "state": "verified",
+  "evidence": [
+   "docs/trello-acceptance/IOS-01.md records commit, account mode (none), commands run with results, and skipped or blocked checks"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "IOS-02.01",
+  "state": "verified",
+  "evidence": [
+   "ios/FuelWellApp/Sources/FuelWellWebView.swift:176-210 and ios/FuelWellApp/Sources/FuelWellShellRouting.swift:35-56: decidePolicyFor cancels every non-internal URL and opens external HTTPS links only for a main-frame link tap via UIApplication.open (line 331-338); createWebViewWith returns nil and routes the URL through the same policy (new-window requests never create a web view)",
+   "FuelWellWebView.swift:213-225 decidePolicyFor navigationResponse cancels any response whose URL is off-origin, so off-origin redirect targets do not render in the web view",
+   "ios/FuelWellApp/Tests/FuelWellShellRoutingTests.swift:13-39 asserts same origin allowInternal; other vercel origin, supabase, apple.com and mailto openExternal; file, about:config and unknown schemes cancel",
+   "`xcodebuild -project ios/FuelWellApp.xcodeproj -scheme FuelWellApp -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO -only-testing:FuelWellAppTests test` ran: TEST SUCCEEDED, 15 tests (FuelWellShellRoutingTests 7, ReleaseManifestTests 8), 0 failures",
+   "`xcodebuild ... -scheme FuelWellApp -only-testing:FuelWellUITests/FuelWellCriticalPathUITests/<test> test` (credential-free shell fixture, `--fuelwell-shell-ui-test`, real WKWebView delegate) on iPhone 17 simulator: testExternalLinksAreRoutedOutsideTheFuelWellWebView, testNativeOAuthRequestLeavesTheEmbeddedWebView, testDeepLinkCallbackReturnsIntoTheBoundWebSession, testNativeBackControlReturnsThroughWebHistory all passed, TEST SUCCEEDED"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": "Off-origin redirect handling is proven by code read (each redirect request passes decidePolicyFor); no test drives a server redirect."
+ },
+ {
+  "id": "IOS-02.02",
+  "state": "verified",
+  "evidence": [
+   "FuelWellWebView.swift:343-353 ASWebAuthenticationSession with callbackURLScheme fuelwell; FuelWellWebView.swift:279-300 accepts the OAuth message only from the main frame of the bound origin; FuelWellShellRouting.swift:87-103 (isTrustedOAuthAuthorizationURL) and 218-232 (provider allow-list at 227) accept only apple/facebook/google and a supabase /auth/v1/authorize URL whose redirect_to is fuelwell://auth/callback",
+   "`xcodebuild -project ios/FuelWellApp.xcodeproj -scheme FuelWellApp -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO -only-testing:FuelWellAppTests test` ran: TEST SUCCEEDED, 15 tests (FuelWellShellRoutingTests 7, ReleaseManifestTests 8), 0 failures (testNativeOAuthRequestAcceptsOnlySupportedProvidersAndTrustedSupabaseAuthorization, testOAuthBridgeRequiresTheExactImmutableMainFrameOrigin)",
+   "`xcodebuild ... -scheme FuelWellApp -only-testing:FuelWellUITests/FuelWellCriticalPathUITests/<test> test` (credential-free shell fixture, `--fuelwell-shell-ui-test`, real WKWebView delegate) on iPhone 17 simulator: testExternalLinksAreRoutedOutsideTheFuelWellWebView, testNativeOAuthRequestLeavesTheEmbeddedWebView, testDeepLinkCallbackReturnsIntoTheBoundWebSession, testNativeBackControlReturnsThroughWebHistory all passed, TEST SUCCEEDED",
+   "`npx vitest run tests/unit/release/native-auth-bridge.test.ts` included in the 9-file run: passed"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "IOS-02.03",
+  "state": "verified",
+  "evidence": [
+   "FuelWellShellRouting.swift:35-56 only the fuelwell scheme returns routeInternally, and webDestination (58-85) accepts only auth/callback or open?path with safeRelativePath (105) restricted to /app paths; callbackDestination (130) filters query names to an allow-list",
+   "FuelWellShellRoutingTests.swift testCustomAuthCallbackReturnsToNativeCallbackRoute, testUniversalCallbackReturnsToImmutableReleaseOrigin, testDeepLinkPathCannotEscapeTheBoundFuelWellOrigin passed in `xcodebuild -project ios/FuelWellApp.xcodeproj -scheme FuelWellApp -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO -only-testing:FuelWellAppTests test` ran: TEST SUCCEEDED, 15 tests (FuelWellShellRoutingTests 7, ReleaseManifestTests 8), 0 failures"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "IOS-02.04",
+  "state": "verified",
+  "evidence": [
+   "FuelWellShellRoutingTests.swift:13-27 testOnlyImmutableFuelWellOriginStaysInternal: same-origin URL returns allowInternal",
+   "`xcodebuild -project ios/FuelWellApp.xcodeproj -scheme FuelWellApp -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO -only-testing:FuelWellAppTests test` ran: TEST SUCCEEDED, 15 tests (FuelWellShellRoutingTests 7, ReleaseManifestTests 8), 0 failures",
+   "FuelWellApp.swift:113-116 and FuelWellApp.swift:156-157: the policy origin is built from launchURL, which is ReleaseBinding.startURL; ReleaseManifest.swift:24-34 requires start URL and deployment URL to share one origin"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "IOS-02.05",
+  "state": "verified",
+  "evidence": [
+   "Fixture link in FuelWellWebView.swift (target=_blank to https://www.apple.com/) leaves the web view: `xcodebuild ... -scheme FuelWellApp -only-testing:FuelWellUITests/FuelWellCriticalPathUITests/<test> test` (credential-free shell fixture, `--fuelwell-shell-ui-test`, real WKWebView delegate) on iPhone 17 simulator: testExternalLinksAreRoutedOutsideTheFuelWellWebView, testNativeOAuthRequestLeavesTheEmbeddedWebView, testDeepLinkCallbackReturnsIntoTheBoundWebSession, testNativeBackControlReturnsThroughWebHistory all passed, TEST SUCCEEDED",
+   "FuelWellShellRoutingTests.swift:30-39 external, mailto and denied schemes",
+   "`xcodebuild -project ios/FuelWellApp.xcodeproj -scheme FuelWellApp -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO -only-testing:FuelWellAppTests test` ran: TEST SUCCEEDED, 15 tests (FuelWellShellRoutingTests 7, ReleaseManifestTests 8), 0 failures"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "IOS-02.06",
+  "state": "owner-blocked",
+  "evidence": [
+   "Every simulator and unit check above passed; OAuth cancel/success, back and return behavior through a real ASWebAuthenticationSession and a denied URL on hardware were not run on this Mac"
+  ],
+  "unblock": "New TestFlight build on a real iPhone",
+  "gap": null,
+  "note": "Needs an installed TestFlight build on a real iPhone."
+ },
+ {
+  "id": "IOS-02.07",
+  "state": "verified",
+  "evidence": [
+   "docs/trello-acceptance/IOS-02.md records commit, account mode (none), commands run with results, and skipped or blocked checks"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "OPS-01.01",
+  "state": "owner-blocked",
+  "evidence": [
+   "tools/build-dashboard/lib/github.ts:1 imports server-only; 13-22 ghHeaders reads GITHUB_TOKEN, sends it as a Bearer header and throws when unset; redirect: \"error\" at lines 32, 54, 85",
+   "tools/build-dashboard/lib/access.ts + proxy.ts: Basic auth with timingSafeEqual, unset DASHBOARD_PASSWORD denies every request; proxy.ts exports no config.matcher, and node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/proxy.md:77 says a proxy without a matcher runs on every request",
+   "tools/build-dashboard/README.md documents a fine-grained read-only Contents token for one repository",
+   "tests/unit/release-observations.test.ts \"private dashboard\" (2 tests) passed in `npx vitest run tests/unit/release-manifest.test.ts tests/unit/release-build-provenance.test.ts tests/unit/ci-release-gates.test.ts tests/unit/release-observations.test.ts tests/unit/release/` ran: 9 files, 87 tests passed: no fetch without a token, Contents API call with Authorization: Bearer when set; no test calls proxy() itself"
+  ],
+  "unblock": "Repo visibility decision",
+  "gap": null,
+  "note": "Behavior once the repository is actually private cannot be shown here; only a stubbed fetch was exercised."
+ },
+ {
+  "id": "OPS-01.02",
+  "state": "owner-blocked",
+  "evidence": [
+   "docs/ENVIRONMENT.md rows list owners and scope for FLY_API_TOKEN, Vercel deployment variables, MATCH_*, FUELWELL_ASC_* and test-account secrets; tools/build-dashboard/README.md lists its own variables",
+   "No single access inventory covering Fly, Vercel and Actions grants was found; provider consoles are not readable here"
+  ],
+  "unblock": "Repo visibility decision",
+  "gap": null,
+  "note": "The inventory of what breaks when the repository goes private depends on provider-side access and the visibility decision."
+ },
+ {
+  "id": "OPS-01.03",
+  "state": "owner-blocked",
+  "evidence": [
+   "Code path proven: github.ts server-only Bearer read, tests/unit/release-observations.test.ts passed",
+   "No private repository exists to read; hosted verification not run"
+  ],
+  "unblock": "Repo visibility decision",
+  "gap": null,
+  "note": "Needs the repository made private and the dashboard token issued."
+ },
+ {
+  "id": "OPS-01.04",
+  "state": "owner-blocked",
+  "evidence": [
+   "Code path proven (proxy.ts has no matcher so it covers every request per next docs proxy.md:77; no test calls proxy()): proxy.ts returns 401 with WWW-Authenticate for any request without the Basic credential; access.ts denies when DASHBOARD_PASSWORD is unset; unit test passed",
+   "Founder policy for anonymous access is not recorded anywhere in the repo"
+  ],
+  "unblock": "Repo visibility decision",
+  "gap": null,
+  "note": "The anonymous-access policy is a founder decision tied to making the repository private."
+ },
+ {
+  "id": "OPS-01.05",
+  "state": "verified",
+  "evidence": [
+   "`grep -rn GITHUB_TOKEN tools/build-dashboard/{app,lib,components}`: only lib/github.ts:14, which imports `server-only`",
+   "No file under tools/build-dashboard/app or components declares \"use client\" (grep empty), and next.config.ts exposes no NEXT_PUBLIC token",
+   "tests/unit/release-observations.test.ts passed"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "OPS-01.06",
+  "state": "verified",
+  "evidence": [
+   "docs/trello-acceptance/OPS-01.md records commit, account mode (none), commands run with results, and skipped or blocked checks"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "OPS-02.01",
+  "state": "verified",
+  "evidence": [
+   "docs/WEB-VERIFICATION.md:3 and 28-32: npm ci beside each package-lock.json; root, build dashboard and pdf have independent locks; Dockerfile and CI use npm",
+   "`git ls-files`: package-lock.json, tools/build-dashboard/package-lock.json, tools/pdf/package-lock.json; no pnpm or yarn lock"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "OPS-02.02",
+  "state": "gap",
+  "evidence": [
+   "Dockerfile:1,18-20 node:22 and `npm ci` from the verified archive package-lock.json; .github/workflows/root-web-ci.yml:41-43 and web-staging.yml:23-25 setup-node 22 and `npm ci`; `npm ls` in W exit 0",
+   "package.json has no engines field, the repo has no .nvmrc and no vercel.json (`ls` confirmed), and docs/WEB-VERIFICATION.md:3 is the only place Node 22 is declared"
+  ],
+  "unblock": null,
+  "gap": {
+   "summary": "Node major and install command are pinned for CI and the Fly image only; the Vercel build that the iOS shell binds to has no declared Node version or install command in the repository, so tested and shipped resolution is not proven identical for it.",
+   "files": [
+    "package.json",
+    "vercel.json (new)"
+   ],
+   "owner_lane": 7,
+   "priority": "P2",
+   "test_needed": "A unit test that fails unless package.json engines.node, the Dockerfile base tag and every workflow node-version name the same major, and a vercel.json (or recorded project setting) that runs npm ci."
+  },
+  "note": null
+ },
+ {
+  "id": "OPS-02.03",
+  "state": "verified",
+  "evidence": [
+   "package.json dependencies contain none of shadcn, @modelcontextprotocol/sdk, body-parser, fast-uri, ip-address, proxy-addr; package-lock.json has no node_modules entry for them (checked with node)",
+   "src/app/globals.css:3 imports the vendored src/styles/vendor/shadcn/tailwind.css",
+   "docs/DEPENDENCY-REVIEW.md register rows for those packages"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "OPS-02.04",
+  "state": "verified",
+  "evidence": [
+   ".github/workflows/tool-dependencies.yml: matrix over tools/build-dashboard and tools/pdf, npm ci, npm audit --audit-level=high, dashboard build, pdf fixture render; paths filter on tools/**",
+   "docs/WEB-VERIFICATION.md:28-32 owner table; docs/DEPENDENCY-REVIEW.md \"Independent tools\"",
+   "`npm audit` in tools/build-dashboard: 0 vulnerabilities; `npm audit` in tools/pdf: 0 critical, 0 high, 1 moderate (uuid), 2 low (katex, mermaid), matching the documented residuals"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "OPS-02.05",
+  "state": "owner-blocked",
+  "evidence": [
+   "Dockerfile:8-20,25-54: deps stage `npm ci` from the verified archive package-lock.json; runner copies only .next/standalone built from that node_modules; .github/workflows/deploy.yml binds the archive by SHA-256; tests/unit/ci-release-gates.test.ts asserts the `sha256sum -c -` check",
+   "No image was built or inspected; docs/DEPENDENCY-REVIEW.md itself says a built and deployed image remains open"
+  ],
+  "unblock": "Approved immutable deployment",
+  "gap": null,
+  "note": "Tracing a real production image to the lockfile needs an approved built and deployed image."
+ },
+ {
+  "id": "OPS-02.06",
+  "state": "verified",
+  "evidence": [
+   "docs/WEB-VERIFICATION.md:28-32 gives install and gate commands for root, tools/build-dashboard and tools/pdf; tools/build-dashboard/README.md gives setup and environment",
+   "tool-dependencies.yml runs exactly those commands"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "OPS-02.07",
+  "state": "verified",
+  "evidence": [
+   "In W: `npm run lint` exit 0, `npm run typecheck` exit 0, `npm run build` exit 0 (next 16.4.6)",
+   "`npm run test:unit` ran in W: 77 files, 586 tests passed",
+   "src/app/globals.css:3 and src/app/(marketing)/marketing.css:3 import the vendored stylesheet, so the removed CLI is not needed at build time"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "OPS-02.08",
+  "state": "verified",
+  "evidence": [
+   "docs/trello-acceptance/OPS-02.md records commit, account mode (none), commands run with results, and skipped or blocked checks"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "TST-01.01",
+  "state": "verified",
+  "evidence": [
+   ".github/workflows/root-web-ci.yml:3-7 triggers on pull_request (no path filter), workflow_dispatch and push to main; matrix jobs web-build, web-lint, web-typecheck, web-unit, web-account-isolation, web-security; database job; browser checks run credential-free against `npm run start:test` with FUELWELL_PREVIEW_MODE",
+   ".github/workflows/web-staging.yml:3-6,17-18 workflow_dispatch only, `environment: staging`, credentials from secrets, concurrency group",
+   "tests/unit/ci-release-gates.test.ts \"runs root web quality gates\" passed in `npx vitest run tests/unit/release-manifest.test.ts tests/unit/release-build-provenance.test.ts tests/unit/ci-release-gates.test.ts tests/unit/release-observations.test.ts tests/unit/release/` ran: 9 files, 87 tests passed"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "TST-01.02",
+  "state": "owner-blocked",
+  "evidence": [
+   "Check names to require exist in root-web-ci.yml:25-35 (web-build, web-lint, web-typecheck, web-unit, web-account-isolation, web-security) and in the database job; the protected-branch rule itself is a GitHub repository setting not visible or settable here"
+  ],
+  "unblock": "Branch protection setting",
+  "gap": null,
+  "note": "A repository admin must mark those checks required."
+ },
+ {
+  "id": "TST-01.03",
+  "state": "verified",
+  "evidence": [
+   ".github/workflows/deploy.yml:3-12,14-22 deploy runs only as workflow_run after Root Web CI succeeded on a main push (or manual dispatch on main) and re-verifies the passing run; root-web-ci.yml and web-staging.yml contain no deploy step",
+   "tests/unit/ci-release-gates.test.ts \"blocks deploys unless Root Web CI has already passed on main\" passed"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "TST-01.04",
+  "state": "owner-blocked",
+  "evidence": [
+   "root-web-ci.yml:3-7 has pull_request with no paths filter and tests/unit/ci-release-gates.test.ts asserts `not.toContain(\"paths:\")` (passed); an actual PR run needs a pushed branch and a hosted runner"
+  ],
+  "unblock": "Push and pull request approval",
+  "gap": null,
+  "note": "A pull request must be opened to see the checks run."
+ },
+ {
+  "id": "TST-01.05",
+  "state": "owner-blocked",
+  "evidence": [
+   "Each check is a separate matrix entry with fail-fast false and a nonzero exit on failure (root-web-ci.yml:20-36); blocking merge depends on branch protection requiring them"
+  ],
+  "unblock": "Branch protection setting",
+  "gap": null,
+  "note": "Merge blocking is enforced by the required-check rule, not by the workflow file."
+ },
+ {
+  "id": "TST-01.06",
+  "state": "verified",
+  "evidence": [
+   "tests/helpers/suite-setup.ts:4-26 missing base URL or account makes the staging, live and candidate suites throw \"BLOCKED — ...\" and append it to GITHUB_STEP_SUMMARY; the failure is nonzero, never a pass",
+   "tests/unit/browser-suite-selection.test.ts: staging, live and candidate report missing accounts as blocked; `npx vitest run tests/unit/browser-suite-selection.test.ts tests/unit/ci-release-gates.test.ts`: 2 files, 17 tests passed",
+   "docs/WEB-VERIFICATION.md:18 states blocked suites provide no passing evidence; web-staging.yml is a separate workflow so its blocked state is not counted in Root Web CI"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": "The staging suite itself was not run; the blocked behavior is proven by the setup unit tests."
+ },
+ {
+  "id": "TST-01.07",
+  "state": "verified",
+  "evidence": [
+   "docs/trello-acceptance/TST-01.md records commit, account mode (none), commands run with results, and skipped or blocked checks"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "SEC-01.01",
+  "state": "gap",
+  "evidence": [
+   "`npm audit --omit=dev` in W (2026-12-03): 1 high (ws 8.21.0, GHSA-37g9-w4hg-h9qr via @supabase/realtime-js), 0 critical, 0 moderate, 0 low, exit 1; `npm audit`: 1 critical (cross-spawn 7.0.6, GHSA-ghv9-86vm-4v8m, dev only via eslint), 1 high (ws), exit 1; 200 prod and 679 total entries",
+   "docs/DEPENDENCY-REVIEW.md register covers 16 baseline packages; its lock versions match package-lock.json (next 16.4.6, sharp 0.35.5, zod 4.6.7, postcss 8.5.23 prod, nanoid 3.3.20, source-map-js 1.2.2, vite 8.3.8 dev, browserslist 4.29.6 dev, js-yaml 4.3.2 dev, brace-expansion 1.1.22 and 5.0.13 dev)"
+  ],
+  "unblock": null,
+  "gap": {
+   "summary": "Two advisories published since the 20 November triage (ws high, cross-spawn critical) have no triage or upgrade.",
+   "files": [
+    "docs/DEPENDENCY-REVIEW.md",
+    "package.json",
+    "package-lock.json"
+   ],
+   "owner_lane": 7,
+   "priority": "P1",
+   "test_needed": "`npm audit --omit=dev --audit-level=high` and `npm audit --audit-level=high` both exit 0 after reviewed upgrades (ws >= 8.23.0, cross-spawn >= 7.1.0) or each advisory has a recorded not-applicable disposition."
+  },
+  "note": null
+ },
+ {
+  "id": "SEC-01.02",
+  "state": "verified",
+  "evidence": [
+   "package.json dependencies and devDependencies contain no CLI-only package (shadcn, @modelcontextprotocol/sdk and their trees); package-lock.json has no entries for shadcn, @modelcontextprotocol/sdk, body-parser, fast-uri, ip-address, proxy-addr",
+   "docs/DEPENDENCY-REVIEW.md register rows for those packages"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "SEC-01.03",
+  "state": "verified",
+  "evidence": [
+   "package-lock.json lockfileVersion 3 holds the reviewed versions listed in the register (checked with node); `npm ls` in W exit 0",
+   "package.json pins next 16.4.6 and react 19.2.9; the register records explicit per-package versions, no blanket force fix"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ },
+ {
+  "id": "SEC-01.04",
+  "state": "gap",
+  "evidence": [
+   "`npm audit --omit=dev` in W (2026-12-03): 1 high (ws 8.21.0, GHSA-37g9-w4hg-h9qr via @supabase/realtime-js), 0 critical, 0 moderate, 0 low, exit 1; `npm audit`: 1 critical (cross-spawn 7.0.6, GHSA-ghv9-86vm-4v8m, dev only via eslint), 1 high (ws), exit 1; 200 prod and 679 total entries",
+   "`npm run test:unit` ran in W: 77 files, 586 tests passed",
+   "In W: `npm run lint` exit 0, `npm run typecheck` exit 0, `npm run build` exit 0 (next 16.4.6)",
+   "`npm audit --audit-level=high` is the web-security job (root-web-ci.yml:35-36) and the TestFlight install step (ios-testflight.yml:138); both would fail today, and deploy.yml only runs after Root Web CI succeeds"
+  ],
+  "unblock": null,
+  "gap": {
+   "summary": "The web-security gate fails on today's audit, so the gates cannot be called green, and the deployed version is not verified.",
+   "files": [
+    "package.json",
+    "package-lock.json",
+    "docs/DEPENDENCY-REVIEW.md"
+   ],
+   "owner_lane": 7,
+   "priority": "P1",
+   "test_needed": "Root Web CI web-security job passes on the regenerated lock; deployed version check needs the approved deployment."
+  },
+  "note": null
+ },
+ {
+  "id": "SEC-01.05",
+  "state": "gap",
+  "evidence": [
+   "`npm audit --omit=dev` in W (2026-12-03): 1 high (ws 8.21.0, GHSA-37g9-w4hg-h9qr via @supabase/realtime-js), 0 critical, 0 moderate, 0 low, exit 1; `npm audit`: 1 critical (cross-spawn 7.0.6, GHSA-ghv9-86vm-4v8m, dev only via eslint), 1 high (ws), exit 1; 200 prod and 679 total entries",
+   "docs/DEPENDENCY-REVIEW.md:7-9 says the 20 November production and full scans returned zero; the register has no row for ws or cross-spawn"
+  ],
+  "unblock": null,
+  "gap": {
+   "summary": "The advisory register omits ws (high, runtime) and cross-spawn (critical, dev) that npm audit reports now.",
+   "files": [
+    "docs/DEPENDENCY-REVIEW.md"
+   ],
+   "owner_lane": 7,
+   "priority": "P1",
+   "test_needed": "A docs test that parses the audit JSON and fails when a critical or high package is missing from the register table."
+  },
+  "note": null
+ },
+ {
+  "id": "SEC-01.06",
+  "state": "owner-blocked",
+  "evidence": [
+   "`npm run test:unit` ran in W: 77 files, 586 tests passed",
+   "In W: `npm run lint` exit 0, `npm run typecheck` exit 0, `npm run build` exit 0 (next 16.4.6)",
+   "Authenticated regressions need a staging account and the mobile browser suite was not run in this lane (no browser suites in lane 7)"
+  ],
+  "unblock": "Staging database and two test accounts",
+  "gap": null,
+  "note": "Local unit, lint, typecheck and build pass; authenticated regression needs a staging database and accounts."
+ },
+ {
+  "id": "SEC-01.07",
+  "state": "owner-blocked",
+  "evidence": [
+   "Dockerfile:18-20 `npm ci` from /verified/package-lock.json and deploy.yml archive digest bind the production build to the committed lock; no image built here"
+  ],
+  "unblock": "Approved immutable deployment",
+  "gap": null,
+  "note": "Proving the shipped artifact needs an approved built image or deployment."
+ },
+ {
+  "id": "SEC-01.08",
+  "state": "verified",
+  "evidence": [
+   "docs/trello-acceptance/SEC-01.md records commit, account mode (none), commands run with results, and skipped or blocked checks"
+  ],
+  "unblock": null,
+  "gap": null,
+  "note": null
+ }
+]

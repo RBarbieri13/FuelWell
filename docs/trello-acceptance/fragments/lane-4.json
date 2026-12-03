@@ -1,0 +1,499 @@
+[
+  {
+    "id": "SEC-02.01",
+    "state": "verified",
+    "evidence": [
+      "src/app/api/launch-preflight/route.ts:16-34 liveProbeOwner and :47-51 POST need operator auth (secret header, or bearer whose user id equals LAUNCH_PREFLIGHT_BILLING_USER_ID); unset billing user returns null, so 403",
+      "src/app/api/launch-preflight/route.ts:53-55 deployment binding must be verified, else 409 before any probe",
+      "src/lib/live-launch-preflight.ts:57-63 probe goes through meteredProviderCall('preflight'), 16 output tokens, 15 s timeout",
+      "src/app/api/launch-preflight/route.ts:65-70 result is stored by recordObservation and returned with probeId",
+      "tests/unit/launch-preflight-route.test.ts: 'rejects missing credentials and ordinary signed-in accounts', 'bills the configured operator with secret/bearer authentication' ran and passed (`npx vitest run` on 12 lane files (launch-preflight-route, launch-preflight, live-launch-preflight, paid-usage, photo-estimate-route, photo-estimate, provider-health, release-observations, coach-turn-provider-access, coach-provider-client, coach-client-store, ci-release-gates))"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "Throttling is the shared per-member meter, not a probe-specific cool-down."
+  },
+  {
+    "id": "SEC-02.02",
+    "state": "verified",
+    "evidence": [
+      "src/app/api/launch-preflight/route.ts:36-45 GET returns only previewReady, deploymentBinding, evidence read from the stored observation; `?live=1` returns 405",
+      "src/app/api/coach/provider-health/route.ts:4-14 GET makes no provider call, reads stored evidence only",
+      "tests/unit/launch-preflight-route.test.ts 'keeps GET read-only' asserts getLiveLaunchPreflight not called (ran, passed)",
+      "grep of src: the only callers of a paid client are api/coach/turn, food/photo-estimate and live-launch-preflight, all inside meteredProviderCall"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-02.03",
+    "state": "verified",
+    "evidence": [
+      "src/app/api/launch-preflight/route.ts:41-44 GET and provider-health route:5 reuse latestObservation (src/lib/release-observations.ts:46-54), fresh for 2 h (:8)",
+      "src/lib/release-observations.ts:29-44 stale or future evidence is reported unknown"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "POST itself always runs a new probe; it does not short-circuit on a fresh stored result. Reuse is by every reader, bounded by the meter for writers."
+  },
+  {
+    "id": "SEC-02.04",
+    "state": "verified",
+    "evidence": [
+      "tests/unit/launch-preflight-route.test.ts: no credentials and an ordinary signed-in account both return 403 with getLiveLaunchPreflight never called (ran, passed)",
+      "scratch /private/tmp/fw-lane-4/scratch/probe.test.ts: defaultProviderProbe makes zero provider calls when no billing identity, and when reserve answers rate, budget, ineligible or error (ran, passed)",
+      "src/app/api/launch-preflight/route.ts:8-14 timing-safe secret compare, empty secret or empty expected value never matches"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-02.05",
+    "state": "verified",
+    "evidence": [
+      "tests/database/coach-metering.sh:99 a 'preflight' reservation returns 'rate' once the member per-minute limit is reached (ran in run-db-gate.sh, PASS)",
+      "tests/database/coach-metering.sh:45-54 plan budget cannot be over-reserved by overlapping calls (PASS)",
+      "supabase/migrations/20261118090000_coach_paid_usage.sql:105-109 budget and rate checks in coach_reserve_usage",
+      "tests/unit/paid-usage.test.ts 'never dispatches a denied rate request' (ran, passed)",
+      "scratch probe.test.ts: reserved gives exactly one create call, operation 'preflight', max_tokens 16, timeout 15000 (ran, passed)"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "The bound is the operator's plan limits, which the owner provisions. No default limits exist, so an unprovisioned operator is ineligible and the probe fails."
+  },
+  {
+    "id": "SEC-02.06",
+    "state": "owner-blocked",
+    "evidence": [
+      "tools/release/test-ios-candidate-ui.sh:163-167 operator POSTs (curl --request POST) to /api/launch-preflight with a bearer token and requires configurationReady, liveReady and probeId",
+      "tools/release/test-ios-candidate-ui.sh:271-277 and .github/workflows/ios-testflight.yml:204 the workflow calls the script before upload",
+      "tests/unit/ci-release-gates.test.ts 'authenticates the protected live preflight before TestFlight upload' ran, passed"
+    ],
+    "unblock": "Provider spending ceiling and funded gateway. A real metered inference call needs a funded provider and an operator plan; none is run here.",
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-02.07",
+    "state": "verified",
+    "evidence": [
+      "/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/SEC-02.md records full SHA 88e3dc8149cca07a07fa23ac00e728f9769c717f, account mode, commands with results and blocked checks"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-03.01",
+    "state": "verified",
+    "evidence": [
+      "src/app/api/food/photo-estimate/route.ts:47-48 readBoundedJson caps the body at 7.01 MB before parse; :84-90 requires a signed-in user for image inference",
+      "src/app/api/food/photo-estimate/route.ts:92 per-network throttle, then :93 estimateFromImage; src/lib/food/photo-estimate.ts:108 every image call goes through meteredProviderCall('photo')",
+      "src/lib/coach/photo-network-limit.ts:8-18 trusted client-IP header and HMAC secret are required, otherwise 'unavailable'",
+      "supabase/migrations/20261120000200_photo_network_limit.sql:11-30 server-only counter; tests/database/coach-metering.sh:64-69 network quota ran, PASS",
+      "account throttle: coach_reserve_usage per-member per-minute limit (migration 20261118090000:107-109)"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "Per-network throttle depends on the deployment ingress overwriting PHOTO_CLIENT_IP_HEADER with one client address. That is a hosted setting, not checked here."
+  },
+  {
+    "id": "SEC-03.02",
+    "state": "verified",
+    "evidence": [
+      "src/app/api/food/photo-estimate/route.ts:71-78 image inference needs PHOTO_LOGGING_ENABLED === 'true'; src/lib/food/photo-estimate.ts:67-76 repeats the check",
+      "docs/ENVIRONMENT.md:18 documents the switch as off unless explicitly true; the variable is not set in fly.toml, Dockerfile, .env.local.example or any workflow (grep)",
+      "tests/unit/photo-estimate-route.test.ts 'keeps description-only and disabled-mode requests deterministic', tests/unit/photo-estimate.test.ts 'honors the kill switch' ran, passed"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-03.03",
+    "state": "verified",
+    "evidence": [
+      "tests/unit/photo-estimate-route.test.ts 'rejects unauthenticated paid image inference with zero provider calls' ran, passed (401)",
+      "scratch extra.test.ts: an auth lookup that returns an error with a user is treated as anonymous, 401, estimateFromImage not called (ran, passed)",
+      "src/app/api/food/photo-estimate/route.ts:86-90"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-03.04",
+    "state": "verified",
+    "evidence": [
+      "tests/unit/photo-estimate-route.test.ts disabled-mode case: createClient and estimateFromImage not called (ran, passed)",
+      "tests/unit/photo-estimate.test.ts 'honors the kill switch': provider create not called (ran, passed)",
+      "scratch extra.test.ts: kill switch unset, image request returns without createClient or estimateFromImage (ran, passed)"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-03.05",
+    "state": "verified",
+    "evidence": [
+      "tests/unit/photo-estimate.test.ts 'reports successful vision usage': rpc call 1 reserve, call 2 coach_settle_usage with p_user, p_input 120, p_output 30 (ran, passed)",
+      "tests/database/coach-metering.sh:78-82 settle writes exactly one coach_usage row (PASS)",
+      "src/lib/coach/paid-usage.ts:53-76 reserve before call, settle after"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "Mock provider and local Postgres only. No real metered call was made."
+  },
+  {
+    "id": "SEC-03.06",
+    "state": "verified",
+    "evidence": [
+      "tests/unit/photo-estimate-route.test.ts 'rejects invalid and oversized input before auth or provider work': 413, createClient not called (ran, passed)",
+      "scratch extra.test.ts: a chunked 7.1 MB body with no Content-Length returns 413 and never reaches createClient or estimateFromImage (ran, passed)",
+      "src/lib/bounded-json.ts:3-18 counts bytes while reading and cancels the stream"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-03.07",
+    "state": "verified",
+    "evidence": [
+      "/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/SEC-03.md records full SHA 88e3dc8149cca07a07fa23ac00e728f9769c717f, account mode, commands with results and blocked checks"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-04.01",
+    "state": "verified",
+    "evidence": [
+      "supabase/migrations/20261118090000_coach_paid_usage.sql:41-49 drops the 'Users manage own' policies, revokes all, grants owners SELECT only and service_role SELECT, INSERT only",
+      ":62-150 reserve and settle run as SECURITY INVOKER, executable by service_role only",
+      "tests/database/coach-metering.sh:28-37 no insert/update/delete/truncate for anon or authenticated on the ledger tables, no execute on the RPCs (PASS)",
+      "mutation: appended `GRANT INSERT, UPDATE ON public.coach_usage TO authenticated`, reran coach-metering.sh: FAIL (`Untrusted write access or mutable audit log`); reverted with `git checkout`"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-04.02",
+    "state": "verified",
+    "evidence": [
+      "supabase/migrations/20261118090000_coach_paid_usage.sql:36-40 reservation_id UNIQUE, CHECK on tokens, cents and searches >= 0 (NOT VALID, so legacy rows are kept, new rows are checked)",
+      ":22-33 reservation id is the primary key and no role holds UPDATE or DELETE, so identifiers cannot change",
+      "scratch DB fixture /private/tmp/fw-lane-4/scratch/db-extra.sh (not in the repo) through run-db-gate.sh: PASS: negative cost, input, output and search rows rejected; service_role UPDATE, DELETE and TRUNCATE denied"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "No repo test asserts the negative-row rejection. See SEC-04.07."
+  },
+  {
+    "id": "SEC-04.03",
+    "state": "verified",
+    "evidence": [
+      "src/lib/supabase/service.ts:1 imports server-only; service key read only in src/app/api/signup/route.ts:34, src/app/api/account/shared.ts:59, src/lib/coach/confirmation.ts:65, src/lib/live-launch-preflight.ts:75, service.ts:6 (grep of src)",
+      "no 'use client' file imports service-client, supabase/service or paid-usage (grep); no SERVICE_ROLE or NEXT_PUBLIC_*SERVICE name in src or in ios Swift, plist, xcconfig or json files"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-04.04",
+    "state": "verified",
+    "evidence": [
+      "supabase/migrations/20261118090000_coach_paid_usage.sql:38-40 constraint added NOT VALID so existing history is not rewritten; no DELETE, UPDATE or TRUNCATE of coach_usage or coach_audit in the migration",
+      ":45-49 coach_audit service_role gets SELECT and INSERT only; tests/database/coach-metering.sh:35 asserts no update, delete or truncate on coach_audit (PASS)"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-04.05",
+    "state": "owner-blocked",
+    "evidence": [
+      "tests/database/coach-metering.sh:28-37 privilege check for anon and authenticated (PASS)",
+      "scratch DB fixture /private/tmp/fw-lane-4/scratch/db-extra.sh (not in the repo) through run-db-gate.sh: PASS: as role authenticated with a JWT sub for user A, INSERT, UPDATE and DELETE on coach_usage and on coach_usage_reservations are insufficient_privilege, settle and reserve RPCs not executable, other users' rows invisible"
+    ],
+    "unblock": "Staging database and two test accounts. The item names a signed-in user's public client; only role-level proof exists locally.",
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-04.06",
+    "state": "verified",
+    "evidence": [
+      "tests/database/coach-metering.sh:57-82 as service_role: coach_settle_usage returns 1 and writes one coach_usage row (PASS)",
+      "tests/unit/paid-usage.test.ts 'accounts for cached tokens and server tools under the same reservation' (ran, passed)"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-04.07",
+    "state": "gap",
+    "evidence": [
+      "supabase/migrations/20261118090000_coach_paid_usage.sql:38-40 the constraint exists",
+      "tests/database/coach-metering.sh has no negative-row assertion; only the NaN tariff is tested (:24-27)",
+      "scratch DB fixture /private/tmp/fw-lane-4/scratch/db-extra.sh (not in the repo) through run-db-gate.sh: PASS shows the constraint works, but that fixture is not in the repo"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "The CHECK that rejects negative usage rows works, but no committed test asserts it.",
+      "files": [
+        "tests/database/coach-metering.sh"
+      ],
+      "owner_lane": 5,
+      "priority": "P1",
+      "test_needed": "Add to coach-metering.sh: as service_role INSERT into coach_usage with negative cost_usd_cents, input_tokens, output_tokens and web_search_requests each raises check_violation, and coach_settle_usage with a negative argument raises."
+    },
+    "note": null
+  },
+  {
+    "id": "SEC-04.08",
+    "state": "gap",
+    "evidence": [
+      "tests/database/coach-metering.sh:28-37 and scratch db-extra.sh: no user role can UPDATE, DELETE or TRUNCATE the ledger",
+      "scratch DB fixture /private/tmp/fw-lane-4/scratch/db-delete.sh: FAIL by design, shows the gap (see SEC-04.08): two members share a plan limit of 25 cents, the third is refused 'budget'; after the first member's account is removed through public.finish_confirmed_account_deletion as service_role, the third member's reservation returns 'reserved'",
+      "supabase/migrations/20261118090000_coach_paid_usage.sql:5-6 and 22-36 reservations and coach_usage rows reference auth.users ON DELETE CASCADE",
+      "supabase/migrations/20261120110200_account_storage_lifecycle.sql:28-47 finish_confirmed_account_deletion deletes auth.users"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "A confirmed account deletion cascades away that member's reservations and usage rows, so the shared plan's rolling spend total drops while the provider cost was already incurred.",
+      "files": [
+        "supabase/migrations/ (new migration)",
+        "tests/database/coach-metering.sh"
+      ],
+      "owner_lane": 5,
+      "priority": "P1",
+      "test_needed": "After finish_confirmed_account_deletion of a member with in-window spend, coach_reserve_usage for another member of the same plan still counts that spend (for example keep the cost in a detached, user-less ledger row), and the PII is still removed."
+    },
+    "note": null
+  },
+  {
+    "id": "SEC-04.09",
+    "state": "verified",
+    "evidence": [
+      "/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/SEC-04.md records full SHA 88e3dc8149cca07a07fa23ac00e728f9769c717f, account mode, commands with results and blocked checks"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-06.01",
+    "state": "verified",
+    "evidence": [
+      "src/lib/coach/paid-usage.ts:45-48 unusable cap or empty user refuses; :50-52 missing service client refuses; :53-62 rejected, errored or unrecognised reserve answers throw MeteringError before call()",
+      "tests/unit/paid-usage.test.ts 'never dispatches a denied ... request' and 'fails closed when the reserve service returns an error' (ran, passed)",
+      "scratch extra.test.ts: rejected rpc promise, null data, unknown answer, empty user and non-numeric ANTHROPIC_HARD_KILL_USD all refuse with the provider untouched (ran, passed)"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-06.02",
+    "state": "gap",
+    "evidence": [
+      "supabase/migrations/20261118090000_coach_paid_usage.sql:84-88 conservative ceiling from max_billable_input_tokens and output limit; :79-81 member and plan row locks; src/lib/coach/paid-usage.ts:66-76 settle with actual usage: reserve and settle are present",
+      "src/lib/coach/paid-usage.ts:63-65 and migration comment :152-153: after dispatch, any failure keeps the full hold for 24 h",
+      "migration :55-60 service_role has only SELECT and INSERT on coach_usage_reservations, and no release function exists (grep of supabase/migrations and src)"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "Nothing releases a reservation on a controlled failure; a rejected or failed provider call, or each failed fallback model, keeps its full ceiling against the budget for 24 hours.",
+      "files": [
+        "src/lib/coach/paid-usage.ts",
+        "supabase/migrations/ (new release function)",
+        "tests/database/coach-metering.sh",
+        "tests/unit/paid-usage.test.ts"
+      ],
+      "owner_lane": 5,
+      "priority": "P1",
+      "test_needed": "A release RPC callable only by service_role that frees a hold only when the call is known not to have reached the provider, with a DB test (budget returns after release, a settled hold cannot be released) and a unit test that paid-usage releases on that failure class."
+    },
+    "note": null
+  },
+  {
+    "id": "SEC-06.03",
+    "state": "verified",
+    "evidence": [
+      "src/lib/coach/paid-usage.ts:29-34 providerAttemptIds derives stable per-dispatch ids from owner, operation, idempotency key and sequence; :58 duplicate hold (23505) becomes a 409 'duplicate'",
+      "src/lib/coach/client-store.ts:677 and src/components/log/photo-estimate-review.tsx:70 send the idempotency-key header; client-store.ts:854 reuses the key on retry",
+      "src/lib/coach/paid-usage.ts:5-19 MeteringError is its own class with its own status and message, separate from provider failures (api/food/photo-estimate/route.ts:96-99, api/coach/turn/route.ts:847-849)",
+      "tests/unit/paid-usage.test.ts 'reuses the original reservation on HTTP retry and does not redispatch a duplicate' (ran, passed)"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-06.04",
+    "state": "verified",
+    "evidence": [
+      "tests/unit/paid-usage.test.ts 'preserves the hold on ambiguous provider errors and refuses further output on settlement failure' (ran, passed)",
+      "scratch extra.test.ts: settle rejection and negative provider usage both throw MeteringError; photo helper stops at the first metering refusal with one rpc call, zero provider calls and no fallback model tried (ran, passed)",
+      "src/lib/food/photo-estimate.ts:133-135 MeteringError is rethrown, not swallowed"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-06.05",
+    "state": "verified",
+    "evidence": [
+      "tests/database/coach-metering.sh:41-54 two overlapping transactions on a nearly spent plan yield exactly one 'reserved' and one 'budget' (PASS)",
+      "scratch DB fixture /private/tmp/fw-lane-4/scratch/db-extra.sh (not in the repo) through run-db-gate.sh: PASS: six racing sessions on a 25-cent plan with 10-cent ceilings gave 2 reserved and 4 budget",
+      "mutation: removed the member and plan `FOR UPDATE` locks from coach_reserve_usage in W, reran coach-metering.sh: FAIL (`Unexpected concurrent results: reserved / reserved`); reverted with `git checkout`"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-06.06",
+    "state": "verified",
+    "evidence": [
+      "tests/database/coach-metering.sh:78-82 settling the same hold twice returns the same cost and leaves one coach_usage row (PASS)",
+      "scratch DB fixture /private/tmp/fw-lane-4/scratch/db-extra.sh (not in the repo) through run-db-gate.sh: PASS: a repeated hold id raises unique_violation, a conflicting second settlement raises",
+      "tests/unit/paid-usage.test.ts retry case (ran, passed)",
+      "supabase/migrations/20261118090000_coach_paid_usage.sql:141-144 ON CONFLICT DO NOTHING then conflicting-usage check"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "A retry after a completed call gets 409 'duplicate' rather than the stored answer. It is not charged twice."
+  },
+  {
+    "id": "SEC-06.07",
+    "state": "verified",
+    "evidence": [
+      "/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/SEC-06.md records full SHA 88e3dc8149cca07a07fa23ac00e728f9769c717f, account mode, commands with results and blocked checks"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "REL-03.01",
+    "state": "verified",
+    "evidence": [
+      "src/lib/launch-preflight.ts:52-59 deploymentBinding; :211-213 configurationReady; src/lib/release-observations.ts:29-44 database, provider and workflow evidence states pass, fail or unknown",
+      "src/app/api/launch-preflight/route.ts:56-63 productionReady is true only after workflow attestation; GET returns productionReady null; a probe returns false",
+      "src/lib/live-launch-preflight.ts:153-156 liveReady is separate from configurationReady"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "REL-03.02",
+    "state": "verified",
+    "evidence": [
+      "supabase/migrations/20261120121500_release_probe_observations.sql:2-13 durable row with checked_at, workflow_at and CHECKs; src/lib/release-observations.ts:8,37 two-hour expiry computed and returned as expiresAt",
+      "tests/database/release-probes.sh PASS; scratch DB fixture /private/tmp/fw-lane-4/scratch/db-extra.sh (not in the repo): provider_ok without database_ok, workflow without a passing provider, unknown provider name rejected; checked_at and result columns not updatable by service_role; delete denied"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "REL-03.03",
+    "state": "gap",
+    "evidence": [
+      "src/app/api/coach/provider-health/route.ts:5-8 and src/lib/release-observations.ts:34 unknown is reported as 'unverified' or 'unknown'; scratch extra.test.ts route cases: config only is unverified, no config is missing_config, stale pass unverified, fresh pass healthy, fresh fail degraded (ran, passed)",
+      "src/lib/launch-preflight.ts:78-86 the 'Vision-capable Coach AI' check passes on credential presence alone, and src/app/app/launch-preflight/page.tsx:22-31,47 maps any passing check, including that one, to the badge 'Ready'",
+      "src/app/app/launch-preflight/page.tsx renders no evidence fields (grep for evidence, checkedAt, provider: none)",
+      "src/lib/coach/provider-health.ts:193-200 describeProviderHealthForUser says nothing for an unverified provider"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "The launch-preflight page never reads the stored probe evidence, so it cannot show unknown, and it shows a configured-only provider as 'Ready'.",
+      "files": [
+        "src/app/app/launch-preflight/page.tsx",
+        "src/lib/launch-preflight.ts"
+      ],
+      "owner_lane": 4,
+      "priority": "P1",
+      "test_needed": "Render test for the page with fixture evidence: no evidence shows provider and database as unknown, a credential alone never shows 'Ready' for the provider card, a fresh pass shows the check time."
+    },
+    "note": null
+  },
+  {
+    "id": "REL-03.04",
+    "state": "verified",
+    "evidence": [
+      "src/app/api/launch-preflight/route.ts:36-45 and src/app/api/coach/provider-health/route.ts:4-14 GET paths read stored evidence only; tests/unit/launch-preflight-route.test.ts 'keeps GET read-only' (ran, passed)",
+      "src/app/app/launch-preflight/page.tsx:71-73 page 404s outside preview hosts and calls only getLaunchPreflight"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "REL-03.05",
+    "state": "gap",
+    "evidence": [
+      "src/app/api/launch-preflight/route.ts:41-44 GET returns checkedAt, expiresAt and database, provider and workflow states; POST :65-70 returns every liveChecks entry with detail",
+      "src/app/app/launch-preflight/page.tsx shows configuration checks and no check time (generatedAt and evidence.checkedAt never rendered)"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "The readiness page does not say when anything was checked or which live checks passed; only the JSON does, and the public GET gives states without what was covered.",
+      "files": [
+        "src/app/app/launch-preflight/page.tsx"
+      ],
+      "owner_lane": 4,
+      "priority": "P1",
+      "test_needed": "Same page render test as REL-03.03: it must show the observation time, expiry and per-area state, and say 'unknown' when evidence is missing or stale."
+    },
+    "note": null
+  },
+  {
+    "id": "REL-03.06",
+    "state": "verified",
+    "evidence": [
+      "tests/unit/release-observations.test.ts 'only counts current positive evidence and requires a separate completed workflow': null, future and 2 h old evidence all unknown (ran, passed)",
+      "tests/unit/launch-preflight-route.test.ts 'requires a matching fresh probe to attest the completed workflow' returns 409 (ran, passed)",
+      "scratch extra.test.ts: attestWorkflow returns null and writes nothing for stale, mismatched id, failed provider, unknown provider and missing row (ran, passed)",
+      "src/lib/release-observations.ts:70-79"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "REL-03.07",
+    "state": "verified",
+    "evidence": [
+      "tests/database/release-probes.sh:5-18 one connection inserts the probe and a second reads it back (PASS)",
+      "tests/database/release-probes.sh:19-26 anon and authenticated hold no privilege on the table (PASS)",
+      "scratch extra.test.ts: provider-health body does not contain the configured credential (ran, passed)",
+      "src/lib/release-observations.ts:10-17,27-44 returned fields carry no secrets"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "Proven with separate local database connections, not with two hosted workers."
+  },
+  {
+    "id": "REL-03.08",
+    "state": "verified",
+    "evidence": [
+      "/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/REL-03.md records full SHA 88e3dc8149cca07a07fa23ac00e728f9769c717f, account mode, commands with results and blocked checks"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  }
+]

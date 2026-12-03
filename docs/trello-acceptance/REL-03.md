@@ -1,0 +1,34 @@
+# REL-03 | Separate configured readiness from verified live provider health
+
+- Commit: 88e3dc8149cca07a07fa23ac00e728f9769c717f
+- Account mode: local fixture accounts (synthetic rows in a throwaway local Postgres 17, plus unit mocks; no real sign-in, no provider key, preview sample user never reaches metering)
+
+## Commands run
+| Command | Result |
+|---|---|
+| export PATH=/Users/robert.barbieri/.nvm/versions/node/v22.20.0/bin:$PATH; cd W; `npx vitest run` on 12 lane files (launch-preflight-route, launch-preflight, live-launch-preflight, paid-usage, photo-estimate-route, photo-estimate, provider-health, release-observations, coach-turn-provider-access, coach-provider-client, coach-client-store, ci-release-gates) | 12 files, 74 tests passed |
+| `npm run test:unit` in W | 77 files, 586 tests passed |
+| `run-db-gate.sh W 54404 tests/database/coach-metering.sh tests/database/release-probes.sh` | migrations applied: 33, Postgres 17.12; coach-metering.sh PASS, release-probes.sh PASS |
+| Mutation: removed `FOR UPDATE` locks in coach_reserve_usage (W, reverted with `git checkout`), reran coach-metering.sh | FAIL `Unexpected concurrent results: reserved reserved`, so the gate detects a lost lock |
+| Mutation: appended `GRANT INSERT, UPDATE ON public.coach_usage TO authenticated` (W, reverted), reran coach-metering.sh | FAIL `Untrusted write access or mutable audit log` |
+| `vitest run --config /private/tmp/fw-lane-4/scratch/vitest.config.ts` (scratch extra.test.ts, probe.test.ts, not in repo) | 2 files, 21 tests passed |
+| `run-db-gate.sh W 54404 /private/tmp/fw-lane-4/scratch/db-extra.sh` (scratch, not in repo) | PASS; six racing sessions gave 2 reserved, 4 budget |
+| `run-db-gate.sh W 54404 /private/tmp/fw-lane-4/scratch/db-delete.sh` (scratch, not in repo) | FAIL by design: after a confirmed account deletion another plan member can reserve spend that was refused before |
+| `git -C W status --short` | prints nothing after the mutation runs |
+
+## Items
+| ID | State | Evidence | Gap or unblocker |
+|---|---|---|---|
+| REL-03.01 | verified | src/lib/launch-preflight.ts:52-59 deploymentBinding; :211-213 configurationReady; src/lib/release-observations.ts:29-44 database, provider and workflow evidence states pass, fail or unknown; src/app/api/launch-preflight/route.ts:56-63 productionReady is true only after workflow attestation; GET returns productionReady null; a probe returns false; src/lib/live-launch-preflight.ts:153-156 liveReady is separate from configurationReady |  |
+| REL-03.02 | verified | supabase/migrations/20261120121500_release_probe_observations.sql:2-13 durable row with checked_at, workflow_at and CHECKs; src/lib/release-observations.ts:8,37 two-hour expiry computed and returned as expiresAt; tests/database/release-probes.sh PASS; scratch DB fixture /private/tmp/fw-lane-4/scratch/db-extra.sh (not in the repo): provider_ok without database_ok, workflow without a passing provider, unknown provider name rejected; checked_at and result columns not updatable by service_role; delete denied |  |
+| REL-03.03 | gap | src/app/api/coach/provider-health/route.ts:5-8 and src/lib/release-observations.ts:34 unknown is reported as 'unverified' or 'unknown'; scratch extra.test.ts route cases: config only is unverified, no config is missing_config, stale pass unverified, fresh pass healthy, fresh fail degraded (ran, passed); src/lib/launch-preflight.ts:78-86 the 'Vision-capable Coach AI' check passes on credential presence alone, and src/app/app/launch-preflight/page.tsx:22-31,47 maps any passing check, including that one, to the badge 'Ready'; src/app/app/launch-preflight/page.tsx renders no evidence fields (grep for evidence, checkedAt, provider: none); src/lib/coach/provider-health.ts:193-200 describeProviderHealthForUser says nothing for an unverified provider | GAP (P1, lane 4): The launch-preflight page never reads the stored probe evidence, so it cannot show unknown, and it shows a configured-only provider as 'Ready'. Test needed: Render test for the page with fixture evidence: no evidence shows provider and database as unknown, a credential alone never shows 'Ready' for the provider card, a fresh pass shows the check time. |
+| REL-03.04 | verified | src/app/api/launch-preflight/route.ts:36-45 and src/app/api/coach/provider-health/route.ts:4-14 GET paths read stored evidence only; tests/unit/launch-preflight-route.test.ts 'keeps GET read-only' (ran, passed); src/app/app/launch-preflight/page.tsx:71-73 page 404s outside preview hosts and calls only getLaunchPreflight |  |
+| REL-03.05 | gap | src/app/api/launch-preflight/route.ts:41-44 GET returns checkedAt, expiresAt and database, provider and workflow states; POST :65-70 returns every liveChecks entry with detail; src/app/app/launch-preflight/page.tsx shows configuration checks and no check time (generatedAt and evidence.checkedAt never rendered) | GAP (P1, lane 4): The readiness page does not say when anything was checked or which live checks passed; only the JSON does, and the public GET gives states without what was covered. Test needed: Same page render test as REL-03.03: it must show the observation time, expiry and per-area state, and say 'unknown' when evidence is missing or stale. |
+| REL-03.06 | verified | tests/unit/release-observations.test.ts 'only counts current positive evidence and requires a separate completed workflow': null, future and 2 h old evidence all unknown (ran, passed); tests/unit/launch-preflight-route.test.ts 'requires a matching fresh probe to attest the completed workflow' returns 409 (ran, passed); scratch extra.test.ts: attestWorkflow returns null and writes nothing for stale, mismatched id, failed provider, unknown provider and missing row (ran, passed); src/lib/release-observations.ts:70-79 |  |
+| REL-03.07 | verified | tests/database/release-probes.sh:5-18 one connection inserts the probe and a second reads it back (PASS); tests/database/release-probes.sh:19-26 anon and authenticated hold no privilege on the table (PASS); scratch extra.test.ts: provider-health body does not contain the configured credential (ran, passed); src/lib/release-observations.ts:10-17,27-44 returned fields carry no secrets | Proven with separate local database connections, not with two hosted workers. |
+| REL-03.08 | verified | /Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/REL-03.md records full SHA 88e3dc8149cca07a07fa23ac00e728f9769c717f, account mode, commands with results and blocked checks |  |
+
+## Skipped or blocked checks
+- Cross-worker visibility was proven with two local database connections, not two hosted workers. No hosted database or live probe was used.
+- Scratch evidence lives under /private/tmp/fw-lane-4/scratch and is not part of the repo; items that rest only on it carry a note or a gap.
+- Rule used for owner-blocked: only where the item text itself needs real inference or a hosted account.

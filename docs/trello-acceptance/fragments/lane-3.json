@@ -1,0 +1,615 @@
+[
+  {
+    "id": "DAT-02.01",
+    "state": "verified",
+    "evidence": [
+      "src/app/api/coach/turn/route.ts:426-431 signed-in turns load the snapshot with loadCoachDaySnapshot(storageClient, userId) and replace client history with loadRecentMessages",
+      "src/app/api/coach/turn/route.ts:439-442 body.snapshot is read only in the preview branch",
+      "src/lib/coach/server-snapshot.ts:11-62 builds profile, meals, workouts, grocery, body log and goal context for the session user",
+      "tests/unit/coach-server-snapshot.test.ts ran, passed"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "No separate allowed-transient-input merge exists for signed-in turns; the only transient inputs are the new user message and its attachments (route.ts:374, 435-438). Read that way the item holds."
+  },
+  {
+    "id": "DAT-02.02",
+    "state": "verified",
+    "evidence": [
+      "src/lib/coach/preview-snapshot.ts:8-50 bounded schema with totals-consistency refine and server-derived goalContext",
+      "src/app/api/coach/turn/route.ts:226-257 attachment schema (max 5, size cap, base64 length and size check) and request limits",
+      "tests/unit/coach-preview-snapshot.test.ts ran, passed (totals, structure, size, date)",
+      "/private/tmp/fw-lane-3/scratch/post-commit.probe.ts probe: 6 attachments returned 400 (scratch, not in repo)"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "No in-repo test covers attachment limits; the attachment proof is the scratch probe plus the schema read."
+  },
+  {
+    "id": "DAT-02.03",
+    "state": "verified",
+    "evidence": [
+      "src/lib/coach/knowledge.ts:223-236 mergeCoachKnowledge takes current facts from this read and keeps only dated daySummaries from earlier days",
+      "src/lib/coach/persistence.ts:240-248 loadCoachKnowledge trusts only source_version=1; persist writes source_version 1 at :278",
+      "supabase/migrations/20261118000000_coach_knowledge_authority.sql:1-6 legacy memory rows default to source_version 0 and are kept out of trusted reads",
+      "src/lib/coach/knowledge.ts:293 inferred patterns are labelled uncertain in the prompt",
+      "tests/unit/coach-knowledge.test.ts:175 stale same-day facts replaced, ran, passed"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "Provenance is record-level (source_version, dated summaries, inferred section), not a per-fact field."
+  },
+  {
+    "id": "DAT-02.04",
+    "state": "verified",
+    "evidence": [
+      "tests/unit/coach-turn-confirmation.test.ts \"executes destructive confirmations only with a matching token and uses the server goal context\" sends a contradictory client snapshot (goal plan client-goal-plan) and asserts the tool ran against the server profile and goalPlan server-goal-plan; ran, passed",
+      "src/app/api/coach/turn/route.ts:426-431 same code path serves ordinary chat turns"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "The test mocks loadCoachDaySnapshot; the real SQL read is covered only by the server-snapshot unit test with mocked repositories."
+  },
+  {
+    "id": "DAT-02.05",
+    "state": "verified",
+    "evidence": [
+      "src/app/api/coach/turn/route.ts:440-441 malformed preview snapshot returns 400 \"Invalid preview day.\"",
+      "tests/unit/coach-preview-snapshot.test.ts ran, passed",
+      "route-level probe /private/tmp/fw-lane-3/scratch/post-commit.probe.ts: four malformed snapshots returned 400, scratch",
+      "tests/unit/coach-turn-confirmation.test.ts \"stops on an account transition or failed context read\" ran: failed context read returns 503, no tool runs"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "DAT-02.06",
+    "state": "owner-blocked",
+    "evidence": [
+      "tests/unit/coach-knowledge.test.ts:12 two different users produce different retrieved context, ran, passed",
+      "tests/unit/coach-server-snapshot.test.ts asserts every repository is called with the session owner, ran, passed",
+      "tests/database/account-isolation.sql ran in the gate, PASS"
+    ],
+    "unblock": "Staging database and two test accounts",
+    "gap": null,
+    "note": "Local proof uses mocked repositories and synthetic snapshots. Two real profiles with real rows need a hosted database."
+  },
+  {
+    "id": "DAT-02.07",
+    "state": "verified",
+    "evidence": [
+      "This file records the commit, account mode, commands and skipped checks"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "DAT-03.01",
+    "state": "verified",
+    "evidence": [
+      "supabase/migrations/20261120001400_coach_tool_transactions.sql:29-97 commit_coach_tool applies mutations, goal context, workout draft, undo, audit and receipt in one function call with a revision check at :49",
+      "supabase/migrations/20261120001300_log_transactions.sql:15-43 apply_log_change with owner check, receipt and revision check",
+      "src/app/api/coach/turn/route.ts:587 a signed-in mutation with no transaction throws instead of saving",
+      "tests/database/log-transactions.sql and log-transaction-race.sh ran, PASS"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "DAT-03.02",
+    "state": "verified",
+    "evidence": [
+      "src/app/api/coach/turn/route.ts:582-602 the mutation event is emitted only after commitCoachTool or commitCoachConfirmation returns",
+      "src/lib/coach/client-store.ts:254-272 createCoachMutationAckBuffer applies staged mutations only at turn_done; signed-in mutation events reload stores by GET (client-store.ts:751-766)",
+      "tests/unit/authenticated-storage-authority.test.ts:169 and :297 ran in the full suite, passed",
+      "tests/unit/coach-turn-confirmation.test.ts \"emits no save receipt or mutation when persistence fails\" ran, passed"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "DAT-03.03",
+    "state": "verified",
+    "evidence": [
+      "src/lib/coach/client-store.ts:677 the client sends an idempotency-key; :848-857 retryLastTurn reuses the same requestKey",
+      "src/app/app/coach/page.tsx:630-634 renders the Try again control",
+      "src/app/api/coach/turn/route.ts:469 and :563-564 turn key to per-tool request id; src/lib/coach/tool-transaction.ts:20-31 loadToolReceipt returns the stored result and rejects a changed retry",
+      "tests/database/log-transactions.sql:19 and :38 retry returns the same revision and writes one workout audit event, ran, PASS",
+      "/private/tmp/fw-lane-3/fixtures/lane3-probes.sql retry of a log_meal commit returns the receipt and a changed input hash is rejected (scratch)",
+      "tests/unit/coach-mutation-persistence.test.ts ran, passed (commit failure rejects the action)"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "The browser test of the Try again click (tests/coach.spec.ts:143) was not run in this lane."
+  },
+  {
+    "id": "DAT-03.04",
+    "state": "verified",
+    "evidence": [
+      "tests/database/log-transactions.sql:24-29 an invalid numeric inside a meal edit leaves the previous meal intact, ran, PASS",
+      "tests/database/coach-confirmations.sql:24-34 a failing confirmation leaves the meal, nonce and audit untouched, ran, PASS",
+      "/private/tmp/fw-lane-3/fixtures/lane3-probes.sql two-step commit_coach_tool rollback (scratch)"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "DAT-03.05",
+    "state": "verified",
+    "evidence": [
+      "tests/database/log-transaction-race.sh ran, PASS: two concurrent grocery replacements give one commit and one \"Saved data changed\" conflict",
+      "tests/database/coach-confirmation-race.sh ran, PASS: concurrent approvals give saved plus changed and one audit row",
+      "src/app/api/grocery-list/route.ts:33 and day-log/route.ts:52 map the conflict to HTTP 409"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "DAT-03.06",
+    "state": "verified",
+    "evidence": [
+      "tests/unit/coach-turn-confirmation.test.ts \"emits no save receipt or mutation when persistence fails\" ran, passed: no mutation event, no \"I added\" text, no mutation-saved audit",
+      "src/app/api/coach/turn/route.ts:582-602 success text and mutation event come after the commit call"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "A provider-streamed reply can still say it is adding something before its tool call commits; the committed acknowledgment is the mutation event."
+  },
+  {
+    "id": "DAT-03.07",
+    "state": "verified",
+    "evidence": [
+      "This file records the commit, account mode, commands and skipped checks"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-05.01",
+    "state": "verified",
+    "evidence": [
+      "supabase/migrations/20261118090000_coach_paid_usage.sql:42-49 drops the manage-own policy, adds a SELECT-only owner policy, revokes all, grants service_role SELECT and INSERT only",
+      "supabase/migrations/20261120000100_goal_target_policy.sql:29-30 table comment states the retention model: rows stay for the life of the account and cascade on authorized account deletion",
+      "src/app/api/coach/audit/route.ts:16-26 owner-scoped read",
+      "tests/database/coach-metering.sh:28-37 asserts no INSERT, UPDATE, DELETE or TRUNCATE for anon and authenticated and no UPDATE, DELETE or TRUNCATE for service_role on coach_audit, ran, PASS"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "The retention model is a table comment only. Concrete retention periods belong to PRV-01 and need the Privacy and retention rules approval."
+  },
+  {
+    "id": "SEC-05.02",
+    "state": "verified",
+    "evidence": [
+      "supabase/migrations/20261118090000_coach_paid_usage.sql:45-49 no UPDATE, DELETE or TRUNCATE for any client or service role",
+      "grep of supabase/migrations: no function updates or deletes coach_audit rows; the only removal path is the auth.users cascade",
+      "/private/tmp/fw-lane-3/fixtures/lane3-probes.sql account deletion removes only that owner's audit rows (scratch)",
+      "tests/unit/account-delete-route.test.ts ran in the full suite, passed"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-05.03",
+    "state": "verified",
+    "evidence": [
+      "/private/tmp/fw-lane-3/fixtures/lane3-probes.sql as authenticated: own row readable, foreign row invisible, UPDATE, DELETE, INSERT and TRUNCATE each raise insufficient_privilege, row unchanged (scratch probe, PASS)",
+      "`run-db-gate.sh W 54403 /private/tmp/fw-lane-3/fixtures/lane3-probes-regress2.sql` (probe with GRANT DELETE ON coach_audit TO service_role prepended: FAIL \"SERVICE DELETE ALLOWED\", so the probe detects a loosened grant)",
+      "tests/database/coach-metering.sh:28-37 catalog-level privilege assertion, ran, PASS"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "Only the scratch probe actually attempts the writes; the in-repo fixture checks privileges in the catalog."
+  },
+  {
+    "id": "SEC-05.04",
+    "state": "verified",
+    "evidence": [
+      "tests/database/coach-confirmations.sql:104-106 asserts six audit rows each with result_summary, ts and the request correlation_id, ran, PASS",
+      "supabase/migrations/20261120000100_goal_target_policy.sql:26-28 correlation_id column defaults from the x-fuelwell-correlation-id header",
+      "supabase/migrations/20261118090000 and 20260611180100_coach_tables.sql:36-43 columns user_id (actor), tool (action), result_summary (outcome), ts"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "Outcome is a free-text result_summary, not an enum."
+  },
+  {
+    "id": "SEC-05.05",
+    "state": "owner-blocked",
+    "evidence": [
+      "Local half proven: scratch probe tamper attempts denied and tests/database/coach-metering.sh:28-37, see SEC-05.03",
+      "No staging database exists on this Mac"
+    ],
+    "unblock": "Staging database and two test accounts",
+    "gap": null,
+    "note": "Tampering attempts must be run against hosted staging with real roles."
+  },
+  {
+    "id": "SEC-05.06",
+    "state": "verified",
+    "evidence": [
+      "This file records the commit, account mode, commands and skipped checks"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-07.01",
+    "state": "verified",
+    "evidence": [
+      "src/lib/coach/confirmation.ts:87-114 token v3 binds user, login session, conversation, tool, input hash, target hash, 10 minute expiry and a random nonce, HMAC signed",
+      "supabase/migrations/20260809174000_coach_confirmation_uses.sql and 20261118000200_coach_atomic_confirmations.sql:98-100 nonce hash consumed once inside the commit",
+      "src/app/api/coach/turn/route.ts:606-625 only the server issues the card, from a verified JWT session"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "The pending action is a signed stateless token plus a server-side single-use nonce ledger, not a stored pending row."
+  },
+  {
+    "id": "SEC-07.02",
+    "state": "verified",
+    "evidence": [
+      "src/app/api/coach/turn/route.ts:682 destructive tools take the token path; non-destructive card taps run directly",
+      "src/app/api/coach/turn/route.ts:898-936 provider-chosen destructive tools only propose a card and never execute",
+      "supabase/migrations/20261118000200_coach_atomic_confirmations.sql:104-114 the commit function whitelists which mutation kind each destructive tool may carry",
+      "supabase/migrations/20261120001400_coach_tool_transactions.sql:67 commit_coach_tool refuses every destructive kind",
+      "grep for getTool and commit callers: only the turn route; no other route reaches a destructive path"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-07.03",
+    "state": "verified",
+    "evidence": [
+      "src/lib/coach/server-snapshot.ts:11-23 reads through the user-scoped client; src/lib/coach/persistence.ts:15-38 conversation check filters user_id",
+      "supabase/migrations/20261118000200_coach_atomic_confirmations.sql:90-94 the commit locks and checks conversation ownership",
+      "tests/database/account-isolation.sql ran, PASS",
+      "/private/tmp/fw-lane-3/fixtures/lane3-probes.sql foreign owner and foreign conversation cannot remove a meal (scratch)"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-07.04",
+    "state": "verified",
+    "evidence": [
+      "tests/unit/coach-turn-confirmation.test.ts: missing token rejected and run not called; replay returns \"already used\" and run called once; changed target and earlier-login session rejected, ran, passed",
+      "tests/unit/coach-confirmation-scope.test.ts: wrong_user, wrong_session, missing_session, wrong_conversation, wrong_tool, wrong_input, changed_target, expired_token, unsupported_version, ran, passed",
+      "/private/tmp/fw-lane-3/scratch/token.probe.ts altered payload and signature give invalid_signature (scratch)",
+      "/private/tmp/fw-lane-3/fixtures/lane3-probes.sql SQL level: expired, foreign, replayed and mismatched approvals change nothing (scratch)",
+      "tests/database/coach-confirmations.sql:19 changed state returns changed; :45 reused nonce returns used, ran, PASS"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "Forged-signature, SQL expiry and foreign-owner proof comes from scratch probes, not repository tests."
+  },
+  {
+    "id": "SEC-07.05",
+    "state": "verified",
+    "evidence": [
+      "tests/database/coach-confirmations.sql:35-46 one approval deletes the meal, writes one mutation-saved audit row and one nonce row, replay returns used, ran, PASS",
+      "tests/database/coach-confirmation-race.sh ran, PASS: two concurrent approvals give saved plus changed and one audit row",
+      "tests/unit/coach-turn-confirmation.test.ts replay case ran, passed"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-07.06",
+    "state": "verified",
+    "evidence": [
+      "This file records the commit, account mode, commands and skipped checks"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-09.01",
+    "state": "verified",
+    "evidence": [
+      "src/lib/coach/client-store.ts:517-533 only the preview scope is written to browser storage (sessionStorage); signed-in history is never stored",
+      "src/lib/coach/client-store.ts:400-413 resetForIdentity clears items, queue, conversation and cursor on identity change; :415-425 starts from an empty, unhydrated state until history resolves",
+      "src/lib/coach/client-store.ts:149-164 authenticated history, including an empty list, is authoritative",
+      "src/lib/coach/chat-storage.ts:5-38 keys are scoped by user id or preview",
+      "tests/unit/coach-client-store.test.ts ran, passed (empty history authoritative, mismatched history refused)"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "No cache is kept for signed-in chat, so scoping is by absence."
+  },
+  {
+    "id": "SEC-09.02",
+    "state": "verified",
+    "evidence": [
+      "src/lib/coach/client-store.ts:166-181 a failed history read shows an error item and never substitutes local content",
+      "src/lib/coach/client-store.ts:848-857 retry uses lastTurnRef, which is cleared on identity change (:404)",
+      "tests/unit/authenticated-storage-authority.test.ts:152 ran, passed (local history not used after server failure)"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "SEC-09.03",
+    "state": "gap",
+    "evidence": [
+      "Partial proof only: authenticated-storage-authority.test.ts:297 (guard aborts on A to B), :152 (history failure shows no local text), coach-client-store.test.ts (empty and mismatched history), and the scratch probe all pass"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "No test drives the A to logout to B or A to expired session to B sequence through useCoachChat; only the pure hydration function and identity guard are tested, and the hook's reset on identity change is unexercised.",
+      "files": [
+        "tests/unit/coach-client-store.test.ts",
+        "src/lib/coach/client-store.ts"
+      ],
+      "owner_lane": 3,
+      "priority": "P1",
+      "test_needed": "A hook-level or browser test that signs in as A with messages, signs out, signs in as B with an empty history and with a failing history request, and asserts no A text; plus the expired-session variant."
+    },
+    "note": null
+  },
+  {
+    "id": "SEC-09.04",
+    "state": "gap",
+    "evidence": [
+      "Partial proof only: client-store.ts:122-136 and :462-468 read the preview key from sessionStorage and only in preview authority mode; scratch probe shows the hydration function uses local content only when unauthenticated"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "No repository test covers Coach preview history staying separate from signed-in accounts; the preview isolation tests cover preferences, units and goals, not chat.",
+      "files": [
+        "tests/unit/coach-client-store.test.ts"
+      ],
+      "owner_lane": 3,
+      "priority": "P1",
+      "test_needed": "A test that stores a preview chat, switches to a signed-in user and back, and asserts neither side sees the other's messages."
+    },
+    "note": null
+  },
+  {
+    "id": "SEC-09.05",
+    "state": "verified",
+    "evidence": [
+      "This file records the commit, account mode, commands and skipped checks"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "DAT-06.01",
+    "state": "verified",
+    "evidence": [
+      "supabase/migrations/20261118000200_coach_atomic_confirmations.sql:239-251 save_coach_grocery_change updates only name, quantity, unit, quantity_text, checked and position on conflict, leaving category, notes and source_recipe_id untouched",
+      "src/lib/use-grocery-list.ts:415-436 applyCoachGrocery spreads the existing rich item before applying the Coach fields",
+      "tests/database/coach-undo.sql:46-51 ran, PASS"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "Mechanism is a whole-list replace guarded by the revision, with a lossless column subset, not per-item commands."
+  },
+  {
+    "id": "DAT-06.02",
+    "state": "verified",
+    "evidence": [
+      "src/lib/coach/types.ts:38-43 and src/lib/coach/tools/lifestyle-tools.ts:108-111 the model sees name, quantity and checked only",
+      "src/lib/use-grocery-list.ts:438-450 toCoachGrocery is the projection; the SQL function owns the persisted columns"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "DAT-06.03",
+    "state": "verified",
+    "evidence": [
+      "tests/database/coach-undo.sql:43-51 a recipe-derived item (category Pantry, notes with source, servingSize, classification, vitaminBenefit) survives a Coach add that checks it and adds Milk, ran, PASS"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "The regression is at SQL level, not through the route or a recipe tool."
+  },
+  {
+    "id": "DAT-06.04",
+    "state": "verified",
+    "evidence": [
+      "tests/database/coach-undo.sql:47-65 add and check keep category and notes; undo restores the same original rows (before_rows equals after_rows), ran, PASS",
+      "tests/unit/coach-mutation-persistence.test.ts ran, passed (grocery inverse preserved)"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "Check is the same SQL function as add."
+  },
+  {
+    "id": "DAT-06.05",
+    "state": "gap",
+    "evidence": [
+      "Partial proof: tests/database/coach-undo.sql keeps notes.source and category in the database; src/lib/grocery-repository.ts:65-80 maps them back; src/app/app/grocery-list/page.tsx:229-267 filters by source"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "No test chains a Coach add or check to a reload and the recipe filter result; the browser recipe-filter test uses no Coach change and the SQL fixture does not run the mapper.",
+      "files": [
+        "tests/database/coach-undo.sql",
+        "tests/unit/grocery-repository.test.ts"
+      ],
+      "owner_lane": 5,
+      "priority": "P2",
+      "test_needed": "A test that saves a Coach grocery change over rich rows, reloads with loadGroceryList, and asserts the per-source item sets match those before the change."
+    },
+    "note": null
+  },
+  {
+    "id": "DAT-06.06",
+    "state": "verified",
+    "evidence": [
+      "This file records the commit, account mode, commands and skipped checks"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "DAT-08.01",
+    "state": "verified",
+    "evidence": [
+      "supabase/migrations/20261118000150_coach_undo_storage.sql:3-16 coach_undo_receipts per user with expiry, 5 minute window at :73 and revision binding",
+      "supabase/migrations/20261120001400_coach_tool_transactions.sql:1-27 coach_workout_drafts (user, conversation, expires_at) and coach_tool_receipts, service-only grants",
+      "tests/database/coach-undo.sql:68-74 expiry and stale-revision discard, ran, PASS",
+      "tests/database/log-transactions.sql:35-39 draft saved with a 1 day expiry, ran, PASS"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "Preview users keep undo and workout draft in worker memory (route.ts:589-592); preview is not production persistence."
+  },
+  {
+    "id": "DAT-08.02",
+    "state": "verified",
+    "evidence": [
+      "src/lib/coach/tool-transaction.ts:32-38 drafts loaded by user_id and conversation_id; :20-31 receipts by user and request",
+      "supabase/migrations/20261120001400_coach_tool_transactions.sql:3-9 composite FK to the owner's conversation; :41-47 commit refuses a foreign conversation and a changed retry",
+      "/private/tmp/fw-lane-3/fixtures/lane3-probes.sql foreign conversation draft refused, retry returns the receipt (scratch)",
+      "tests/database/log-transactions.sql:37-38 retry gives one audit event, ran, PASS"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "DAT-08.03",
+    "state": "verified",
+    "evidence": [
+      "src/app/api/coach/turn/route.ts:563-572 every signed-in action reloads receipt, revision and workout draft from the database; src/lib/coach/atomic-confirmation.ts:30-35 undo read by RPC",
+      "tests/unit/coach-confirmation-scope.test.ts \"offers a saved undo on a fresh worker\" ran, passed",
+      "tests/unit/coach-mutation-persistence.test.ts \"reuses the action key across workers\" ran, passed",
+      "tests/database/log-transactions.sql:31-38 second-worker retry of start_workout_session, ran, PASS",
+      "src/lib/coach/tools/workout-tools.ts:96-103 draft helpers keep no module-level per-user state"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "DAT-08.04",
+    "state": "verified",
+    "evidence": [
+      "src/lib/coach/tool-transaction.ts:24 and :35 expired receipts and drafts are filtered out",
+      "tests/database/coach-undo.sql:68-71 expired undo is not served, ran, PASS",
+      "src/lib/coach/tools/meta-tools.ts:147 \"nothing to undo in the last 5 minutes\"; workout-tools.ts:429 error text \"No active workout session. Call start_workout_session first.\"; tests/unit/tools.test.ts undo and log_set empty-state cases ran, passed",
+      "src/app/api/coach/turn/route.ts:692 and :708-709 expired or unavailable cards answer \"no longer available\" or \"ask me to do it again for a fresh card\"; coach-confirmation-scope.test.ts expired_token ran, passed"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "The expired-draft read predicate is code-read only; no repository test inserts an expired draft."
+  },
+  {
+    "id": "DAT-08.05",
+    "state": "verified",
+    "evidence": [
+      "This file records the commit, account mode, commands and skipped checks"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "OPS-03.01",
+    "state": "verified",
+    "evidence": [
+      "supabase/migrations/20261120001600_coach_incident_outbox.sql:1-2 states incidents are recoverable and domain receipts and audit rows stay in the committing transaction",
+      "supabase/migrations/20261120001400_coach_tool_transactions.sql:29-97 essential writes (mutations, receipt, audit, undo, draft) in one function",
+      "src/app/api/coach/turn/route.ts:452-454 and :426-433 context and memory writes that gate a turn fail closed"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "The definition lives in a migration comment and code structure, not a separate document."
+  },
+  {
+    "id": "OPS-03.02",
+    "state": "gap",
+    "evidence": [
+      "Verified parts: sanitized provider-incident outbox (coach-incident-outbox.sql:16 ran, PASS), correlation id on audit rows (coach-confirmations.sql:106), and honest failed-action text (coach-turn-confirmation.test.ts persistence-failure case)"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "A failed commit leaves no server-side log of its cause or correlation, only an orphan mutation-requested audit row, so there is no monitoring signal for failed action commits.",
+      "files": [
+        "src/app/api/coach/turn/route.ts",
+        "src/lib/coach/tool-transaction.ts"
+      ],
+      "owner_lane": 3,
+      "priority": "P2",
+      "test_needed": "A route test where commit_coach_tool fails and asserts a sanitized failure record carrying the correlation id and no raw input."
+    },
+    "note": null
+  },
+  {
+    "id": "OPS-03.03",
+    "state": "verified",
+    "evidence": [
+      "tests/unit/coach-turn-confirmation.test.ts \"emits no save receipt or mutation when persistence fails\" ran, passed (failed outcome, no success text, no mutation-saved audit)",
+      "tests/unit/coach-mutation-persistence.test.ts \"rejects the action when its required transaction fails\" ran, passed",
+      "tests/database/coach-incident-outbox.sql:8-22 failing incident sink degrades to the outbox, ran, PASS",
+      "post-commit failure probe /private/tmp/fw-lane-3/scratch/post-commit.probe.ts (scratch)"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "A message-save failure after a commit shows the success text then an error event. The error text says data is safe and a retry is idempotent, so it is a degraded outcome, but it is not covered by a repository test."
+  },
+  {
+    "id": "OPS-03.04",
+    "state": "verified",
+    "evidence": [
+      "supabase/migrations/20261120001400_coach_tool_transactions.sql:29-97 and 20261118000200:98-206 audit row, receipt and mutation commit or roll back together",
+      "src/app/api/coach/turn/route.ts:583 audit insert failure stops the action before commit",
+      "/private/tmp/fw-lane-3/fixtures/lane3-probes.sql failing second step leaves no meal, receipt or audit row (scratch)",
+      "tests/database/coach-confirmations.sql:24-34 ran, PASS"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "OPS-03.05",
+    "state": "gap",
+    "evidence": [
+      "Verified parts: outbox row keyed by trace id, retry gives one provider_incident row (coach-incident-outbox.sql:20-22 ran, PASS); tool retries are deduplicated by receipt (log-transactions.sql:37-38)"
+    ],
+    "unblock": null,
+    "gap": {
+      "summary": "Tool-action retries cannot be traced to each other: every attempt gets a fresh correlation id (route.ts:382), a receipt hit writes no audit row, and the orphan mutation-requested row carries no idempotency key.",
+      "files": [
+        "src/app/api/coach/turn/route.ts",
+        "src/lib/coach/persistence.ts"
+      ],
+      "owner_lane": 3,
+      "priority": "P2",
+      "test_needed": "A test that retries one idempotency key after a failed commit and asserts the audit rows from both attempts share a retrievable request key without duplicating the saved event."
+    },
+    "note": null
+  },
+  {
+    "id": "OPS-03.06",
+    "state": "verified",
+    "evidence": [
+      "This file records the commit, account mode, commands and skipped checks"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  }
+]

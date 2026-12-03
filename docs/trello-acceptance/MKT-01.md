@@ -1,0 +1,24 @@
+# MKT-01 | Validate marketing signup payloads and handle malformed JSON safely
+
+- Commit: 88e3dc8149cca07a07fa23ac00e728f9769c717f
+- Account mode: none (mocked providers, throwaway local Postgres 17)
+
+## Commands run
+| Command | Result |
+|---|---|
+| npx vitest run tests/unit/founders-signup.test.ts tests/unit/founders-email.test.ts | 2 files, 20 tests passed |
+| scratch probe `npx vitest run --config /private/tmp/fw-lane-6/scratch/vitest.config.mts` (calls the POST handler directly, mocked Supabase and email) | 21 cases observed: all malformed shapes 400 with no RPC; text/plain valid JSON 200 with RPC; weak emails 200; RPC error and throwing client 503 generic |
+| grep for request.json and readBoundedJson in src/app/api | body-log, grocery-list, workout-log use unguarded request.json() |
+
+## Items
+| ID | State | Evidence | Gap or unblocker |
+|---|---|---|---|
+| MKT-01.01 | gap | src/app/api/signup/route.ts:8 z.strictObject bounded schema and :27 readBoundedJson(request, 4096) read; src/lib/bounded-json.ts:2-26 read<br>grep of src/app/api: body-log/route.ts:51, grocery-list/route.ts:69, workout-log/route.ts:77,110 call request.json() with no catch; user-state/*, account/delete, meal-plan use request.json().catch with no size bound | The bounded schema is in place for signup, but the shared safe parser is used by only day-log, coach/turn, food/photo-estimate and signup; body-log, grocery-list and workout-log POST handlers still throw on malformed JSON (uncaught, so a 500) and the rest are unbounded. Note: owner_lane 5 is a best guess: these route files are not named in the lane table. Signup itself meets the item. |
+| MKT-01.02 | gap | src/app/api/signup/route.ts:8-14 lengths (email 254, name 201, first/last 100) and source enum read; :37 createServiceClient only after safeParse at :28; tests/unit/founders-signup.test.ts rejects-before-clients cases passed (`npx vitest run tests/unit/founders-signup.test.ts tests/unit/founders-email.test.ts`: 2 files, 20 tests passed)<br>scratch probe /private/tmp/fw-lane-6/scratch/probe.test.ts (calls POST from src/app/api/signup/route.ts with mocked Supabase and email; run 2026-12-03): email `a@b.co,c.d`, `<a@b.co>` and `a@b..c` each returned 200 and reached the database RPC | Email shape check is only /^[^\s@]+@[^\s@]+\.[^\s@]+$/, so values with commas, angle brackets or consecutive dots pass and go to the capture RPC and later to the provider `to` field. |
+| MKT-01.03 | verified | src/app/api/signup/route.ts:30 fixed 400 message, :71 fixed 503 message, no error text echoed; `npx vitest run tests/unit/founders-signup.test.ts tests/unit/founders-email.test.ts`: 2 files, 20 tests passed<br>scratch probe /private/tmp/fw-lane-6/scratch/probe.test.ts (calls POST from src/app/api/signup/route.ts with mocked Supabase and email; run 2026-12-03): invalid JSON, null, wrong types, extra field, oversized, invalid UTF-8 all returned the same generic 400 body; RPC error and a throwing client returned the generic 503 body with no stack or database text |  |
+| MKT-01.04 | gap | tests/unit/founders-signup.test.ts rejects-before-clients cases passed (`npx vitest run tests/unit/founders-signup.test.ts tests/unit/founders-email.test.ts`: 2 files, 20 tests passed) for null, [], 123, numeric string, `{`, wrong-typed email/lastName, 101-char field, bad source, extra field, 4097-byte body<br>scratch probe /private/tmp/fw-lane-6/scratch/probe.test.ts (calls POST from src/app/api/signup/route.ts with mocked Supabase and email; run 2026-12-03): content-length 999999, a 5 KB chunked stream, 3000-deep nesting, invalid UTF-8, empty body, form-encoded body all returned 400 with no RPC call<br>scratch probe /private/tmp/fw-lane-6/scratch/probe.test.ts (calls POST from src/app/api/signup/route.ts with mocked Supabase and email; run 2026-12-03): body `{"email":"a@example.invalid"}` sent with content-type text/plain returned 200 and called the RPC | The route never checks content-type, so a cross-origin simple POST with text/plain and a JSON body creates a signup and can trigger a welcome email; also no test covers a content-length header or a chunked oversize body. |
+| MKT-01.05 | verified | src/components/signup-form.tsx:99-108 sends application/json with name, firstName, lastName, email, source, all inside the strict schema (name max 201 matches 100+1+100)<br>tests/unit/founders-signup.test.ts general signup and founders signup tests passed (`npx vitest run tests/unit/founders-signup.test.ts tests/unit/founders-email.test.ts`: 2 files, 20 tests passed) |  |
+| MKT-01.06 | verified | docs/trello-acceptance/MKT-01.md records commit 88e3dc8149cca07a07fa23ac00e728f9769c717f, account mode none, commands with results and skipped checks |  |
+
+## Skipped or blocked checks
+No browser suite (not in lane). No hosted database. Cross-origin behaviour of text/plain was reasoned from the handler result, not tested in a browser.

@@ -1,0 +1,289 @@
+[
+  {
+    "id": "TST-02.01",
+    "state": "verified",
+    "evidence": [
+      "tests/coach.spec.ts:105-107 meal cards are queried inside [data-testid=\"artifact-todays_plate\"] button[aria-label^=\"Tell me about my \"] (src/components/coach/artifacts/TodaysPlateCard.tsx:82 renders that label)",
+      "tests/helpers/workout-results.ts:4-12 scopes to getByTestId(\"workout-results-scroll\") and a link named /^Upper push base\\b/ with href check; used at tests/smoke.spec.ts:153",
+      "npm run test:mock (5 passed) and npm run test:preview (37 passed), --workers=2, built standalone app"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "TST-02.02",
+    "state": "verified",
+    "evidence": [
+      "tests/coach.spec.ts:134-139 keep documentFits, 48px attach/send touch targets, mealsStacked, actionsStacked and scrollersContained at 320 and 430 px; ran in test:mock, passed",
+      "tests/helpers/workout-results.ts:7-12 keeps link href, row body-part and type behaviour; ran in test:preview, passed",
+      "tests/workouts-progressive-disclosure.spec.ts:24,65 keep the focus assertion but sit in the staging suite, not run here"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "Focus and the 20-row containment assertions for Workouts live only in the staging-only spec, which was not run. The two original scenarios have no focus assertion."
+  },
+  {
+    "id": "TST-02.03",
+    "state": "verified",
+    "evidence": [
+      "Ran the two original scenarios alone first on the build: `npm run test:mock -- tests/coach.spec.ts -g \"Coach contains rich\"` 1 passed (coach.spec.ts:34); `npm run test:preview -- tests/smoke.spec.ts -g \"Workouts: two paths\"` 1 passed (smoke.spec.ts:146)"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "TST-02.04",
+    "state": "gap",
+    "evidence": [],
+    "unblock": null,
+    "gap": {
+      "summary": "Meal-grid regression fails the test (verified), and a dropped body-part filter fails it, but removing the workout type filter entirely still passes because every one of the 74 Upper workouts is already Strength, so Upper+Strength cannot detect it.",
+      "files": [
+        "tests/helpers/workout-results.ts",
+        "tests/smoke.spec.ts",
+        "tests/workouts-progressive-disclosure.spec.ts"
+      ],
+      "owner_lane": 1,
+      "priority": "P2",
+      "test_needed": "Add a workout-filter case whose type changes the result set (for example All body parts + Cardio, or Strength with Lower, asserting every row on every page matches and the total count differs from the unfiltered total); then re-run with matchesType forced true in src/components/workouts/workouts-view.tsx:452 and see it fail."
+    },
+    "note": "Temporary regressions in the worktree, reverted, git status clean. (a) TodaysPlateCard grid-cols-1 changed to grid-cols-2: coach.spec.ts:137 failed (mealsStacked false). (b) workouts-view.tsx:451 matchesBodyPart forced true: smoke.spec.ts:146 failed at workout-results.ts:10 (Expected Upper body, Received Full body). (c) workouts-view.tsx:452 matchesType forced true: smoke.spec.ts:146 PASSED; browser probe shows Upper with and without the Strength click both give 74 rows, all Strength."
+  },
+  {
+    "id": "TST-02.05",
+    "state": "verified",
+    "evidence": [
+      "Record: docs/trello-acceptance/TST-02.md lists commit 88e3dc8149cca07a07fa23ac00e728f9769c717f, account mode, every command with its result and the skipped or blocked checks"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "DES-01.01",
+    "state": "gap",
+    "evidence": [],
+    "unblock": null,
+    "gap": {
+      "summary": "Token ownership is documented (docs/THEME-OWNERSHIP.md), but the only visual baselines are four 16x16 crops of one component, the Daily Review disclosure chevron, so there are no baselines for other reachable product components; the unused or contradictory definition cleanup could not be established.",
+      "files": [
+        "tests/theme-ownership.spec.ts",
+        "tests/theme-ownership.spec.ts-snapshots/",
+        "docs/THEME-OWNERSHIP.md"
+      ],
+      "owner_lane": 1,
+      "priority": "P3",
+      "test_needed": "Add toHaveScreenshot baselines at 320 and 1280 px for a short list of reachable product components (for example meal card, workout row, ingredient sheet, primary button states) and document each in THEME-OWNERSHIP.md; docs part goes to lane 8."
+    },
+    "note": "docs/ui-loop/daily-review-states/*.png (header captures) differ from today's render by thousands of pixels because the captures used a fallback font; they are illustrative, not enforced. Only the chevron crop is compared (theme-ownership.spec.ts:31)."
+  },
+  {
+    "id": "DES-01.02",
+    "state": "verified",
+    "evidence": [
+      "git diff --stat 6c39b511 HEAD -- src shows one file, src/components/daily-detail/daily-review-section.tsx, 5 insertions 1 deletion; no restyling pass in this commit range"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "Negative item; proof is limited to the diff since 6c39b511."
+  },
+  {
+    "id": "DES-01.03",
+    "state": "verified",
+    "evidence": [
+      "docs/THEME-OWNERSHIP.md table lists four layers with maintainer role and scope; checked against code: src/app/(marketing)/layout.tsx:51 applies fw-legacy-marketing, :2 loads Inter and Outfit; src/app/(marketing)/marketing.css:56,64 scope --primary #34D399; src/app/(marketing-preview)/v2/layout.tsx:2 Plus Jakarta Sans and Inter, globals-v2.css:4,6 .v2 and --v2-primary; src/app/layout.tsx:2 Hanken Grotesk, Quicksand, Geist Mono; src/app/globals.css:211 --primary #15916c; src/lib/design/tones.ts, src/lib/design-tokens.ts, docs/ios-guide/DESIGN.md, ios/scripts/generate-theme.sh, ios/scripts/check-theme-drift.sh and ios/Packages/DesignSystem/.../Theme.swift all exist; .github/workflows/ios-ci.yml:62-63 runs the drift check"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "DES-01.04",
+    "state": "verified",
+    "evidence": [
+      "tests/theme-ownership.spec.ts:4-27 ran in test:preview, 2 passed: / has .fw-legacy-marketing with --primary #34d399; /preview and /app/daily-review have none and resolve --primary #15916c",
+      "Browser probe on the built app: /app/log loaded 0 stylesheets containing fw-legacy-marketing, / loaded 1"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "marketing.css also defines unscoped utility classes (.font-heading, .gradient-brand, .animate-*, .glass) inside @layer utilities; a direct load of /app/log did not include that sheet, but client-side navigation from a marketing page into /app was not exercised."
+  },
+  {
+    "id": "DES-01.05",
+    "state": "verified",
+    "evidence": [
+      "tests/theme-ownership.spec.ts:4,31-34 toHaveScreenshot of the chevron, maxDiffPixels 3, at 320 and 1280 px, initial and toggled; four baselines in tests/theme-ownership.spec.ts-snapshots/; test:preview 37 passed",
+      "test:mobile:bounded 38 passed (chromium and mobile-webkit) for compact layout"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "Pixel baselines cover one 16x16 element; broader component coverage is the DES-01.01 gap."
+  },
+  {
+    "id": "DES-01.06",
+    "state": "verified",
+    "evidence": [
+      "Record: docs/trello-acceptance/DES-01.md lists commit 88e3dc8149cca07a07fa23ac00e728f9769c717f, account mode, every command with its result and the skipped or blocked checks"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "DEV-01.01",
+    "state": "verified",
+    "evidence": [
+      "src/components/daily-detail/daily-review-section.tsx:7-88 is a self-contained disclosure view section, used at src/components/daily-detail/detail-surfaces.tsx:578,618,679; behaviour covered by tests/daily-review-ledger.spec.ts (7 passed) and tests/theme-ownership.spec.ts (2 passed) in test:preview"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "Only a view section was extracted. The phone-media-query subscription (detail-surfaces.tsx:311-323) and other logic stay inside the 1307-line detail-surfaces.tsx."
+  },
+  {
+    "id": "DEV-01.02",
+    "state": "gap",
+    "evidence": [],
+    "unblock": null,
+    "gap": {
+      "summary": "The Daily Review chart component still embeds its own sample-history generator (buildSampleHistory, 29 synthetic days) in a 1099-line view file, while Progress keeps the equivalent in src/components/progress/sample-history.ts.",
+      "files": [
+        "src/components/daily-detail/calorie-balance-chart.tsx"
+      ],
+      "owner_lane": 1,
+      "priority": "P3",
+      "test_needed": "Move buildSampleHistory and macroSegmentsForTotals to a separate module, then run npm run test:unit plus test:preview daily-review-ledger.spec.ts and confirm the chart output is unchanged (unit test over the generator)."
+    },
+    "note": "calorie-balance-chart.tsx:144-193 generator, called at :289."
+  },
+  {
+    "id": "DEV-01.03",
+    "state": "verified",
+    "evidence": [
+      "git show --stat 8bac1e1e: the only Daily Review source file touched is daily-review-section.tsx (6 lines); git diff --stat 6c39b511 HEAD -- src shows nothing else in src, so no repository-wide refactor"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "DEV-01.04",
+    "state": "verified",
+    "evidence": [
+      "Diff to the selected module is 5 insertions and 1 deletion in daily-review-section.tsx (git diff --stat 6c39b511 HEAD -- src)",
+      "tests/daily-review-ledger.spec.ts and tests/theme-ownership.spec.ts exercise it; both passed in test:preview"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "DEV-01.05",
+    "state": "verified",
+    "evidence": [
+      "tests/daily-review-ledger.spec.ts:13-103 (aria-expanded, collapse and expand, no document overflow at 320/375/390/430) and tests/theme-ownership.spec.ts:36-45 (Space key toggles, focus stays, aria-expanded flips, chevron pixels) passed in test:preview; src/components/daily-detail/daily-review-section.tsx:44-45 keeps aria-expanded and aria-controls"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "DEV-01.06",
+    "state": "verified",
+    "evidence": [
+      "Record: docs/trello-acceptance/DEV-01.md lists commit 88e3dc8149cca07a07fa23ac00e728f9769c717f, account mode, every command with its result and the skipped or blocked checks"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "TST-03.01",
+    "state": "verified",
+    "evidence": [
+      "tests/helpers/suites.ts:1-12 defines preview, mobile, mock, staging, live and candidate",
+      "playwright.config.ts:14-21,53 maps each suite to testMatch, the live and mock grep rules and the local webServer for preview-class suites only",
+      "tests/unit/browser-suite-selection.test.ts passed (8 tests) including that every spec belongs to a suite",
+      "Ran test:preview 37, test:mock 5, test:mobile:bounded 38, all passed"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "TST-03.02",
+    "state": "verified",
+    "evidence": [
+      "src/app/api/coach/provider-health/route.ts:5 uses resolveCoachProviderConfig(), the same resolver as src/app/api/coach/turn/route.ts:459, src/lib/launch-preflight.ts:60, src/lib/live-launch-preflight.ts:52 and src/lib/release-observations.ts:21",
+      "tests/helpers/suite-setup.ts:28-35 blocks the live suite unless that endpoint reports configured true; tests/unit/browser-suite-selection.test.ts live case passed"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "TST-03.03",
+    "state": "verified",
+    "evidence": [
+      "`npm run test:staging`, `npm run test:live` and `FUELWELL_TEST_SUITE=candidate npx playwright test --project=chromium`, run with no FUELWELL_* variables and no target: each printed \"BLOCKED - Set a dedicated test account and FUELWELL_PLAYWRIGHT_BASE_URL for the <suite> suite\" and exited 1 before any test ran",
+      "tests/helpers/suite-setup.ts:12-35; tests/helpers/authenticate.ts:9-10,43-45 still require a real signed-in session"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "TST-03.04",
+    "state": "verified",
+    "evidence": [
+      "docs/WEB-VERIFICATION.md Browser commands table gives inputs and side effects for preview, mock, mobile:bounded, staging, live and the candidate script; checked against package.json:11-21, playwright.config.ts, suite-setup.ts, .github/workflows/web-staging.yml and root-web-ci.yml:57-59, no mismatch found"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "TST-03.05",
+    "state": "verified",
+    "evidence": [
+      "test:preview, test:mock and test:mobile:bounded ran with no FUELWELL_UI_TEST_* variables and no provider keys, all passed",
+      "tests/helpers/suite-setup.ts:15-19 and the unit test reject a non-loopback base URL for preview-class suites"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "Only ANTHROPIC_BASE_URL was present in the shell, no key."
+  },
+  {
+    "id": "TST-03.06",
+    "state": "verified",
+    "evidence": [
+      "tests/helpers/suite-setup.ts:22-24 blocks staging, live and candidate without base URL, email and password (observed for all three)",
+      "tests/helpers/authenticate.ts:9-10 and 43-45 fail unless the session probe returns signedIn true; every staging, live and candidate spec calls authenticateCandidate except tests/auth-returns.spec.ts which signs in with the same account variables"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  },
+  {
+    "id": "TST-03.07",
+    "state": "verified",
+    "evidence": [
+      "Blocked is its own outcome: BLOCKED message, exit 1, no test counts (observed three times); suite-setup.ts:6-8 appends it to GITHUB_STEP_SUMMARY",
+      "playwright.config.ts:27 uses the list reporter, whose final line reports passed and failed (seen: 37 passed, 5 passed, 38 passed, and 1 failed in the regression runs); grep finds no test.skip or fixme in tests/*.ts, so skipped tests cannot appear silently"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": "A skipped count was not observed because no spec skips. Passed and failed counts come only from the list reporter, not a CI summary."
+  },
+  {
+    "id": "TST-03.08",
+    "state": "verified",
+    "evidence": [
+      "Record: docs/trello-acceptance/TST-03.md lists commit 88e3dc8149cca07a07fa23ac00e728f9769c717f, account mode, every command with its result and the skipped or blocked checks"
+    ],
+    "unblock": null,
+    "gap": null,
+    "note": null
+  }
+]
