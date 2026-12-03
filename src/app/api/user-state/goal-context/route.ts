@@ -25,6 +25,13 @@ import { createServiceClient } from "@/lib/supabase/service";
 // A goal plan or an integration summary is under 2 KB.
 const MAX_BODY_BYTES = 64 * 1024;
 
+// The database casts a plan id to uuid, which takes many spellings of one id; only the
+// spelling it stores is accepted, so the text comparison with the active plan's id holds.
+const goalPlanBodySchema = goalPlanWriteSchema.refine(
+  (plan) => plan.id.startsWith("goal-default") || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(plan.id),
+  { message: "The goal plan id is not valid.", path: ["id"] },
+);
+
 const profileTargetsSchema = z.strictObject(targetSchemas).superRefine((targets, context) => {
   const plan = goalPlanWriteSchema.safeParse(buildDefaultGoalPlan({ targets }));
   if (!plan.success) plan.error.issues.forEach((issue) => context.addIssue({ code: "custom", message: issue.message }));
@@ -98,7 +105,7 @@ export async function PUT(request: Request) {
   }
   try {
     if (body.goalPlan !== undefined) {
-      const goalPlan = goalPlanWriteSchema.parse(body.goalPlan);
+      const goalPlan = goalPlanBodySchema.parse(body.goalPlan);
       const service = goalStorage();
       if (!service) return storageUnavailable();
       const state = await loadGoalTargetState(service, user.id);
