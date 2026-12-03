@@ -11,6 +11,7 @@ import {
   type IntegrationDailySummary,
 } from "@/lib/goal-context";
 import {
+  configureGoalContextNotLoaded,
   configureGoalContextPersistence,
   configurePreviewGoalContext,
   configureSignedOutGoalContext,
@@ -197,6 +198,9 @@ export function GoalContextSync() {
     const unsubscribe = subscribeAuthenticatedUserIds(
       supabase as unknown as Parameters<typeof subscribeAuthenticatedUserIds>[0],
       (userId) => { void syncUser(userId); },
+      () => configureGoalContextNotLoaded(
+        "We could not confirm your account just now, so your goal plan was not loaded. Refresh to retry.",
+      ),
     );
     return () => {
       cancelled = true;
