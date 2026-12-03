@@ -16,5 +16,5 @@ SQL
 done
 wait "${pids[1]}"
 wait "${pids[2]}"
-test "$(cat "$results/1" "$results/2" | rg -c '^duplicate$')" = 1
-test "$(cat "$results/1" "$results/2" | rg -c '^[a-f0-9-]{36}$')" = 1
+test "$(cat "$results/1" "$results/2" | grep -cE '^duplicate$')" = 1
+test "$(cat "$results/1" "$results/2" | grep -cE '^[a-f0-9-]{36}$')" = 1
