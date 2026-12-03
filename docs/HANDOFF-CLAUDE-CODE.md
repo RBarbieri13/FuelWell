@@ -24,7 +24,7 @@
 3. Reproduce the seven browser failures before editing. Verify the six duplicate-locator cases and the 16x17 versus 17x17 image against the intended browser; require a clean rerun.
 4. Get Robert's decision on repository visibility and the integration access list. Verify authorized access; do not change membership or visibility by assumption.
 5. Designate disposable Supabase staging and two test accounts. Verify the intended project, a usable backup/restore and its applied migration ledger.
-6. Rehearse the 33 web migrations and two-account flows there after approval. Verify isolation, recovery/OAuth, persistence, undo, export and deletion; retain redacted evidence.
+6. Rehearse every web migration in the [manifest](SUPABASE-MIGRATION-MANIFEST.md) and two-account flows there after approval. Verify isolation, recovery/OAuth, persistence, undo, export and deletion; retain redacted evidence.
 7. Agree a provider budget and Sentry destination. Verify one approved metered Coach turn and traceable release telemetry; configuration alone does not count.
 8. Get approval for an immutable staging deployment. Verify HTTP 200 and all six identity fields against its source; identify and verify a rollback target.
 9. Only under separate upload approval, bind a signed build to that revision. Verify that Max can install the exact build in TestFlight and complete the iPhone journey.
