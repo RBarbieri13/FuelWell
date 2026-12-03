@@ -356,6 +356,12 @@ function enqueue(operation: () => Promise<GroceryMutationResult>) {
 
 export function setGroceryItems(next: RichGroceryItem[]): Promise<GroceryMutationResult> {
   const queuedGeneration = identityGeneration;
+  // `next` is a whole list built from what the caller could see. Before the
+  // list has loaded, or after the load failed, that is nothing, and saving it
+  // would replace a saved list the user has not seen yet.
+  if (snapshot.persistence.mode === "unknown") {
+    return Promise.resolve({ ok: false, error: "Your grocery list has not loaded, so nothing was saved." });
+  }
   return enqueue(async () => {
     if (queuedGeneration !== identityGeneration) {
       return { ok: false, error: "The active account changed before the grocery list was saved." };
