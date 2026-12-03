@@ -1,10 +1,24 @@
 import { safeNativeAuthNextPath } from "@/components/auth/native-oauth-bridge";
 import { createServerClient, isChunkLike, stringFromBase64URL } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { IDENTITY_UNAVAILABLE_HEADER, identityUnavailable, lookUpIdentity } from "@/lib/api-identity";
+import { IDENTITY_UNAVAILABLE_HEADER, IDENTITY_UNAVAILABLE_SIGN_IN, identityUnavailable, lookUpIdentity } from "@/lib/api-identity";
 import { hasSupabaseConfig, isPreviewHost } from "@/lib/preview-session";
 
 type CookieWrite = Parameters<NextResponse["cookies"]["set"]>[2];
+
+// API routes that read no identity, so an auth outage does not take them down.
+// tests/unit/dat-09-01-identity-free.test.ts fails if a route listed here can
+// reach an identity read.
+export const IDENTITY_FREE_API_PATHS: ReadonlySet<string> = new Set([
+  "/api/signup",
+  "/api/launch-preflight",
+  "/api/coach/provider-health",
+  "/api/food/barcode",
+  "/api/restaurants/nearby",
+]);
+
+// Every page under the auth layout: where a visitor signs in again.
+const SIGN_IN_PAGES = new Set(["/login", "/signup", "/forgot-password", "/native-auth/callback"]);
 
 // Mirrors how @supabase/ssr reads the stored session: one cookie, or numbered chunks.
 function sessionCookieDecodes(request: NextRequest, storageKey: string) {
@@ -29,6 +43,8 @@ export async function updateSession(request: NextRequest) {
   const showCallbackError = pathname === "/login" && ["auth_failed", "recovery_failed"].includes(request.nextUrl.searchParams.get("error") ?? "");
   const isAuthForm = !showCallbackError && ["/login", "/signup"].includes(pathname);
   const isPreview = isPreviewHost(request.headers.get("host"));
+  const isSignInPage = SIGN_IN_PAGES.has(pathname);
+  const needsNoIdentity = isSignInPage || IDENTITY_FREE_API_PATHS.has(pathname);
 
   if (!hasSupabaseConfig()) {
     if (isPreview) return NextResponse.next({ request });
@@ -88,9 +104,18 @@ export async function updateSession(request: NextRequest) {
   // that hides the session from code behind the proxy, which would otherwise
   // repeat the refresh and clear the cookie in its own response.
   pendingCookies.forEach(({ name, value }) => request.cookies.set(name, value));
-  if (identity.status === "unavailable" && !isApiRoute) request.headers.set(IDENTITY_UNAVAILABLE_HEADER, "1");
+  if (identity.status === "unavailable") {
+    // These requests go on without the unverified session. It is hidden from
+    // the code behind the proxy only: the browser keeps its cookie.
+    if (needsNoIdentity && typeof storageKey === "string") {
+      for (const { name } of request.cookies.getAll()) {
+        if (isChunkLike(name, storageKey)) request.cookies.delete(name);
+      }
+    }
+    if (!isApiRoute) request.headers.set(IDENTITY_UNAVAILABLE_HEADER, isSignInPage ? IDENTITY_UNAVAILABLE_SIGN_IN : "1");
+  }
 
-  const unavailable = identity.status === "unavailable" && isApiRoute ? identityUnavailable() : null;
+  const unavailable = identity.status === "unavailable" && isApiRoute && !needsNoIdentity ? identityUnavailable() : null;
   const supabaseResponse = unavailable
     ? new NextResponse(unavailable.body, unavailable)
     : NextResponse.next({ request });

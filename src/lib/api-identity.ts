@@ -12,6 +12,9 @@ export type ApiIdentity =
 // Set by the proxy on the request it forwards to a page when it could not
 // verify the session, so the page does not repeat a lookup that just failed.
 export const IDENTITY_UNAVAILABLE_HEADER = "x-fuelwell-identity-unavailable";
+// The header's value on the pages where a visitor signs in again. They render
+// with no session at all instead of failing.
+export const IDENTITY_UNAVAILABLE_SIGN_IN = "sign-in";
 
 type LookupClient = {
   auth: { getUser: () => Promise<{ data: { user: User | null }; error?: unknown }> };
