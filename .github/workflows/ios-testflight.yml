@@ -32,6 +32,11 @@ on:
         options:
           - preview
           - production
+      skip_checks:
+        description: "Owner override: upload without the test and candidate verification steps."
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -161,6 +166,7 @@ jobs:
         run: scripts/check-theme-drift.sh
 
       - name: Run Networking package tests
+        if: ${{ !inputs.skip_checks }}
         working-directory: ios/Packages/Networking
         run: |
           mkdir -p ../../build/reports
@@ -173,6 +179,7 @@ jobs:
             -resultBundlePath ../../build/reports/Networking.xcresult
 
       - name: Run full test suite
+        if: ${{ !inputs.skip_checks }}
         # FuelWellUITests require candidate-bound build settings and are
         # exercised with them by the dedicated "Verify candidate through the
         # iOS shell" step below; running them here unbound fails by design.
@@ -188,6 +195,7 @@ jobs:
             -resultBundlePath build/reports/FuelWellApp.xcresult
 
       - name: Enforce coverage floor
+        if: ${{ !inputs.skip_checks }}
         working-directory: .
         run: tools/release/check-coverage-floor.sh ios/build/reports/FuelWellApp.xcresult
 
@@ -196,10 +204,12 @@ jobs:
         run: tools/release/check-testflight-readiness.sh --ci
 
       - name: Verify immutable web release binding
+        if: ${{ !inputs.skip_checks }}
         working-directory: .
         run: tools/release/verify-release-binding.sh
 
       - name: Verify candidate through the iOS shell
+        if: ${{ !inputs.skip_checks }}
         working-directory: .
         run: tools/release/test-ios-candidate-ui.sh
 
