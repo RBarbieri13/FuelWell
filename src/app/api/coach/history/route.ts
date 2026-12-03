@@ -1,7 +1,6 @@
 import { rejectChangedOwner } from "@/lib/request-owner";
-import { createClient } from "@/lib/supabase/server";
+import { identityUnavailable, readApiIdentity } from "@/lib/api-identity";
 import { loadRecentMessages } from "@/lib/coach/persistence";
-import { hasSupabaseConfig } from "@/lib/preview-session";
 
 /**
  * GET /api/coach/history — replay the signed-in user's latest coach
@@ -11,16 +10,12 @@ import { hasSupabaseConfig } from "@/lib/preview-session";
  * messages older than the cursor; hasMore/nextBefore drive "show earlier".
  */
 export async function GET(request: Request) {
-  if (!hasSupabaseConfig()) {
+  const identity = await readApiIdentity();
+  if (identity.status === "unavailable") return identityUnavailable();
+  if (identity.status === "signed-out") {
     return Response.json({ signedIn: false, userId: null, conversationId: null, messages: [] });
   }
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    return Response.json({ signedIn: false, userId: null, conversationId: null, messages: [] });
-  }
+  const { supabase, user } = identity;
 
   const url = new URL(request.url);
   const before = url.searchParams.get("before") ?? undefined;
@@ -41,12 +36,10 @@ export async function GET(request: Request) {
  * the old thread. Rows are kept (archived_at set), not deleted.
  */
 export async function DELETE(request: Request) {
-  if (!hasSupabaseConfig()) return Response.json({ signedIn: false });
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return Response.json({ signedIn: false });
+  const identity = await readApiIdentity();
+  if (identity.status === "unavailable") return identityUnavailable();
+  if (identity.status === "signed-out") return Response.json({ signedIn: false });
+  const { supabase, user } = identity;
   const conflict = rejectChangedOwner(request, user.id);
   if (conflict) return conflict;
 

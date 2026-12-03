@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { documentSaveTarget, type StoredDocumentMode } from "@/lib/use-preferences";
 
 const PREVIEW_STORAGE_KEY = "fuelwell-units-v2:preview";
 export type UnitSystem = "metric" | "imperial";
@@ -30,6 +31,7 @@ function loadPreview(): UnitSystem {
 }
 
 let mode: StoreMode = "signed-out";
+let loadState: "loading" | "loaded" | "failed" = "loading";
 let acknowledgedState: UnitSystem = DEFAULT;
 let state: UnitSystem = acknowledgedState;
 let writer: UnitWriter | null = null;
@@ -60,6 +62,11 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
+function documentMode(): StoredDocumentMode {
+  if (mode !== "signed-in") return mode;
+  return loadState === "loaded" ? "server" : loadState;
+}
+
 function previewWrite(next: UnitSystem) {
   state = next;
   acknowledgedState = next;
@@ -73,10 +80,10 @@ function previewWrite(next: UnitSystem) {
 }
 
 async function processQueue() {
-  if (processing || mode !== "signed-in" || !writer) return;
+  if (processing || documentSaveTarget(documentMode()) !== "server" || !writer) return;
   processing = true;
   notify();
-  while (pending.length > 0 && mode === "signed-in" && writer) {
+  while (pending.length > 0 && documentSaveTarget(documentMode()) === "server" && writer) {
     const operation = pending[0];
     const operationWriter = writer;
     try {
@@ -117,6 +124,11 @@ export function setUnits(next: UnitSystem): Promise<boolean> {
   }
   if (mode !== "signed-in" || !writer) {
     persistenceError = "Sign in again before changing units.";
+    notify();
+    return Promise.resolve(false);
+  }
+  if (loadState === "failed") {
+    persistenceError = "Your saved units did not load, so this change was not saved. Refresh to retry.";
     notify();
     return Promise.resolve(false);
   }
@@ -164,6 +176,7 @@ export function configureSignedOutUnits() {
 export function configureUnitsPersistence(scope: string, nextWriter: UnitWriter) {
   identityGeneration += 1;
   mode = "signed-in";
+  loadState = "loading";
   activeScope = scope;
   writer = nextWriter;
   pending.splice(0).forEach((operation) => operation.resolve(false));
@@ -176,12 +189,22 @@ export function configureUnitsPersistence(scope: string, nextWriter: UnitWriter)
 export function hydrateUnitsFromServer(next: UnitSystem, expectedScope?: string) {
   if (mode !== "signed-in" || (expectedScope && expectedScope !== activeScope)) return;
   acknowledgedState = next;
+  loadState = "loaded";
   state = pending.at(-1)?.next ?? next;
   persistenceError = null;
   notify();
+  // A change made while the document was loading was held; it now applies to it.
+  void processQueue();
 }
 
 export function reportUnitsPersistenceError(message: string) {
+  // The sync reports a failed read here. A change held for that read is dropped
+  // and the store stays read-only until a later read succeeds.
+  if (mode === "signed-in" && loadState === "loading") {
+    loadState = "failed";
+    pending.splice(0).forEach((operation) => operation.resolve(false));
+    state = acknowledgedState;
+  }
   persistenceError = message;
   notify();
 }

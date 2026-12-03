@@ -91,6 +91,9 @@ describe("authenticated cross-store authority contract", () => {
     first.configureUnitsPersistence("user-b", async () => {
       throw new Error("Units were not saved.");
     });
+    expect(first.getUnitsSnapshot().units).toBe("metric");
+    // A change is held until the account's document has loaded.
+    first.hydrateUnitsFromServer("metric", "user-b");
     const saved = first.setUnits("imperial");
     expect(first.getUnitsSnapshot().units).toBe("imperial");
     await expect(saved).resolves.toBe(false);
