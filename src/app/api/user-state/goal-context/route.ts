@@ -1,7 +1,6 @@
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { hasSupabaseConfig } from "@/lib/preview-session";
-import { createClient } from "@/lib/supabase/server";
+import { identityUnavailable, readApiIdentity } from "@/lib/api-identity";
 import { persistGoalPlan, persistIntegrationSummary } from "@/lib/coach/persistence";
 import { readBoundedJson } from "@/lib/bounded-json";
 import { buildDefaultGoalPlan } from "@/lib/goal-context";
@@ -56,10 +55,10 @@ async function gateGoalChange(
 }
 
 export async function PUT(request: Request) {
-  if (!hasSupabaseConfig()) return Response.json({ error: "Sign in to save goal context." }, { status: 401 });
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return Response.json({ error: "Sign in to save goal context." }, { status: 401 });
+  const identity = await readApiIdentity();
+  if (identity.status === "unavailable") return identityUnavailable();
+  if (identity.status === "signed-out") return Response.json({ error: "Sign in to save goal context." }, { status: 401 });
+  const { supabase, user } = identity;
   let raw: unknown;
   try { raw = await readBoundedJson(request, MAX_BODY_BYTES); }
   catch { return Response.json({ error: "This goal update is too large." }, { status: 413 }); }
