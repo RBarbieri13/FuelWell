@@ -171,7 +171,7 @@ describe("authenticated user-state routes", () => {
   });
 
   it("persists a goal under the authenticated user before acknowledging it", async () => {
-    const goalPlan = { ...buildDefaultGoalPlan({ goal: "maintain" }), id: "goal-1" };
+    const goalPlan = { ...buildDefaultGoalPlan({ goal: "maintain" }), id: "5d2c8e1a-3f4b-4c6d-8e9f-0a1b2c3d4e5f" };
     const response = await putGoalContext(jsonRequest({
       goalPlan,
       userId: "other-user",
@@ -206,7 +206,7 @@ describe("authenticated user-state routes", () => {
     const storage = goalStorage();
     mocks.createClient.mockResolvedValue(client);
     mocks.createServiceClient.mockReturnValue(storage);
-    const goalPlan = { ...buildDefaultGoalPlan({ goal: "maintain" }), id: "goal-1" };
+    const goalPlan = { ...buildDefaultGoalPlan({ goal: "maintain" }), id: "5d2c8e1a-3f4b-4c6d-8e9f-0a1b2c3d4e5f" };
     const response = await putGoalContext(jsonRequest({ goalPlan, expectedUserId: "session-user" }));
 
     expect(response.status).toBe(200);
