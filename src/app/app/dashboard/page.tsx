@@ -2,19 +2,33 @@ import { serverCalendarDay } from "@/lib/server-calendar-day";
 import { loadDayMeals } from "@/lib/day-log-repository";
 import type { Metadata } from "next";
 import { resolveAppIdentity } from "@/lib/app-identity";
-import { DashboardClient } from "./dashboard-client";
-import Link from "next/link";
+import { DashboardClient, DashboardRetryButton } from "./dashboard-client";
 import { Card } from "@/components/ui/card";
 import { sumMeals } from "@/lib/fuelwell-data";
-import { resolveDashboardInputs } from "./dashboard-data";
+import { loadDashboardGoalContext, resolveDashboardInputs } from "./dashboard-data";
 import { getSampleDay } from "@/lib/preview-session";
-import { loadServerDailyGoalContext } from "@/lib/server-goal-context";
 
 // Route-level chrome: the tab / iOS webview title said "FuelWell — AI Nutrition
 // Coach" on every screen, so nothing identified where you actually were.
 export const metadata: Metadata = {
   title: "Today · FuelWell",
 };
+
+function DashboardUnavailable() {
+  return (
+    <div className="fw-app-surface min-h-full">
+      <main className="fw-page-inner py-8">
+        <Card className="mx-auto max-w-2xl p-6 text-center md:p-10">
+          <h1 className="fw-heading text-xl md:text-2xl">Today is unavailable</h1>
+          <p className="fw-muted mx-auto mt-2 max-w-md text-sm md:text-base" role="alert">
+            We could not load your targets and totals, so none are shown. Nothing was changed.
+          </p>
+          <DashboardRetryButton />
+        </Card>
+      </main>
+    </div>
+  );
+}
 
 export default async function DashboardPage() {
   const identity = await resolveAppIdentity();
@@ -56,26 +70,10 @@ export default async function DashboardPage() {
   ]);
 
   const inputs = resolveDashboardInputs(profileResult, logResult);
-  if (inputs.unavailable) {
-    return (
-      <div className="fw-app-surface min-h-full">
-        <main className="fw-page-inner py-8">
-          <Card className="mx-auto max-w-2xl p-6 text-center md:p-10">
-            <h1 className="fw-heading text-xl md:text-2xl">Today is unavailable</h1>
-            <p className="fw-muted mx-auto mt-2 max-w-md text-sm md:text-base" role="alert">
-              We could not load your targets and totals, so none are shown. Nothing was changed.
-            </p>
-            <Link href="/app/dashboard" className="mt-5 inline-flex min-h-11 items-center rounded-full bg-primary-700 px-5 text-sm font-black text-white">
-              Try again
-            </Link>
-          </Card>
-        </main>
-      </div>
-    );
-  }
+  if (inputs.unavailable) return <DashboardUnavailable />;
   const { profile, profileTargets, fallbackTotals } = inputs;
   const mealTotals = sumMeals(meals);
-  const goalContext = await loadServerDailyGoalContext(supabase, {
+  const goalResult = await loadDashboardGoalContext(supabase, {
     userId: user.id,
     date: today,
     meals,
@@ -83,6 +81,8 @@ export default async function DashboardPage() {
     targets: profileTargets,
     profile: { goal: profile?.goal },
   });
+  if (goalResult.unavailable) return <DashboardUnavailable />;
+  const { goalContext } = goalResult;
 
   return (
     <DashboardClient

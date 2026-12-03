@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resolveDashboardInputs } from "@/app/app/dashboard/dashboard-data";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { loadDashboardGoalContext, resolveDashboardInputs } from "@/app/app/dashboard/dashboard-data";
 import { mealPlanView, type MealPlanPersistence } from "@/lib/use-meal-plan";
 
 class MemoryStorage {
@@ -160,5 +161,51 @@ describe("dashboard data loader", () => {
   it("still treats an account with no profile row and no log as new, not failed", () => {
     expect(resolveDashboardInputs({ data: null, error: { code: "PGRST116" } }, { data: null, error: null }))
       .toMatchObject({ unavailable: false, fallbackTotals: { calories: 0 } });
+  });
+});
+
+describe("dashboard goal plan read", () => {
+  type Result = { data: unknown; error: { code?: string } | null };
+  function fakeSupabase(results: Record<string, Result>) {
+    return {
+      from(table: string) {
+        const chain = { select: () => chain, eq: () => chain, maybeSingle: async () => results[table] };
+        return chain;
+      },
+    } as unknown as SupabaseClient;
+  }
+  const input = {
+    userId: "user-a", date: "2026-12-03", meals: [],
+    totals: { calories: 0, protein: 0, carbs: 0, fat: 0 },
+    targets: { calories: 2300, protein: 150, carbs: 250, fat: 70 },
+  };
+  const noRow = { data: null, error: null };
+  const plan = {
+    id: "goal-a", primary_goal: "lose", goal_reason: "Cut.", target_weight_kg: null, weekly_rate_kg: null,
+    protein_strategy: "standard", training_priority: "general", calorie_floor: 1200, calorie_ceiling: 7000,
+    macro_targets: { calories: 1800, protein: 140, carbs: 180, fat: 60 }, adaptation_policy: "conservative",
+    status: "active", updated_at: "2026-12-03T12:00:00.000Z",
+  };
+
+  it("returns unavailable instead of profile targets when the goal_plans read errors", async () => {
+    const supabase = fakeSupabase({ goal_plans: { data: null, error: { code: "57P01" } }, integration_daily_summaries: noRow });
+    expect(await loadDashboardGoalContext(supabase, input)).toEqual({ unavailable: true });
+  });
+
+  it("uses the profile targets when the account has no active goal plan", async () => {
+    const result = await loadDashboardGoalContext(fakeSupabase({ goal_plans: noRow, integration_daily_summaries: noRow }), input);
+    expect(result.unavailable).toBe(false);
+    if (!result.unavailable) expect(result.goalContext.targets).toEqual(input.targets);
+  });
+
+  it("uses the active goal plan targets when the read succeeds", async () => {
+    const result = await loadDashboardGoalContext(fakeSupabase({ goal_plans: { data: plan, error: null }, integration_daily_summaries: noRow }), input);
+    expect(result.unavailable).toBe(false);
+    if (!result.unavailable) expect(result.goalContext.targets.calories).toBe(1800);
+  });
+
+  it("also returns unavailable when the integration summary read errors", async () => {
+    const supabase = fakeSupabase({ goal_plans: { data: plan, error: null }, integration_daily_summaries: { data: null, error: { code: "57P01" } } });
+    expect(await loadDashboardGoalContext(supabase, input)).toEqual({ unavailable: true });
   });
 });

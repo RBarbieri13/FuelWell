@@ -1,4 +1,6 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { DEFAULT_TARGETS } from "@/lib/fuelwell-data";
+import { loadServerDailyGoalContext } from "@/lib/server-goal-context";
 
 type ReadResult<Row> = { data: Row | null; error: { code?: string } | null };
 type ProfileTargets = {
@@ -39,4 +41,17 @@ export function resolveDashboardInputs<Profile extends ProfileTargets>(
       fat: Number(log?.fat_consumed ?? 0),
     },
   };
+}
+
+// A goal_plans read error must not fall back to profile targets; a missing
+// active plan still does, because that read succeeds with no row.
+export async function loadDashboardGoalContext(
+  supabase: SupabaseClient,
+  input: Omit<Parameters<typeof loadServerDailyGoalContext>[1], "requireSuccessfulReads">,
+) {
+  try {
+    return { unavailable: false as const, goalContext: await loadServerDailyGoalContext(supabase, { ...input, requireSuccessfulReads: true }) };
+  } catch {
+    return { unavailable: true as const };
+  }
 }
