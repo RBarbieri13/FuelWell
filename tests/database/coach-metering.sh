@@ -167,8 +167,10 @@ BEGIN
 END $$;
 SQL
 
-# Release racing settle on one hold. The only legal results are "settled and kept" or
-# "released and never settled"; each run holds one transaction open to force the overlap.
+# Release racing settle on one hold; each run holds one transaction open to force the
+# overlap. Since 20261203110000 a release keeps the hold, so the settlement always finds
+# it: the only legal result is one hold with its settled cost, whether or not the release
+# was accepted first.
 race_round() {
   local label=$1 settle_delay=$2 release_delay=$3 hold_open=$4 hold=$5
   local user=00000000-0000-4000-8000-000000000014
@@ -196,8 +198,7 @@ SQL
   local usage_rows hold_rows
   usage_rows=$(psql_test -c "SELECT count(*) FROM public.coach_usage WHERE reservation_id='$hold'")
   hold_rows=$(psql_test -c "SELECT count(*) FROM public.coach_usage_reservations WHERE id='$hold'")
-  if [[ -n "$settled" && "$released" == f && "$usage_rows" == 1 && "$hold_rows" == 1 ]]; then return 0; fi
-  if [[ -z "$settled" && "$released" == t && "$usage_rows" == 0 && "$hold_rows" == 0 ]]; then return 0; fi
+  if [[ -n "$settled" && ( "$released" == f || "$released" == t ) && "$usage_rows" == 1 && "$hold_rows" == 1 ]]; then return 0; fi
   echo "Release/settle race '$label' ended in an illegal state: settle='$settled' release='$released' usage=$usage_rows hold=$hold_rows" >&2
   return 1
 }

@@ -63,9 +63,19 @@ BEGIN
     RAISE EXCEPTION 'foreign conversation draft accepted';
   EXCEPTION WHEN OTHERS THEN IF SQLERRM LIKE 'foreign conversation%' THEN RAISE; END IF; END;
   IF EXISTS(SELECT FROM public.coach_workout_drafts WHERE user_id=b) THEN RAISE EXCEPTION 'draft stored for foreign conversation'; END IF;
-  -- expired draft/receipt are not served (read predicate used by the route)
+  -- An expired receipt is not served: the same request id with changed input is a new commit, not a
+  -- refused retry. The route filters drafts on expires_at in TypeScript, out of reach here, so the
+  -- draft is checked through the function that writes it: a new commit replaces an expired draft.
+  UPDATE public.coach_tool_receipts SET expires_at=now()-interval '1 second' WHERE user_id=a AND request_id=req;
   INSERT INTO public.coach_workout_drafts(user_id,conversation_id,state,expires_at) VALUES(a,conv_a,'{"plans":[]}',now()-interval '1 second');
-  IF EXISTS(SELECT FROM public.coach_workout_drafts WHERE user_id=a AND conversation_id=conv_a AND expires_at>now()) THEN RAISE EXCEPTION 'expired draft visible'; END IF;
+  SELECT revision INTO rev FROM public.coach_action_revisions WHERE user_id=a;
+  res := public.commit_coach_tool(a,conv_a,req,'start_workout_session','different',rev,current_date,'UTC',
+    '{"persisted":false,"modelResult":{"fresh":true}}'::jsonb,NULL,'{"plans":[{"id":"fresh"}]}'::jsonb,NULL,NULL);
+  IF res->'modelResult'->>'fresh' IS DISTINCT FROM 'true'
+     OR (SELECT input_hash FROM public.coach_tool_receipts WHERE user_id=a AND request_id=req AND expires_at>now()) IS DISTINCT FROM 'different' THEN
+    RAISE EXCEPTION 'expired receipt served'; END IF;
+  IF NOT EXISTS(SELECT FROM public.coach_workout_drafts WHERE user_id=a AND conversation_id=conv_a
+       AND state='{"plans":[{"id":"fresh"}]}'::jsonb AND expires_at>now()) THEN RAISE EXCEPTION 'expired draft not replaced'; END IF;
   RAISE NOTICE 'PROBE transaction OK';
 END $$;
 ROLLBACK;

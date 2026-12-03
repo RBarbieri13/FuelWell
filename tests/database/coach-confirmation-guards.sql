@@ -21,18 +21,19 @@ BEGIN
   -- foreign conversation (B's conversation, A's data)
   res := public.commit_coach_confirmation_in_zone(a,conv_b,'delete_meal','foreign-1',now()+interval '1 minute',current_date,rev,mutation,NULL,false,'UTC');
   IF res<>'unavailable' OR NOT EXISTS(SELECT FROM public.meals WHERE id=meal) THEN RAISE EXCEPTION 'foreign conversation accepted: %',res; END IF;
-  -- foreign owner cannot delete A's meal even with own conversation
+  -- foreign owner cannot delete A's meal even with own conversation. Here and for the pairing
+  -- below only the function's own refusal passes: any other error would hide a broken call.
   BEGIN
     res := public.commit_coach_confirmation_in_zone(b,conv_b,'delete_meal','foreign-2',now()+interval '1 minute',current_date,
       (SELECT revision FROM public.coach_action_revisions WHERE user_id=b),mutation,NULL,false,'UTC');
     RAISE EXCEPTION 'foreign owner delete returned %',res;
-  EXCEPTION WHEN OTHERS THEN IF SQLERRM LIKE 'foreign owner delete returned%' THEN RAISE; END IF; END;
+  EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'Meal changed' THEN RAISE; END IF; END;
   IF NOT EXISTS(SELECT FROM public.meals WHERE id=meal) THEN RAISE EXCEPTION 'foreign owner removed meal'; END IF;
   -- wrong tool/kind pairing: ordinary tool name cannot carry a destructive kind
   BEGIN
     res := public.commit_coach_confirmation_in_zone(a,conv_a,'log_meal','kind-1',now()+interval '1 minute',current_date,rev,mutation,NULL,false,'UTC');
     RAISE EXCEPTION 'tool/kind mismatch accepted: %',res;
-  EXCEPTION WHEN OTHERS THEN IF SQLERRM LIKE 'tool/kind%' THEN RAISE; END IF; END;
+  EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'Unsupported Coach action' THEN RAISE; END IF; END;
   IF NOT EXISTS(SELECT FROM public.meals WHERE id=meal) THEN RAISE EXCEPTION 'kind mismatch removed meal'; END IF;
   -- cancel consumes the nonce; later approval with same nonce cannot execute
   res := public.commit_coach_confirmation_in_zone(a,conv_a,'delete_meal','cancel-1',now()+interval '1 minute',current_date,rev,NULL,NULL,true,'UTC');

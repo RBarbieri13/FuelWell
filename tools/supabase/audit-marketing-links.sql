@@ -5,6 +5,9 @@
 -- to the row's email; compare case-insensitively and ignore surrounding spaces.
 -- Rows are findings to review, not proof of misuse: an account that changed its email
 -- after linking also appears. Run with a role that can read auth.users. No data is changed.
+-- "relation does not exist" means the installation has no such tables: the audit does not
+-- apply and there is nothing to review. The output holds email addresses: write it to a
+-- private file, never to a ticket, a chat or the repository.
 select 'marketing_signups' as linked_table, s.id::text as row_id, s.email as linked_row_email,
        s.auth_user_id, u.email as account_email, u.email_confirmed_at is not null as account_email_verified,
        s.linked_at

@@ -18,10 +18,15 @@
 -- than deletes, not only this function. Pre-reservation usage rows (no reservation_id)
 -- inside the window cannot be tied to a plan once the membership row is gone: they lose
 -- their user and count toward no plan, and fall out of the window within a day.
+--
+-- Replacing these keys locks auth.users against every read until the transaction commits,
+-- and would queue behind any long transaction that touches it while sign-ins queue behind
+-- this. Give up after five seconds instead; nothing has changed then and a re-run is safe.
 DO $$
 DECLARE
   fk record;
 BEGIN
+  PERFORM set_config('lock_timeout', '5s', true);
   FOR fk IN
     SELECT c.conrelid::regclass AS child, c.conname
       FROM pg_constraint c
@@ -31,14 +36,14 @@ BEGIN
   LOOP
     EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', fk.child, fk.conname);
   END LOOP;
-END $$;
 
-ALTER TABLE public.coach_usage ALTER COLUMN user_id DROP NOT NULL;
-ALTER TABLE public.coach_usage_reservations ALTER COLUMN user_id DROP NOT NULL;
-ALTER TABLE public.coach_usage ADD CONSTRAINT coach_usage_user_id_fkey
-  FOREIGN KEY (user_id) REFERENCES auth.users ON DELETE SET NULL;
-ALTER TABLE public.coach_usage_reservations ADD CONSTRAINT coach_usage_reservations_user_id_fkey
-  FOREIGN KEY (user_id) REFERENCES auth.users ON DELETE SET NULL;
+  ALTER TABLE public.coach_usage ALTER COLUMN user_id DROP NOT NULL;
+  ALTER TABLE public.coach_usage_reservations ALTER COLUMN user_id DROP NOT NULL;
+  ALTER TABLE public.coach_usage ADD CONSTRAINT coach_usage_user_id_fkey
+    FOREIGN KEY (user_id) REFERENCES auth.users ON DELETE SET NULL;
+  ALTER TABLE public.coach_usage_reservations ADD CONSTRAINT coach_usage_reservations_user_id_fkey
+    FOREIGN KEY (user_id) REFERENCES auth.users ON DELETE SET NULL;
+END $$;
 
 -- Same function as in 20261120110200_account_storage_lifecycle.sql plus the two deletes
 -- that drop Coach spend records already outside the cap window.

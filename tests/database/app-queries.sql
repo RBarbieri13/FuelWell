@@ -4,7 +4,8 @@
 -- public key). A missing relation, column, function or grant fails here. The row-level
 -- content is not under test; use the other fixtures for behaviour.
 -- tests/unit/dat-04-05-app-query-coverage.test.ts fails when src/ names a table or RPC
--- that is not listed below, so new queries must be added to this file.
+-- that is not listed below, or selects or writes a column that no statement below selects
+-- from or writes to the same table, so new queries must be added to this file.
 begin;
 insert into auth.users(id,email) values
   ('f0000000-0000-4000-8000-00000000000f','app-queries@example.invalid');
@@ -28,7 +29,7 @@ insert into app_queries(label, role, sql, allowed) values
   ('profiles','authenticated',$q$select preferences_jsonb from public.profiles where id = auth.uid()$q$,''),
   ('profiles','authenticated',$q$select goal from public.profiles where id = auth.uid()$q$,''),
   ('profiles','authenticated',$q$select * from public.profiles where id = auth.uid()$q$,''),
-  ('profiles','authenticated',$q$update public.profiles set display_name = 'App', date_of_birth = '1990-01-01', gender = 'other', height_cm = 170, weight_kg = 70, activity_level = 'moderate', goal = 'maintain', dietary_preference = 'none', allergies = array['none'], meals_per_day = 3, experience_level = 'beginner', calorie_target = 2000, protein_target = 120, carbs_target = 200, fat_target = 60, preferences_jsonb = '{}' where id = auth.uid() returning id, display_name, date_of_birth, gender, height_cm, weight_kg, activity_level, goal, dietary_preference, allergies, meals_per_day, experience_level, calorie_target, protein_target, carbs_target, fat_target, preferences_jsonb$q$,''),
+  ('profiles','authenticated',$q$update public.profiles set display_name = 'App', date_of_birth = '1990-01-01', gender = 'other', height_cm = 170, weight_kg = 70, activity_level = 'moderate', goal = 'maintain', dietary_preference = 'none', allergies = array['none'], meals_per_day = 3, experience_level = 'beginner', calorie_target = 2000, protein_target = 120, carbs_target = 200, fat_target = 60, onboarding_complete = true, preferences_jsonb = '{}' where id = auth.uid() returning id, display_name, date_of_birth, gender, height_cm, weight_kg, activity_level, goal, dietary_preference, allergies, meals_per_day, experience_level, calorie_target, protein_target, carbs_target, fat_target, onboarding_complete, preferences_jsonb$q$,''),
   ('daily_logs','authenticated',$q$select calories_consumed, protein_consumed, carbs_consumed, fat_consumed from public.daily_logs where user_id = auth.uid() and log_date = current_date$q$,''),
   ('daily_logs','authenticated',$q$select * from public.daily_logs where user_id = auth.uid() order by id limit 500$q$,''),
   ('meals','authenticated',$q$select m.id, m.meal_type, m.name, m.logged_at, i.id, i.custom_name, i.nutrition_source, i.servings, i.calories, i.protein, i.carbs, i.fat from public.meals m left join public.meal_items i on i.meal_id = m.id where m.user_id = auth.uid() and m.logged_at >= now() - interval '1 day' and m.logged_at < now() order by m.logged_at$q$,''),

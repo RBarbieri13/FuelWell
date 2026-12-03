@@ -4,6 +4,26 @@
 -- single-column foreign key is redundant when another foreign key on the same child table
 -- and parent maps the same child column to the same parent column inside a longer key.
 -- Re-running this finds nothing once the older keys are gone.
+--
+-- The longer key must do everything the single one does, or dropping the single one
+-- changes behaviour: it has to be validated, act the same way on delete and on update
+-- (a SET NULL or SET DEFAULT column list must include this column), be checked at the same
+-- time, and be enforced whenever this column is set. A foreign key with a NULL in any
+-- column is not checked, so every other column of the longer key must be NOT NULL or tied
+-- to this column by a validated CHECK (column IS NULL OR other IS NOT NULL), which is how
+-- coach_uploaded_artifacts ties message_id to conversation_id. A single key that fails
+-- any of these stays; the read-only query below lists them with the reason.
+--   SELECT s.conrelid::regclass child, s.conname single_fk, o.conname covering_fk,
+--       s.confdeltype<>o.confdeltype delete_differs, s.confupdtype<>o.confupdtype update_differs,
+--       NOT o.convalidated covering_not_validated,
+--       (s.condeferrable,s.condeferred)<>(o.condeferrable,o.condeferred) deferrability_differs,
+--       EXISTS(SELECT FROM unnest(o.conkey) k JOIN pg_attribute a ON a.attrelid=o.conrelid AND a.attnum=k
+--         WHERE k<>s.conkey[1] AND NOT a.attnotnull) nullable_companion
+--     FROM pg_constraint s JOIN pg_constraint o ON o.contype='f' AND o.conrelid=s.conrelid
+--       AND o.confrelid=s.confrelid AND o.oid<>s.oid AND cardinality(o.conkey)>1
+--     WHERE s.contype='f' AND cardinality(s.conkey)=1 AND s.connamespace='public'::regnamespace
+--       AND EXISTS(SELECT FROM unnest(o.conkey,o.confkey) p(c,r) WHERE p.c=s.conkey[1] AND p.r=s.confkey[1])
+--     ORDER BY 1,2;
 DO $$
 DECLARE
   redundant record;
@@ -19,6 +39,20 @@ BEGIN
         AND EXISTS (
           SELECT FROM unnest(owner_fk.conkey, owner_fk.confkey) AS pair(child_col, parent_col)
           WHERE pair.child_col = single.conkey[1] AND pair.parent_col = single.confkey[1])
+        AND owner_fk.convalidated
+        AND owner_fk.confdeltype = single.confdeltype AND owner_fk.confupdtype = single.confupdtype
+        AND (owner_fk.confdelsetcols IS NULL OR single.conkey[1] = ANY (owner_fk.confdelsetcols))
+        AND (owner_fk.condeferrable, owner_fk.condeferred) = (single.condeferrable, single.condeferred)
+        AND NOT EXISTS (
+          SELECT FROM unnest(owner_fk.conkey) AS companion(col)
+            JOIN pg_attribute other ON other.attrelid = owner_fk.conrelid AND other.attnum = companion.col
+            JOIN pg_attribute own ON own.attrelid = single.conrelid AND own.attnum = single.conkey[1]
+          WHERE companion.col <> single.conkey[1] AND NOT other.attnotnull
+            AND NOT EXISTS (
+              SELECT FROM pg_constraint tie
+              WHERE tie.conrelid = owner_fk.conrelid AND tie.contype = 'c' AND tie.convalidated
+                AND pg_get_expr(tie.conbin, tie.conrelid)
+                  = format('((%I IS NULL) OR (%I IS NOT NULL))', own.attname, other.attname)))
   LOOP
     EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', redundant.child, redundant.conname);
   END LOOP;
