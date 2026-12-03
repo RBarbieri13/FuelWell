@@ -131,6 +131,7 @@ describe("proxy session handling", () => {
   it.each([
     ["HTTP 500", () => json(500, { msg: "boom" })],
     ["a network failure", () => { throw new TypeError("fetch failed"); }],
+    ["401", () => json(401, { msg: "unauthorized" })],
   ])("keeps the session when the user lookup itself fails with %s", async (_name, user) => {
     stubAuthServer({ user });
     const cookies = { [COOKIE]: sessionCookie(3600) };
@@ -156,8 +157,8 @@ describe("proxy session handling", () => {
     expect(read(await updateSession(signedOut))).toMatchObject({ status: 200, forwardedUnavailable: null });
   });
 
-  it("signs out and clears the cookie when the refresh token is rejected (400 invalid grant)", async () => {
-    const token = () => json(400, { error: "invalid_grant", error_description: "Invalid Refresh Token: Refresh Token Not Found" });
+  it("signs out and clears the cookie when the refresh token is rejected (400 refresh_token_not_found)", async () => {
+    const token = () => json(400, { code: 400, error_code: "refresh_token_not_found", msg: "Invalid Refresh Token: Refresh Token Not Found" });
     stubAuthServer({ token });
     const page = read(await updateSession(request("/app/dashboard", { [COOKIE]: sessionCookie(-100) })));
     expect(page).toMatchObject({ status: 307, location: "https://fuelwell.test/login?redirect=%2Fapp%2Fdashboard", clearsSession: true });
@@ -169,7 +170,6 @@ describe("proxy session handling", () => {
   it.each([
     ["403 bad_jwt", () => json(403, { code: 403, error_code: "bad_jwt", msg: "invalid JWT" })],
     ["403 user_not_found", () => json(403, { code: 403, error_code: "user_not_found", msg: "User from sub claim in JWT does not exist" })],
-    ["401", () => json(401, { msg: "unauthorized" })],
     ["403 session_not_found", () => json(403, { code: 403, error_code: "session_not_found", msg: "Session does not exist" })],
   ])("signs out and clears the cookie when the auth server rejects the token with %s", async (_name, user) => {
     stubAuthServer({ user });

@@ -137,10 +137,16 @@ describe("readApiIdentity", () => {
     expect(await readApiIdentity()).toEqual({ status: "unavailable" });
   });
 
-  it("trusts a returned user even if the service also sent a warning", async () => {
+  it("never treats a user that arrives with an error, or with no id, as verified", async () => {
     const { readApiIdentity } = await import("@/lib/api-identity");
-    mocks.getUser.mockResolvedValue({ data: { user: { id: "u1" } }, error: new Error("stale") });
-    expect(await readApiIdentity()).toMatchObject({ status: "authenticated" });
+    mocks.getUser.mockResolvedValueOnce({ data: { user: { id: "u1" } }, error: new Error("stale") });
+    expect(await readApiIdentity()).toEqual({ status: "unavailable" });
+    mocks.getUser.mockResolvedValueOnce({ data: { user: { id: "u1" } }, error: { name: "AuthSessionMissingError" } });
+    expect(await readApiIdentity()).toEqual({ status: "unavailable" });
+    for (const user of [{}, { id: "" }, { id: 7 }]) {
+      mocks.getUser.mockResolvedValueOnce({ data: { user }, error: null });
+      expect(await readApiIdentity()).toEqual({ status: "unavailable" });
+    }
   });
 });
 
