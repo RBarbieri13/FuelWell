@@ -117,7 +117,9 @@ function coverageFromSource() {
     if (callers.length === 0) return null;
     const passed: ts.Expression[] = [];
     for (const call of callers) {
-      const argument = call.arguments[declared.index] ?? declared.fallback;
+      const given = call.arguments[declared.index];
+      // An explicit `undefined` takes the parameter's default, as it does when the code runs.
+      const argument = given && !(ts.isIdentifier(unwrap(given)) && unwrap(given).getText() === "undefined") ? given : declared.fallback;
       if (!argument) return null;
       passed.push(argument);
     }
