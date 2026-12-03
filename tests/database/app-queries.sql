@@ -115,12 +115,23 @@ insert into app_queries(label, role, sql, allowed) values
   ('rpc:coach_check_photo_network','service_role',$q$select public.coach_check_photo_network(p_user => 'f0000000-0000-4000-8000-00000000000f', p_network => repeat('a', 64))$q$,''),
   ('rpc:coach_reserve_usage','service_role',$q$select public.coach_reserve_usage(p_id => 'f5000000-0000-4000-8000-000000000001', p_user => 'f0000000-0000-4000-8000-00000000000f', p_operation => 'chat', p_model => 'app-queries-model', p_output_limit => 100, p_search_limit => 0, p_member_cap => 1000)$q$,''),
   ('rpc:coach_settle_usage','service_role',$q$select public.coach_settle_usage(p_id => 'f5000000-0000-4000-8000-000000000001', p_user => 'f0000000-0000-4000-8000-00000000000f', p_input => 10, p_output => 10, p_search => 0)$q$,''),
+  ('rpc:coach_release_usage','service_role',$q$select public.coach_release_usage(p_id => gen_random_uuid(), p_user => 'f0000000-0000-4000-8000-00000000000f')$q$,''),
   ('rpc:read_coach_undo','service_role',$q$select public.read_coach_undo(p_owner => 'f0000000-0000-4000-8000-00000000000f', p_conversation => 'f1000000-0000-4000-8000-000000000001', p_revision => gen_random_uuid())$q$,''),
   ('rpc:commit_coach_confirmation_in_zone','service_role',$q$select public.commit_coach_confirmation_in_zone(p_zone => 'UTC', p_owner => 'f0000000-0000-4000-8000-00000000000f', p_conversation => 'f1000000-0000-4000-8000-000000000001', p_tool => 'delete_meal', p_nonce => 'app-queries', p_expires => now() + interval '1 minute', p_day => current_date, p_revision => (select revision from public.coach_action_revisions where user_id = 'f0000000-0000-4000-8000-00000000000f'), p_cancel => true, p_mutation => null, p_context => null)$q$,''),
   ('rpc:commit_coach_tool','service_role',$q$select public.commit_coach_tool(p_owner => 'f0000000-0000-4000-8000-00000000000f', p_conversation => 'f1000000-0000-4000-8000-000000000001', p_request => gen_random_uuid(), p_tool => 'log_meal', p_hash => 'h', p_revision => (select revision from public.coach_action_revisions where user_id = 'f0000000-0000-4000-8000-00000000000f'), p_day => current_date, p_zone => 'UTC', p_result => '{"persisted":false,"modelResult":{}}'::jsonb, p_context => null, p_workout => null, p_undo => null, p_grocery => null)$q$,''),
   ('rpc:queue_coach_incident','service_role',$q$select public.queue_coach_incident(p_owner => 'f0000000-0000-4000-8000-00000000000f', p_trace => gen_random_uuid(), p_incident => '{}'::jsonb)$q$,''),
   -- Raises 42501 for an account with no fresh confirmation; that still proves the signature.
   ('rpc:finish_confirmed_account_deletion','service_role',$q$select public.finish_confirmed_account_deletion(account_id => gen_random_uuid(), confirmation_hash => 'none')$q$,'42501');
+-- The release preflight reads these tables with the public key (the first group) or the
+-- service key (the second) and expects zero rows without an error.
+insert into app_queries(label, role, sql)
+  select t, 'anon', format('select * from public.%I limit 0', t) from unnest(array['profiles','meals','workout_sessions',
+    'grocery_lists','body_log_entries','goal_plans','integration_daily_summaries','daily_goal_contexts','coach_conversations',
+    'coach_messages','coach_usage','coach_audit']) as t;
+insert into app_queries(label, role, sql)
+  select t, 'service_role', format('select * from public.%I limit 0', t) from unnest(array['coach_knowledge_bases',
+    'coach_confirmation_uses','coach_action_revisions','coach_billing_plans','coach_billing_members','coach_provider_rates',
+    'coach_usage_reservations','release_probe_observations']) as t;
 -- Archiving ends the member's open conversations, so it runs after everything that needs one.
 insert into app_queries(label, role, sql) values
   ('coach_conversations','authenticated',$q$update public.coach_conversations set archived_at = now() where user_id = auth.uid() and archived_at is null$q$);

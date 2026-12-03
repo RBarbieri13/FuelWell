@@ -203,7 +203,7 @@ SQL
 }
 psql_test -c "UPDATE public.coach_billing_plans SET rolling_limit_cents=1000 WHERE id='00000000-0000-4000-8000-000000000021'"
 for label in settle-first release-first together-1 together-2; do
-  hold=$(uuidgen | tr 'A-Z' 'a-z')
+  hold=$(psql_test -c 'SELECT gen_random_uuid()')
   psql_test -v hold="$hold" <<'SQL'
 SET ROLE service_role;
 SELECT public.coach_reserve_usage(:'hold','00000000-0000-4000-8000-000000000014','chat','fixture',500,0,1000);
