@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T19:23:39.980Z",
+  "generatedAt": "2026-12-03T19:46:55.660Z",
   "source": "supabase/migrations",
   "migrationCount": 42,
   "duplicateVersions": [],
@@ -517,13 +517,12 @@
       "file": "20261203100000_owner_keys_for_remaining_references.sql",
       "version": "20261203100000",
       "name": "owner_keys_for_remaining_references",
-      "sha256": "686e5c678c6d9f9ec31d5f7cbc43403450313371de2eda7bffac05fead4dbb03",
-      "bytes": 7787,
+      "sha256": "e7441f474283b9e838ece7d742999473d5f1251a26d096ab79354505c4323e41",
+      "bytes": 9232,
       "hasTrackingInsert": false,
       "hasIdempotencySignals": true,
       "riskNotes": [
-        "alters table",
-        "security definer function"
+        "alters table"
       ]
     },
     {
@@ -531,12 +530,12 @@
       "file": "20261203100100_goal_macro_energy_rule.sql",
       "version": "20261203100100",
       "name": "goal_macro_energy_rule",
-      "sha256": "5090eaa3488544c0673218b9e18caaafbd0ed5a544f3e498fa916132818ad3bb",
-      "bytes": 3907,
+      "sha256": "f41c2cda9ccaaa96cac558e65b07dd601432521360d987bdffaea225f98b44e1",
+      "bytes": 6014,
       "hasTrackingInsert": false,
-      "hasIdempotencySignals": true,
+      "hasIdempotencySignals": false,
       "riskNotes": [
-        "alters table"
+        "standard schema migration"
       ]
     },
     {

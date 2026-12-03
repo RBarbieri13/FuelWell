@@ -58,6 +58,12 @@ insert into app_queries(label, role, sql, allowed) values
   ('goal_plans','authenticated',$q$select id, primary_goal, goal_reason, target_weight_kg, weekly_rate_kg, protein_strategy, training_priority, calorie_floor, calorie_ceiling, macro_targets, adaptation_policy, status, updated_at from public.goal_plans where user_id = auth.uid() and status = 'active'$q$,''),
   ('goal_plans','authenticated',$q$select * from public.goal_plans where user_id = auth.uid() order by id limit 500$q$,''),
   ('goal_events','authenticated',$q$select * from public.goal_events where user_id = auth.uid() order by id limit 500$q$,''),
+  -- A confirmed change to the profile's daily targets: read the stored targets, record the approval, write, and withdraw the record if the write fails.
+  ('profiles','authenticated',$q$select calorie_target, protein_target, carbs_target, fat_target, onboarding_complete from public.profiles where id = auth.uid()$q$,''),
+  ('goal_plans','authenticated',$q$select calorie_floor, calorie_ceiling, macro_targets from public.goal_plans where user_id = auth.uid() and status = 'active'$q$,''),
+  ('goal_events','authenticated',$q$insert into public.goal_events(id, user_id, goal_plan_id, event_type, reason, before_jsonb, after_jsonb) values ('fe000000-0000-4000-8000-000000000001', auth.uid(), null, 'updated', 'app-queries', '{"calories":2000,"protein":120,"carbs":200,"fat":60}', '{"calories":2100,"protein":130,"carbs":210,"fat":65}')$q$,''),
+  ('profiles','authenticated',$q$update public.profiles set calorie_target = 2100, protein_target = 130, carbs_target = 210, fat_target = 65 where id = auth.uid() returning id$q$,''),
+  ('goal_events','authenticated',$q$delete from public.goal_events where id = 'fe000000-0000-4000-8000-000000000001' and user_id = auth.uid()$q$,''),
   ('connected_accounts','authenticated',$q$select * from public.connected_accounts where user_id = auth.uid() order by id limit 500$q$,''),
   ('integration_daily_summaries','authenticated',$q$select provider, summary_date, steps, active_calories, sleep_hours, stress_level, body_battery, recovery_label, workout_planned, raw_jsonb, updated_at from public.integration_daily_summaries where user_id = auth.uid() and provider = 'garmin' and summary_date = current_date$q$,''),
   ('integration_daily_summaries','authenticated',$q$select * from public.integration_daily_summaries where user_id = auth.uid() order by id limit 500$q$,''),

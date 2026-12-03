@@ -9,10 +9,13 @@ import { GOAL_ENERGY_TOLERANCE, macroEnergy } from "@/lib/goal-target-policy";
 const migration = readFileSync(resolve("supabase/migrations/20261203100100_goal_macro_energy_rule.sql"), "utf8");
 // The comments restate the rule in prose and in the audit queries; only executed SQL counts.
 const executed = migration.split("\n").filter((line) => !line.trimStart().startsWith("--")).join("\n");
-const checks = [...executed.matchAll(/ADD CONSTRAINT (\w+) CHECK \(([\s\S]*?)\) NOT VALID;/g)].map((match) => ({
-  name: match[1],
-  body: match[2],
+// Each rule is the condition of one trigger function, which refuses under the rule's name.
+const checks = [...executed.matchAll(/IF NOT \(([\s\S]*?)\) THEN\s+RAISE EXCEPTION [^;]*?CONSTRAINT = '(\w+)';/g)].map((match) => ({
+  name: match[2],
+  body: match[1],
 }));
+const triggers = [...executed.matchAll(/CREATE OR REPLACE TRIGGER (\w+) AFTER INSERT OR UPDATE ON public\.(\w+)\s+FOR EACH ROW/g)]
+  .map((match) => `${match[1]} on ${match[2]}`);
 const factors = (body: string, operand: RegExp) =>
   [...body.matchAll(new RegExp(`${operand.source}::numeric \\* (\\d+(?:\\.\\d+)?)`, "g"))].map((match) => Number(match[1]));
 // The app's kcal per gram, read from the function the app rule uses.
@@ -23,8 +26,9 @@ const appFactor = {
 };
 
 describe("goal energy rule in the database matches the app rule", () => {
-  it("adds one unvalidated check on each table that stores goal targets", () => {
+  it("adds one rule, on inserts and updates, to each table that stores goal targets", () => {
     expect(checks.map((check) => check.name)).toEqual(["goal_plans_target_macro_energy", "profiles_target_macro_energy"]);
+    expect(triggers).toEqual(["goal_plans_target_macro_energy on goal_plans", "profiles_target_macro_energy on profiles"]);
   });
 
   it("uses the app's tolerance", () => {
@@ -40,15 +44,15 @@ describe("goal energy rule in the database matches the app rule", () => {
 
   it("weighs protein, carbs and fat at 4, 4 and 9 kcal per gram on both sides of the comparison", () => {
     const [plans, profiles] = checks;
-    expect(factors(plans.body, /\(macro_targets->>'protein'\)/)).toEqual([4, 4]);
-    expect(factors(plans.body, /\(macro_targets->>'carbs'\)/)).toEqual([4, 4]);
-    expect(factors(plans.body, /\(macro_targets->>'fat'\)/)).toEqual([9, 9]);
+    expect(factors(plans.body, /\(NEW\.macro_targets->>'protein'\)/)).toEqual([4, 4]);
+    expect(factors(plans.body, /\(NEW\.macro_targets->>'carbs'\)/)).toEqual([4, 4]);
+    expect(factors(plans.body, /\(NEW\.macro_targets->>'fat'\)/)).toEqual([9, 9]);
     expect(factors(profiles.body, /protein_target/)).toEqual([4, 4]);
     expect(factors(profiles.body, /carbs_target/)).toEqual([4, 4]);
     expect(factors(profiles.body, /fat_target/)).toEqual([9, 9]);
     expect(appFactor).toEqual({ protein: 4, carbs: 4, fat: 9 });
     const columns: Array<[string, Record<keyof typeof appFactor, RegExp>]> = [
-      [plans.body, { protein: /\(macro_targets->>'protein'\)/, carbs: /\(macro_targets->>'carbs'\)/, fat: /\(macro_targets->>'fat'\)/ }],
+      [plans.body, { protein: /\(NEW\.macro_targets->>'protein'\)/, carbs: /\(NEW\.macro_targets->>'carbs'\)/, fat: /\(NEW\.macro_targets->>'fat'\)/ }],
       [profiles.body, { protein: /protein_target/, carbs: /carbs_target/, fat: /fat_target/ }],
     ];
     for (const [body, operands] of columns) {
