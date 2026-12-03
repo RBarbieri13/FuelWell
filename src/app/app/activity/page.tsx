@@ -136,7 +136,9 @@ export default function ActivityPage() {
   const { workouts, persistence } = useWorkoutLog();
   const preview = usePreviewIdentity();
   const owner = useSessionOwner();
-  const signal = activitySignalNotice(useGoalContextStore().integrationSummary);
+  const goalContext = useGoalContextStore();
+  // A failed goal-context load leaves the placeholder summary in the store.
+  const signal = activitySignalNotice(goalContext.integrationSummary, goalContext.persistenceError == null);
   const signalNotice = signal ? (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-[1rem] bg-surface-muted px-3 py-2.5 ring-1 ring-inset ring-hairline">
       <span className="text-sm font-black text-ink">{signal.title}</span>

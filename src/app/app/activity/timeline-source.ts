@@ -36,10 +36,13 @@ export function activitySourceLabel(workout: Pick<WorkoutEntry, "source" | "calo
 
 // Settings shows every status other than connected or preview sample as
 // "Disconnected"; the timeline uses the same rule, so a missing or unknown
-// status also reads as not connected.
+// status also reads as not connected. Until the state is known the store holds a
+// disconnected placeholder, so calling that Disconnected would be untrue.
 export function activitySignalNotice(
   integration: Pick<IntegrationDailySummary, "status" | "sourceLabel"> | undefined,
+  known = true,
 ): { label: "Disconnected"; title: string; detail: string } | null {
+  if (!known) return null;
   if (integration?.status === "connected" || integration?.status === "preview_sample") return null;
   return {
     label: "Disconnected",
