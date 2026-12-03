@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T18:12:56.064Z",
+  "generatedAt": "2026-12-03T18:19:09.963Z",
   "source": "supabase/migrations",
   "migrationCount": 36,
   "duplicateVersions": [],
@@ -488,12 +488,15 @@
       "file": "20261203090100_coach_spend_survives_account_deletion.sql",
       "version": "20261203090100",
       "name": "coach_spend_survives_account_deletion",
-      "sha256": "9de69cb32507b08b7e729b44bc0d2a092beed21a02a3c597ffac1986e2d83f5f",
-      "bytes": 2049,
+      "sha256": "717b59842aaa825b673fa1d8d304f45d9c685ae09d7051e99f60ce71b940a35d",
+      "bytes": 4359,
       "hasTrackingInsert": false,
       "hasIdempotencySignals": false,
       "riskNotes": [
-        "alters table"
+        "touches founders_100",
+        "delete statement present",
+        "alters table",
+        "security definer function"
       ]
     },
     {
