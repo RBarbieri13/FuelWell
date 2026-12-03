@@ -50,7 +50,10 @@ describe("SEC-06.02 releasing a hold only when no cost can have been incurred", 
   beforeEach(() => rpc.mockReset());
 
   it.each([401, 402])("releases the hold when the request itself was refused with HTTP %i before any event", async (status) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const result = await fail(create(refusal(status)), async () => ({ data: true }));
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
     expect(result.error).toBeInstanceOf(Anthropic.APIError);
     expect((result.error as InstanceType<typeof Anthropic.APIError>).status).toBe(status);
     expect(result.calls).toEqual(["coach_reserve_usage", "coach_release_usage"]);
@@ -149,9 +152,15 @@ describe("SEC-06.02 releasing a hold only when no cost can have been incurred", 
     ["rejects", async () => { throw new Error("network"); }],
     ["throws before returning a promise", () => { throw new Error("client broke"); }],
   ])("a release that %s never hides the original provider error", async (_label, release) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const result = await fail(create(refusal(401)), release);
     expect((result.error as InstanceType<typeof Anthropic.APIError>).status).toBe(401);
     expect(result.calls).toEqual(["coach_reserve_usage", "coach_release_usage"]);
+    // One sanitized line: the attempt, the operation and the status that asked for the release.
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith("coach usage release failed", { attemptId: result.reserve.p_id, operation: "photo", status: 401 });
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/owner|release down|network|client broke|refused|not-a-key/);
+    warn.mockRestore();
   });
 
   it("releases for the authenticated user it was called with, never an id carried by the error", async () => {
