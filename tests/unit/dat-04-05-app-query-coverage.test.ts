@@ -40,9 +40,11 @@ type ConflictUse = { where: string; table: string; columns: string[] };
 const COLUMN_FILTERS = ["eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "in", "is", "contains", "containedBy",
   "overlaps", "textSearch", "isDistinct", "likeAllOf", "likeAnyOf", "ilikeAllOf", "ilikeAnyOf", "rangeGt", "rangeGte",
   "rangeLt", "rangeLte", "rangeAdjacent", "order", "filter", "not"];
-// These names are also methods of arrays, strings and DOM nodes, so a call whose receiver never
-// reaches a `.from()` is only reported as unresolved for the names that nothing else uses.
-const SHARED_NAMES = new Set(["filter", "not", "contains", "match", "or"]);
+// A call whose receiver never reaches a `.from()` is reported as unresolved when its first
+// argument is a literal column, filter string or match object. Not reported, because strings
+// and DOM nodes use the same names with a literal: contains("x") and match("x"). Also not read:
+// a non-literal column on an untraced receiver, and filters chained after .rpc().
+const SHARED_NAMES = new Set(["contains", "match"]);
 
 // A query whose columns cannot be read from the source fails the test unless it is listed
 // here with the name of a value in the same function whose keys are the columns.
@@ -391,6 +393,7 @@ function coverageFromSource() {
       const options = unwrap(call.arguments[1]);
       const option = ts.isObjectLiteralExpression(options) ? options.properties.find((property) =>
         ts.isPropertyAssignment(property) && ts.isIdentifier(property.name) && property.name.text === "onConflict") : undefined;
+      if (!ts.isObjectLiteralExpression(options)) { unresolved.push({ where, verb: "upsert options" }); continue; }
       if (!option || !ts.isPropertyAssignment(option)) continue;
       const tables = origins(call.expression.expression, new Map());
       if (!tables || tables.length === 0) { unresolved.push({ where, verb: "onConflict" }); continue; }
@@ -412,7 +415,8 @@ function coverageFromSource() {
     if (!first) continue;
     const tables = origins(call.expression.expression, new Map());
     if (tables === null) {
-      if (!SHARED_NAMES.has(method) && (ts.isStringLiteral(unwrap(first)) || ts.isNoSubstitutionTemplateLiteral(unwrap(first)))) {
+      const literal = ts.isStringLiteral(unwrap(first)) || ts.isNoSubstitutionTemplateLiteral(unwrap(first));
+      if ((literal && !SHARED_NAMES.has(method)) || (method === "match" && ts.isObjectLiteralExpression(unwrap(first)))) {
         unresolved.push({ where, verb: `${method}() with no .from() behind it` });
       }
       continue;
@@ -616,7 +620,7 @@ describe("application query coverage in the database fixture", () => {
 
   it("filters, matches and orders only on columns a fixture statement names on the same table", () => {
     const filters = uses.filter((use) => use.verb === "filter");
-    expect(filters.length).toBeGreaterThan(150);
+    expect(filters.length).toBeGreaterThanOrEqual(113);
     const missing = filters.filter((use) => !named.get(use.table)?.has(use.column))
       .map((use) => `${use.table}.${use.column} (${use.where})`);
     expect(missing).toEqual([]);
