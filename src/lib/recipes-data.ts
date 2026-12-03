@@ -33,6 +33,13 @@ export type Recipe = {
   steps: string[];
 };
 
+/** Energy implied by the macros at 4/4/9 kcal per gram of protein/carbs/fat. */
+export const recipeMacroEnergy = (n: Pick<RecipeNutrition, "protein" | "carbs" | "fat">) =>
+  4 * n.protein + 4 * n.carbs + 9 * n.fat;
+
+/** Allowed gap between stated calories and macro energy (fibre and rounding). */
+export const RECIPE_CALORIE_TOLERANCE = 0.1;
+
 const CURATED_RECIPES: Recipe[] = [
   {
     id: "greek-yogurt-power-bowl",
@@ -591,6 +598,15 @@ const recipeFormats = [
   },
 ];
 
+// Generated rows add per-protein calorie offsets that ignore the macro offsets
+// (tofu -60 kcal against +2 g protein/fat). Their ingredient amounts are not
+// quantified enough to recompute, so a row outside tolerance takes its macro
+// energy. These rows are all tagged "seeded", i.e. generated_recipe_estimate.
+function reconcileCalories(n: RecipeNutrition): RecipeNutrition {
+  const macro = recipeMacroEnergy(n);
+  return Math.abs(n.calories - macro) / macro > RECIPE_CALORIE_TOLERANCE ? { ...n, calories: macro } : n;
+}
+
 function generatedRecipes(): Recipe[] {
   const out: Recipe[] = [];
   const curatedTitles = new Set(CURATED_RECIPES.map(recipe => recipe.title.toLowerCase()));
@@ -610,13 +626,13 @@ function generatedRecipes(): Recipe[] {
           tags: Array.from(new Set([...template.tags, ...format.tags, protein.label.toLowerCase(), "seeded"])),
           diets: veganDiets,
           allergens: Array.from(new Set([...(template.allergens ?? []), ...protein.allergens])),
-          perServing: {
+          perServing: reconcileCalories({
             calories: Math.max(120, template.baseCalories + format.calorieDelta + (protein.id === "salmon" ? 70 : protein.id === "tofu" ? -60 : 0)),
             protein: Math.max(8, template.protein + format.proteinDelta + (protein.id === "yogurt" ? -4 : protein.id === "lentil" ? -8 : 2)),
             carbs: Math.max(4, template.carbs + format.carbDelta + (protein.id === "lentil" ? 8 : 0)),
             fat: Math.max(2, template.fat + format.fatDelta + (protein.id === "salmon" ? 7 : protein.id === "tofu" ? 2 : 0)),
             fiber: template.fiber + (protein.vegan ? 3 : 0),
-          },
+          }),
           ingredients: [
             { item: protein.ingredient, amount: template.meal === "Snack" ? "120 g" : "160 g" },
             format.ingredient,
