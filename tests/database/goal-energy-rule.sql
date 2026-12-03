@@ -1,0 +1,89 @@
+-- A signed-in client can write goal_plans and profiles straight through the Data API, so the
+-- rule the app applies in src/lib/goal-target-policy.ts (macro energy at 4, 4 and 9 kcal per
+-- gram may differ from the calorie target by at most 0.7 of the larger of the two) must hold
+-- in the database too. Every write below is made as role authenticated on the user's own
+-- rows; a rejection counts only when it names the expected constraint.
+begin;
+insert into auth.users(id,email) values ('e5000000-0000-4000-8000-00000000000a','energy-rule@example.invalid');
+insert into public.goal_plans(id,user_id,primary_goal,calorie_floor,calorie_ceiling)
+  values ('e5100000-0000-4000-8000-000000000001','e5000000-0000-4000-8000-00000000000a','maintain',1200,7000);
+create temp table cases(ord int generated always as identity, label text, kind text,
+  calories numeric, protein numeric, carbs numeric, fat numeric, expected text);
+create temp table results(label text, write text, outcome text, expected text);
+grant all on cases, results to authenticated;
+-- expected: 'ok', or the constraint that must reject the write.
+insert into cases(label,kind,calories,protein,carbs,fat,expected) values
+ ('the reported contradiction: 1200 kcal against 7050 kcal of macros','plan',1200,400,800,250,'goal_plans_target_macro_energy'),
+ ('the opposite contradiction: 7000 kcal against 500 kcal of macros','plan',7000,40,40,20,'goal_plans_target_macro_energy'),
+ ('a plan that kept old macros after a calorie edit: 7000 against 1805','plan',7000,100,250,45,'goal_plans_target_macro_energy'),
+ ('consistent default plan','plan',2000,150,250,65,'ok'),
+ ('macros add up exactly','plan',2185,150,250,65,'ok'),
+ ('gap 0.684, inside','plan',2000,400,800,170,'ok'),
+ ('gap 0.716, outside','plan',2000,400,800,250,'goal_plans_target_macro_energy'),
+ ('gap 0.689, inside','plan',7000,100,400,20,'ok'),
+ ('gap 0.746, outside','plan',7000,100,300,20,'goal_plans_target_macro_energy'),
+ ('gap exactly 0.7 below the target (900 against 3000) is allowed, as in the app','plan',3000,100,80,20,'ok'),
+ ('one gram past that edge (896 against 3000)','plan',3000,100,79,20,'goal_plans_target_macro_energy'),
+ ('gap exactly 0.7 above the target (4000 against 1200) is allowed','plan',1200,400,555,20,'ok'),
+ ('one gram past that edge (4004 against 1200)','plan',1200,400,556,20,'goal_plans_target_macro_energy'),
+ -- A missing macro is refused by the limit rule, as the app refuses it by shape: the energy rule stays out of it.
+ ('a plan with a macro missing','plan',2000,null,250,65,'goal_plans_target_limits'),
+ -- When the limit rule and the energy rule both fail, the limit rule answers, as in the app.
+ ('calories above the ceiling and contradicting the macros','plan',7001,40,40,20,'goal_plans_target_limits'),
+ ('the reported contradiction on profile targets','profile',1200,400,800,250,'profiles_target_macro_energy'),
+ ('the opposite contradiction on profile targets','profile',7000,40,40,20,'profiles_target_macro_energy'),
+ ('consistent profile targets','profile',2000,150,250,65,'ok'),
+ ('profile gap exactly 0.7 is allowed','profile',3000,100,80,20,'ok'),
+ ('profile one gram past the edge','profile',3000,100,79,20,'profiles_target_macro_energy'),
+ ('profile calories without macros','profile',2000,null,null,null,'ok'),
+ ('profile macros without calories','profile',null,150,250,65,'ok'),
+ ('profile with one macro missing','profile',1200,400,800,null,'ok'),
+ ('profile without any target','profile',null,null,null,null,'ok'),
+ ('profile calories above the limit and contradicting the macros','profile',7001,40,40,20,'profiles_target_limits');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"e5000000-0000-4000-8000-00000000000a","role":"authenticated"}', true) \gset
+-- A plan written without macros takes the column default, which satisfies the rule.
+insert into public.goal_plans(user_id,primary_goal,status) values ('e5000000-0000-4000-8000-00000000000a','maintain','paused');
+do $$
+declare
+  k record; write text; statement text; outcome text; macros text;
+begin
+  for k in select * from cases order by ord loop
+    macros := format('jsonb_strip_nulls(jsonb_build_object(''calories'',%L::numeric,''protein'',%L::numeric,''carbs'',%L::numeric,''fat'',%L::numeric))',
+      k.calories, k.protein, k.carbs, k.fat);
+    foreach write in array case k.kind when 'plan' then array['insert','update'] else array['update'] end loop
+      statement := case
+        when k.kind = 'profile' then format('update public.profiles set calorie_target=%L, protein_target=%L, carbs_target=%L, fat_target=%L where id=auth.uid()',
+          k.calories, k.protein, k.carbs, k.fat)
+        when write = 'insert' then 'insert into public.goal_plans(user_id,primary_goal,status,calorie_floor,calorie_ceiling,macro_targets) '
+          || 'values (auth.uid(),''maintain'',''paused'',1200,7000,' || macros || ')'
+        else 'update public.goal_plans set macro_targets=' || macros || ' where id=''e5100000-0000-4000-8000-000000000001''' end;
+      begin
+        execute statement;
+        outcome := 'ok';
+      exception when check_violation then
+        get stacked diagnostics outcome = constraint_name;
+      end;
+      insert into results values (k.label, write, outcome, k.expected);
+    end loop;
+  end loop;
+end $$;
+reset role;
+do $$
+declare bad text;
+begin
+  select string_agg(format('%s (%s): got %s, expected %s', label, write, outcome, expected), E'\n') into bad
+    from results where outcome <> expected;
+  if bad is not null then raise exception E'goal energy rule differs from the app rule:\n%', bad; end if;
+  if (select count(*) from results) <> 40 then raise exception 'expected 40 writes, ran %', (select count(*) from results); end if;
+  -- Rejected writes left nothing behind, and the last accepted update is what is stored.
+  if exists(select from public.goal_plans where user_id='e5000000-0000-4000-8000-00000000000a'
+      and (macro_targets->>'calories')::numeric = 1200 and (macro_targets->>'protein')::numeric = 400 and (macro_targets->>'carbs')::numeric = 800)
+    then raise exception 'a contradictory plan was stored'; end if;
+  if (select macro_targets from public.goal_plans where id='e5100000-0000-4000-8000-000000000001')
+      <> '{"calories":1200,"protein":400,"carbs":555,"fat":20}'::jsonb then raise exception 'the last accepted plan update is not stored'; end if;
+  if (select row(calorie_target,protein_target,carbs_target,fat_target) from public.profiles where id='e5000000-0000-4000-8000-00000000000a')
+      is distinct from row(null::int,null::int,null::int,null::int) then raise exception 'the last accepted profile update is not stored'; end if;
+end $$;
+rollback;
