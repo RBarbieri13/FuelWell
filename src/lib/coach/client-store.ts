@@ -52,9 +52,10 @@ import { describeProviderHealthForUser } from "@/lib/coach/provider-health";
 import {
   clearCoachChatScope,
   coachChatStorageKey,
-  getCoachChatScope,
+  onCoachChatCleared,
   PREVIEW_COACH_CHAT_SCOPE,
   setCoachChatScope,
+  SIGNED_OUT_COACH_CHAT_SCOPE,
 } from "@/lib/coach/chat-storage";
 import { createClient } from "@/lib/supabase/client";
 import { hasSupabaseConfig } from "@/lib/preview-session";
@@ -336,38 +337,142 @@ export function coachChatPersistKey(scope: string, hydrated: boolean): string | 
   return hydrated && scope === PREVIEW_COACH_CHAT_SCOPE ? coachChatStorageKey(scope) : null;
 }
 
+// The most recent turn request plus the transcript items it created, so a
+// failed turn can be retried without duplicating the user message.
+type CoachLastTurn = {
+  userText: string;
+  attachments?: CoachAttachment[];
+  confirmedTool?: CoachCardToolRequest;
+  requestKey: string;
+  userItemId: string;
+  assistantItemId: string;
+};
+
+export type CoachChatTranscriptState = CoachChatSession & {
+  /** The identity scope every other field belongs to. */
+  scope: string;
+  lastTurn: CoachLastTurn | null;
+};
+
+/**
+ * Everything the chat holds for one identity. It is replaced as a whole when
+ * the identity changes, and a write is dropped unless the identity captured
+ * when its request started is still current. A reply that finishes late can
+ * therefore neither reach another account's memory nor be stored under
+ * another scope's key. Free of React so that sequence runs in a unit test.
+ */
+export function createCoachChatTranscript(
+  guard: ReturnType<typeof createCoachTurnIdentityGuard>,
+  initial: { items?: ChatItem[]; conversationId?: string } = {},
+) {
+  let state: CoachChatTranscriptState = {
+    ...EMPTY_COACH_CHAT_SESSION,
+    items: initial.items ?? [],
+    conversationId: initial.conversationId,
+    scope: guard.capture().scope,
+    lastTurn: null,
+  };
+  const listeners = new Set<(state: CoachChatTranscriptState) => void>();
+  const publish = () => listeners.forEach((listener) => listener(state));
+  return {
+    read: () => state,
+    subscribe(listener: (state: CoachChatTranscriptState) => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    open(session: CoachChatSession) {
+      state = { ...session, scope: guard.capture().scope, lastTurn: null };
+      publish();
+    },
+    write(
+      identity: CoachTurnIdentity,
+      change: (current: CoachChatTranscriptState) => Partial<Omit<CoachChatTranscriptState, "scope">>,
+    ) {
+      if (!guard.isCurrent(identity) || identity.scope !== state.scope) return false;
+      state = { ...state, ...change(state) };
+      publish();
+      return true;
+    },
+    /** The only browser write of Coach chat. The key comes from the scope that owns the items. */
+    persist() {
+      const key = coachChatPersistKey(state.scope, state.hydrated);
+      if (!key || guard.capture().scope !== state.scope) return false;
+      try {
+        window.sessionStorage.setItem(
+          key,
+          JSON.stringify({
+            date: todayIsoDate(),
+            items: state.items.slice(-60),
+            conversationId: state.conversationId,
+          } satisfies StoredChat)
+        );
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  };
+}
+
 /**
  * The identity-change transition of useCoachChat, kept free of React so the
  * account A to signed-out (or expired) to account B sequence can be driven in
- * a unit test. The hook supplies fetchHistory and applies each session.
+ * a unit test. The hook supplies fetchHistory; each session replaces the
+ * transcript here, before the hook hears about it.
  */
 export function createCoachIdentityController(options: {
   guard: ReturnType<typeof createCoachTurnIdentityGuard>;
+  transcript: ReturnType<typeof createCoachChatTranscript>;
   fetchHistory: (signal: AbortSignal) => Promise<HistoryResponse>;
   onReset: () => void;
-  onSession: (session: CoachChatSession) => void;
+  onSession?: (session: CoachChatSession) => void;
   setScope: (scope: string) => void;
 }) {
-  const { guard } = options;
+  const { guard, transcript } = options;
   let cancelled = false;
   let authGeneration = 0;
   let activeUserId: string | null | undefined;
 
+  function publish(session: CoachChatSession) {
+    transcript.open(session);
+    options.onSession?.(session);
+  }
+
   function reset(scope: string) {
     if (!guard.changeScope(scope)) return;
+    transcript.open(EMPTY_COACH_CHAT_SESSION);
     options.onReset();
-    options.onSession(EMPTY_COACH_CHAT_SESSION);
+    options.onSession?.(EMPTY_COACH_CHAT_SESSION);
   }
+
+  /** Preview and storage-unavailable chats have no auth stream; they enter through the same reset. */
+  function openLocal(scope: string, session: CoachChatSession) {
+    reset(scope);
+    options.setScope(scope);
+    publish(session);
+  }
+
+  // Sign-out clears this account's caches before the auth event arrives. Leave
+  // the account at that moment, so nothing still streaming for it is kept.
+  const stopClearedSignal = onCoachChatCleared((userId) => {
+    if (cancelled || guard.capture().scope !== userId) return;
+    authGeneration += 1;
+    // If the sign-out then fails, the same user must be able to hydrate again.
+    activeUserId = undefined;
+    reset(SIGNED_OUT_COACH_CHAT_SCOPE);
+  });
 
   async function hydrateUser(userId: string | null) {
     if (userId === activeUserId) return;
     activeUserId = userId;
     const generation = ++authGeneration;
-    const scope = userId ?? "signed-out";
+    const scope = userId ?? SIGNED_OUT_COACH_CHAT_SCOPE;
     reset(scope);
     options.setScope(scope);
     if (!userId) {
-      if (!cancelled && generation === authGeneration) options.onSession({ ...EMPTY_COACH_CHAT_SESSION, hydrated: true });
+      if (!cancelled && generation === authGeneration) publish({ ...EMPTY_COACH_CHAT_SESSION, hydrated: true });
       return;
     }
     const identity = guard.capture();
@@ -397,18 +502,20 @@ export function createCoachIdentityController(options: {
     } finally {
       guard.release(identity);
     }
-    options.onSession(session);
+    publish(session);
     if (!cancelled && generation === authGeneration && guard.isCurrent(identity)) {
-      options.onSession({ ...session, hydrated: true });
+      publish({ ...session, hydrated: true });
     }
   }
 
   return {
     hydrateUser,
+    openLocal,
     reset,
     dispose() {
       cancelled = true;
       authGeneration += 1;
+      stopClearedSignal();
     },
   };
 }
@@ -469,10 +576,16 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
   const [hydrated, setHydrated] = useState(false);
   const [hasEarlier, setHasEarlier] = useState(false);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
-  const historyCursorRef = useRef<string | null>(null);
   const mutationAckBufferRef = useRef(createCoachMutationAckBuffer(applyMutationToStores));
-  const identityGuardRef = useRef(createCoachTurnIdentityGuard());
-  const conversationIdRef = useRef<string | undefined>(initialConversationId);
+  const [chat] = useState(() => {
+    const guard = createCoachTurnIdentityGuard();
+    return {
+      guard,
+      transcript: createCoachChatTranscript(guard, { items: initialItems, conversationId: initialConversationId }),
+    };
+  });
+  const identityGuardRef = useRef(chat.guard);
+  const transcriptRef = useRef(chat.transcript);
   const busyRef = useRef(false);
   const queuedTurnRef = useRef<{
     userText: string;
@@ -480,16 +593,14 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
     confirmedTool?: CoachCardToolRequest;
     identity: CoachTurnIdentity;
   } | null>(null);
-  // The most recent turn request plus the transcript items it created, so a
-  // failed turn can be retried without duplicating the user message.
-  const lastTurnRef = useRef<{
-    userText: string;
-    attachments?: CoachAttachment[];
-    confirmedTool?: CoachCardToolRequest;
-    requestKey: string;
-    userItemId: string;
-    assistantItemId: string;
-  } | null>(null);
+
+  // The transcript owns what belongs to the current identity; React state
+  // only mirrors it for rendering.
+  useEffect(() => transcriptRef.current.subscribe((state) => {
+    setItems(state.items);
+    setHydrated(state.hydrated);
+    setHasEarlier(state.hasEarlier);
+  }), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -498,6 +609,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
 
     const identity = createCoachIdentityController({
       guard,
+      transcript: transcriptRef.current,
       fetchHistory: async (signal) => {
         const res = await fetch("/api/coach/history", { cache: "no-store", signal });
         if (!res.ok) throw new Error("Coach history request failed");
@@ -506,17 +618,9 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
       onReset() {
         mutationAckBuffer.discard();
         queuedTurnRef.current = null;
-        lastTurnRef.current = null;
         busyRef.current = false;
         setBusy(false);
         setLoadingEarlier(false);
-      },
-      onSession(session) {
-        conversationIdRef.current = session.conversationId;
-        historyCursorRef.current = session.historyCursor;
-        setHydrated(session.hydrated);
-        setHasEarlier(session.hasEarlier);
-        setItems(session.items);
       },
       setScope: setCoachChatScope,
     });
@@ -524,12 +628,13 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
     if (authorityMode === "preview") {
       void Promise.resolve().then(() => {
         if (cancelled) return;
-        identity.reset(PREVIEW_COACH_CHAT_SCOPE);
-        setCoachChatScope(PREVIEW_COACH_CHAT_SCOPE);
         const hydration = resolveCoachHistoryHydration(null, loadStoredChat(), null);
-        setItems(hydration.items);
-        conversationIdRef.current = hydration.conversationId;
-        setHydrated(true);
+        identity.openLocal(PREVIEW_COACH_CHAT_SCOPE, {
+          ...EMPTY_COACH_CHAT_SESSION,
+          items: hydration.items,
+          conversationId: hydration.conversationId,
+          hydrated: true,
+        });
       });
       return () => {
         cancelled = true;
@@ -542,16 +647,17 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
     if (authorityMode === "unavailable") {
       void Promise.resolve().then(() => {
         if (cancelled) return;
-        identity.reset("signed-out");
-        setCoachChatScope("signed-out");
-        setItems([{
-          id: nextItemId(),
-          role: "assistant",
-          text: "Secure Coach storage is unavailable. Refresh after the connection is restored.",
-          artifacts: [],
-          error: true,
-        }]);
-        setHydrated(true);
+        identity.openLocal(SIGNED_OUT_COACH_CHAT_SCOPE, {
+          ...EMPTY_COACH_CHAT_SESSION,
+          items: [{
+            id: nextItemId(),
+            role: "assistant",
+            text: "Secure Coach storage is unavailable. Refresh after the connection is restored.",
+            artifacts: [],
+            error: true,
+          }],
+          hydrated: true,
+        });
       });
       return () => {
         cancelled = true;
@@ -580,20 +686,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
   // Only preview replay is browser persisted. Signed-in conversation history
   // is server-authoritative and never written to localStorage.
   useEffect(() => {
-    const key = coachChatPersistKey(getCoachChatScope(), hydrated);
-    if (!key) return;
-    try {
-      window.sessionStorage.setItem(
-        key,
-        JSON.stringify({
-          date: todayIsoDate(),
-          items: items.slice(-60),
-          conversationId: conversationIdRef.current,
-        } satisfies StoredChat)
-      );
-    } catch {
-      // best-effort
-    }
+    transcriptRef.current.persist();
   }, [items, hydrated]);
 
   const buildSnapshot = useCallback((): CoachDaySnapshot => {
@@ -688,20 +781,22 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
         artifacts: [],
         streaming: true,
       };
-      lastTurnRef.current = {
-        userText,
-        attachments,
-        confirmedTool,
-        requestKey,
-        userItemId: userItem.id,
-        assistantItemId: assistantItem.id,
-      };
       const replaced = new Set(replaceIds ?? []);
-      setItems((prev) => [
-        ...prev.filter((i) => !replaced.has(i.id)).map((i) => ({ ...i, confirm: null })),
-        userItem,
-        assistantItem,
-      ]);
+      transcriptRef.current.write(turnIdentity, (current) => ({
+        lastTurn: {
+          userText,
+          attachments,
+          confirmedTool,
+          requestKey,
+          userItemId: userItem.id,
+          assistantItemId: assistantItem.id,
+        },
+        items: [
+          ...current.items.filter((i) => !replaced.has(i.id)).map((i) => ({ ...i, confirm: null })),
+          userItem,
+          assistantItem,
+        ],
+      }));
 
       const history: CoachTurnMessage[] = [
         ...items
@@ -714,12 +809,11 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
       ];
 
       const patchAssistant = (patch: Partial<ChatItem> | ((cur: ChatItem) => Partial<ChatItem>)) => {
-        if (!identityGuardRef.current.isCurrent(turnIdentity)) return;
-        setItems((prev) =>
-          prev.map((i) =>
+        transcriptRef.current.write(turnIdentity, (current) => ({
+          items: current.items.map((i) =>
             i.id === assistantItem.id ? { ...i, ...(typeof patch === "function" ? patch(i) : patch) } : i
-          )
-        );
+          ),
+        }));
       };
 
       // Idle watchdog: if the SSE stream (or the initial response) goes
@@ -744,7 +838,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
           },
           signal: controller.signal,
           body: JSON.stringify({
-            conversationId: conversationIdRef.current,
+            conversationId: transcriptRef.current.read().conversationId,
             ...(turnIdentity.scope === PREVIEW_COACH_CHAT_SCOPE
               ? { messages: history, snapshot: buildSnapshot() }
               : { messages: history.slice(-1) }),
@@ -754,7 +848,9 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
         if (!identityGuardRef.current.isCurrent(turnIdentity)) return;
 
         const savedConversation = res.headers.get("x-fuelwell-conversation");
-        if (savedConversation) conversationIdRef.current = savedConversation;
+        if (savedConversation) {
+          transcriptRef.current.write(turnIdentity, () => ({ conversationId: savedConversation }));
+        }
 
         if (!res.ok || !res.body) {
           const err = await res.json().catch(() => null);
@@ -841,15 +937,17 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
                   },
                 });
                 break;
-              case "turn_done":
-                if (!identityGuardRef.current.isCurrent(turnIdentity)) {
-                  mutationAckBufferRef.current.discard();
-                  return;
+              case "turn_done": {
+                // A stale turn leaves the buffer alone: it now belongs to the next identity.
+                if (!identityGuardRef.current.isCurrent(turnIdentity)) return;
+                const doneConversation = event.conversationId;
+                if (doneConversation) {
+                  transcriptRef.current.write(turnIdentity, () => ({ conversationId: doneConversation }));
                 }
-                if (event.conversationId) conversationIdRef.current = event.conversationId;
                 mutationAckBufferRef.current.acknowledge();
                 turnAcknowledged = true;
                 break;
+              }
               case "error":
                 mutationAckBufferRef.current.discard();
                 patchAssistant((cur) => ({
@@ -874,8 +972,8 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
           }));
         }
       } catch {
-        mutationAckBufferRef.current.discard();
         if (!identityGuardRef.current.isCurrent(turnIdentity)) return;
+        mutationAckBufferRef.current.discard();
         const timedOut = controller.signal.aborted;
         const healthNotice = await fetchProviderHealthNotice();
         patchAssistant((cur) => ({
@@ -910,7 +1008,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
    * pair from the transcript so the retried message doesn't duplicate.
    */
   const retryLastTurn = useCallback(() => {
-    const last = lastTurnRef.current;
+    const last = transcriptRef.current.read().lastTurn;
     if (!last || busyRef.current) return;
     void runTurn(last.userText, last.attachments, last.confirmedTool, [
       last.userItemId,
@@ -923,7 +1021,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
    * No-op for preview users (their whole replay is already local).
    */
   const loadEarlier = useCallback(async () => {
-    const cursor = historyCursorRef.current;
+    const cursor = transcriptRef.current.read().historyCursor;
     if (!cursor || loadingEarlier) return;
     const identity = identityGuardRef.current.capture();
     setLoadingEarlier(true);
@@ -936,8 +1034,8 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
         data.userId !== identity.scope ||
         !identityGuardRef.current.isCurrent(identity)
       ) return;
-      if (data.messages.length > 0) {
-        setItems((prev) => [
+      transcriptRef.current.write(identity, (current) => ({
+        items: [
           ...data.messages.map((m) => ({
             id: nextItemId(),
             role: m.role,
@@ -945,11 +1043,11 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
             artifacts: m.artifacts ?? [],
             streaming: false,
           })),
-          ...prev,
-        ]);
-      }
-      historyCursorRef.current = data.nextBefore ?? null;
-      setHasEarlier(Boolean(data.hasMore && data.nextBefore));
+          ...current.items,
+        ],
+        historyCursor: data.nextBefore ?? null,
+        hasEarlier: Boolean(data.hasMore && data.nextBefore),
+      }));
     } catch {
       // keep the button; the user can try again
     } finally {
@@ -1010,7 +1108,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
 
   const newConversation = useCallback(async () => {
     const identity = identityGuardRef.current.capture();
-    const scope = getCoachChatScope();
+    const scope = identity.scope;
     if (scope !== PREVIEW_COACH_CHAT_SCOPE) {
       try {
         const response = await fetch("/api/coach/history", { method: "DELETE", headers: { [EXPECTED_OWNER_HEADER]: scope } });
@@ -1021,25 +1119,24 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
         if (!identityGuardRef.current.isCurrent(identity)) return;
       } catch (error) {
         if (!identityGuardRef.current.isCurrent(identity)) return;
-        setItems((current) => [...current, {
-          id: nextItemId(),
-          role: "assistant",
-          text: `${error instanceof Error ? error.message : "Unable to archive this conversation."} Your current conversation was kept. Try again.`,
-          artifacts: [],
-          error: true,
-        }]);
+        const text = `${error instanceof Error ? error.message : "Unable to archive this conversation."} Your current conversation was kept. Try again.`;
+        transcriptRef.current.write(identity, (current) => ({
+          items: [...current.items, { id: nextItemId(), role: "assistant", text, artifacts: [], error: true }],
+        }));
         return;
       }
     } else {
       clearCoachChatScope(scope);
     }
     if (!identityGuardRef.current.isCurrent(identity)) return;
-    conversationIdRef.current = undefined;
-    lastTurnRef.current = null;
-    historyCursorRef.current = null;
     mutationAckBufferRef.current.discard();
-    setHasEarlier(false);
-    setItems([]);
+    transcriptRef.current.write(identity, () => ({
+      items: [],
+      conversationId: undefined,
+      lastTurn: null,
+      historyCursor: null,
+      hasEarlier: false,
+    }));
   }, []);
 
   return {

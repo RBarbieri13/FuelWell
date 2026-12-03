@@ -1,12 +1,22 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   coachChatPersistKey,
+  createCoachChatTranscript,
   createCoachIdentityController,
   createCoachTurnIdentityGuard,
+  EMPTY_COACH_CHAT_SESSION,
   resolveCoachHistoryHydration,
+  type ChatItem,
   type CoachChatSession,
 } from "@/lib/coach/client-store";
-import { coachChatStorageKey, PREVIEW_COACH_CHAT_SCOPE } from "@/lib/coach/chat-storage";
+import {
+  clearCoachChatForUser,
+  coachChatStorageKey,
+  getCoachChatScope,
+  onCoachChatCleared,
+  PREVIEW_COACH_CHAT_SCOPE,
+  setCoachChatScope,
+} from "@/lib/coach/chat-storage";
 import { subscribeAuthenticatedUserIds } from "@/lib/preferences-sync";
 import { todayIsoDate } from "@/lib/fuelwell-data";
 
@@ -44,12 +54,14 @@ function installStorage() {
 // Drives the same controller the hook builds, with the auth stream the hook subscribes to.
 function mount(fetchHistory: (userId: string | null, signal: AbortSignal) => Promise<History>) {
   const guard = createCoachTurnIdentityGuard();
+  const transcript = createCoachChatTranscript(guard);
   const sessions: CoachChatSession[] = [];
   const scopes: string[] = [];
   let currentScope = "";
   const fetched: string[] = [];
   const controller = createCoachIdentityController({
     guard,
+    transcript,
     fetchHistory: (signal) => {
       fetched.push(currentScope);
       return fetchHistory(currentScope, signal) as Promise<NonNullable<History>>;
@@ -79,6 +91,7 @@ const flush = async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  setCoachChatScope(PREVIEW_COACH_CHAT_SCOPE);
 });
 
 describe("SEC-09.03 account A, sign-out or expiry, account B", () => {
@@ -212,5 +225,209 @@ describe("SEC-09.04 preview chat and signed-in chat stay apart", () => {
     app.emit("SIGNED_IN", "user-a");
     await flush();
     expect(app.everything()).not.toContain("PREVIEW SECRET");
+  });
+});
+
+// The hook's turn and history writes, issued through the same transcript and
+// guard with the identity captured when the request started.
+function mountChat(histories: Record<string, string[]>) {
+  const local = new Map<string, string>();
+  const session = new Map<string, string>();
+  const writes: string[] = [];
+  const area = (name: string, map: Map<string, string>) => ({
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => { writes.push(`${name} ${key}`); map.set(key, value); },
+    removeItem: (key: string) => { map.delete(key); },
+  });
+  vi.stubGlobal("window", { localStorage: area("local", local), sessionStorage: area("session", session) });
+
+  const guard = createCoachTurnIdentityGuard();
+  const transcript = createCoachChatTranscript(guard);
+  const resets: string[] = [];
+  let user = "";
+  const connect = () => createCoachIdentityController({
+    guard,
+    transcript,
+    fetchHistory: async () => historyFor(user, histories[user] ?? []),
+    onReset: () => { resets.push(guard.capture().scope); },
+    setScope: setCoachChatScope,
+  });
+  let controller = connect();
+  const auth = (userId: string | null) => { user = userId ?? ""; return controller.hydrateUser(userId); };
+
+  let seq = 0;
+  const item = (role: ChatItem["role"], text: string, streaming = false): ChatItem =>
+    ({ id: `item-${++seq}`, role, text, artifacts: [], streaming });
+  function startTurn(userText: string) {
+    const identity = guard.capture();
+    const request = new AbortController();
+    guard.attach(identity, request);
+    const sent = item("user", userText);
+    const reply = item("assistant", "", true);
+    transcript.write(identity, (current) => ({
+      lastTurn: { userText, requestKey: "key", userItemId: sent.id, assistantItemId: reply.id },
+      items: [...current.items, sent, reply],
+    }));
+    const patch = (change: (current: ChatItem) => Partial<ChatItem>) => transcript.write(identity, (current) => ({
+      items: current.items.map((entry) => (entry.id === reply.id ? { ...entry, ...change(entry) } : entry)),
+    }));
+    return {
+      request,
+      chunk: (text: string) => patch((current) => ({ text: current.text + text })),
+      artifact: (label: string) => patch((current) => ({ artifacts: [...current.artifacts, { id: label, type: label }] })),
+      finish: (conversationId: string) => [
+        transcript.write(identity, () => ({ conversationId })),
+        patch(() => ({ streaming: false })),
+      ],
+      // loadEarlier and the archive-failure notice both add items instead of patching one.
+      earlierPage: (texts: string[]) => transcript.write(identity, (current) => ({
+        items: [...texts.map((text) => item("user", text)), ...current.items],
+      })),
+    };
+  }
+
+  return {
+    guard, transcript, resets, auth, startTurn, writes,
+    openPreview: (items: ChatItem[]) => controller.openLocal(PREVIEW_COACH_CHAT_SCOPE, { ...EMPTY_COACH_CHAT_SESSION, items, hydrated: true }),
+    // What the hook's effect cleanup and re-run do when the app leaves preview mode.
+    remount: () => { controller.dispose(); guard.invalidate(); controller = connect(); },
+    memory: () => JSON.stringify(transcript.read()),
+    stored: () => JSON.stringify([[...local], [...session]]),
+    storedKeys: () => [...local.keys(), ...session.keys()],
+  };
+}
+
+type Chat = ReturnType<typeof mountChat>;
+type Turn = ReturnType<Chat["startTurn"]>;
+
+async function accountAWithReplyInFlight() {
+  const chat = mountChat({ "user-a": ["A HISTORY"], "user-b": ["B HISTORY"] });
+  await chat.auth("user-a");
+  const turn = chat.startTurn("A PRIVATE QUESTION");
+  expect(turn.chunk("A PARTIAL ")).toBe(true);
+  expect(chat.memory()).toContain("A PARTIAL");
+  return { chat, turn };
+}
+
+function expectLateWritesDropped(chat: Chat, turn: Turn) {
+  expect(turn.request.signal.aborted).toBe(true);
+  expect(turn.chunk("A LATE CHUNK")).toBe(false);
+  expect(turn.artifact("A LATE CARD")).toBe(false);
+  expect(turn.finish("conv-a-late")).toEqual([false, false]);
+  expect(turn.earlierPage(["A EARLIER PAGE"])).toBe(false);
+  chat.transcript.persist();
+  expect(chat.memory()).not.toMatch(/A (HISTORY|PRIVATE|PARTIAL|LATE|EARLIER)|conv-user-a|conv-a-late/);
+  expect(chat.transcript.read().lastTurn).toBeNull();
+}
+
+describe("SEC-09.04 a reply still in flight when the identity changes", () => {
+  it("sign-out: the cache clear drops account A at once and nothing reaches the preview key", async () => {
+    const { chat, turn } = await accountAWithReplyInFlight();
+
+    clearCoachChatForUser("user-a");
+    expect(getCoachChatScope()).toBe("signed-out");
+    expect(chat.transcript.read()).toMatchObject({ scope: "signed-out", items: [], conversationId: undefined });
+    expectLateWritesDropped(chat, turn);
+
+    await chat.auth(null);
+    expectLateWritesDropped(chat, turn);
+    expect(chat.writes).toEqual([]);
+    expect(chat.stored()).not.toContain("A ");
+
+    await chat.auth("user-b");
+    expectLateWritesDropped(chat, turn);
+    expect(chat.transcript.read().items.map((entry) => entry.text)).toEqual(["B HISTORY"]);
+    expect(chat.writes).toEqual([]);
+    expect(chat.resets).toEqual(["user-a", "signed-out", "user-b"]);
+  });
+
+  it("account A straight to account B: A's late reply reaches neither B's memory nor any key", async () => {
+    const { chat, turn } = await accountAWithReplyInFlight();
+
+    const signInB = chat.auth("user-b");
+    expect(chat.transcript.read()).toMatchObject({ scope: "user-b", items: [], hydrated: false });
+    expectLateWritesDropped(chat, turn);
+    await signInB;
+
+    expectLateWritesDropped(chat, turn);
+    expect(chat.transcript.read()).toMatchObject({ scope: "user-b", conversationId: "conv-user-b", hydrated: true });
+    expect(chat.transcript.read().items.map((entry) => entry.text)).toEqual(["B HISTORY"]);
+    expect(chat.writes).toEqual([]);
+    expect(chat.storedKeys()).toEqual([]);
+  });
+
+  it("session expiry mid-stream: no cache clear ran, the auth event alone drops account A", async () => {
+    const { chat, turn } = await accountAWithReplyInFlight();
+
+    await chat.auth(null);
+    expect(chat.transcript.read()).toMatchObject({ scope: "signed-out", items: [], hydrated: true });
+    expectLateWritesDropped(chat, turn);
+    expect(chat.writes).toEqual([]);
+    expect(chat.storedKeys()).toEqual([]);
+  });
+
+  it("preview reply in flight, then sign-in: it is not kept for the account or written under its key", async () => {
+    const chat = mountChat({ "user-a": ["A HISTORY"] });
+    chat.openPreview([]);
+    const turn = chat.startTurn("PREVIEW QUESTION");
+    turn.chunk("PREVIEW PARTIAL ");
+    expect(chat.transcript.persist()).toBe(true);
+    expect(chat.writes).toEqual([`session ${coachChatStorageKey(PREVIEW_COACH_CHAT_SCOPE)}`]);
+
+    chat.remount();
+    await chat.auth("user-a");
+    expect(turn.request.signal.aborted).toBe(true);
+    expect(turn.chunk("PREVIEW LATE CHUNK")).toBe(false);
+    expect(turn.finish("conv-preview")).toEqual([false, false]);
+    expect(turn.earlierPage(["PREVIEW EARLIER"])).toBe(false);
+
+    expect(chat.transcript.read().items.map((entry) => entry.text)).toEqual(["A HISTORY"]);
+    expect(chat.memory()).not.toContain("PREVIEW");
+    expect(chat.transcript.persist()).toBe(false);
+    expect(chat.storedKeys()).toEqual([coachChatStorageKey(PREVIEW_COACH_CHAT_SCOPE)]);
+    expect(chat.stored()).not.toContain("A HISTORY");
+    expect(chat.stored()).not.toContain("PREVIEW LATE");
+  });
+
+  it("the browser write follows the scope that owns the items, not the module scope", async () => {
+    const { chat } = await accountAWithReplyInFlight();
+    // The state the old sign-out left behind: module scope on preview, account A's chat still held.
+    setCoachChatScope(PREVIEW_COACH_CHAT_SCOPE);
+    expect(chat.transcript.persist()).toBe(false);
+    expect(chat.writes).toEqual([]);
+  });
+
+  it("a write for the current scope is refused while the transcript still belongs to the previous one", async () => {
+    const { chat } = await accountAWithReplyInFlight();
+    chat.guard.changeScope("user-b");
+    const asB = chat.guard.capture();
+    expect(chat.transcript.write(asB, (current) => ({ items: [...current.items] }))).toBe(false);
+    expect(chat.transcript.persist()).toBe(false);
+  });
+});
+
+describe("SEC-09.04 clearing an account's Coach cache", () => {
+  it("leaves the account before storage is touched and never lands on the preview scope", () => {
+    const order: string[] = [];
+    vi.stubGlobal("window", {
+      localStorage: { removeItem: (key: string) => { order.push(`remove ${key}`); } },
+      sessionStorage: { removeItem: (key: string) => { order.push(`remove ${key}`); } },
+    });
+    const stopFailing = onCoachChatCleared(() => { throw new Error("listener failed"); });
+    const stop = onCoachChatCleared((userId) => { order.push(`left ${userId} scope ${getCoachChatScope()}`); });
+
+    setCoachChatScope("user-a");
+    clearCoachChatForUser("user-a");
+    expect(order).toEqual(["left user-a scope signed-out", `remove ${coachChatStorageKey("user-a")}`]);
+
+    setCoachChatScope("user-b");
+    clearCoachChatForUser("user-a");
+    expect(getCoachChatScope()).toBe("user-b");
+
+    stop();
+    stopFailing();
+    order.length = 0;
+    clearCoachChatForUser("user-b");
+    expect(order).toEqual([`remove ${coachChatStorageKey("user-b")}`]);
   });
 });
