@@ -34,6 +34,14 @@ BEGIN
 END $$;
 RESET ROLE;
 
+-- Records already outside the 24-hour window affect no allowance and must not outlive the account.
+INSERT INTO public.coach_usage_reservations(id,user_id,plan_id,operation,model,reserved_cents,input_rate,output_rate,search_rate,created_at)
+  VALUES ('00000000-0000-4000-8000-0000000000e1','00000000-0000-4000-8000-0000000000c1','00000000-0000-4000-8000-0000000000d0',
+    'chat','deletion-fixture',10,100,1000,0,now()-interval '25 hours');
+INSERT INTO public.coach_usage(user_id,day,cost_usd_cents,reservation_id,created_at) VALUES
+  ('00000000-0000-4000-8000-0000000000c1',current_date-2,5,'00000000-0000-4000-8000-0000000000e1',now()-interval '25 hours');
+INSERT INTO public.coach_usage(user_id,day,cost_usd_cents,created_at) VALUES
+  ('00000000-0000-4000-8000-0000000000c1',current_date-2,7,now()-interval '25 hours');
 INSERT INTO public.account_delete_confirmation_uses(nonce_hash,user_id,expires_at) VALUES
   ('retain-1','00000000-0000-4000-8000-0000000000c1',now()+interval '5 minutes'),
   ('retain-4','00000000-0000-4000-8000-0000000000c4',now()+interval '5 minutes');
@@ -54,6 +62,9 @@ DO $$
 BEGIN
   IF EXISTS (SELECT FROM auth.users WHERE id IN ('00000000-0000-4000-8000-0000000000c1','00000000-0000-4000-8000-0000000000c4'))
     THEN RAISE EXCEPTION 'Deleted account still exists'; END IF;
+  IF EXISTS (SELECT FROM public.coach_usage_reservations WHERE id = '00000000-0000-4000-8000-0000000000e1')
+    OR EXISTS (SELECT FROM public.coach_usage WHERE cost_usd_cents IN (5,7))
+    THEN RAISE EXCEPTION 'Spend records outside the window survived the account deletion'; END IF;
   -- The amounts stay, but nothing links them to the person any more.
   IF (SELECT count(*) FROM public.coach_usage_reservations WHERE plan_id IN
         ('00000000-0000-4000-8000-0000000000d0','00000000-0000-4000-8000-0000000000d1') AND user_id IS NULL) <> 2
