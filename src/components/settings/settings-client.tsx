@@ -41,6 +41,7 @@ import {
   type Gender,
   type Goal,
 } from "@/lib/macros";
+import { assessGoalChange, dailyTargets } from "@/lib/goal-change-impact";
 import {
   User,
   Mail,
@@ -71,6 +72,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import {
+  GoalChangeConfirmationRequiredError,
   clearUserScopedIdentityCaches,
   combineHeightParts,
   normalizeAllergies,
@@ -79,6 +81,7 @@ import {
   splitHeightInches,
   toggleAllergySelection,
   updateProfileAndVerify,
+  type GoalChangeConfirmation,
   type ProfileUpdateClient,
 } from "@/lib/profile-preferences";
 
@@ -354,6 +357,15 @@ export function SettingsClient({
   const [savedHealth, setSavedHealth] = useState(false);
   const [intakeError, setIntakeError] = useState<string | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
+  // What the health profile form held at the last load or save, so cancelling a
+  // target change can put the form back to the stored values.
+  const [storedHealthForm, setStoredHealthForm] = useState(() => ({
+    displayName,
+    profileInputs: normalizeProfileInputs(initialProfileInputs),
+    intakePrefs: normalizeIntakePreferences(initialIntakePreferences),
+  }));
+  const [goalConfirmation, setGoalConfirmation] = useState<GoalChangeConfirmation | null>(null);
+  const [goalConfirmationRenewed, setGoalConfirmationRenewed] = useState(false);
   const [exportingData, setExportingData] = useState(false);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -380,9 +392,12 @@ export function SettingsClient({
       >(
         PREVIEW_PROFILE_INPUTS_KEY
       );
+      const stored: Partial<typeof storedHealthForm> = {};
       if (savedProfileInputs) {
-        setProfileInputs(normalizeProfileInputs(savedProfileInputs));
+        stored.profileInputs = normalizeProfileInputs(savedProfileInputs);
+        setProfileInputs(stored.profileInputs);
         if (typeof savedProfileInputs.displayName === "string") {
+          stored.displayName = savedProfileInputs.displayName;
           setDisplayNameValue(savedProfileInputs.displayName);
         }
       }
@@ -391,6 +406,7 @@ export function SettingsClient({
       // without this, the name chosen during onboarding never shows up here.
       const onboardingName = readPreviewOnboardingOverride()?.data?.displayName?.trim();
       if (onboardingName && typeof savedProfileInputs?.displayName !== "string") {
+        stored.displayName = onboardingName;
         setDisplayNameValue(onboardingName);
       }
 
@@ -399,9 +415,11 @@ export function SettingsClient({
       >(PREVIEW_INTAKE_PREFERENCES_KEY);
       if (savedIntakePreferences) {
         const { units: savedUnits, ...savedIntake } = savedIntakePreferences;
-        setIntakePrefs(normalizeIntakePreferences(savedIntake));
+        stored.intakePrefs = normalizeIntakePreferences(savedIntake);
+        setIntakePrefs(stored.intakePrefs);
         if (isUnitSystem(savedUnits)) setUnits(savedUnits);
       }
+      setStoredHealthForm((current) => ({ ...current, ...stored }));
     });
     return () => cancelAnimationFrame(frame);
   }, [isPreview, setUnits]);
@@ -474,12 +492,13 @@ export function SettingsClient({
     setHealthError(null);
   }
 
-  async function persistProfileInputs() {
+  async function persistProfileInputs(confirmation?: GoalChangeConfirmation) {
     const weightKg = lbToKg(profileInputs.weightLb);
     const heightCm = inchesToCm(profileInputs.heightIn);
     const age = calculateAge(profileInputs.dateOfBirth);
     const allergyList = normalizeAllergies(parseCommaList(profileInputs.allergies));
-    const macroTargets = calculateMacroTargets({
+    // A confirmed save reuses the exact targets the confirmation was issued for.
+    const macroTargets = confirmation?.targets ?? calculateMacroTargets({
       gender: profileInputs.gender,
       weightKg,
       heightCm,
@@ -490,11 +509,25 @@ export function SettingsClient({
     });
 
     if (isPreview) {
+      const existingOverride = readPreviewOnboardingOverride() ?? {};
+      if (!confirmation) {
+        // Preview has no account to sign a confirmation for, so it applies the
+        // same rule locally to keep the save flow identical.
+        const { calories, protein, carbs, fat } = existingOverride.macros ?? {};
+        const stored = calories && protein && carbs && fat
+          ? dailyTargets({ calories, protein, carbs, fat })
+          : null;
+        const impact = assessGoalChange(stored, dailyTargets(macroTargets));
+        if (impact.requiresConfirmation) {
+          throw new GoalChangeConfirmationRequiredError({
+            token: null, expiresAt: null, summary: impact.summary, changes: impact.changes, targets: macroTargets,
+          });
+        }
+      }
       writePreviewStorage(PREVIEW_PROFILE_INPUTS_KEY, {
         ...profileInputs,
         displayName: displayNameValue,
       });
-      const existingOverride = readPreviewOnboardingOverride() ?? {};
       writePreviewOnboardingOverride({
         ...existingOverride,
         data: {
@@ -535,7 +568,9 @@ export function SettingsClient({
         protein_target: macroTargets.protein,
         carbs_target: macroTargets.carbs,
         fat_target: macroTargets.fat,
-      }
+      },
+      undefined,
+      confirmation?.token ?? undefined
     );
     mergePreferences({ allergies: allergyList });
   }
@@ -591,7 +626,7 @@ export function SettingsClient({
     }
   }
 
-  async function saveHealthProfile() {
+  async function saveHealthProfile(confirmation?: GoalChangeConfirmation) {
     setSavingHealth(true);
     setSavingIntake(true);
     setSavedHealth(false);
@@ -599,16 +634,33 @@ export function SettingsClient({
     setHealthError(null);
     setIntakeError(null);
     try {
-      await persistProfileInputs();
+      await persistProfileInputs(confirmation);
       await persistIntakePreferences();
       setSavedHealth(true);
       setSavedIntake(true);
+      setGoalConfirmation(null);
+      setStoredHealthForm({ displayName: displayNameValue, profileInputs, intakePrefs });
     } catch (saveError) {
-      setHealthError(saveError instanceof Error ? saveError.message : "Profile save failed.");
+      if (saveError instanceof GoalChangeConfirmationRequiredError) {
+        // Nothing was saved. A second request while confirming means the first
+        // confirmation expired or the stored targets moved, so show the new one.
+        setGoalConfirmation(saveError.confirmation);
+        setGoalConfirmationRenewed(confirmation !== undefined);
+      } else {
+        setGoalConfirmation(null);
+        setHealthError(saveError instanceof Error ? saveError.message : "Profile save failed.");
+      }
     } finally {
       setSavingHealth(false);
       setSavingIntake(false);
     }
+  }
+
+  function cancelGoalChange() {
+    setGoalConfirmation(null);
+    setDisplayNameValue(storedHealthForm.displayName);
+    setProfileInputs(storedHealthForm.profileInputs);
+    setIntakePrefs(storedHealthForm.intakePrefs);
   }
 
   async function handleExportData() {
@@ -955,7 +1007,7 @@ export function SettingsClient({
                     )}
                   </span>
                   <Button
-                    onClick={saveHealthProfile}
+                    onClick={() => saveHealthProfile()}
                     loading={savingHealth}
                     className="hidden rounded-full md:inline-flex"
                   >
@@ -1217,7 +1269,7 @@ export function SettingsClient({
             </div>
 
             <Button
-              onClick={saveHealthProfile}
+              onClick={() => saveHealthProfile()}
               loading={savingHealth}
               className="w-full rounded-full md:hidden"
             >
@@ -1507,6 +1559,67 @@ export function SettingsClient({
               onClick={() => setDeleteDialogOpen(false)}
               disabled={deleteSubmitting}
             >
+              Cancel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={goalConfirmation !== null}
+        onOpenChange={(open) => {
+          if (!open && !savingHealth) cancelGoalChange();
+        }}
+      >
+        <DialogContent
+          aria-label="Confirm target change"
+          className="rounded-[1.75rem] bg-surface p-0 text-ink shadow-e4 ring-1 ring-inset ring-hairline sm:max-w-lg"
+        >
+          <div className="p-5 md:p-6">
+            <DialogHeader className="gap-3">
+              <div className="flex items-start gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[1rem] bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100">
+                  <Target className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
+                </span>
+                <div className="min-w-0">
+                  <DialogTitle className="text-lg font-black text-ink">
+                    Confirm target change
+                  </DialogTitle>
+                  <DialogDescription className="mt-1 text-sm font-semibold leading-6 text-ink-muted">
+                    Saving this health profile makes a large change to your daily targets.
+                    Nothing is saved until you confirm.
+                  </DialogDescription>
+                </div>
+              </div>
+            </DialogHeader>
+
+            <ul className="mt-5 divide-y divide-hairline rounded-[1.15rem] bg-surface-muted ring-1 ring-inset ring-hairline">
+              {(goalConfirmation?.changes ?? []).map((change) => {
+                const [label, value] = change.split(": ");
+                return (
+                  <li key={change} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
+                    <span className="text-sm font-bold text-ink-muted">{label}</span>
+                    <span className="text-sm font-black tabular-nums text-ink">{value}</span>
+                  </li>
+                );
+              })}
+            </ul>
+            {goalConfirmationRenewed && (
+              <p role="status" className="mt-4 text-sm font-semibold leading-6 text-ink-muted">
+                That confirmation is no longer valid. Review the change again.
+              </p>
+            )}
+          </div>
+
+          {/* The shared footer bleeds past padded content; this dialog has none. */}
+          <DialogFooter className="mx-0 mb-0 rounded-b-[1.75rem] border-hairline bg-surface-muted/80">
+            <Button
+              onClick={() => goalConfirmation && saveHealthProfile(goalConfirmation)}
+              loading={savingHealth}
+            >
+              Confirm change
+            </Button>
+            <Button variant="secondary" onClick={cancelGoalChange} disabled={savingHealth}>
               Cancel
             </Button>
           </DialogFooter>

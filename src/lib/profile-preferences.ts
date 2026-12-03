@@ -8,6 +8,8 @@ import {
 import { resetWorkoutLogForIdentity } from "@/lib/use-workout-log";
 import { resetBodyLogForIdentity } from "@/lib/use-body-log";
 import { resetGroceryListForIdentity } from "@/lib/use-grocery-list";
+import { assertAuthenticatedResponseOwner } from "@/lib/authenticated-storage-types";
+import type { MacroTargets } from "@/lib/fuelwell-data";
 
 export const PREVIEW_IDENTITY_SCOPE = "preview";
 
@@ -162,12 +164,65 @@ function sortObjectKeys(value: unknown): unknown {
   );
 }
 
+const TARGET_COLUMNS = {
+  calorie_target: "calories", protein_target: "protein", carbs_target: "carbs", fat_target: "fat",
+} as const;
+
+// A null token means the confirmation was raised in preview, where nothing is signed.
+export type GoalChangeConfirmation = {
+  token: string | null;
+  expiresAt: string | null;
+  summary: string;
+  changes: string[];
+  targets: MacroTargets;
+};
+
+export class GoalChangeConfirmationRequiredError extends Error {
+  constructor(readonly confirmation: GoalChangeConfirmation) {
+    // Shown as is by callers with no confirmation step of their own.
+    super("This is a large change to your daily targets, so it needs your confirmation. Open Settings, then Health profile, to review and confirm it.");
+    this.name = "GoalChangeConfirmationRequiredError";
+  }
+}
+
+// Daily targets are saved by the server, which asks for confirmation before a
+// high-impact change. Writing the columns from the browser would skip that.
+async function saveDailyTargets(userId: string, targets: MacroTargets, confirmationToken?: string) {
+  const response = await fetch("/api/user-state/goal-context", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expectedUserId: userId, profileTargets: targets, ...(confirmationToken ? { confirmationToken } : {}) }),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (response.status === 409 && body.confirmationRequired === true) {
+    throw new GoalChangeConfirmationRequiredError({
+      token: body.confirmationToken, expiresAt: body.expiresAt, summary: body.summary,
+      changes: Array.isArray(body.changes) ? body.changes : [], targets,
+    });
+  }
+  if (!response.ok) throw new Error(typeof body.error === "string" ? body.error : "Your daily targets could not be saved.");
+  assertAuthenticatedResponseOwner(body, userId);
+}
+
 export async function updateProfileAndVerify(
   client: ProfileUpdateClient,
   userId: string,
   values: Record<string, unknown>,
-  verify: Record<string, unknown> = values
+  verify: Record<string, unknown> = values,
+  goalChangeConfirmationToken?: string
 ): Promise<Record<string, unknown>> {
+  const targetColumns = Object.keys(TARGET_COLUMNS) as Array<keyof typeof TARGET_COLUMNS>;
+  if (targetColumns.some((column) => column in values)) {
+    if (!targetColumns.every((column) => typeof values[column] === "number")) {
+      throw new Error("Daily targets must be saved together.");
+    }
+    await saveDailyTargets(
+      userId,
+      Object.fromEntries(targetColumns.map((column) => [TARGET_COLUMNS[column], values[column]])) as MacroTargets,
+      goalChangeConfirmationToken
+    );
+    values = Object.fromEntries(Object.entries(values).filter(([column]) => !(column in TARGET_COLUMNS)));
+  }
   const columns = Array.from(new Set(["id", ...Object.keys(verify)])).join(", ");
   const { data, error } = await client
     .from("profiles")
