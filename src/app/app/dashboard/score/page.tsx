@@ -8,11 +8,11 @@ import {
   buildScoreContributors,
   calculateHealthScore,
   DEFAULT_TARGETS,
-  todayIsoDate,
   type MacroTotals,
 } from "@/lib/fuelwell-data";
 import { getSampleDay } from "@/lib/preview-session";
 import { loadServerDailyGoalContext } from "@/lib/server-goal-context";
+import { serverCalendarDay } from "@/lib/server-calendar-day";
 
 /** One glyph plate treatment, matched to the dashboard's contributor rows. */
 const ICON_PLATE =
@@ -33,7 +33,7 @@ export default async function ScoreDetailPage() {
   }
 
   const { supabase, user } = identity;
-  const today = todayIsoDate();
+  const { date: today } = await serverCalendarDay();
 
   const [profileResult, logResult] = await Promise.all([
     supabase

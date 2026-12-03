@@ -27,3 +27,29 @@ export function resolveActivitySource({
     owner !== null && persistence.mode === "authenticated" && persistence.userId === owner;
   return { workouts: loadedForOwner ? workouts : [], includeSamples: false };
 }
+
+export type ActivityLogState = "loading" | "unavailable" | "ready";
+
+/**
+ * Whether the Fitness page may state what was logged today. A failed first
+ * load leaves the mode "unknown", so the error is checked before anything else
+ * that is not a completed load. After a load for this owner the rows stay
+ * known through later saves, refreshes or a failed save that rolled back.
+ */
+export function resolveActivityLogState({
+  preview,
+  owner,
+  persistence,
+}: {
+  preview: boolean;
+  owner: string | null;
+  persistence: Pick<WorkoutLogPersistence, "mode" | "status" | "userId">;
+}): ActivityLogState {
+  if (preview) return "ready";
+  if (owner !== null && persistence.mode === "authenticated" && persistence.userId === owner) {
+    return "ready";
+  }
+  if (owner === null && persistence.mode === "anonymous") return "ready";
+  if (persistence.status === "error") return "unavailable";
+  return "loading";
+}
