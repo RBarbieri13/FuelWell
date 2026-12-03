@@ -218,8 +218,10 @@ registerTools([
     }),
     run: (input, ctx) => {
       const windowDays = input.window === "30d" ? 30 : 90;
-      const cutoff = new Date(`${ctx.snapshot.date}T00:00:00`);
-      cutoff.setDate(cutoff.getDate() - windowDays);
+      // snapshot.date is the user's calendar day, so step it in UTC: local-time
+      // parsing would shift the cutoff by the server's zone offset.
+      const cutoff = new Date(`${ctx.snapshot.date}T00:00:00Z`);
+      cutoff.setUTCDate(cutoff.getUTCDate() - windowDays);
       const cutoffIso = cutoff.toISOString().slice(0, 10);
 
       const series = ctx.snapshot.bodyLog
