@@ -41,6 +41,20 @@ export function photoReviewCardInput(toolName: string, input: unknown): unknown 
     : input;
 }
 
+/**
+ * The photo a meal the model proposes would come from: the newest turn in the history that
+ * carried an image and that no review card has saved. The tap that saves a card records its
+ * photo on the tap's own row; a cancel does not, so the photo stays open. Null when every
+ * photo in the history has been saved.
+ */
+export function openPhotoReview(
+  history: ReadonlyArray<{ role: string; id?: string; image?: boolean; photoReviewed?: string }>,
+): string | null {
+  const answered = new Set(history.flatMap((message) => message.photoReviewed ? [message.photoReviewed] : []));
+  const open = history.findLast((message) => message.role === "user" && message.image === true && !!message.id && !answered.has(message.id));
+  return open?.id ?? null;
+}
+
 /** The receipt key of the one save a review card can make, so a second tap finds the first. */
 export function photoReviewRequestKey(nonceHash: string): string {
   return `coach-photo-review:${nonceHash}`;
@@ -59,4 +73,5 @@ export const PHOTO_REVIEW = {
   cancelled: "Cancelled. Nothing was saved.",
   cancelAfterSave: "That meal was already saved from this card, so there is nothing to cancel. Ask me to delete it if you want it removed.",
   stale: "That card no longer matches, so nothing was saved. Ask me again for a fresh card.",
+  otherCardSaved: "A meal from that photo was already saved from another card, so nothing was saved again.",
 } as const;

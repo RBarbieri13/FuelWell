@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-03T21:20:20.097Z",
+  "generatedAt": "2026-12-03T22:48:19.908Z",
   "source": "supabase/migrations",
-  "migrationCount": 44,
+  "migrationCount": 45,
   "duplicateVersions": [],
   "migrations": [
     {
@@ -620,6 +620,19 @@
         "destructive statement present",
         "delete statement present",
         "alters table",
+        "security definer function"
+      ]
+    },
+    {
+      "order": 45,
+      "file": "20261203140000_coach_photo_review_commit.sql",
+      "version": "20261203140000",
+      "name": "coach_photo_review_commit",
+      "sha256": "b93b16094d31e92ea102c310f01778d798ab190f2704d083c62386feadedcc74",
+      "bytes": 5488,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": true,
+      "riskNotes": [
         "security definer function"
       ]
     }

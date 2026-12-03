@@ -37,6 +37,29 @@ export async function loadWorkoutDraft(tx: Transaction): Promise<WorkoutDraft> {
   return data?.state ?? { plans: [] };
 }
 
+export type PhotoReviewCard = { nonceHash: string; expiresAt: number; photoId: string };
+
+/**
+ * The save or the cancel of a photo review card. One database transaction uses the card
+ * and saves the meal, so Yes and Cancel arriving together cannot both take effect, and a
+ * second card for the same photo cannot save a second copy.
+ *   saved: this call saved the meal.            replayed: this card had already saved it.
+ *   cancelled: this call cancelled the card.    used: the card was cancelled before.
+ *   other_card: another card for the photo saved first.   unavailable: expired or archived.
+ */
+export async function commitCoachPhotoReview(tx: Transaction, card: PhotoReviewCard, zone: string, correlation: string,
+  save: { revision: string; result: ToolRunResult; ctx: ToolContext; goalContext?: DailyGoalContext } | null,
+): Promise<{ outcome: "saved" | "replayed" | "cancelled" | "used" | "other_card" | "unavailable"; result?: ToolRunResult }> {
+  const { data, error } = await createCoachServiceClient().rpc("commit_coach_photo_review", {
+    p_owner: tx.owner, p_conversation: tx.conversation, p_request: tx.request, p_tool: tx.tool, p_hash: tx.hash,
+    p_nonce: card.nonceHash, p_expires: new Date(card.expiresAt).toISOString(), p_photo: card.photoId, p_cancel: save === null,
+    p_revision: save?.revision ?? null, p_day: save?.ctx.snapshot.date ?? null, p_zone: zone, p_result: save?.result ?? null,
+    p_context: save?.goalContext ?? null, p_undo: save?.ctx.pendingUndo ?? null,
+  }).setHeader("x-fuelwell-correlation-id", correlation);
+  if (error) throw Object.assign(new Error("Could not commit this action. Refresh Coach and try again."), { code: error.code });
+  return data as Awaited<ReturnType<typeof commitCoachPhotoReview>>;
+}
+
 export async function commitCoachTool(tx: Transaction, revision: string, zone: string, correlation: string,
   result: ToolRunResult, ctx: ToolContext, goalContext?: DailyGoalContext): Promise<ToolRunResult> {
   const grocery = result.mutations?.find((m) => m.kind === "set_grocery");

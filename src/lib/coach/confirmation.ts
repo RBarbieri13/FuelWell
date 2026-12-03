@@ -13,6 +13,8 @@ type ConfirmationPayload = {
   inputHash: string;
   exp: number;
   nonce: string;
+  /** What the card is about beyond its tool and input, such as the photo a review card belongs to. */
+  subject?: string;
 };
 
 function encodeBase64Url(input: string): string {
@@ -91,6 +93,7 @@ export function issueCoachConfirmationToken(params: {
   toolName: string;
   input: unknown;
   target: unknown;
+  subject?: string;
   now?: number;
   env?: Record<string, string | undefined>;
 }): string | null {
@@ -107,6 +110,7 @@ export function issueCoachConfirmationToken(params: {
     inputHash: hashCoachConfirmationInput(params.input),
     exp: (params.now ?? Date.now()) + CONFIRMATION_WINDOW_MS,
     nonce: randomBytes(12).toString("base64url"),
+    ...(params.subject ? { subject: params.subject } : {}),
   };
   const encodedPayload = encodeBase64Url(JSON.stringify(payload));
   const signature = hmacSignature(secret, encodedPayload).toString("base64url");
@@ -125,7 +129,7 @@ export function verifyCoachConfirmationToken(params: {
   now?: number;
   env?: Record<string, string | undefined>;
 }):
-  | { ok: true; nonce: string; expiresAt: number }
+  | { ok: true; nonce: string; expiresAt: number; subject?: string }
   | { ok: false; reason: string } {
   if (!params.token) return { ok: false, reason: "missing_token" };
   if (!params.sessionId?.trim()) return { ok: false, reason: "missing_session" };
@@ -173,5 +177,8 @@ export function verifyCoachConfirmationToken(params: {
     return { ok: false, reason: "invalid_nonce" };
   }
 
-  return { ok: true, nonce: payload.nonce, expiresAt: payload.exp };
+  return {
+    ok: true, nonce: payload.nonce, expiresAt: payload.exp,
+    ...(typeof payload.subject === "string" ? { subject: payload.subject } : {}),
+  };
 }
