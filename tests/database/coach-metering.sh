@@ -108,4 +108,141 @@ DO $$ BEGIN
   IF EXISTS(SELECT FROM public.coach_usage) THEN RAISE EXCEPTION 'Anonymous ledger read'; END IF;
 END $$;
 SQL
+# Release of a hold the application knows never reached the provider, and malformed
+# usage. A separate plan keeps these cases independent of the throttling above.
+psql_test <<'SQL'
+INSERT INTO auth.users (id, email) VALUES
+  ('00000000-0000-4000-8000-000000000014','release-a@example.invalid'),
+  ('00000000-0000-4000-8000-000000000015','release-b@example.invalid');
+INSERT INTO public.coach_billing_plans VALUES ('00000000-0000-4000-8000-000000000021',20,100,true);
+INSERT INTO public.coach_billing_members(user_id,plan_id) VALUES
+  ('00000000-0000-4000-8000-000000000014','00000000-0000-4000-8000-000000000021'),
+  ('00000000-0000-4000-8000-000000000015','00000000-0000-4000-8000-000000000021');
+DO $$
+BEGIN
+  IF has_function_privilege('anon','public.coach_release_usage(uuid,uuid)','execute')
+    OR has_function_privilege('authenticated','public.coach_release_usage(uuid,uuid)','execute')
+    OR has_function_privilege('public','public.coach_release_usage(uuid,uuid)','execute')
+    OR NOT has_function_privilege('service_role','public.coach_release_usage(uuid,uuid)','execute')
+    THEN RAISE EXCEPTION 'coach_release_usage must be callable only by service_role'; END IF;
+  -- Releasing goes through the function; no role gains a direct delete on holds.
+  IF has_table_privilege('service_role','public.coach_usage_reservations','delete')
+    THEN RAISE EXCEPTION 'service_role can delete holds directly'; END IF;
+END $$;
+DO $$
+DECLARE
+  a uuid := '00000000-0000-4000-8000-000000000014';
+  b uuid := '00000000-0000-4000-8000-000000000015';
+  r1 uuid := gen_random_uuid(); r2 uuid := gen_random_uuid(); r4 uuid := gen_random_uuid();
+BEGIN
+  SET LOCAL ROLE authenticated;
+  BEGIN PERFORM public.coach_release_usage(r1,a); RAISE EXCEPTION 'authenticated released a hold';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  RESET ROLE;
+  SET LOCAL ROLE anon;
+  BEGIN PERFORM public.coach_release_usage(r1,a); RAISE EXCEPTION 'anon released a hold';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  RESET ROLE;
+  SET LOCAL ROLE service_role;
+  -- Each ceiling is 10 cents and the plan allows 20, so two holds fill it.
+  IF public.coach_reserve_usage(r1,a,'chat','fixture',500,0,1000) <> 'reserved'
+    OR public.coach_reserve_usage(r2,b,'chat','fixture',500,0,1000) <> 'reserved'
+    OR public.coach_reserve_usage(gen_random_uuid(),a,'chat','fixture',500,0,1000) <> 'budget'
+    THEN RAISE EXCEPTION 'Release fixture did not fill the plan'; END IF;
+  IF NOT public.coach_release_usage(r1,a) THEN RAISE EXCEPTION 'Unsettled hold was not released'; END IF;
+  IF public.coach_reserve_usage(r4,a,'chat','fixture',500,0,1000) <> 'reserved'
+    THEN RAISE EXCEPTION 'Release did not free the budget'; END IF;
+  IF public.coach_release_usage(r1,a) THEN RAISE EXCEPTION 'A released hold was released twice'; END IF;
+  -- Another member of the plan cannot release this member's hold.
+  IF public.coach_release_usage(r2,a) OR NOT EXISTS (SELECT FROM public.coach_usage_reservations WHERE id=r2)
+    THEN RAISE EXCEPTION 'Another user released a hold'; END IF;
+  -- A settled hold keeps both rows and its cost.
+  IF public.coach_settle_usage(r4,a,1000,0,0) <> 1 THEN RAISE EXCEPTION 'Settlement cost changed'; END IF;
+  IF public.coach_release_usage(r4,a)
+    OR NOT EXISTS (SELECT FROM public.coach_usage_reservations WHERE id=r4)
+    OR NOT EXISTS (SELECT FROM public.coach_usage WHERE reservation_id=r4)
+    THEN RAISE EXCEPTION 'A settled hold was released'; END IF;
+  IF public.coach_release_usage(gen_random_uuid(),a) THEN RAISE EXCEPTION 'Unknown hold reported released'; END IF;
+  RESET ROLE;
+END $$;
+SQL
+
+# Release racing settle on one hold. The only legal results are "settled and kept" or
+# "released and never settled"; each run holds one transaction open to force the overlap.
+race_round() {
+  local label=$1 settle_delay=$2 release_delay=$3 hold_open=$4 hold=$5
+  local user=00000000-0000-4000-8000-000000000014
+  psql_test -v hold="$hold" -v user="$user" >"$work_dir/settle.$label" 2>/dev/null <<SQL &
+BEGIN; SET LOCAL ROLE service_role;
+SELECT pg_sleep($settle_delay);
+SELECT public.coach_settle_usage(:'hold', :'user', 1000, 0, 0);
+SELECT pg_sleep($hold_open);
+COMMIT;
+SQL
+  local settle_pid=$!
+  psql_test -v hold="$hold" -v user="$user" >"$work_dir/release.$label" 2>/dev/null <<SQL &
+BEGIN; SET LOCAL ROLE service_role;
+SELECT pg_sleep($release_delay);
+SELECT public.coach_release_usage(:'hold', :'user');
+SELECT pg_sleep($hold_open);
+COMMIT;
+SQL
+  local release_pid=$!
+  wait "$settle_pid" || true
+  wait "$release_pid" || true
+  local settled released
+  settled=$(sed '/^$/d' "$work_dir/settle.$label" | head -1)
+  released=$(sed '/^$/d' "$work_dir/release.$label" | head -1)
+  local usage_rows hold_rows
+  usage_rows=$(psql_test -c "SELECT count(*) FROM public.coach_usage WHERE reservation_id='$hold'")
+  hold_rows=$(psql_test -c "SELECT count(*) FROM public.coach_usage_reservations WHERE id='$hold'")
+  if [[ -n "$settled" && "$released" == f && "$usage_rows" == 1 && "$hold_rows" == 1 ]]; then return 0; fi
+  if [[ -z "$settled" && "$released" == t && "$usage_rows" == 0 && "$hold_rows" == 0 ]]; then return 0; fi
+  echo "Release/settle race '$label' ended in an illegal state: settle='$settled' release='$released' usage=$usage_rows hold=$hold_rows" >&2
+  return 1
+}
+psql_test -c "UPDATE public.coach_billing_plans SET rolling_limit_cents=1000 WHERE id='00000000-0000-4000-8000-000000000021'"
+for label in settle-first release-first together-1 together-2; do
+  hold=$(psql_test -c 'SELECT gen_random_uuid()')
+  psql_test -v hold="$hold" <<'SQL'
+SET ROLE service_role;
+SELECT public.coach_reserve_usage(:'hold','00000000-0000-4000-8000-000000000014','chat','fixture',500,0,1000);
+SQL
+  case $label in
+    settle-first) race_round "$label" 0 0.2 0.5 "$hold" ;;
+    release-first) race_round "$label" 0.2 0 0.5 "$hold" ;;
+    *) race_round "$label" 0 0 0.1 "$hold" ;;
+  esac
+done
+
+# Negative counts, cost and tokens never reach the ledger.
+psql_test <<'SQL'
+DO $$
+DECLARE
+  u uuid := '00000000-0000-4000-8000-000000000014';
+  hold uuid := gen_random_uuid();
+BEGIN
+  SET LOCAL ROLE service_role;
+  BEGIN INSERT INTO public.coach_usage(user_id,cost_usd_cents) VALUES (u,-1); RAISE EXCEPTION 'negative cost accepted';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN INSERT INTO public.coach_usage(user_id,input_tokens) VALUES (u,-1); RAISE EXCEPTION 'negative input accepted';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN INSERT INTO public.coach_usage(user_id,output_tokens) VALUES (u,-1); RAISE EXCEPTION 'negative output accepted';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN INSERT INTO public.coach_usage(user_id,web_search_requests) VALUES (u,-1); RAISE EXCEPTION 'negative searches accepted';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  IF public.coach_reserve_usage(hold,u,'chat','fixture',500,0,1000) <> 'reserved'
+    THEN RAISE EXCEPTION 'Negative-count fixture could not reserve'; END IF;
+  BEGIN PERFORM public.coach_settle_usage(hold,u,-1,0,0); RAISE EXCEPTION 'negative input settled';
+  EXCEPTION WHEN raise_exception THEN IF SQLERRM <> 'Invalid usage' THEN RAISE; END IF; END;
+  BEGIN PERFORM public.coach_settle_usage(hold,u,0,-1,0); RAISE EXCEPTION 'negative output settled';
+  EXCEPTION WHEN raise_exception THEN IF SQLERRM <> 'Invalid usage' THEN RAISE; END IF; END;
+  BEGIN PERFORM public.coach_settle_usage(hold,u,0,0,-1); RAISE EXCEPTION 'negative searches settled';
+  EXCEPTION WHEN raise_exception THEN IF SQLERRM <> 'Invalid usage' THEN RAISE; END IF; END;
+  IF EXISTS (SELECT FROM public.coach_usage WHERE reservation_id = hold)
+    THEN RAISE EXCEPTION 'A rejected settlement left a usage row'; END IF;
+  RESET ROLE;
+END $$;
+SQL
+
 echo "Coach metering and concurrent shared-plan checks passed."

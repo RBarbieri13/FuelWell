@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-11-20T17:28:03.645Z",
+  "generatedAt": "2026-12-03T18:45:45.775Z",
   "source": "supabase/migrations",
-  "migrationCount": 33,
+  "migrationCount": 40,
   "duplicateVersions": [],
   "migrations": [
     {
@@ -467,6 +467,104 @@
       "hasIdempotencySignals": true,
       "riskNotes": [
         "alters table"
+      ]
+    },
+    {
+      "order": 34,
+      "file": "20261203090000_coach_release_usage.sql",
+      "version": "20261203090000",
+      "name": "coach_release_usage",
+      "sha256": "1cd94c72d2c352c66bda5fbb1c6cd17b402269d1c9c39533bd708a0b1e0da2db",
+      "bytes": 1734,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": false,
+      "riskNotes": [
+        "delete statement present",
+        "security definer function"
+      ]
+    },
+    {
+      "order": 35,
+      "file": "20261203090100_coach_spend_survives_account_deletion.sql",
+      "version": "20261203090100",
+      "name": "coach_spend_survives_account_deletion",
+      "sha256": "717b59842aaa825b673fa1d8d304f45d9c685ae09d7051e99f60ce71b940a35d",
+      "bytes": 4359,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": false,
+      "riskNotes": [
+        "touches founders_100",
+        "delete statement present",
+        "alters table",
+        "security definer function"
+      ]
+    },
+    {
+      "order": 36,
+      "file": "20261203090200_drop_redundant_single_column_fks.sql",
+      "version": "20261203090200",
+      "name": "drop_redundant_single_column_fks",
+      "sha256": "49471c0d74e7637b903a16813943244a791dd5cb45bc71a023fec34193522f4f",
+      "bytes": 1340,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": false,
+      "riskNotes": [
+        "alters table"
+      ]
+    },
+    {
+      "order": 37,
+      "file": "20261203100000_owner_keys_for_remaining_references.sql",
+      "version": "20261203100000",
+      "name": "owner_keys_for_remaining_references",
+      "sha256": "686e5c678c6d9f9ec31d5f7cbc43403450313371de2eda7bffac05fead4dbb03",
+      "bytes": 7787,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": true,
+      "riskNotes": [
+        "alters table",
+        "security definer function"
+      ]
+    },
+    {
+      "order": 38,
+      "file": "20261203100100_goal_macro_energy_rule.sql",
+      "version": "20261203100100",
+      "name": "goal_macro_energy_rule",
+      "sha256": "5090eaa3488544c0673218b9e18caaafbd0ed5a544f3e498fa916132818ad3bb",
+      "bytes": 3907,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": true,
+      "riskNotes": [
+        "alters table"
+      ]
+    },
+    {
+      "order": 39,
+      "file": "20261203100200_purge_detached_coach_spend.sql",
+      "version": "20261203100200",
+      "name": "purge_detached_coach_spend",
+      "sha256": "f1d52e065bbab99fc735d675a423f643611d35ee2c834b24d022cee145628f76",
+      "bytes": 6037,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": false,
+      "riskNotes": [
+        "delete statement present",
+        "security definer function"
+      ]
+    },
+    {
+      "order": 40,
+      "file": "20261203100300_audit_coach_receipt_replays.sql",
+      "version": "20261203100300",
+      "name": "audit_coach_receipt_replays",
+      "sha256": "8f815f1f94b0c486f9697d01aa746df663ec26d5fe2b5da2bc25f7eb0129b52e",
+      "bytes": 6353,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": true,
+      "riskNotes": [
+        "delete statement present",
+        "security definer function"
       ]
     }
   ]
