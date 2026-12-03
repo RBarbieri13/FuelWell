@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServerClient } from "@supabase/ssr";
 
 const jar = new Map<string, string>();
+const config = vi.hoisted(() => ({ present: true }));
 const mocks = vi.hoisted(() => ({
   loadRecentMessages: vi.fn(),
   loadRecentCoachUploadedArtifacts: vi.fn(),
@@ -19,7 +20,7 @@ vi.mock("@/lib/supabase/server", () => ({
     },
   }),
 }));
-vi.mock("@/lib/preview-session", () => ({ hasSupabaseConfig: () => true, isPreviewHost: () => false }));
+vi.mock("@/lib/preview-session", () => ({ hasSupabaseConfig: () => config.present, isPreviewHost: () => false }));
 vi.mock("@/lib/coach/persistence", () => ({
   loadRecentMessages: mocks.loadRecentMessages,
   loadRecentCoachUploadedArtifacts: mocks.loadRecentCoachUploadedArtifacts,
@@ -102,6 +103,7 @@ function expectNothingBehindTheIdentityCheck() {
 
 beforeEach(() => {
   jar.clear();
+  config.present = true;
   vi.resetAllMocks();
   vi.stubEnv("PHOTO_LOGGING_ENABLED", "true");
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -201,5 +203,23 @@ describe("a verified session uses the session's user id only", () => {
     expect(mocks.checkPhotoNetworkLimit).toHaveBeenCalledTimes(1);
     expect(mocks.checkPhotoNetworkLimit.mock.calls[0][1]).toBe(userId);
     expect(mocks.estimateFromImage).toHaveBeenCalledWith({ dataUrl: image, description: undefined }, userId, "key-1");
+  });
+});
+
+describe("without Supabase configuration", () => {
+  it.each([
+    [routes[0].name, routes[0].call, 200, routes[0].signedOut.body],
+    [routes[1].name, routes[1].call, 200, routes[1].signedOut.body],
+    [routes[2].name, routes[2].call, 200, { signedIn: false, artifacts: [], storageConfigured: false }],
+    [routes[3].name, routes[3].call, 503, { error: "Photo analysis is temporarily unavailable. Try again later." }],
+  ])("%s keeps its answer and looks nothing up", async (_name, call, status, body) => {
+    config.present = false;
+    jar.set(COOKIE, sessionCookie());
+    stubAuthServer(() => json(200, { id: userId, aud: "authenticated" }));
+    const response = await call();
+    expect(response.status).toBe(status);
+    await expect(response.json()).resolves.toEqual(body);
+    expect(requests).toEqual([]);
+    for (const [name, mock] of Object.entries(mocks)) expect(mock, name).not.toHaveBeenCalled();
   });
 });

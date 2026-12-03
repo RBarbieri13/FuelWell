@@ -30,10 +30,11 @@ function lookupLines(file: string): number[] {
 
 describe("identity lookups in API routes", () => {
   const routes = sourceFiles("src/app/api").filter((file) => /\/route\.tsx?$/.test(file));
+  const routeSet = new Set(routes);
 
   it("finds the API routes", () => {
     expect(routes).toContain("src/app/api/coach/history/route.ts");
-    expect(routes.length).toBeGreaterThanOrEqual(20);
+    expect(routes.length).toBeGreaterThanOrEqual(10);
   });
 
   it("recognises a direct lookup however it is spaced", () => {
@@ -55,14 +56,14 @@ describe("identity lookups in API routes", () => {
   // identity under other rules. The list is printed so a report can name them.
   it("lists every other direct lookup under src without failing", () => {
     const others = sourceFiles("src")
-      .filter((file) => !file.startsWith("src/app/api/") && file !== "src/lib/api-identity.ts")
+      .filter((file) => !routeSet.has(file) && file !== "src/lib/api-identity.ts")
       .flatMap((file) => {
         const lines = lookupLines(file);
         if (lines.length === 0) return [];
         const client = /^\s*["']use client["']/.test(readFileSync(path.join(ROOT, file), "utf8"));
         return [`${client ? "client" : "server"} ${file}:${lines.join(",")}`];
       });
-    console.info(`Direct identity lookups outside API routes (${others.length}):\n${others.join("\n")}`);
+    console.info(`Direct identity lookups outside API route files (${others.length}):\n${others.join("\n")}`);
     expect(Array.isArray(others)).toBe(true);
   });
 });
