@@ -619,6 +619,7 @@ export function SettingsClient({
     try {
       await persistIntakePreferences();
       setSavedIntake(true);
+      setStoredHealthForm((current) => ({ ...current, intakePrefs }));
     } catch (saveError) {
       setIntakeError(saveError instanceof Error ? saveError.message : "Preferences save failed.");
     } finally {
