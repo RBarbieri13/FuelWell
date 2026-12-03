@@ -95,7 +95,9 @@ export async function POST(request: Request) {
     return resultResponse(result);
   } catch (error) {
     if (error instanceof MeteringError) {
-      return Response.json({ error: error.message, budgetExceeded: error.reason === "budget" }, { status: error.status });
+      // The shared text points at saved history, which a photo estimate does not have.
+      const message = error.reason === "duplicate" ? "This photo was already sent. Choose it again to retry." : error.message;
+      return Response.json({ error: message, budgetExceeded: error.reason === "budget" }, { status: error.status });
     }
     return Response.json({ error: "Photo analysis is temporarily unavailable. Try again later." }, { status: 503 });
   }
