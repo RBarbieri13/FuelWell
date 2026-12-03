@@ -1,3 +1,5 @@
+begin;
+\set ON_ERROR_ROLLBACK off
 \set ON_ERROR_STOP on
 -- Phase 7 Founding 100 subscription foundations.
 -- Apply after 202605240001_phase2_architecture.sql.
@@ -7,11 +9,15 @@
 -- conversation_id column; applying this file on top of it would create the
 -- original reserve_founding100 (which auto-grants an entitlement) and other
 -- native-only commerce objects. Refuse on a web-chain database. A disposable
--- compatibility test may opt in, inside its own transaction, with:
---   set local fuelwell.allow_native_archive = 'on';
--- The \set line above makes psql stop at the refusal however it is invoked
--- (plain -f, \i, stdin); without it psql reports the error and runs the rest.
--- psql only: another client sending this file gets a syntax error at line 1.
+-- compatibility test may opt in, in its own throwaway database, with:
+--   set fuelwell.allow_native_archive = 'on';
+-- The \set ON_ERROR_STOP line above makes psql stop at the refusal however it is invoked
+-- (plain -f, \i, stdin). The begin on line 1 covers every other route: a
+-- paste into interactive psql, or a client that runs each statement and
+-- continues past errors, hits an aborted transaction after the refusal, so
+-- every later statement fails and the commit at the end rolls back.
+-- ON_ERROR_ROLLBACK is turned off because, when a psqlrc sets it, psql would
+-- roll back only the refused guard and let that commit keep the rest.
 do $native_archive_guard$
 begin
   if coalesce(current_setting('fuelwell.allow_native_archive', true), '') <> 'on'
@@ -140,3 +146,5 @@ $$;
 
 revoke all on function reserve_founding100(uuid, text) from public;
 grant execute on function reserve_founding100(uuid, text) to authenticated;
+
+commit;

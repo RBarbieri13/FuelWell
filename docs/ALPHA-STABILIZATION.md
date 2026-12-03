@@ -45,8 +45,8 @@ The server needs its service-role credential for administrative Coach operations
 
 ## Evidence
 
-- [Audit email](https://mail.google.com/mail/u/?authuser=rbarbieri13%40gmail.com#all/1a1c6fa17c41b5d6)
+- Audit email (owner’s mailbox, not linked)
 - [Consultant board](https://trello.com/b/bEU9o5Wx/fuelwell) and [Start Here card](https://trello.com/c/1CV9m2aV/52-start-here-fuelwell-audit-action-plan)
 - [GitHub repository](https://github.com/RBarbieri13/FuelWell) and [App Store release branch](https://github.com/RBarbieri13/FuelWell/tree/release/fuelwell-appstore-20260809)
-- [TestFlight invitation](https://mail.google.com/mail/u/0/#all/19ff4feae729c983) and [Apple’s testing window](https://developer.apple.com/testflight/)
+- TestFlight invitation (owner’s mailbox, not linked) and [Apple’s testing window](https://developer.apple.com/testflight/)
 - [Withdrawn picomatch advisory](https://github.com/advisories/GHSA-fc5q-39xc-vjpf)

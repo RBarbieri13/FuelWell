@@ -1,8 +1,15 @@
--- Optional native schema compatibility, entirely within a disposable transaction.
-begin;
-set local fuelwell.allow_native_archive = 'on';
+-- Optional native schema compatibility. The archived native files commit their
+-- own transaction, so they load into a throwaway copy of this database that is
+-- dropped at the end; the checks run in a transaction that rolls back.
+\set fixture_source_db :DBNAME
+\c postgres
+drop database if exists marketing_legacy_link_fixture;
+create database marketing_legacy_link_fixture template :"fixture_source_db";
+\c marketing_legacy_link_fixture
+set fuelwell.allow_native_archive = 'on';
 \ir ../../ios/supabase/archive/202605260001_phase7_founding100.sql
 \ir ../../ios/supabase/archive/202605260002_phase7_account_linkage.sql
+begin;
 \ir ../../supabase/migrations/20261118093000_marketing_signup_capture.sql
 
 \ir ../../supabase/migrations/20261120110100_legacy_account_commerce.sql
@@ -102,3 +109,5 @@ do $$ begin
   end if;
 end $$;
 rollback;
+\c :fixture_source_db
+drop database marketing_legacy_link_fixture;

@@ -1,11 +1,18 @@
 -- tools/supabase/audit-marketing-links.sql must report a legacy link whose account email
 -- does not match the linked row, report a link to an unverified account, report nothing
--- else, and run with read access only. Installs the native schema inside a transaction
--- that rolls back, like marketing-legacy-link.sql.
-begin;
-set local fuelwell.allow_native_archive = 'on';
+-- else, and run with read access only. The archived native files commit their own
+-- transaction, so, like marketing-legacy-link.sql, it installs them into a throwaway copy
+-- of this database that is dropped at the end, and the checks run in a transaction that
+-- rolls back.
+\set fixture_source_db :DBNAME
+\c postgres
+drop database if exists marketing_link_audit_fixture;
+create database marketing_link_audit_fixture template :"fixture_source_db";
+\c marketing_link_audit_fixture
+set fuelwell.allow_native_archive = 'on';
 \ir ../../ios/supabase/archive/202605260001_phase7_founding100.sql
 \ir ../../ios/supabase/archive/202605260002_phase7_account_linkage.sql
+begin;
 
 insert into auth.users (id, email, email_confirmed_at) values
   ('a1111111-1111-4111-8111-111111111111', 'Correct@example.invalid', now()),
@@ -40,3 +47,5 @@ begin
     then raise exception 'Audit reported: %', current_setting('audit.rows'); end if;
 end $$;
 rollback;
+\c :fixture_source_db
+drop database marketing_link_audit_fixture;
