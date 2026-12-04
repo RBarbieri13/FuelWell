@@ -956,7 +956,7 @@ function validateScreenshots(results) {
       const digest = createHash("sha256").update(readFileSync(path.join(path.dirname(screenshotsRoot), file))).digest("hex");
       return manifestScreenshots[file] === digest;
     });
-    const requiredProvenance = ["git_sha", "deployment_id", "deployment_url", "environment", "package_version"];
+    const requiredProvenance = ["git_sha", "candidate_url", "fly_app_name", "package_version"];
     const provenancePresent = requiredProvenance.every((key) => typeof manifest[key] === "string" && manifest[key].trim());
     const attestationKey = process.env.FUELWELL_SCREENSHOT_ATTESTATION_KEY ?? "";
     const attestationValid = verifyScreenshotManifestAttestation(manifest, attestationKey);

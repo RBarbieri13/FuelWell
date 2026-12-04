@@ -20,7 +20,7 @@ enum FuelWellNavigationDisposition: Equatable, Sendable {
 struct FuelWellURLPolicy: Equatable, Sendable {
     static let callbackScheme = "fuelwell"
     static let nativeCallbackPath = "/native-auth/callback"
-    static let associatedDomain = "fuelwell-preview.vercel.app"
+    static let associatedDomain = "fuelwellhealth.com"
 
     let appOrigin: URL
     let oauthOrigin: URL?

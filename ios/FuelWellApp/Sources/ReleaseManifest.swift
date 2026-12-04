@@ -2,15 +2,14 @@ import Foundation
 
 struct ReleaseManifest: Decodable, Equatable, Sendable {
     let schemaVersion: Int
+    let provider: String
     let packageVersion: String
-    let gitSha: String
-    let vercelDeploymentId: String
-    let deploymentUrl: URL
-    let environment: String
+    let flyAppName: String
 }
 
 struct ReleaseBinding: Equatable, Sendable {
     static let manifestPath = "/.well-known/fuelwell-release"
+    static let provider = "fly"
 
     let startURL: URL
     let manifestURL: URL
@@ -18,28 +17,21 @@ struct ReleaseBinding: Equatable, Sendable {
 
     init(infoDictionary: [String: Any]) throws {
         let startURL = try Self.httpsURL(for: "FuelWellStartURL", in: infoDictionary)
-        let deploymentURL = try Self.httpsURL(for: "FuelWellExpectedDeploymentURL", in: infoDictionary)
-        let manifestURL = deploymentURL.appending(path: Self.manifestPath)
-
-        guard startURL.host?.lowercased() == deploymentURL.host?.lowercased(),
-              (startURL.port ?? 443) == (deploymentURL.port ?? 443),
-              deploymentURL.path.isEmpty || deploymentURL.path == "/",
-              deploymentURL.query == nil, deploymentURL.fragment == nil
-        else {
-            throw ReleaseBindingError.invalidConfiguration(
-                "The app start URL and expected deployment URL must use the same origin."
-            )
+        var manifestComponents = URLComponents(url: startURL, resolvingAgainstBaseURL: false)
+        manifestComponents?.path = Self.manifestPath
+        manifestComponents?.query = nil
+        manifestComponents?.fragment = nil
+        guard let manifestURL = manifestComponents?.url else {
+            throw ReleaseBindingError.invalidConfiguration("Invalid HTTPS release setting: FuelWellStartURL.")
         }
 
         self.startURL = startURL
         self.manifestURL = manifestURL
         self.expectedManifest = ReleaseManifest(
             schemaVersion: try Self.integer(for: "FuelWellReleaseSchemaVersion", in: infoDictionary),
+            provider: Self.provider,
             packageVersion: try Self.string(for: "FuelWellExpectedPackageVersion", in: infoDictionary),
-            gitSha: try Self.string(for: "FuelWellExpectedGitSHA", in: infoDictionary),
-            vercelDeploymentId: try Self.string(for: "FuelWellExpectedDeploymentID", in: infoDictionary),
-            deploymentUrl: deploymentURL,
-            environment: try Self.string(for: "FuelWellExpectedEnvironment", in: infoDictionary)
+            flyAppName: try Self.string(for: "FuelWellExpectedFlyAppName", in: infoDictionary)
         )
     }
 
@@ -47,13 +39,9 @@ struct ReleaseBinding: Equatable, Sendable {
         var mismatches: [String] = []
 
         if actual.schemaVersion != expectedManifest.schemaVersion { mismatches.append("schema version") }
+        if actual.provider != expectedManifest.provider { mismatches.append("provider") }
+        if actual.flyAppName != expectedManifest.flyAppName { mismatches.append("Fly app name") }
         if actual.packageVersion != expectedManifest.packageVersion { mismatches.append("package version") }
-        if actual.gitSha != expectedManifest.gitSha { mismatches.append("git SHA") }
-        if actual.vercelDeploymentId != expectedManifest.vercelDeploymentId { mismatches.append("deployment ID") }
-        if normalized(actual.deploymentUrl) != normalized(expectedManifest.deploymentUrl) {
-            mismatches.append("deployment URL")
-        }
-        if actual.environment != expectedManifest.environment { mismatches.append("environment") }
 
         guard mismatches.isEmpty else {
             throw ReleaseBindingError.manifestMismatch(mismatches)
@@ -81,10 +69,6 @@ struct ReleaseBinding: Equatable, Sendable {
             throw ReleaseBindingError.invalidManifest
         }
         try validate(manifest)
-    }
-
-    private func normalized(_ url: URL) -> String {
-        url.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     }
 
     private static func string(for key: String, in infoDictionary: [String: Any]) throws -> String {

@@ -4,7 +4,7 @@
 <dict>
 	<key>com.apple.developer.associated-domains</key>
 	<array>
-		<string>applinks:fuelwell-preview.vercel.app</string>
+		<string>applinks:fuelwellhealth.com</string>
 	</array>
   <key>com.apple.developer.healthkit</key>
   <true/>
