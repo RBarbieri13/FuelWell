@@ -597,7 +597,7 @@ describe("PRD-01.06 every meal the Coach model proposes waits for its card", () 
     for (let index = 0; index < 3; index += 1) { say("Sure."); await turn("thanks"); }
     say(reply);
     await turn("what did my plate have again?");
-    expect(saved().messages.some((message) => "photo" in message)).toBe(false);
+    expect(mocks.saveMessages.mock.calls.flatMap(([rows]) => rows as object[]).some((row) => "photo" in row)).toBe(false);
 
     modelCalls({ name: "log_custom_meal", input: { name: "Chicken and rice", kcal: 650, protein: 45, carbs: 70, fat: 15, meal_slot: "lunch" } });
     const diary = await turn(ask);
