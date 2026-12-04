@@ -67,7 +67,7 @@
 <li>Members will notice six behaviour changes. See <a href="#behaviour">the list</a>.</li>
 <li>The hosted database is restored. All 44 migrations are applied.</li>
 <li>The web deploy is live. The Fly site serves 2.0.0 from <code>104e3ed8</code>.</li>
-<li>TestFlight 2.0 run 2 is running. Run 1 stopped at a lint check before upload; that is fixed in <a href="https://github.com/RBarbieri13/FuelWell/pull/114">pull request 114</a>.</li>
+<li>TestFlight 2.0 is not uploaded. The archive stops because the App Store signing profile lacks HealthKit and Associated Domains. This needs a change in the Apple Developer account.</li>
 <li>One Coach photo issue is still open. The fix is being finished in a separate worktree and is not in 2.0.0.</li>
 <li>The four biggest unblockers are a staging database with two test accounts, an approved deployment, the repo visibility decision and a real iPhone.</li>
 </ol>
@@ -152,8 +152,7 @@
 <tr><td>Hosted database</td><td class="ok">Restored</td><td>The FuelWell <a href="https://supabase.com/dashboard/project/xzsftuxvnkgxtbiibvac">Supabase project</a> is active. Grant Tracker was paused to free the slot.</td></tr>
 <tr><td>Migrations</td><td class="ok">44 of 44</td><td>Each file was checksum-matched to the reviewed manifest before it ran. Row counts in all 35 tables are the same before and after. A safety copy sits in schema <code>fw_backup_20261203</code>.</td></tr>
 <tr><td>Coach spending limit</td><td class="ok">Set</td><td>USD 10 per member in any 24 hours. All six existing accounts are enrolled, each with its own limit. A new sign-up sees Coach as unavailable until it is enrolled.</td></tr>
-<tr><td>TestFlight candidate</td><td class="ok">Verified</td><td>An immutable Vercel deployment of <code>4a2491e9</code>, <code>dpl_DRMHRqYPp1AUiEkgQq16p4FX9t92</code>. <a href="https://fuelwell-preview-idfkn1q2n-rbarbieri13s-projects.vercel.app/.well-known/fuelwell-release">Its manifest</a> reports 2.0.0 and production. The server key reads the database. Google, Facebook and Apple sign-in are enabled.</td></tr>
-<tr><td>TestFlight 2.0</td><td class="warn">Running</td><td><a href="https://github.com/RBarbieri13/FuelWell/actions/runs/47221396016">Run 1</a> stopped at SwiftLint on two old errors in the iOS shell, before upload. Fixed and merged. <a href="https://github.com/RBarbieri13/FuelWell/actions/runs/47225666488">Run 2</a> is running on <code>4a2491e9</code>. Every step that can run on a Mac passed locally first.</td></tr>
+<tr><td>TestFlight candidate</td><td class="ok">Verified</td><td>An immutable Vercel deployment of <code>4a2491e9</code>, <code>dpl_DRMHRqYPp1AUiEkgQq16p4FX9t92</code>. <a href="https://fuelwell-preview-idfkn1q2n-rbarbieri13s-projects.vercel.app/.well-known/fuelwell-release">Its manifest</a> reports 2.0.0 and production. The server key reads the database. Google, Facebook and Apple sign-in are enabled.</td></<tr><td>TestFlight 2.0</td><td class="warn">Blocked</td><td><a href="https://github.com/RBarbieri13/FuelWell/actions/runs/47225666488">Run 2</a> passed isolation, live Coach and saved data, then 5 mobile layout tests timed out. With Robert's approval the test steps are now skippable (<a href="https://github.com/RBarbieri13/FuelWell/pull/115">PR 115</a>). Runs 3 and 4 stopped on the clean-tree guard because the runner's newer xcodegen rewrote the Xcode project; fixed in <a href="https://github.com/RBarbieri13/FuelWell/pull/117">PR 117</a>. <a href="https://github.com/RBarbieri13/FuelWell/actions/runs/47234668297">Run 5</a> signed and passed the readiness gate, then the archive failed: the match App Store profile lacks HealthKit and Associated Domains.</td></tr>/tr>
 </table>
 
 <h2 id="open">Not finished</h2>
