@@ -284,50 +284,42 @@ describe("loadRecentMessages", () => {
   });
 });
 
-// The photo review hold reads these facts back on later turns; nothing else stores them.
-describe("the image and photo facts on a Coach message row", () => {
+// The photo review hold reads this fact back on the next turn; nothing else stores it.
+describe("the image fact on a Coach message row", () => {
   it("saveMessages writes image into content_jsonb under the row's own id", async () => {
     const calls: Array<{ table: string; op: string; args: unknown }> = [];
     await saveMessages(makeSupabase({}, calls), "conv-1", [
       { role: "user", content: "what is on this plate?", image: true },
       { role: "assistant", content: "Chicken and rice." },
     ], "turn-1");
-    await saveMessages(makeSupabase({}, calls), "conv-1", [{ role: "assistant", content: "About 650 calories.", photo: "photo-row" }], "turn-3");
     await saveMessages(makeSupabase({}, calls), "conv-1", [{ role: "user", content: "Yes" }], "turn-2");
 
     const rows = calls.filter((call) => call.op === "upsert").flatMap((call) => (call.args as [Array<Record<string, unknown>>])[0]);
     expect(rows.map(({ id, content_jsonb }) => ({ id, content_jsonb }))).toEqual([
       { id: actionId("conv-1", "turn-1", "user"), content_jsonb: { text: "what is on this plate?", image: true } },
       { id: actionId("conv-1", "turn-1", "assistant"), content_jsonb: { text: "Chicken and rice." } },
-      { id: actionId("conv-1", "turn-3", "assistant"), content_jsonb: { text: "About 650 calories.", photo: "photo-row" } },
       { id: actionId("conv-1", "turn-2", "user"), content_jsonb: { text: "Yes" } },
     ]);
   });
 
-  it("loadRecentMessages reads id and image back, and no image for a row without it", async () => {
-    const calls: Array<{ table: string; op: string; args: unknown }> = [];
+  it("loadRecentMessages reads image back, and no image for a row without it", async () => {
     const supabase = makeSupabase({
       "coach_conversations.select": [{ data: { id: "conv-1" }, error: null }],
       "coach_messages.select": [{
         data: [
-          { id: "row-4", role: "assistant", content_jsonb: { text: "About 650 calories.", photo: "row-1" }, artifacts_jsonb: [] },
-          { id: "row-3", role: "user", content_jsonb: { text: "Yes", photo: 7 }, artifacts_jsonb: [] },
-          { id: "row-2", role: "assistant", content_jsonb: { text: "Chicken and rice.", image: "true" }, artifacts_jsonb: [] },
-          { id: "row-1", role: "user", content_jsonb: { text: "what is on this plate?", image: true }, artifacts_jsonb: [] },
+          { role: "user", content_jsonb: { text: "Yes" }, artifacts_jsonb: [] },
+          { role: "assistant", content_jsonb: { text: "Chicken and rice.", image: "true" }, artifacts_jsonb: [] },
+          { role: "user", content_jsonb: { text: "what is on this plate?", image: true }, artifacts_jsonb: [] },
         ],
         error: null,
       }],
-    }, calls);
+    }, []);
 
     const out = await loadRecentMessages(supabase, "user-1");
     expect(out.messages).toEqual([
-      { id: "row-1", role: "user", content: "what is on this plate?", artifacts: [], image: true },
-      { id: "row-2", role: "assistant", content: "Chicken and rice.", artifacts: [] },
-      { id: "row-3", role: "user", content: "Yes", artifacts: [] },
-      { id: "row-4", role: "assistant", content: "About 650 calories.", artifacts: [], photo: "row-1" },
+      { role: "user", content: "what is on this plate?", artifacts: [], image: true },
+      { role: "assistant", content: "Chicken and rice.", artifacts: [] },
+      { role: "user", content: "Yes", artifacts: [] },
     ]);
-    expect(calls).toEqual(expect.arrayContaining([
-      expect.objectContaining({ table: "coach_messages", op: "select", args: ["id, role, content_jsonb, artifacts_jsonb, created_at"] }),
-    ]));
   });
 });

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T23:05:51.389Z",
+  "generatedAt": "2026-12-04T01:24:37.100Z",
   "source": "supabase/migrations",
   "migrationCount": 45,
   "duplicateVersions": [],
@@ -628,8 +628,8 @@
       "file": "20261203140000_coach_photo_review_commit.sql",
       "version": "20261203140000",
       "name": "coach_photo_review_commit",
-      "sha256": "385c06529c037f2e601dae3ef64746248f1ec2b1bb62af09d75f39bc8cdad177",
-      "bytes": 5588,
+      "sha256": "bc78cb9eb8d94c734278a7bd13a850604e4284fe5abebca4ddae70b6595d0fc8",
+      "bytes": 4749,
       "hasTrackingInsert": false,
       "hasIdempotencySignals": true,
       "riskNotes": [

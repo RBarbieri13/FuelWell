@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The local CI fixture is migrated before this check.
-# Yes and Cancel for one photo review card reach the database together. Whichever takes the
+# Yes and Cancel for one meal review card reach the database together. Whichever takes the
 # account's revision row first decides; the other waits for it and is told what happened.
 # Before commit_coach_photo_review the cancel could be recorded and the meal saved as well.
 set -euo pipefail
@@ -24,7 +24,7 @@ BEGIN;
 SELECT set_config('request.jwt.claims',jsonb_build_object('sub',:'owner','role','service_role')::text,true) \gset
 SET LOCAL ROLE service_role;
 SELECT public.commit_coach_photo_review(:'owner',:'conversation',('0c62000'||:'card'||'-0000-4000-8000-000000000001')::uuid,'log_meal','hash',
-  'race-nonce-'||:'card',now()+interval '1 minute',('0c63000'||:'card'||'-0000-4000-8000-000000000001')::uuid,:'cancel'::boolean,
+  'race-nonce-'||:'card',now()+interval '1 minute',:'cancel'::boolean,
   :'revision',current_date,'UTC',
   CASE WHEN NOT :'cancel'::boolean THEN jsonb_build_object('persisted',true,'modelResult','{}'::jsonb,'mutations',jsonb_build_array(
     jsonb_build_object('kind','add_meal','meal',jsonb_build_object('id','0c64000'||:'card'||'-0000-4000-8000-000000000001','name','Plate',

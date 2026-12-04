@@ -13,7 +13,7 @@ type ConfirmationPayload = {
   inputHash: string;
   exp: number;
   nonce: string;
-  /** What the card is about beyond its tool and input, such as the photo a review card belongs to. */
+  /** What the card is about beyond its tool and input, such as a meal review card for a photo. */
   subject?: string;
 };
 
