@@ -213,6 +213,14 @@ jobs:
         working-directory: .
         run: tools/release/test-ios-candidate-ui.sh
 
+      - name: Show source tree changes before upload
+        working-directory: .
+        run: |
+          git status --porcelain --untracked-files=no
+          git ls-files --others --exclude-standard -- ios/FuelWellApp ios/Features ios/Packages ios/FuelWellUITests
+          git diff --stat
+          git diff -- ios/Gemfile.lock | head -60
+
       - name: Upload internal TestFlight build
         run: bundle exec fastlane beta
 
