@@ -213,9 +213,12 @@ jobs:
         working-directory: .
         run: tools/release/test-ios-candidate-ui.sh
 
-      - name: Show source tree changes before upload
+      - name: Restore committed Xcode project before upload
+        # The runner installs the newest xcodegen, which can rewrite the
+        # committed project; the upload guard needs the reviewed files.
         working-directory: .
         run: |
+          git checkout -- ios/FuelWellApp.xcodeproj
           git status --porcelain --untracked-files=no
           git ls-files --others --exclude-standard -- ios/FuelWellApp ios/Features ios/Packages ios/FuelWellUITests
           git diff --stat
