@@ -648,8 +648,8 @@ export async function POST(request: Request) {
           ...(photo ? { subject: PHOTO_REVIEW_SUBJECT } : {}),
         });
         if (!token) return notSaved(PHOTO_REVIEW.unavailable);
-        photoReviewShown = true;
         await audit(def.name, { source, photo }, "review-card-shown");
+        photoReviewShown = true;
         emit({ type: "confirm_required", toolName: def.name, input: cardInput, prompt: photoReviewPrompt(meal), token });
         return { persisted: false, photoReview: "card", modelResult: { saved: false, paused: photo ? PHOTO_REVIEW.paused : PHOTO_REVIEW.pausedMeal } };
       };
