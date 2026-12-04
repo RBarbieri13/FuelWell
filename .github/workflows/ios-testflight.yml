@@ -239,8 +239,8 @@ jobs:
           printf '{"key_id":"%s","issuer_id":"%s","key":"%s","is_key_content_base64":true,"in_house":false}' \
             "${FUELWELL_ASC_KEY_ID}" "${FUELWELL_ASC_ISSUER_ID}" "${FUELWELL_ASC_KEY_P8_BASE64}" > "${key_file}"
           bundle exec fastlane run setup_ci force:true
-          bundle exec fastlane match appstore --readonly false --force true \
-            --api_key_path "${key_file}" --keychain_name fastlane_tmp_keychain --keychain_password ""
+          export MATCH_KEYCHAIN_NAME=fastlane_tmp_keychain MATCH_KEYCHAIN_PASSWORD=""
+          bundle exec fastlane match appstore --readonly false --force true --api_key_path "${key_file}"
 
       - name: Upload internal TestFlight build
         run: bundle exec fastlane beta
