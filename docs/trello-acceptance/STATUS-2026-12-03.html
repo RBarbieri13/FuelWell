@@ -68,7 +68,7 @@
 <li>The hosted database is restored. All 44 migrations are applied.</li>
 <li>The web deploy is live. The Fly site serves 2.0.0 from <code>104e3ed8</code>.</li>
 <li>TestFlight 2.0.0 build 202612040047 is uploaded, processed and available to internal testers. The candidate checks in the iOS shell were skipped with Robert's approval; 5 mobile layout tests are a known issue.</li>
-<li>One Coach photo issue is still open. The fix is being finished in a separate worktree and is not in 2.0.0.</li>
+<li>The Coach photo issue is fixed on main by Robert's rule: every meal the Coach proposes waits for a confirm card (<a href="https://github.com/RBarbieri13/FuelWell/pull/121">PR 121</a>). It is not in TestFlight build 202612040047.</li>
 <li>The four biggest unblockers are a staging database with two test accounts, an approved deployment, the repo visibility decision and a real iPhone.</li>
 </ol>
 
@@ -77,7 +77,7 @@
 <tr><th>#</th><th>Question</th><th>Why it matters</th></tr>
 <tr><td>1</td><td>Do we move the FuelWell database to a paid Supabase plan, or does another project give up its free slot?</td><td>Grant Tracker had to be paused today to free a slot. The free plan also pauses an idle database.</td></tr>
 <tr><td>2</td><td>Who creates the staging database and the two test accounts?</td><td>Unblocks 14 items.</td></tr>
-<tr><td>3</td><td>Do we ship 2.0 to TestFlight with the known Coach photo issue, or wait for the fix?</td><td>A photo meal can save with no confirm card after a follow-up question.</td></tr>
+<tr><td>3</td><td>Answered. 2.0 shipped to TestFlight first; the Coach fix followed on main.</td><td>Robert chose a card for every Coach meal.</td></tr>
 <tr><td>4</td><td>Does the repository stay public or go private?</td><td>Unblocks 8 items. An old low-privilege key and 3 sealed files are visible today.</td></tr>
 <tr><td>5</td><td>Which Founders terms and welcome dates are final?</td><td>Unblocks 6 items. The stored offer wordings disagree.</td></tr>
 <tr><td>6</td><td>Who has a real iPhone to test the build, and which tester group gets it?</td><td>Unblocks 7 items.</td></tr>
@@ -150,7 +150,7 @@
 <tr><td>Build on main</td><td class="ok">Passed</td><td>All seven checks passed at <code>104e3ed8</code>. See the <a href="https://github.com/RBarbieri13/FuelWell/actions/runs/47211641094">build run</a>.</td></tr>
 <tr><td>Web deploy</td><td class="ok">Live</td><td>The <a href="https://github.com/RBarbieri13/FuelWell/actions/runs/47213199684">Fly deploy</a> succeeded on its third try after the Fly billing fix. <a href="https://fuelwell-website.fly.dev/.well-known/fuelwell-release">The live manifest</a> reports 2.0.0 at <code>104e3ed8</code>.</td></tr>
 <tr><td>Hosted database</td><td class="ok">Restored</td><td>The FuelWell <a href="https://supabase.com/dashboard/project/xzsftuxvnkgxtbiibvac">Supabase project</a> is active. Grant Tracker was paused to free the slot.</td></tr>
-<tr><td>Migrations</td><td class="ok">44 of 44</td><td>Each file was checksum-matched to the reviewed manifest before it ran. Row counts in all 35 tables are the same before and after. A safety copy sits in schema <code>fw_backup_20261203</code>.</td></tr>
+<tr><td>Migrations</td><td class="ok">45 of 45</td><td>The 45th, <code>20261203140000</code>, adds one Coach function and no table change; it was applied after PR 121 passed CI. Each file was checksum-matched to the reviewed manifest before it ran. Row counts in all 35 tables are the same before and after. A safety copy sits in schema <code>fw_backup_20261203</code>.</td></tr>
 <tr><td>Coach spending limit</td><td class="ok">Set</td><td>USD 10 per member in any 24 hours. All six existing accounts are enrolled, each with its own limit. A new sign-up sees Coach as unavailable until it is enrolled.</td></tr>
 <tr><td>TestFlight candidate</td><td class="ok">Verified</td><td>An immutable Vercel deployment of <code>4a2491e9</code>, <code>dpl_DRMHRqYPp1AUiEkgQq16p4FX9t92</code>. <a href="https://fuelwell-preview-idfkn1q2n-rbarbieri13s-projects.vercel.app/.well-known/fuelwell-release">Its manifest</a> reports 2.0.0 and production. The server key reads the database. Google, Facebook and App<tr><td>TestFlight 2.0</td><td class="ok">Uploaded</td><td>Build <code>2.0.0 (202612040047)</code> from <code>4a2491e9</code> and <code>dpl_DRMHRqYPp1AUiEkgQq16p4FX9t92</code>, uploaded at 00:53 UTC on 4 December by <a href="https://github.com/RBarbieri13/FuelWell/actions/runs/47238347638">run 7</a> and processed for internal testers. <a href="https://github.com/RBarbieri13/FuelWell/actions/runs/47225666488">Run 2</a> passed isolation, live Coach and saved data; 5 mobile layout tests timed out, so the test steps were skipped with Robert's approval (<a href="https://github.com/RBarbieri13/FuelWell/pull/115">PR 115</a>). Fixes on the way: the runner's newer xcodegen rewrote the Xcode project (<a href="https://github.com/RBarbieri13/FuelWell/pull/117">PR 117</a>), and the App Store profile lacked HealthKit and Associated Domains, so it was regenerated after Robert enabled them (<a href="https://github.com/RBarbieri13/FuelWell/pull/118">PR 118</a>, <a href="https://github.com/RBarbieri13/FuelWell/pull/119">PR 119</a>). Not yet tried on a real iPhone.</td></tr> Associated Domains.</td></tr>/tr>
 </table>
@@ -158,11 +158,11 @@
 <h2 id="open">Not finished</h2>
 <table>
 <tr><th>Item</th><th>State</th><th>What is still wrong</th><th>Where</th></tr>
-<tr><td>PRD-01.06</td><td class="bad">High, open</td><td>Coach remembers a photo for one typed turn only. Photo, then a question, then "ok log it" saves the meal with no confirm card and labels it as a database food.</td><td><code>src/app/api/coach/turn/route.ts:475</code></td></tr>
+<tr><td>PRD-01.06</td><td class="ok">Fixed on main</td><td>Every meal the Coach model proposes shows a confirm card and saves only on the member's Yes, once. Cancel saves nothing. Independent review found no high or medium issue. Not yet tried in a browser or with the real model.</td><td><code>src/app/api/coach/turn/route.ts:475</code></td></tr>
 <tr><td>SEC-08.02</td><td class="ok">Fixed, reviewed</td><td>Plan ids in any other spelling are now refused before any write. Independent review says closed. Merged in pull request 114.</td><td><code>src/app/api/user-state/goal-context/route.ts:30</code></td></tr>
 <tr><td>Ledger</td><td class="warn">Not written</td><td>The ledger file still shows these items as gaps. The finalize tool refuses to write while the two items above are open.</td><td><code>docs/trello-acceptance/tools/finalize-ledger.mjs</code></td></tr>
 <tr><td>Card page for Zach</td><td class="warn">Not built</td><td>It is built from the finalized ledger.</td><td><code>docs/trello-acceptance/tools/build-status-page.mjs</code></td></tr>
-<tr><td>Coach follow-up fix</td><td class="warn">In progress, not merged</td><td>Work on the PRD-01.06 photo window sits in a separate worktree. It adds one more migration. It is not in 2.0.0.</td><td><code>fw-lanes/post-coach</code></td></tr>
+<tr><td>Coach follow-up fix</td><td class="ok">Merged</td><td>Merged as <code>4cbf3e84</code> after CI passed. Its migration is live. Not in TestFlight build 202612040047.</td><td><a href="https://github.com/RBarbieri13/FuelWell/pull/121">PR 121</a></td></tr>
 </table>
 
 <h2 id="gate">Gate results</h2>
@@ -197,7 +197,7 @@
 </table>
 
 <h2>Database changes</h2>
-<p class="sub">The hosted ledger holds 44 of 44 migrations. Nothing is pending.</p>
+<p class="sub">The hosted ledger holds 45 of 45 migrations. Nothing is pending.</p>
 <ul>
 <li><code>20261203120000</code> must be applied before the new app code runs.</li>
 <li><code>20261203130000</code> removes direct target writes. The old build cannot save targets after it. Apply it and deploy back to back.</li>
