@@ -1,0 +1,445 @@
+{
+  "group": "lane-5",
+  "head": "5c7a3cbc0bd343aace47921a03987b77fef9058f",
+  "reviewed_from": "Second pass. Detached worktree /Users/robert.barbieri/Developer/fw-lanes/final-lane-5 moved from b2f49431 to 5c7a3cbc. C's HEAD moved on to 4168e501 during the re-check; that merge adds 20261203130000 and its two fixtures, edits tests/database/app-queries.sql and regenerates the manifest, and belongs to another reviewer. Scratch cluster on a private socket under /private/tmp/fw-final-lane-5, PostgreSQL 17.12. No hosted database was contacted. Evidence marked first pass was gathered at b2f49431 on files that git diff b2f49431..5c7a3cbc shows unchanged.",
+  "items": [
+    {
+      "id": "DAT-04.04",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "tests/database/legacy-foreign-key-upgrade.sql and redundant-foreign-key-guards.sql replay an upgrade and compare with fresh; tests/database/owner-key-stored-rows.sh now also builds the pre-20261203100000 schema, upgrades it and diffs constraints, indexes, triggers and functions against the fresh replay. The first-pass medium is fixed: 20261203090200:34 sets a 5 second lock timeout. Proof at 5c7a3cbc: with that line removed tests/database/migration-lock-timeout.sh fails and names 090200 in autocommit and in --single-transaction. Guard logic at lines 46-59 and the drop at 61 are unchanged since the first pass, where four guard mutations each failed the fixtures and an own harness with seven legacy keys reached the fresh schema. Limit by design: a legacy single key whose delete action differs from its owner key is kept, and the header query at lines 16-26 lists such keys."
+    },
+    {
+      "id": "DAT-04.05",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "tests/unit/dat-04-05-app-query-coverage.test.ts now ties to tests/database/app-queries.sql, which the gate executes as the application's role: every table, select column and write key per table, every filter, order, match, not and or column per table, every onConflict target, and every rpc name with its exact set of named arguments. Fourteen mutations at 5c7a3cbc. Twelve fail the test, including the three that stayed green in the first pass: rpc argument p_user renamed to p_member at src/lib/coach/paid-usage.ts:93; custom_name added to the meals select at src/lib/day-log-repository.ts:31; eq user_id renamed to owner_id at src/app/api/account/shared.ts:215; plus an order column, an onConflict target, an extra rpc argument, not(), or(), match(), a column that exists on another table only, a non-literal filter column, and a fixture rpc call made positional. Two stay green and are reported as one medium for the missing case: an embed of a table with no relationship, and a filter value of the wrong type. The application has one embed, meals to meal_items, and its foreign key meal_items_meal_id_fkey exists. No test sends the application's own requests through PostgREST; the proof is that every name the application sends is executed in SQL against the migrated schema."
+    },
+    {
+      "id": "SEC-04.07",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "tests/database/coach-metering.sh asserts the negative row is refused and passes in both gate runs at 5c7a3cbc. First pass, on files unchanged since: dropping constraint coach_usage_valid_amounts makes it fail with 'negative cost accepted'."
+    },
+    {
+      "id": "SEC-04.08",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "First-pass deletion probe, on SQL whose only change since is a comment: the four in-window holds survive with user NULL and new random ids, older rows are deleted, no column still holds the deleted user id or an old hold id, the plan's rolling total stays 45 cents including the deleted member's 25, and one later reservation past 24 hours removes every detached row. Release cannot lower spend after cost: 20261203110000:106-109 refuses once a usage row exists, the hold is unpriced, already released or older than five minutes, and a released hold stays in the rate count at 194-195. First-pass mutations: user key back to CASCADE fails coach-usage-account-deletion.sql; unlink trigger dropped fails coach-detached-hold-id.sql; purge made a no-op fails coach-detached-spend-purge.sql. New at 5c7a3cbc: the purge's failure path is exercised, and removing EXCEPTION WHEN OTHERS at 20261203110000:136 fails coach-detached-spend-purge.sql. The public privacy copy still does not describe the retained records, see the medium. Application-side use of release and settle belongs to the SEC-06.02 reviewer."
+    },
+    {
+      "id": "LEG-01.03",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "Local part proved. tools/supabase/audit-marketing-links.sql is one read-only select; tests/database/marketing-link-audit.sql passes in both gate runs and three first-pass mutations of the tool each fail it. New at 5c7a3cbc: docs/RELEASE-RUNBOOK.md line 32 makes the audit a numbered release step for the database owner, says where the output goes and what is recorded, and tests/unit/leg-01-03-audit-marketing-links.test.ts fails when the step stops linking the file. Still missing as the item is worded: the audit has not been run on the hosted database, which only the owner can do. On the web schema the query ends with relation public.marketing_signups does not exist, which the runbook records as not applicable."
+    },
+    {
+      "id": "DAT-05.03",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "tests/database/forged-cross-owner-children.sql writes as the authenticated role through insert, update and upsert against all five references and passes in both gate runs. First-pass mutations each fail it: goal_events owner key replaced by a single key, recipe trigger made INSERT only, trigger function made SECURITY DEFINER, meals key without CASCADE. The first-pass medium on stored rows is fixed: 20261203100000:90-111 counts stored cross-owner rows and stops, and 112-115 validates the four owner keys before the single keys are dropped at 118-133. Proof at 5c7a3cbc on own scratch copies and by mutation of the new fixture tests/database/owner-key-stored-rows.sh: refusal disabled fails it, VALIDATE removed fails it, a user id added to the message fails it. Stored forged grocery_items.source_recipe_id rows are not gated, by design: that reference keeps its single key and a recipe shared then made private looks the same."
+    },
+    {
+      "id": "SEC-08.04",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "tests/unit/sec-08-04-limits-match-migration.test.ts reads every migration and imports the TypeScript limits and tolerance; first-pass mutations of limits, tolerance and factors in TypeScript and SQL each fail it, on code unchanged since. New at 5c7a3cbc: tests/unit/sec-08-05-null-target-defaults.test.ts ties the four SQL defaults at 20261203100100:72-75 to DEFAULT_TARGETS at src/lib/fuelwell-data.ts:62-67 and to every reader literal. Mutations fail it: SQL default 2000 changed to 1900, app default fat 65 changed to 70, the profile page literal 2000 changed to 1800, the fat default removed from the SQL."
+    },
+    {
+      "id": "SEC-08.05",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "The item says contradictory targets are rejected. The first-pass high is fixed: enforce_profile_macro_energy fills a NULL target with the default the application reads, 20261203100100:72-75, and compares the filled values at 81-84. Probes as the authenticated owner at 5c7a3cbc: 1200, 400, 800, NULL is refused with 23514 profiles_target_macro_energy, as are NULL, 400, 800, 250 and 1200, NULL, 800, 250 and 1200, 400, NULL, 250, the same set by upsert, and the two-step route of a consistent row followed by protein 400 and carbs 800. Sets that are consistent once the defaults are filled in are accepted: 2000, 150, 250, NULL; calories only at 1200 and at 7000; all NULL; 1200, 400, NULL, NULL at a gap of 0.623. Exact edge with NULL fat: 3016 kcal with protein 40 and carbs 40 accepted, 3017 refused. A stored violating row still takes edits to other columns, refuses a target change that stays contradictory and accepts a repair. Mutation: fat default removed makes tests/database/goal-energy-rule.sql fail on the row 'the reported contradiction with fat left out' at line 42. goal_plans evidence from the first pass stands on unchanged code: every writer, role and JSON shape refused, trigger bypass attempts 42501."
+    },
+    {
+      "id": "SEC-08.07",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "tests/database/goal-limit-boundaries.sql and the unit boundary tests cover each field at the exact limit and one past it, floor above ceiling and the energy edges; first-pass scratch mutations fail them. tests/database/goal-energy-rule.sql now runs 46 writes, seven of them profiles with one target NULL on both sides of the rule. Edges agree in SQL and TypeScript: 3000 kcal against 900 kcal of macros and 1200 against 4000 are accepted, one gram past each is rejected."
+    }
+  ],
+  "prior_high": [
+    {
+      "source": "reviews/lane-5b.json",
+      "summary": "SEC-08.05: the energy rule was application-layer only and the database accepted contradictory targets, including direct authenticated writes. Carried as open in reviews/lane-5b-rework.json.",
+      "status": "closed",
+      "proof": "supabase/migrations/20261203100100_goal_macro_energy_rule.sql:49-66 and 69-90 with triggers at 93-102. 1200 kcal with 400 g protein, 800 g carbs and 250 g fat is refused with 23514 on goal_plans and on profiles, and so is the same set with any one target NULL. tests/database/goal-energy-rule.sql fails when the trigger is dropped or the fat default is removed."
+    },
+    {
+      "source": "first pass of this review at b2f49431",
+      "summary": "SEC-08.05: a profile row with any one target NULL skipped the energy rule, and the fixture expected that.",
+      "status": "closed",
+      "proof": "supabase/migrations/20261203100100_goal_macro_energy_rule.sql:72-75 and 81-84. Probe at 5c7a3cbc: all four single-NULL contradictory sets refused by update and by upsert. tests/database/goal-energy-rule.sql:42 now expects profiles_target_macro_energy and fails when the fat default is removed. tests/unit/sec-08-05-null-target-defaults.test.ts fails when a default drifts on either side."
+    }
+  ],
+  "prior_medium": [
+    {
+      "source": "first pass of this review at b2f49431",
+      "summary": "DAT-04.05: rpc arguments, filter, order and onConflict columns unchecked; select columns matched by word.",
+      "status": "closed",
+      "proof": "tests/unit/dat-04-05-app-query-coverage.test.ts:621-642 and statementColumns at 509-539. The three first-pass mutations and nine more fail the test."
+    },
+    {
+      "source": "first pass of this review at b2f49431",
+      "summary": "DAT-05.03: stored cross-owner rows kept no working key and nothing gated the apply.",
+      "status": "closed",
+      "proof": "supabase/migrations/20261203100000_owner_keys_for_remaining_references.sql:90-115. Applied over forged rows it exits 3 in both modes with pg_dump -s and the row hash unchanged; three mutations of the refusal fail tests/database/owner-key-stored-rows.sh."
+    },
+    {
+      "source": "first pass of this review at b2f49431",
+      "summary": "DAT-04.04: 20261203090200 set no lock timeout.",
+      "status": "closed",
+      "proof": "supabase/migrations/20261203090200_drop_redundant_single_column_fks.sql:34; removing it fails tests/database/migration-lock-timeout.sh in both modes."
+    },
+    {
+      "source": "first pass of this review at b2f49431",
+      "summary": "LEG-01.03: the audit was not run and no runbook named it.",
+      "status": "open",
+      "proof": "Local part closed: docs/RELEASE-RUNBOOK.md:32 with a unit test that fails when the link is removed. The run on the hosted database is the owner's step and is still outstanding."
+    },
+    {
+      "source": "first pass of this review at b2f49431",
+      "summary": "SEC-04.08: the public privacy page does not describe retained Coach cost records.",
+      "status": "open",
+      "proof": "src/app/privacy/page.tsx:64 is unchanged at 5c7a3cbc. Owner wording decision."
+    },
+    {
+      "source": "reviews/lane-5.json",
+      "summary": "Review covered three of the migrations only.",
+      "status": "closed",
+      "proof": "Both passes of this review read and ran all nine 20261203 files."
+    },
+    {
+      "source": "reviews/lane-5.json",
+      "summary": "DAT-04.04: 090200 dropped a single key without comparing actions, validation, deferrability or nullability.",
+      "status": "closed",
+      "proof": "supabase/migrations/20261203090200_drop_redundant_single_column_fks.sql:46-59; four first-pass guard mutations fail the committed fixtures."
+    },
+    {
+      "source": "reviews/lane-5.json",
+      "summary": "SEC-04.08: 090100 held ACCESS EXCLUSIVE on auth.users with no limit on the wait.",
+      "status": "closed",
+      "proof": "supabase/migrations/20261203090100_coach_spend_survives_account_deletion.sql:29; tests/database/migration-lock-timeout.sh covers this file."
+    },
+    {
+      "source": "reviews/lane-5.json",
+      "summary": "SEC-04.08: detached spend rows were kept without limit.",
+      "status": "closed",
+      "proof": "supabase/migrations/20261203110000_coach_release_keeps_the_hold.sql:116-141 called from coach_reserve_usage. Removal depends on Coach traffic, not a clock."
+    },
+    {
+      "source": "reviews/lane-5.json",
+      "summary": "SEC-04.08: a retained hold id could be linked back to the deleted person.",
+      "status": "closed",
+      "proof": "supabase/migrations/20261203110100_unlink_detached_coach_holds.sql:25-45 and 50-54; tests/unit/sec-04-08-detached-hold-id.test.ts ties the fixture ids to providerAttemptIds."
+    },
+    {
+      "source": "reviews/lane-5.json",
+      "summary": "SEC-06.02: releasing a hold removed it from the per-member rate count.",
+      "status": "closed",
+      "proof": "SQL side only: supabase/migrations/20261203110000_coach_release_keeps_the_hold.sql:106 marks the hold and 194-195 counts every hold."
+    },
+    {
+      "source": "reviews/lane-5.json",
+      "summary": "SEC-06.02: release was allowed after a settlement that could not be priced.",
+      "status": "closed",
+      "proof": "SQL side only: supabase/migrations/20261203110000_coach_release_keeps_the_hold.sql:77 marks the hold unpriced, 107 refuses to release it, 178-179 counts it at its full ceiling."
+    },
+    {
+      "source": "reviews/lane-5.json",
+      "summary": "DAT-04.05: the coverage test tied only table and rpc names to the fixture.",
+      "status": "closed",
+      "proof": "See the first entry."
+    },
+    {
+      "source": "reviews/lane-5-wave2.json",
+      "summary": "SEC-08.05: a stored row that broke the energy rule could no longer be updated in any column.",
+      "status": "closed",
+      "proof": "supabase/migrations/20261203100100_goal_macro_energy_rule.sql:52 and 77-80; probe at 5c7a3cbc edits another column of a stored violating profile."
+    },
+    {
+      "source": "reviews/lane-5-wave2.json",
+      "summary": "DAT-05.03: stored cross-owner rows are treated differently after 100000, one effect unstated.",
+      "status": "closed",
+      "proof": "No such row can remain: the file refuses to apply over one and validates the keys otherwise."
+    },
+    {
+      "source": "reviews/lane-5b.json",
+      "summary": "SEC-08.05: tolerance 0.7 is pinned by a fixture, not by product need.",
+      "status": "open",
+      "proof": "src/lib/goal-target-policy.ts:29 still 0.7. Owner decision; SQL and TypeScript agree on the value."
+    },
+    {
+      "source": "reviews/lane-5b.json",
+      "summary": "SEC-08.05: a stored contradictory plan blocked every partial Coach goal edit.",
+      "status": "closed",
+      "proof": "src/lib/coach/tools/goal-tools.ts returns a specific energy refusal that names the fix; a save with consistent targets repairs the row. First pass."
+    },
+    {
+      "source": "reviews/lane-5b.json",
+      "summary": "SEC-08.05: the preview Coach turn re-validated a browser-held plan with the write rule.",
+      "status": "closed",
+      "proof": "The preview snapshot reads with goalPlanSchema; the write rule lives in goalPlanWriteSchema at src/lib/goal-target-policy.ts:60. First pass."
+    },
+    {
+      "source": "reviews/lane-5b.json",
+      "summary": "SEC-08.04: the parity test read one historical migration and a fixed term list.",
+      "status": "closed",
+      "proof": "A later migration widening protein to 450 fails tests/unit/sec-08-04-limits-match-migration.test.ts. First pass."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "id": "SEC-04.08",
+      "file": "src/app/privacy/page.tsx",
+      "line": 64,
+      "summary": "Unchanged at 5c7a3cbc. The public privacy page says confirming deletion removes the signed-in app records. After 20261203090100 de-identified Coach cost records from the last 24 hours are kept until a later Coach request purges them. docs/ACCOUNT-DATA-LIFECYCLE.md line 7 says the public page does not describe this yet.",
+      "failure_scenario": "A member of a two-person plan deletes the account. Four holds and two usage rows stay with plan id, model, token counts, cost and timestamps. On a small plan those point back to the person, as the migration header says at lines 15-17. If nobody on the plan uses Coach again the rows are never removed.",
+      "suggested_fix": "Owner wording decision; no legal text was invented here. Either describe the retained cost records and their removal on the privacy page, or add a clock-driven purge so the retention has a fixed upper bound that the page can state."
+    },
+    {
+      "severity": "low",
+      "id": "LEG-01.03",
+      "file": "docs/RELEASE-RUNBOOK.md",
+      "line": 32,
+      "summary": "Owner step outstanding, not a code defect. The audit of earlier link events is now a numbered release step with a proved query, but it has not been run on the hosted database and no register row records a result.",
+      "failure_scenario": "A link made before 20261120110100 that tied another person's marketing_signups or founders_100 row to an account stays unreviewed until the owner runs the step.",
+      "suggested_fix": "The database owner runs tools/supabase/audit-marketing-links.sql once on the hosted database and records the date and the row count, without addresses, as the runbook step says."
+    },
+    {
+      "severity": "medium",
+      "id": "DAT-04.05",
+      "file": "tests/unit/dat-04-05-app-query-coverage.test.ts",
+      "line": 219,
+      "summary": "Missing case in the test, not a defect in the application today. The static proof does not see whether an embedded relation has a foreign key that PostgREST can follow, nor the type of a filter value. Both mutations left the test green.",
+      "failure_scenario": "Add body_log_entries(id) to the meals select at src/lib/day-log-repository.ts:31: PostgREST would answer PGRST200 because no relationship exists, and the test passes because body_log_entries.id is a real column. The application has one embed today, meals to meal_items, and its key exists.",
+      "suggested_fix": "For each embed the reader finds, require a fixture statement that joins the two tables, or assert the foreign key from pg_constraint in tests/database/app-queries.sql."
+    },
+    {
+      "severity": "low",
+      "id": null,
+      "file": "supabase/migrations/20261203100200_purge_detached_coach_spend.sql",
+      "line": 18,
+      "summary": "Three files are not safe to re-apply out of order. 090000 uses CREATE FUNCTION and errors on a second run. 100200 re-applied after 110000 restores the older coach_reserve_usage and purge function, so released holds count at full ceiling again and are never purged. 110000 re-applied after 110100 restores the older table comment.",
+      "failure_scenario": "An operator re-runs 100200 by hand after a partial failure: 15 pg_dump lines differ from the reviewed schema and a released hold blocks spend for 24 hours. The ledger and manifest checksums in apply-migrations.sh prevent this on the normal path.",
+      "suggested_fix": "State in the runbook that 20261203 files are applied only through apply-migrations.sh and never re-run singly. Applying all nine twice in order still ends at the reviewed schema."
+    },
+    {
+      "severity": "low",
+      "id": "SEC-08.04",
+      "file": "src/lib/goal-target-policy.ts",
+      "line": 60,
+      "summary": "The write schema requires whole numbers. The database accepts fractional targets in goal_plans.macro_targets, for example protein 150.5, when they are inside the limits and consistent.",
+      "failure_scenario": "A direct authenticated write stores protein 150.5; a later application save of that plan that reuses the stored value is refused by the write schema.",
+      "suggested_fix": "Add an integer test to the goal_plans limit CHECK in a new migration, or accept the difference and note it in the parity test."
+    },
+    {
+      "severity": "low",
+      "id": "SEC-04.08",
+      "file": "docs/ACCOUNT-DATA-LIFECYCLE.md",
+      "line": 7,
+      "summary": "The lifecycle text covers confirmed deletion only. A user row deleted by any other path, such as an admin delete, keeps detached cost rows of any age, not only the last 24 hours, until the next reservation purges them in batches of 50.",
+      "failure_scenario": "An admin deletes a user with a year of usage; all of it stays as detached rows until Coach traffic removes it.",
+      "suggested_fix": "Add one sentence to the lifecycle document, or route every deletion through finish_confirmed_account_deletion."
+    }
+  ],
+  "migrations": [
+    {
+      "file": "supabase/migrations/20261203090000_coach_release_usage.sql",
+      "safe_to_apply": "yes",
+      "stored_rows": "None read or changed. Adds one function.",
+      "locks": "No table lock. No lock timeout needed in either mode.",
+      "idempotent": "No. Second apply fails with function coach_release_usage already exists and changes nothing, in autocommit and under --single-transaction. The function is replaced by 20261203110000.",
+      "preflight": "SELECT count(*) FROM pg_proc WHERE proname='coach_release_usage' AND pronamespace='public'::regnamespace; expected 0.",
+      "rollback": "DROP FUNCTION public.coach_release_usage(uuid,uuid); only before 20261203110000 is applied."
+    },
+    {
+      "file": "supabase/migrations/20261203090100_coach_spend_survives_account_deletion.sql",
+      "safe_to_apply": "with-preflight",
+      "stored_rows": "No row is changed. Re-adding the two user keys validates every stored coach_usage and coach_usage_reservations row against auth.users, a full scan of both tables under lock. user_id becomes nullable on both.",
+      "locks": "ACCESS EXCLUSIVE and SHARE ROW EXCLUSIVE on auth.users, coach_usage and coach_usage_reservations, held to commit; sign-ins wait meanwhile. The 5 second timeout at line 29 covers every locking statement in both modes because all of them are inside the one DO block. Proved by the committed lock fixture.",
+      "idempotent": "Yes. Second apply exits 0 with an identical pg_dump -s in both modes.",
+      "preflight": "SELECT (SELECT count(*) FROM public.coach_usage) AS usage_rows, (SELECT count(*) FROM public.coach_usage_reservations) AS holds, (SELECT count(*) FROM pg_stat_activity WHERE state <> 'idle' AND xact_start < now() - interval '5 seconds') AS long_transactions; expected long_transactions 0, and row counts small enough for two scans inside a quiet window.",
+      "rollback": "Only while SELECT count(*) FROM public.coach_usage_reservations WHERE user_id IS NULL and the same on coach_usage both return 0: drop the two SET NULL keys, re-add them ON DELETE CASCADE, SET NOT NULL on both user_id columns, and restore finish_confirmed_account_deletion from 20261120110200. Detached rows must be deleted first otherwise, which lowers plan spend."
+    },
+    {
+      "file": "supabase/migrations/20261203090200_drop_redundant_single_column_fks.sql",
+      "safe_to_apply": "yes",
+      "stored_rows": "None read or changed. Drops only single-column keys that a validated owner key with the same actions already repeats.",
+      "locks": "ACCESS EXCLUSIVE on each child and its parent, held to commit, only when a legacy key exists; none on a schema without one. The 5 second timeout at line 34 is the first statement of the one DO block, so it covers every locking statement in autocommit and under --single-transaction. Proved at 5c7a3cbc: with the line removed the lock fixture reports that the file did not stop while grocery_items was in use, in both modes.",
+      "idempotent": "Yes. Second apply at 5c7a3cbc exits 0 with an identical pg_dump -s in both modes.",
+      "preflight": "Run the header query at lines 16-26. Expected: every row has delete_differs, update_differs, covering_not_validated, deferrability_differs and nullable_companion all false; those keys are dropped. A row with any true value is kept and must be reviewed, since the upgraded schema then differs from fresh.",
+      "rollback": "Re-add each dropped key by name with ALTER TABLE ... ADD CONSTRAINT ... FOREIGN KEY (col) REFERENCES parent(id) and its former action; take the list from the preflight output."
+    },
+    {
+      "file": "supabase/migrations/20261203100000_owner_keys_for_remaining_references.sql",
+      "safe_to_apply": "yes",
+      "stored_rows": "No row is changed. Three unique indexes are built on daily_logs, goal_plans and connected_accounts, then meals, goal_events, daily_goal_contexts and integration_daily_summaries are each read twice, once by the count at lines 90-106 and once by VALIDATE at 112-115. With any stored cross-owner row the file stops with 23503 and a message of table.column and count only. Proved at 5c7a3cbc over four forged rows: exit 3 in autocommit and under --single-transaction, pg_dump -s identical before and after, row hash of the five child tables identical, no owner key left behind in either mode and, with ON_ERROR_STOP as tools/supabase/apply-migrations.sh sets it, no trigger or function either, and no uuid in the psql output at verbose level or in the server log lines for the error. Stored forged grocery_items.source_recipe_id rows are not counted and do not stop the file.",
+      "locks": "First apply, measured: ACCESS EXCLUSIVE on daily_logs, goal_plans and connected_accounts from the first statement, SHARE ROW EXCLUSIVE on the four child tables from ADD CONSTRAINT and ACCESS EXCLUSIVE on them from the final drop, all held to commit; SHARE ROW EXCLUSIVE on grocery_items for the trigger. The timeout at line 57 covers the first DO block and the one at line 165 covers the trigger block, so every locking statement is covered in both modes; removing either fails the lock fixture. The timeout limits the wait for a lock, not the scans under it: with both timeouts lowered to 100 ms the file still applied in 1.2 s and 1.1 s with four validated keys. With the committed 5 s, on a copy with 2,000,000 meals and 200,000 daily logs the whole file took 1.0 s under --single-transaction and 1.3 s in autocommit on a loaded machine, a concurrent reader of daily_logs waited 0.3 to 0.6 s and a writer of meals 0.2 to 0.5 s, and all four keys ended validated. Second apply takes only ACCESS SHARE and SHARE UPDATE EXCLUSIVE on the tables and SHARE ROW EXCLUSIVE on grocery_items.",
+      "idempotent": "Yes. Second apply after a clean apply exits 0 with an identical pg_dump -s in both modes; the keys stay validated and nothing is dropped. tests/database/owner-key-stored-rows.sh also applies it twice.",
+      "preflight": "Optional, because the file now refuses by itself: run the four audit queries at lines 28-39 and expect 0 rows from each; repair any row by setting the reference to NULL or to the owner's own parent. The fifth query at lines 40-42 is for review only.",
+      "rollback": "Drop the four owner keys, re-add the four single-column keys with their former delete actions, DROP TRIGGER require_usable_source_recipe ON public.grocery_items, DROP FUNCTION public.require_usable_source_recipe(), and drop the three UNIQUE (id, user_id) constraints. Forged rows are possible again from that moment."
+    },
+    {
+      "file": "supabase/migrations/20261203100100_goal_macro_energy_rule.sql",
+      "safe_to_apply": "yes",
+      "stored_rows": "None read or changed. A stored row that breaks the rule stays, accepts edits to other columns, and is refused only when its targets change to another contradictory set. A NULL profile target is judged as 2000, 150, 250 or 65. Proved by probe at 5c7a3cbc on a row stored with the trigger off.",
+      "locks": "SHARE ROW EXCLUSIVE on goal_plans and profiles, held to commit; reads continue. The 5 second timeout at line 98 covers both CREATE TRIGGER statements in both modes. Proved by the committed lock fixture.",
+      "idempotent": "Yes. Second apply at 5c7a3cbc exits 0 with an identical pg_dump -s in both modes.",
+      "preflight": "Run the two audit queries at lines 38-48. Any count is safe; the count is the number of users whose next target change must be consistent. The profiles query now fills NULL with the defaults and reported 1 row for a stored 1200, 400, 800, NULL.",
+      "rollback": "DROP TRIGGER on goal_plans and on profiles, then DROP FUNCTION public.enforce_goal_plan_macro_energy() and public.enforce_profile_macro_energy(). No data to restore."
+    },
+    {
+      "file": "supabase/migrations/20261203100200_purge_detached_coach_spend.sql",
+      "safe_to_apply": "yes",
+      "stored_rows": "None at apply time. Afterwards each reservation deletes up to 50 detached holds and 50 detached usage rows older than 24 hours.",
+      "locks": "No table lock. Functions only.",
+      "idempotent": "In order, yes. Re-applied after 20261203110000 it restores the older coach_reserve_usage and purge function: 15 pg_dump lines differ and released holds count at full ceiling again. Never re-run singly.",
+      "preflight": "SELECT count(*) FROM public.coach_usage_reservations WHERE user_id IS NULL; expected 0 on a database where no account was deleted since 20261203090100.",
+      "rollback": "Restore coach_reserve_usage from 20261120 and DROP FUNCTION public.coach_purge_detached_usage(); only before 20261203110000."
+    },
+    {
+      "file": "supabase/migrations/20261203100300_audit_coach_receipt_replays.sql",
+      "safe_to_apply": "yes",
+      "stored_rows": "None read or changed. Replaces commit_coach_tool; the only difference from the earlier text is the replay audit insert at lines 34-38.",
+      "locks": "No table lock.",
+      "idempotent": "Yes. Second apply exits 0 with an identical schema in both modes.",
+      "preflight": "SELECT has_function_privilege('authenticated', p.oid, 'EXECUTE') FROM pg_proc p WHERE proname='commit_coach_tool' AND pronamespace='public'::regnamespace; expected f before and after.",
+      "rollback": "Re-create commit_coach_tool from the earlier migration text; audit rows already written with result_summary receipt-replayed stay."
+    },
+    {
+      "file": "supabase/migrations/20261203110000_coach_release_keeps_the_hold.sql",
+      "safe_to_apply": "yes",
+      "stored_rows": "Two nullable columns are added without a default, a catalog change; every stored hold has both NULL and counts as before. The partial index build reads the table once and indexes no row.",
+      "locks": "ACCESS EXCLUSIVE on coach_usage_reservations from ADD COLUMN through the index build, held to commit, so reads wait as well as writes; the header now says so at lines 30-32. SHARE UPDATE EXCLUSIVE from the COMMENT statements at lines 44-49. The 5 second timeout at line 35 covers the DO block in both modes; the COMMENT statements are covered only under --single-transaction. Proved for the DO block by the committed lock fixture.",
+      "idempotent": "In order, yes. Re-applied after 20261203110100 it restores the older table comment, 2 pg_dump lines.",
+      "preflight": "SELECT count(*) FROM public.coach_usage_reservations; expected a count small enough for one scan under ACCESS EXCLUSIVE, the purge keeps it near one day of holds.",
+      "rollback": "Restore coach_reserve_usage, coach_settle_usage, coach_release_usage and the purge function from 100200 and 090000, DROP FUNCTION public.coach_mark_unpriced_usage(uuid,uuid), DROP INDEX public.coach_holds_released, and drop columns released_at and unpriced_at. Dropping the columns makes released holds count at full ceiling again for up to 24 hours."
+    },
+    {
+      "file": "supabase/migrations/20261203110100_unlink_detached_coach_holds.sql",
+      "safe_to_apply": "yes",
+      "stored_rows": "The backfill at lines 50-54 gives every stored detached hold a new random id and relinks its usage rows. Rows with a user are not touched.",
+      "locks": "SHARE ROW EXCLUSIVE on coach_usage_reservations for the trigger, SHARE UPDATE EXCLUSIVE for the COMMENT, ROW EXCLUSIVE on both ledgers for the backfill. The 5 second timeout at line 41 covers the trigger in both modes; the COMMENT and backfill are covered only under --single-transaction. Proved for the trigger by the committed lock fixture.",
+      "idempotent": "Schema yes, identical in both modes. Data no: each apply re-randomises the ids of detached holds, which is harmless.",
+      "preflight": "SELECT count(*) FROM public.coach_usage_reservations WHERE user_id IS NULL; expected 0 when no account was deleted since 20261203090100, otherwise the number of rows the backfill will re-key.",
+      "rollback": "DROP TRIGGER coach_unlink_detached_hold ON public.coach_usage_reservations and DROP FUNCTION public.coach_unlink_detached_hold(). Replaced ids cannot be restored, by design."
+    }
+  ],
+  "migrations_note": "The task names ten 20261203 files. 5c7a3cbc holds nine; 20261203130000 landed on C after it and belongs to another reviewer. Three verdicts were refreshed at 5c7a3cbc: 090200, 100000 and 100100. 110000 changed by a comment only. The other five files are unchanged since b2f49431 and keep their first-pass verdicts. Fresh replay of the 42 files with --single-transaction per file and in autocommit gives identical pg_dump -s output, 5870 lines each; the only differences from b2f49431 are the four owner keys no longer NOT VALID and the new profile rule body. tools/supabase/apply-migrations.sh plan exits 0 at 5c7a3cbc and applies with ON_ERROR_STOP and --single-transaction, lines 112 and 137.",
+  "security_answers": {
+    "account_isolation": "No changed path reads or writes another user's rows. coach_release_usage filters by p_user at supabase/migrations/20261203110000_coach_release_keeps_the_hold.sql:99 and 106-107, coach_settle_usage at 69, coach_mark_unpriced_usage at 54. require_usable_source_recipe is SECURITY INVOKER at 20261203100000:144 and accepts only the writer's own or a public recipe at 151-152. Owner keys at 20261203100000:69-85, now validated. The refusal at 20261203100000:108 prints table.column and a count, never a row or user id. The deletion route passes the session user at src/app/api/account/delete/route.ts:110, never a body value. A retained hold carries no user id and a new random id, 20261203110100:25-35.",
+    "fail_closed": "finish_confirmed_account_deletion raises without a fresh confirmation at 20261203090100:54-57 and when storage cleanup is incomplete at 58-61. The recipe trigger gives one error for a missing and for a private recipe at 20261203100000:151-154. coach_settle_usage reads the hold with INTO STRICT at 20261203110000:69. coach_release_usage returns false when the hold is not the caller's at 99-110. 20261203100000 stops rather than leave a stored cross-owner row without a key, lines 107-111. The profile energy rule no longer passes on NULL, 20261203100100:72-75. One place fails open on purpose: the purge swallows errors at 20261203110000:136-138 so that housekeeping cannot stop a reservation, and that path is now tested.",
+    "server_side_confirmation": "Account deletion needs a nonce hash bound to the account and unexpired at 20261203090100:54-55, and the function is executable by service_role only. A Coach tool receipt is bound to owner, request, conversation, tool and input hash at 20261203100300:31-33; a replay with a changed input raises Retry changed and a matching replay is audited once per minute at 34-38. Goal change confirmation belongs to the SEC-08.02 and SEC-08.06 reviewer.",
+    "metering": "SQL side only, unchanged in behaviour since the first pass. A hold is inserted before the call at 20261203110000:197-200. Release is refused once a usage row exists, the hold is unpriced, already released or older than five minutes, at 106-109. Release and settle both lock the plan row, at 105 and 71, so they cannot interleave. Spend drops only for a hold released under those conditions, 178-179, and an unpriced mark outweighs a release. A released hold stays in the per-member rate count, 194-195. Account deletion no longer lowers the plan total. Whether the application calls release only when no cost was possible is the SEC-06.02 reviewer's question.",
+    "sql": "All eleven functions created or replaced by the 20261203 files have search_path set to the empty string; re-read from the catalog at 5c7a3cbc for the three trigger functions in the edited files, all SECURITY INVOKER and not executable by anon or authenticated. The six SECURITY DEFINER functions are unchanged since the first pass, where none was executable by PUBLIC, anon or authenticated. Every public table has RLS enabled, 0 without, and none of the seven owner-key tables forces RLS on its owner, so the migration's count sees every row. Dynamic SQL appears only at 20261203090100:37, 20261203090200:61 and 20261203100000:132, built from catalog values with %s on a regclass and %I, never from caller input. No migration older than 20261203 was edited."
+  },
+  "not_checked": [
+    "Any hosted database: the brief forbids it, so stored row counts, real lock waits, any statement timeout the hosted role carries and the LEG-01.03 audit result are unknown.",
+    "20261203130000 and the merge 4168e501 that carries it: after the reviewed SHA, another reviewer's.",
+    "Application-side metering in src/lib/coach/paid-usage.ts and the Coach routes: SEC-06.02 reviewer.",
+    "Goal change confirmation: SEC-08.02 and SEC-08.06 reviewer.",
+    "First-pass mutations for SEC-04.07, SEC-04.08, DAT-05.03 writes, SEC-08.04 limits and SEC-08.07 were not repeated at 5c7a3cbc; their files are unchanged and their fixtures pass in both gate runs."
+  ],
+  "commands": [
+    {
+      "command": "git -C <worktree> checkout --detach 5c7a3cbc; git -C <worktree> status --short after every mutation",
+      "result": "Worktree at 5c7a3cbc0bd343aace47921a03987b77fef9058f; status empty after every mutation and at the end. C's HEAD was 5c7a3cbc at the start and 4168e501 at the end."
+    },
+    {
+      "command": "docs/trello-acceptance/tools/run-db-gate.sh <worktree> 54490, run twice on fresh clusters at 5c7a3cbc",
+      "result": "Run 1: migrations applied 42, fixtures passed 33, failed 0. Run 2: migrations applied 42, fixtures passed 33, failed 0. About 76 s each."
+    },
+    {
+      "command": "Replay 42 migrations with psql --single-transaction per file and again in autocommit, then diff pg_dump -s",
+      "result": "Identical, 5870 lines each."
+    },
+    {
+      "command": "Apply 20261203100000 over four stored forged rows on a pre-100000 copy, autocommit and --single-transaction, VERBOSITY=verbose",
+      "result": "Exit 3 in both modes with ERROR 23503 naming daily_goal_contexts.goal_plan_id: 1, goal_events.goal_plan_id: 1, integration_daily_summaries.connected_account_id: 1, meals.daily_log_id: 1. pg_dump -s and row hash unchanged, 0 owner keys, 0 trigger, 0 function afterwards, 0 uuid matches in the output."
+    },
+    {
+      "command": "Apply 20261203100000 on a copy with 2,000,000 meals and 200,000 daily logs with a concurrent reader and writer, both modes",
+      "result": "Exit 0 in 1.0 s and 1.3 s; reader of daily_logs waited 0.3 and 0.6 s; four owner keys validated. A scratch copy of the file with both lock timeouts set to 100 ms also exits 0, in 1.2 s and 1.1 s, with four validated keys, so the timeout does not stop the scans."
+    },
+    {
+      "command": "Re-apply 090200, 100000 and 100100 on a fully migrated copy, both modes, then diff pg_dump -s; pg_locks snapshot on first and second apply of 100000",
+      "result": "All six exit 0 with identical schema. Lock modes as listed under migrations."
+    },
+    {
+      "command": "Gate mutation run A: fat default removed in 100100, purge handler removed in 110000, timeout removed in 090200, trigger timeout removed in 100000",
+      "result": "fixtures passed 0, failed 3: goal-energy-rule.sql got ok where profiles_target_macro_energy was expected; coach-detached-spend-purge.sql raised inside the reservation; migration-lock-timeout.sh named 090200 and 100000 in plain and single mode on grocery_items."
+    },
+    {
+      "command": "Gate mutation runs B to E on 20261203100000: main timeout removed; refusal disabled; VALIDATE lines removed; user id added to the message",
+      "result": "Each failed 1 of 1. B: migration-lock-timeout.sh named 100000 on meals in both modes. C: owner-key-stored-rows.sh, the refusal does not say meals.daily_log_id: 2. D: a fresh replay does not leave the four owner keys validated. E: the refusal prints a row or user id."
+    },
+    {
+      "command": "NULL target probes as the authenticated owner on a migrated copy",
+      "result": "Refused with 23514 profiles_target_macro_energy: 1200,400,800,NULL; NULL,400,800,250; 1200,NULL,800,250; 1200,400,NULL,250; the first by upsert; protein 400 and carbs 800 set on a consistent row. Accepted: 2000,150,250,NULL; 1200 or 7000 with macros NULL; all NULL; 1200,400,NULL,NULL; 3016,40,40,NULL. Refused: 3017,40,40,NULL."
+    },
+    {
+      "command": "npx vitest run on the group's ten unit test files at 5c7a3cbc with --testTimeout=60000",
+      "result": "10 files, 73 tests passed."
+    },
+    {
+      "command": "Fourteen source and fixture mutations against tests/unit/dat-04-05-app-query-coverage.test.ts",
+      "result": "Twelve failed the test, each naming the table.column, conflict target or rpc argument set. Two passed: embed of an unrelated table, filter value of the wrong type."
+    },
+    {
+      "command": "Three mutations against tests/unit/sec-08-05-null-target-defaults.test.ts and one against the runbook step",
+      "result": "SQL default 1900, app default fat 70 and a reader literal 1800 each fail the defaults test. Renaming the linked file in docs/RELEASE-RUNBOOK.md fails 2 of 4 tests in leg-01-03-audit-marketing-links.test.ts."
+    },
+    {
+      "command": "tools/supabase/apply-migrations.sh plan at 5c7a3cbc",
+      "result": "Exit 0."
+    },
+    {
+      "command": "First pass at b2f49431, kept as evidence for unchanged files",
+      "result": "Gate twice 42 migrations and 32 fixtures passed, 0 failed. Deletion probe, forged write probes, goal_plans writer probes, catalog check of the eleven functions, and the mutations listed under each item."
+    },
+    {
+      "command": "pg_ctl start of the reviewer's own scratch cluster for the second pass",
+      "result": "The first start came up on 127.0.0.1:54491 and /tmp for about 7 seconds before it was stopped and restarted on its private socket only. No other session's cluster was touched; port 54490 was used only by the gate."
+    }
+  ],
+  "prior_low": [
+    {
+      "source": "first pass of this review at b2f49431",
+      "summary": "The purge's error handler was untested.",
+      "status": "closed",
+      "proof": "tests/database/coach-detached-spend-purge.sql final block; removing the handler fails it."
+    },
+    {
+      "source": "first pass of this review at b2f49431",
+      "summary": "The lock fixture covered four of nine files.",
+      "status": "closed",
+      "proof": "tests/database/migration-lock-timeout.sh:39-40 adds 090200 and 100000 on grocery_items and on meals; removing any of the three timeouts fails it."
+    },
+    {
+      "source": "first pass of this review at b2f49431",
+      "summary": "The 110000 header understated its lock.",
+      "status": "closed",
+      "proof": "supabase/migrations/20261203110000_coach_release_keeps_the_hold.sql:30-32 now says reads wait too. The COMMENT statements at 44-49 still run outside the timeout in autocommit; apply-migrations.sh covers them."
+    },
+    {
+      "source": "first pass of this review at b2f49431",
+      "summary": "Three files are unsafe to re-apply singly out of order.",
+      "status": "open",
+      "proof": "Unchanged; carried as a low finding."
+    },
+    {
+      "source": "first pass of this review at b2f49431",
+      "summary": "The database accepts fractional goal plan targets that the write schema rejects.",
+      "status": "open",
+      "proof": "Unchanged; carried as a low finding."
+    },
+    {
+      "source": "first pass of this review at b2f49431",
+      "summary": "The lifecycle document covers confirmed deletion only.",
+      "status": "open",
+      "proof": "Unchanged; carried as a low finding."
+    }
+  ]
+}

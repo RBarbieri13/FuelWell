@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FuelWell Trello acceptance status, 3 December 2026</title>
+<style>
+  body { font: 15px/1.45 -apple-system, "Segoe UI", Inter, Arial, sans-serif; color: #1b1f24; margin: 0; background: #f5f6f8; }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 30px 0 8px; }
+  p.sub { margin: 0 0 18px; color: #57606a; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .tile { background: #fff; border: 1px solid #d8dee4; border-radius: 8px; padding: 12px 14px; }
+  .tile b { display: block; font-size: 26px; }
+  .tile span { color: #57606a; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #d8dee4; border-radius: 8px; overflow: hidden; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #e6e9ed; vertical-align: top; }
+  th { background: #eef1f4; font-size: 13px; }
+  tr:last-child td { border-bottom: 0; }
+  code { font: 13px ui-monospace, Menlo, monospace; background: #eef1f4; padding: 1px 4px; border-radius: 4px; }
+  .ok { color: #1a7f37; font-weight: 600; }
+  .warn { color: #9a6700; font-weight: 600; }
+  .bad { color: #cf222e; font-weight: 600; }
+  ul { margin: 6px 0; padding-left: 20px; background: #fff; border: 1px solid #d8dee4; border-radius: 8px; padding-top: 10px; padding-bottom: 10px; }
+  li { margin: 3px 0; }
+  a { color: #0969da; }
+  nav.jump { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; }
+  nav.jump a { background: #fff; border: 1px solid #d8dee4; border-radius: 999px; padding: 5px 12px; text-decoration: none; font-size: 13px; }
+  ol.card { margin: 6px 0; padding: 10px 14px 10px 34px; background: #fff; border: 1px solid #d8dee4; border-radius: 8px; }
+  h2 { scroll-margin-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+<h1>FuelWell Trello acceptance status</h1>
+<p class="sub">3 December 2026. Branch <code>dev/trello-acceptance-20261203</code>. Code head <code>e30ce636</code>. Base before fixes <code>88e3dc81</code>. 45 cards, 306 checklist items.</p>
+
+<div class="tiles">
+  <div class="tile"><b>195</b><span>Verified as already working</span></div>
+  <div class="tile"><b>47</b><span>Fixed and closed by a second reviewer</span></div>
+  <div class="tile"><b>2</b><span>Fixed in part, still open</span></div>
+  <div class="tile"><b>62</b><span>Need an owner action</span></div>
+  <div class="tile"><b>1</b><span>Open high finding</span></div>
+</div>
+
+<nav class="jump">
+  <a href="#talk">Talking points</a>
+  <a href="#ask">Questions for Zach</a>
+  <a href="#show">Things to show</a>
+  <a href="#files">Files to open</a>
+  <a href="#links">Links</a>
+  <a href="#release">Release state</a>
+  <a href="#open">Not finished</a>
+  <a href="#owner">Needs an owner</a>
+</nav>
+
+<h2 id="talk">Talking points</h2>
+<ol class="card">
+<li>All 45 cards and 306 checklist items were checked against the code. Board is <a href="https://trello.com/b/bEU9o5Wx/fuelwell">here</a>.</li>
+<li>195 items already worked. Each has a test or a code path as proof.</li>
+<li>47 items were fixed. Each fix has a test and a second reviewer.</li>
+<li>62 items need an owner. They are grouped by the one thing that unblocks them, <a href="#owner">below</a>.</li>
+<li>The work is merged into <code>main</code> through <a href="https://github.com/RBarbieri13/FuelWell/pull/112">pull request 112</a> and <a href="https://github.com/RBarbieri13/FuelWell/pull/113">113</a>.</li>
+<li>The app version is now 2.0.0.</li>
+<li>All ten local checks passed. See <a href="#gate">gate results</a>.</li>
+<li>Members will notice six behaviour changes. See <a href="#behaviour">the list</a>.</li>
+<li>The hosted database is restored. All 44 migrations are applied.</li>
+<li>The web deploy is live. The Fly site serves 2.0.0 from <code>104e3ed8</code>.</li>
+<li>The TestFlight 2.0 upload is running. It started at 4:49 PM and takes up to 75 minutes.</li>
+<li>One Coach photo issue is still open. The fix is being finished in a separate worktree and is not in 2.0.0.</li>
+<li>The four biggest unblockers are a staging database with two test accounts, an approved deployment, the repo visibility decision and a real iPhone.</li>
+</ol>
+
+<h2 id="ask">Questions for Zach</h2>
+<table>
+<tr><th>#</th><th>Question</th><th>Why it matters</th></tr>
+<tr><td>1</td><td>Do we move the FuelWell database to a paid Supabase plan, or does another project give up its free slot?</td><td>Grant Tracker had to be paused today to free a slot. The free plan also pauses an idle database.</td></tr>
+<tr><td>2</td><td>Who creates the staging database and the two test accounts?</td><td>Unblocks 14 items.</td></tr>
+<tr><td>3</td><td>Do we ship 2.0 to TestFlight with the known Coach photo issue, or wait for the fix?</td><td>A photo meal can save with no confirm card after a follow-up question.</td></tr>
+<tr><td>4</td><td>Does the repository stay public or go private?</td><td>Unblocks 8 items. An old low-privilege key and 3 sealed files are visible today.</td></tr>
+<tr><td>5</td><td>Which Founders terms and welcome dates are final?</td><td>Unblocks 6 items. The stored offer wordings disagree.</td></tr>
+<tr><td>6</td><td>Who has a real iPhone to test the build, and which tester group gets it?</td><td>Unblocks 7 items.</td></tr>
+<tr><td>7</td><td>Do you approve the privacy and retention wording?</td><td>Unblocks 3 items. One sentence covers retained Coach cost records.</td></tr>
+<tr><td>8</td><td>Do we hold the rights to the food data we show?</td><td>Unblocks 3 items.</td></tr>
+<tr><td>9</td><td>Do you approve the health target limits and goal change thresholds?</td><td>Unblocks 2 items.</td></tr>
+<tr><td>10</td><td>What is the monthly spending ceiling for AI calls?</td><td>Unblocks 2 items. Needs the gateway billing rule in writing.</td></tr>
+<tr><td>11</td><td>Do we turn on branch protection for <code>main</code>?</td><td>Unblocks 2 items. <code>main</code> has no required checks today.</td></tr>
+<tr><td>12</td><td>Is the product web-first, or do we build native iOS screens?</td><td>Unblocks 1 item and sets the roadmap.</td></tr>
+<tr><td>13</td><td>Who reviews the 80 recipe calorie values that look off?</td><td>Content decision, not code.</td></tr>
+<tr><td>14</td><td>Who has the notes from the 24 November call?</td><td>Unblocks 1 item.</td></tr>
+<tr><td>15</td><td>What order do you want the 62 owner items worked in?</td><td>Sets next week's plan.</td></tr>
+</table>
+
+<h2 id="show">Things to show</h2>
+<table>
+<tr><th>Show</th><th>Open</th><th>Point to make</th></tr>
+<tr><td>This page</td><td><a href="#release">Release state</a></td><td>Where each step stands right now.</td></tr>
+<tr><td>Live site</td><td><a href="https://fuelwell-website.fly.dev/">fuelwell-website.fly.dev</a></td><td>Marketing pages are up. Sign-in waits on the database.</td></tr>
+<tr><td>The merge</td><td><a href="https://github.com/RBarbieri13/FuelWell/pull/112">Pull request 112</a></td><td>Everything is on <code>main</code>.</td></tr>
+<tr><td>Build on main</td><td><a href="https://github.com/RBarbieri13/FuelWell/actions/runs/47211641094">Build run</a></td><td>All seven checks passed on <code>main</code>.</td></tr>
+<tr><td>Goal change confirmation</td><td><a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/screenshots/wave2-goal/settings-goal-confirmation-390.png">Phone</a> and <a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/screenshots/wave2-goal/settings-goal-confirmation-1280.png">desktop</a></td><td>Target changes now ask first.</td></tr>
+<tr><td>Coach meal card</td><td><a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/screenshots/post-coach/before-fix-photo-review-card-390.png">Before</a> and <a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/screenshots/post-coach/photo-review-card-390.png">after</a></td><td>A Coach meal waits on a confirm card.</td></tr>
+<tr><td>Today page</td><td><a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/screenshots/post-dash/today-phone-390.png">Phone</a> and <a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/screenshots/post-dash/qa-forced-unavailable-390.png">data unavailable state</a></td><td>Pages say unavailable. They no longer show default numbers.</td></tr>
+<tr><td>Daily Review</td><td><a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/screenshots/post-daily/daily-review-iphone-390.png">Phone</a> and <a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/screenshots/post-daily/daily-review-desktop-1280.png">desktop</a></td><td>Daily Review after the fixes.</td></tr>
+<tr><td>Activity timeline</td><td><a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/screenshots/lane-8/activity-390-timeline.png">Phone</a> and <a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/screenshots/lane-8/activity-1280-timeline.png">desktop</a></td><td>Activity page after the fixes.</td></tr>
+<tr><td>Grocery list</td><td><a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/screenshots/lane-2/grocery-list-390.png">Phone</a> and <a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/screenshots/lane-2/grocery-list-load-failed-forced-390.png">load failed state</a></td><td>The list refuses writes until it has loaded.</td></tr>
+<tr><td>All screenshots</td><td><a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/screenshots">Folder, 40 images</a></td><td>Each at phone and desktop width.</td></tr>
+</table>
+
+<h2 id="files">Files to open during the call</h2>
+<table>
+<tr><th>File</th><th>Use it when</th></tr>
+<tr><td><a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/handoff-20261203/ZACH-45.md">ZACH-45.md</a></td><td>Zach names one of his 45 revisions.</td></tr>
+<tr><td><a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/handoff-20261203/FuelWell-Revision-Tracker.html">FuelWell-Revision-Tracker.html</a></td><td>You want the earlier tracker he has already seen.</td></tr>
+<tr><td><a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance">Card notes folder</a></td><td>He asks about one card. One file per card, such as <code>REL-01.md</code>.</td></tr>
+<tr><td><a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/GAPS.md">GAPS.md</a></td><td>He asks what was wrong before the fixes.</td></tr>
+<tr><td><a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/README.md">Acceptance README.md</a></td><td>He asks how items were judged.</td></tr>
+<tr><td><a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/RELEASE-RUNBOOK.md">RELEASE-RUNBOOK.md</a></td><td>He asks what a release needs, or how rollback works.</td></tr>
+<tr><td><a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/handoff-20261203/SERVICES.md">SERVICES.md</a></td><td>He asks which hosted services the app uses.</td></tr>
+<tr><td><a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/SUPABASE-MIGRATION-MANIFEST.md">SUPABASE-MIGRATION-MANIFEST.md</a></td><td>He asks what the database changes are.</td></tr>
+<tr><td><a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/DEVELOPMENT-PLAN-2026-12-03.md">DEVELOPMENT-PLAN-2026-12-03.md</a></td><td>He asks what the plan for this pass was.</td></tr>
+<tr><td><a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/CREDENTIAL-SCAN-2026-12-03.md">CREDENTIAL-SCAN-2026-12-03.md</a></td><td>The repo visibility question comes up.</td></tr>
+<tr><td><a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance/reviews">Final reviews folder</a></td><td>He wants the reviewer's exact finding on an item.</td></tr>
+</table>
+
+<h2 id="links">Helpful links</h2>
+<table>
+<tr><th>Link</th><th>What it is</th></tr>
+<tr><td><a href="https://trello.com/b/bEU9o5Wx/fuelwell">Trello board</a></td><td>The 45 cards.</td></tr>
+<tr><td><a href="https://github.com/RBarbieri13/FuelWell">GitHub repository</a></td><td>Code. Public today.</td></tr>
+<tr><td><a href="https://github.com/RBarbieri13/FuelWell/pull/112">Pull request 112</a></td><td>The acceptance pass and version 2.0.0.</td></tr>
+<tr><td><a href="https://github.com/RBarbieri13/FuelWell/pull/113">Pull request 113</a></td><td>Two build fixes for the hosted runner.</td></tr>
+<tr><td><a href="https://github.com/RBarbieri13/FuelWell/tree/main/docs/trello-acceptance">Card notes on GitHub</a></td><td>Zach can read these himself.</td></tr>
+<tr><td><a href="https://github.com/RBarbieri13/FuelWell/actions/workflows/root-web-ci.yml">Web build runs</a></td><td>Checks on <code>main</code>.</td></tr>
+<tr><td><a href="https://github.com/RBarbieri13/FuelWell/actions/workflows/deploy.yml">Fly deploy runs</a></td><td>Starts after a passing build on <code>main</code>.</td></tr>
+<tr><td><a href="https://github.com/RBarbieri13/FuelWell/actions/workflows/ios-testflight.yml">TestFlight workflow</a></td><td>The manual upload for 2.0.</td></tr>
+<tr><td><a href="https://fuelwell-website.fly.dev/">Live site</a></td><td>What visitors see today.</td></tr>
+<tr><td><a href="https://supabase.com/dashboard/project/xzsftuxvnkgxtbiibvac">Supabase project</a></td><td>The FuelWell database, active again. Upgrade here.</td></tr>
+<tr><td><a href="https://supabase.com/dashboard/org/eskikghgvrlrcxxklpoc/billing">Supabase billing</a></td><td>Upgrade lifts the 2 project limit.</td></tr>
+<tr><td><a href="https://appstoreconnect.apple.com/apps">App Store Connect</a></td><td>TestFlight builds and tester groups.</td></tr>
+</table>
+
+<h2 id="release">Release state</h2>
+<table>
+<tr><th>Step</th><th>State</th><th>Detail</th></tr>
+<tr><td>Push</td><td class="ok">Done</td><td>Branch <code>dev/trello-acceptance-20261203</code> is on GitHub.</td></tr>
+<tr><td>Merge</td><td class="ok">Done</td><td>Pull requests <a href="https://github.com/RBarbieri13/FuelWell/pull/112">112</a> and <a href="https://github.com/RBarbieri13/FuelWell/pull/113">113</a> merged. <code>main</code> is at <code>104e3ed8</code>.</td></tr>
+<tr><td>Version</td><td class="ok">Done</td><td>The app version is 2.0.0.</td></tr>
+<tr><td>Build on main</td><td class="ok">Passed</td><td>All seven checks passed at <code>104e3ed8</code>. See the <a href="https://github.com/RBarbieri13/FuelWell/actions/runs/47211641094">build run</a>.</td></tr>
+<tr><td>Web deploy</td><td class="ok">Live</td><td>The <a href="https://github.com/RBarbieri13/FuelWell/actions/runs/47213199684">Fly deploy</a> succeeded on its third try after the Fly billing fix. <a href="https://fuelwell-website.fly.dev/.well-known/fuelwell-release">The live manifest</a> reports 2.0.0 at <code>104e3ed8</code>.</td></tr>
+<tr><td>Hosted database</td><td class="ok">Restored</td><td>The FuelWell <a href="https://supabase.com/dashboard/project/xzsftuxvnkgxtbiibvac">Supabase project</a> is active. Grant Tracker was paused to free the slot.</td></tr>
+<tr><td>Migrations</td><td class="ok">44 of 44</td><td>Each file was checksum-matched to the reviewed manifest before it ran. Row counts in all 35 tables are the same before and after. A safety copy sits in schema <code>fw_backup_20261203</code>.</td></tr>
+<tr><td>Coach spending limit</td><td class="ok">Set</td><td>USD 10 per member in any 24 hours. All six existing accounts are enrolled, each with its own limit. A new sign-up sees Coach as unavailable until it is enrolled.</td></tr>
+<tr><td>TestFlight candidate</td><td class="ok">Verified</td><td>An immutable Vercel deployment of <code>104e3ed8</code>, <code>dpl_2dYkCEUhsfaL98m8uh1t9vqMFHZX</code>. <a href="https://fuelwell-preview-gp2l1xo7t-rbarbieri13s-projects.vercel.app/.well-known/fuelwell-release">Its manifest</a> reports 2.0.0 and production. The server key reads the database. Google, Facebook and Apple sign-in are enabled.</td></tr>
+<tr><td>TestFlight 2.0</td><td class="warn">Running</td><td>The gated <a href="https://github.com/RBarbieri13/FuelWell/actions/runs/47221396016">upload run</a> started at 4:49 PM. It tests the candidate in the iPhone shell, runs live Coach turns, then uploads an internal build. It does not include the Coach photo fix.</td></tr>
+</table>
+
+<h2 id="open">Not finished</h2>
+<table>
+<tr><th>Item</th><th>State</th><th>What is still wrong</th><th>Where</th></tr>
+<tr><td>PRD-01.06</td><td class="bad">High, open</td><td>Coach remembers a photo for one typed turn only. Photo, then a question, then "ok log it" saves the meal with no confirm card and labels it as a database food.</td><td><code>src/app/api/coach/turn/route.ts:475</code></td></tr>
+<tr><td>SEC-08.02</td><td class="warn">Medium, open</td><td>A hand-made request that spells the active plan id in upper case or without hyphens can pause or complete the plan with no confirmation.</td><td><code>src/app/api/user-state/goal-context/route.ts:109</code></td></tr>
+<tr><td>Ledger</td><td class="warn">Not written</td><td>The ledger file still shows these items as gaps. The finalize tool refuses to write while the two items above are open.</td><td><code>docs/trello-acceptance/tools/finalize-ledger.mjs</code></td></tr>
+<tr><td>Card page for Zach</td><td class="warn">Not built</td><td>It is built from the finalized ledger.</td><td><code>docs/trello-acceptance/tools/build-status-page.mjs</code></td></tr>
+<tr><td>Coach follow-up fix</td><td class="warn">In progress, not merged</td><td>Work on the PRD-01.06 photo window sits in a separate worktree. It adds one more migration. It is not in 2.0.0.</td><td><code>fw-lanes/post-coach</code></td></tr>
+</table>
+
+<h2 id="gate">Gate results</h2>
+<p class="sub">All ten checks ran at <code>67365c20</code>. At <code>e30ce636</code> only the unit suite was re-run. The one change between them is the log page fix.</p>
+<table>
+<tr><th>Check</th><th>Result at 67365c20</th><th>At e30ce636</th></tr>
+<tr><td>Lint</td><td class="ok">Pass</td><td>Not re-run</td></tr>
+<tr><td>Types</td><td class="ok">Pass</td><td>Not re-run</td></tr>
+<tr><td>Unit tests</td><td class="ok">1900 of 1900</td><td class="ok">1904 of 1904</td></tr>
+<tr><td>Production build</td><td class="ok">Pass</td><td>Not re-run</td></tr>
+<tr><td>Preview browser suite</td><td class="ok">45 passed</td><td>Not re-run</td></tr>
+<tr><td>Mock browser suite</td><td class="ok">5 passed</td><td>Not re-run</td></tr>
+<tr><td>Mobile browser suite</td><td class="ok">38 passed</td><td>Not re-run</td></tr>
+<tr><td>Database on a throwaway Postgres 17</td><td class="ok">44 migrations, 36 of 36 fixtures</td><td>Not re-run</td></tr>
+<tr><td>Dependency audit</td><td class="ok">0 vulnerabilities</td><td>Not re-run</td></tr>
+<tr><td>iOS simulator build</td><td class="ok">Build succeeded</td><td>Not re-run</td></tr>
+</table>
+
+<h2>Independent review by lane</h2>
+<table>
+<tr><th>Group</th><th>Reviewed at</th><th>High</th><th>Result</th></tr>
+<tr><td>Lane 1</td><td><code>6ff98c0f</code></td><td class="ok">0</td><td>7 items closed</td></tr>
+<tr><td>Lane 2, identity</td><td><code>67365c20</code></td><td class="ok">0</td><td>4 items closed. One medium. No test pins the Coach 503 on a failed identity lookup.</td></tr>
+<tr><td>Lane 3, Coach</td><td><code>4168e501</code></td><td class="bad">1</td><td>6 items closed. PRD-01.06 closed in part.</td></tr>
+<tr><td>Lane 4, metering and photo</td><td><code>d0f741ec</code></td><td class="ok">0</td><td>3 items closed. SEC-06.02 moved to owner action.</td></tr>
+<tr><td>Lane 5, database</td><td><code>5c7a3cbc</code></td><td class="ok">0</td><td>8 of 9 closed. LEG-01.03 moved to owner action.</td></tr>
+<tr><td>Lane 5b, data pages</td><td><code>e30ce636</code></td><td class="ok">0</td><td>3 items closed</td></tr>
+<tr><td>Lane 6</td><td><code>cec66813</code></td><td class="ok">0</td><td>5 items closed</td></tr>
+<tr><td>Lane 7</td><td><code>832fcec4</code></td><td class="ok">0</td><td>8 items closed</td></tr>
+<tr><td>Lane 8</td><td><code>363bc1ea</code></td><td class="ok">0</td><td>6 items closed</td></tr>
+<tr><td>Goal confirmation</td><td><code>67365c20</code></td><td class="ok">0</td><td>SEC-08.06 closed. SEC-08.02 closed in part.</td></tr>
+</table>
+
+<h2>Database changes</h2>
+<p class="sub">The hosted ledger holds 44 of 44 migrations. Nothing is pending.</p>
+<ul>
+<li><code>20261203120000</code> must be applied before the new app code runs.</li>
+<li><code>20261203130000</code> removes direct target writes. The old build cannot save targets after it. Apply it and deploy back to back.</li>
+<li>The new build needs <code>SUPABASE_SERVICE_ROLE_KEY</code> set on the server.</li>
+<li><code>20261203100000</code> refuses to apply if stored rows cross owners. It names the table and the count.</li>
+<li>Preflight SQL sits in the <code>migrations</code> arrays of <code>reviews/final-lane-5.json</code>, <code>final-lane-3.json</code> and <code>final-goal.json</code>.</li>
+</ul>
+
+<h2 id="behaviour">Behaviour changes a member will notice</h2>
+<ul>
+<li>Pausing or completing the active plan always asks for confirmation.</li>
+<li>A Coach photo meal waits on a confirm card and saves once as a photo estimate.</li>
+<li>The log page shows totals without targets until the member's plan has loaded.</li>
+<li>A lone kind word in a photo description gives a labelled guess. A typo gives nothing.</li>
+<li>Pages show unavailable or not loaded. They no longer fall back to default numbers.</li>
+<li>An identity outage returns 503. It no longer reads as signed out.</li>
+</ul>
+
+<h2 id="owner">Needs an owner</h2>
+<p class="sub">62 items, grouped by the one thing that unblocks them. Per card detail is in the <a href="http://127.0.0.1:8794/open?p=/Users/robert.barbieri/Developer/FuelWell-Claude-Handoff-20261203/docs/trello-acceptance">card notes folder</a>.</p>
+<table>
+<tr><th>Items</th><th>What unblocks them</th><th>Examples</th></tr>
+<tr><td>14</td><td>Staging database and two test accounts</td><td>SEC-01.06, AUTH-01.04, AUTH-01.05</td></tr>
+<tr><td>8</td><td>Approved immutable deployment</td><td>REL-01.01, REL-01.03, REL-01.04</td></tr>
+<tr><td>8</td><td>Repo visibility decision</td><td>GOV-01.01, GOV-01.02, GOV-01.05</td></tr>
+<tr><td>7</td><td>New TestFlight build on a real iPhone</td><td>REL-02.04, REL-04.01, REL-04.02</td></tr>
+<tr><td>6</td><td>Founders terms and welcome dates approval</td><td>LEG-01.05, LEG-02.02, MKT-03.01</td></tr>
+<tr><td>3</td><td>Privacy and retention rules approval</td><td>PRV-01.02, PRV-01.03, PRV-01.07</td></tr>
+<tr><td>3</td><td>Food data rights approval</td><td>PRD-01.01, PRD-01.03, PRD-01.04</td></tr>
+<tr><td>2</td><td>GitHub sign-in</td><td>GOV-01.03, GOV-01.06</td></tr>
+<tr><td>2</td><td>Branch protection setting</td><td>TST-01.02, TST-01.05</td></tr>
+<tr><td>2</td><td>Health target limits approval</td><td>SEC-08.01, SEC-08.03</td></tr>
+<tr><td>2</td><td>Provider spending ceiling and funded gateway</td><td>SEC-02.06, SEC-06.02</td></tr>
+<tr><td>2</td><td>Visual baselines from the CI renderer on the pushed branch</td><td>TST-01.04, DES-01.01</td></tr>
+<tr><td>1</td><td>Hosted database access to run the marketing link audit</td><td>LEG-01.03</td></tr>
+<tr><td>1</td><td>Web-first or native iOS decision</td><td>IOS-01.02</td></tr>
+<tr><td>1</td><td>Notes from the 24 November call</td><td>GOV-01.04</td></tr>
+</table>
+
+<h2>Not verified locally</h2>
+<ul>
+<li>Signed-in browser flows against hosted auth.</li>
+<li>Hosted database grants and policies.</li>
+<li>Real model turns and gateway billing.</li>
+<li>CI on GitHub.</li>
+<li>A build on a real phone.</li>
+</ul>
+
+<h2>Known, outside this run</h2>
+<ul>
+<li>A low-privilege Supabase anon key sits in Git history at <code>fly.toml:7</code>, commit <code>4cb04c57</code>.</li>
+<li>Branch <code>origin/handoff/claude-code-20261203</code> holds 3 sealed files under <code>private/</code> on a public repository.</li>
+<li>The Coach action panel covers the meal logged Undo button at 390 px width.</li>
+<li>The Xcode project has no <code>ReleaseBindingTests</code> or <code>CandidateUITests</code> scheme.</li>
+</ul>
+
+<h2>Evidence in this branch</h2>
+<ul>
+<li>Fixer reports <code>docs/trello-acceptance/fixes/</code></li>
+<li>Final reviews <code>docs/trello-acceptance/reviews/final-*.json</code></li>
+<li>Screenshots <code>docs/trello-acceptance/screenshots/</code></li>
+</ul>
+
+<h2>Model per stage</h2>
+<table>
+<tr><th>Stage</th><th>Model</th></tr>
+<tr><td>Green gate, orchestration, merges, small fixes</td><td>Fable 5.2</td></tr>
+<tr><td>Verify sweep and first fix wave</td><td>Sonnet 5.5</td></tr>
+<tr><td>Later fix waves</td><td>Fable 5.2 for SQL, goal, Coach and identity. Opus 5.5 for the rest.</td></tr>
+<tr><td>Reviews</td><td>Opus 5.5 for lanes 1, 5b, 6, 7, 8. Fable 5.2 for lanes 2, 3, 4, 5 and goal.</td></tr>
+</table>
+</main>
+</body>
+</html>

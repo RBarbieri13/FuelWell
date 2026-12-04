@@ -1,0 +1,503 @@
+[
+  {
+    "id": "PRD-02.03",
+    "status": "fixed",
+    "commit": "2bb3a7b05100a0d26af53545c46c478260f7bf1c",
+    "files": [
+      "src/app/app/activity/page.tsx",
+      "src/app/app/activity/timeline-source.ts",
+      "tests/unit/prd-02-03-activity-source-label.test.ts",
+      "tests/mobile-component-clipping.spec.ts"
+    ],
+    "test": "tests/unit/prd-02-03-activity-source-label.test.ts: 16 source-by-calories cases, page render 'never labels a hand-entered or estimated row Logged, and marks estimated burns', 6 integration-status cases (connected, preview_sample, disconnected, error, unknown, missing); tests/mobile-component-clipping.spec.ts 320px hosted assertion now uses activitySourceLabel(workout) and ACTIVITY_SOURCE_LABELS",
+    "proof": "Before: the new test file with HEAD~ timeline-source.ts -> 23 failed (no ACTIVITY_SOURCE_LABELS/activitySource); with the new module but the previous page.tsx -> 4 failed | 19 passed (all four disconnected-state page cases). After: 23 passed plus tests/unit/activity-timeline.test.ts 1 passed. npm run build then preview suite on 3580: 37 passed; npm run test:mobile:bounded -- --workers=2 (port 3107): 38 passed. Screenshots of /app/activity at 1280 and 390 from the built preview server on 3581 with four seeded workouts: docs/trello-acceptance/screenshots/lane-8/activity-1280.png, activity-1280-timeline.png, activity-390.png, activity-390-timeline.png, activity-390-rows.png; 0 console errors, 0 horizontal overflow, no clipped text or overlap seen; badges read Disconnected, Logged · est. kcal, Manual · est. kcal, Estimated, Logged, Sample.",
+    "note": "Labels: coach/database -> 'Logged' or 'Logged · est. kcal'; manual_activity -> 'Manual' or 'Manual · est. kcal'; manual_edit, missing and unknown -> 'Estimated'. A burn is marked estimated because no workout source carries device-measured calories. Badge colour comes from the origin (success, info, warning). The fitness view (detail-surfaces.tsx, read only) still maps manual_activity to Estimated; the difference is deliberate and the comment now says so. Disconnected state: reads integrationSummary from useGoalContextStore; any status other than connected or preview_sample (including error, unknown, missing) shows '<sourceLabel> · Disconnected' with 'No wearable data reaches this timeline. Burns shown here are estimates from what you log.', the same rule as Settings. It is a div outside the timeline list, so the hosted listitem count is unchanged. Not verified: the hosted (candidate) branch of tests/mobile-component-clipping.spec.ts, because it needs a hosted origin and real accounts, which the brief forbids. Possible brief Disconnected flash for a connected signed-in user before the goal context hydrates (store default is disconnected); not observed, not tested."
+  },
+  {
+    "id": "PRD-01.02",
+    "status": "fixed",
+    "commit": "3d172d84813e5692fa96bc98b08e5e2390b5ca68",
+    "files": [
+      "src/lib/recipes-data.ts",
+      "tests/unit/seed-data-verifier.test.ts"
+    ],
+    "test": "tests/unit/seed-data-verifier.test.ts: keeps recipe calories within 10% of 4/4/9 kcal per gram protein, carbs and fat (plus the allergen, unit, duplicate and seed-count checks from 54097b89)",
+    "proof": "Reviewer edit (tofu calorie offset to +200): at the previous head ebefd631, with reconcileCalories, npx vitest run tests/unit/seed-data-verifier.test.ts -> 9 passed (drift absorbed). After 3d172d84 the same edit -> 1 failed | 8 passed ('tofu-power-bowl-classic 680 vs 506' ...); edit reverted, 9 passed. Original before/after from 54097b89 stands: old data fails the calorie check with 42 rows outside 10%.",
+    "note": "reconcileCalories (the load-time overwrite) is removed. Cause: the generator added per-protein calorie offsets that did not match the per-protein macro offsets (tofu -60 kcal against +2 g protein and +2 g fat; yogurt 0 kcal against -4 g protein). Corrected inputs: tofu +26 kcal, yogurt -16 kcal (the 4/4/9 energy of their macro offsets). Deterministic, no clamp. 612 recipes, same ids and order, 612 unique ids, only perServing.calories changes, on 80 rows (all 40 tofu and all 40 yogurt rows, all tagged seeded); max deviation from macro energy now 6.5%. This replaces the earlier 42-row list: yogurt rows outside the protein-snack template now also move by -16 kcal, and tofu values differ from the earlier list. No src or tests file hard-codes a tofu- or yogurt- generated recipe id. Seed gates unchanged (1000+ foods, 612 recipes, 300+ workouts). Known drift: saved meal plans keep their stored calorie copy (reviewer low finding, not changed). OWNER REVIEW corrections below (before = base 88e3dc81, after = 3d172d84).",
+    "corrections": [
+      {
+        "id": "tofu-power-bowl-classic",
+        "before": 420,
+        "after": 506
+      },
+      {
+        "id": "tofu-power-bowl-speedy",
+        "before": 385,
+        "after": 471
+      },
+      {
+        "id": "tofu-power-bowl-high-volume",
+        "before": 475,
+        "after": 561
+      },
+      {
+        "id": "tofu-power-bowl-post-workout",
+        "before": 510,
+        "after": 596
+      },
+      {
+        "id": "tofu-sheet-pan-classic",
+        "before": 460,
+        "after": 546
+      },
+      {
+        "id": "tofu-sheet-pan-speedy",
+        "before": 425,
+        "after": 511
+      },
+      {
+        "id": "tofu-sheet-pan-high-volume",
+        "before": 515,
+        "after": 601
+      },
+      {
+        "id": "tofu-sheet-pan-post-workout",
+        "before": 550,
+        "after": 636
+      },
+      {
+        "id": "tofu-salad-classic",
+        "before": 330,
+        "after": 416
+      },
+      {
+        "id": "tofu-salad-speedy",
+        "before": 295,
+        "after": 381
+      },
+      {
+        "id": "tofu-salad-high-volume",
+        "before": 385,
+        "after": 471
+      },
+      {
+        "id": "tofu-salad-post-workout",
+        "before": 420,
+        "after": 506
+      },
+      {
+        "id": "tofu-wrap-classic",
+        "before": 370,
+        "after": 456
+      },
+      {
+        "id": "tofu-wrap-speedy",
+        "before": 335,
+        "after": 421
+      },
+      {
+        "id": "tofu-wrap-high-volume",
+        "before": 425,
+        "after": 511
+      },
+      {
+        "id": "tofu-wrap-post-workout",
+        "before": 460,
+        "after": 546
+      },
+      {
+        "id": "tofu-breakfast-skillet-classic",
+        "before": 350,
+        "after": 436
+      },
+      {
+        "id": "tofu-breakfast-skillet-speedy",
+        "before": 315,
+        "after": 401
+      },
+      {
+        "id": "tofu-breakfast-skillet-high-volume",
+        "before": 405,
+        "after": 491
+      },
+      {
+        "id": "tofu-breakfast-skillet-post-workout",
+        "before": 440,
+        "after": 526
+      },
+      {
+        "id": "tofu-protein-snack-classic",
+        "before": 220,
+        "after": 306
+      },
+      {
+        "id": "tofu-protein-snack-speedy",
+        "before": 185,
+        "after": 271
+      },
+      {
+        "id": "tofu-protein-snack-high-volume",
+        "before": 275,
+        "after": 361
+      },
+      {
+        "id": "tofu-protein-snack-post-workout",
+        "before": 310,
+        "after": 396
+      },
+      {
+        "id": "tofu-soup-classic",
+        "before": 300,
+        "after": 386
+      },
+      {
+        "id": "tofu-soup-speedy",
+        "before": 265,
+        "after": 351
+      },
+      {
+        "id": "tofu-soup-high-volume",
+        "before": 355,
+        "after": 441
+      },
+      {
+        "id": "tofu-soup-post-workout",
+        "before": 390,
+        "after": 476
+      },
+      {
+        "id": "tofu-stir-fry-classic",
+        "before": 410,
+        "after": 496
+      },
+      {
+        "id": "tofu-stir-fry-speedy",
+        "before": 375,
+        "after": 461
+      },
+      {
+        "id": "tofu-stir-fry-high-volume",
+        "before": 465,
+        "after": 551
+      },
+      {
+        "id": "tofu-stir-fry-post-workout",
+        "before": 500,
+        "after": 586
+      },
+      {
+        "id": "tofu-pasta-classic",
+        "before": 500,
+        "after": 586
+      },
+      {
+        "id": "tofu-pasta-speedy",
+        "before": 465,
+        "after": 551
+      },
+      {
+        "id": "tofu-pasta-high-volume",
+        "before": 555,
+        "after": 641
+      },
+      {
+        "id": "tofu-pasta-post-workout",
+        "before": 590,
+        "after": 676
+      },
+      {
+        "id": "tofu-smoothie-classic",
+        "before": 270,
+        "after": 356
+      },
+      {
+        "id": "tofu-smoothie-speedy",
+        "before": 235,
+        "after": 321
+      },
+      {
+        "id": "tofu-smoothie-high-volume",
+        "before": 325,
+        "after": 411
+      },
+      {
+        "id": "tofu-smoothie-post-workout",
+        "before": 360,
+        "after": 446
+      },
+      {
+        "id": "yogurt-power-bowl-classic",
+        "before": 480,
+        "after": 464
+      },
+      {
+        "id": "yogurt-power-bowl-speedy",
+        "before": 445,
+        "after": 429
+      },
+      {
+        "id": "yogurt-power-bowl-high-volume",
+        "before": 535,
+        "after": 519
+      },
+      {
+        "id": "yogurt-power-bowl-post-workout",
+        "before": 570,
+        "after": 554
+      },
+      {
+        "id": "yogurt-sheet-pan-classic",
+        "before": 520,
+        "after": 504
+      },
+      {
+        "id": "yogurt-sheet-pan-speedy",
+        "before": 485,
+        "after": 469
+      },
+      {
+        "id": "yogurt-sheet-pan-high-volume",
+        "before": 575,
+        "after": 559
+      },
+      {
+        "id": "yogurt-sheet-pan-post-workout",
+        "before": 610,
+        "after": 594
+      },
+      {
+        "id": "yogurt-salad-classic",
+        "before": 390,
+        "after": 374
+      },
+      {
+        "id": "yogurt-salad-speedy",
+        "before": 355,
+        "after": 339
+      },
+      {
+        "id": "yogurt-salad-high-volume",
+        "before": 445,
+        "after": 429
+      },
+      {
+        "id": "yogurt-salad-post-workout",
+        "before": 480,
+        "after": 464
+      },
+      {
+        "id": "yogurt-wrap-classic",
+        "before": 430,
+        "after": 414
+      },
+      {
+        "id": "yogurt-wrap-speedy",
+        "before": 395,
+        "after": 379
+      },
+      {
+        "id": "yogurt-wrap-high-volume",
+        "before": 485,
+        "after": 469
+      },
+      {
+        "id": "yogurt-wrap-post-workout",
+        "before": 520,
+        "after": 504
+      },
+      {
+        "id": "yogurt-breakfast-skillet-classic",
+        "before": 410,
+        "after": 394
+      },
+      {
+        "id": "yogurt-breakfast-skillet-speedy",
+        "before": 375,
+        "after": 359
+      },
+      {
+        "id": "yogurt-breakfast-skillet-high-volume",
+        "before": 465,
+        "after": 449
+      },
+      {
+        "id": "yogurt-breakfast-skillet-post-workout",
+        "before": 500,
+        "after": 484
+      },
+      {
+        "id": "yogurt-protein-snack-classic",
+        "before": 280,
+        "after": 264
+      },
+      {
+        "id": "yogurt-protein-snack-speedy",
+        "before": 245,
+        "after": 229
+      },
+      {
+        "id": "yogurt-protein-snack-high-volume",
+        "before": 335,
+        "after": 319
+      },
+      {
+        "id": "yogurt-protein-snack-post-workout",
+        "before": 370,
+        "after": 354
+      },
+      {
+        "id": "yogurt-soup-classic",
+        "before": 360,
+        "after": 344
+      },
+      {
+        "id": "yogurt-soup-speedy",
+        "before": 325,
+        "after": 309
+      },
+      {
+        "id": "yogurt-soup-high-volume",
+        "before": 415,
+        "after": 399
+      },
+      {
+        "id": "yogurt-soup-post-workout",
+        "before": 450,
+        "after": 434
+      },
+      {
+        "id": "yogurt-stir-fry-classic",
+        "before": 470,
+        "after": 454
+      },
+      {
+        "id": "yogurt-stir-fry-speedy",
+        "before": 435,
+        "after": 419
+      },
+      {
+        "id": "yogurt-stir-fry-high-volume",
+        "before": 525,
+        "after": 509
+      },
+      {
+        "id": "yogurt-stir-fry-post-workout",
+        "before": 560,
+        "after": 544
+      },
+      {
+        "id": "yogurt-pasta-classic",
+        "before": 560,
+        "after": 544
+      },
+      {
+        "id": "yogurt-pasta-speedy",
+        "before": 525,
+        "after": 509
+      },
+      {
+        "id": "yogurt-pasta-high-volume",
+        "before": 615,
+        "after": 599
+      },
+      {
+        "id": "yogurt-pasta-post-workout",
+        "before": 650,
+        "after": 634
+      },
+      {
+        "id": "yogurt-smoothie-classic",
+        "before": 330,
+        "after": 314
+      },
+      {
+        "id": "yogurt-smoothie-speedy",
+        "before": 295,
+        "after": 279
+      },
+      {
+        "id": "yogurt-smoothie-high-volume",
+        "before": 385,
+        "after": 369
+      },
+      {
+        "id": "yogurt-smoothie-post-workout",
+        "before": 420,
+        "after": 404
+      }
+    ]
+  },
+  {
+    "id": "DOC-01.06",
+    "status": "fixed",
+    "commit": "572b8d0c0e48cde85f29acb4420b8af88f524b06",
+    "files": [
+      "docs/ENVIRONMENT.md",
+      "tests/unit/doc-01-06-environment-variables.test.ts"
+    ],
+    "test": "tests/unit/doc-01-06-environment-variables.test.ts: documents every environment name read by the app, scripts, tools, tests, root config and shell scripts; recognises bracket, destructured and shell reads",
+    "proof": "Before (new test, old ENVIRONMENT.md): 1 failed with 24 names: the 6 FUELWELL_APP_REVIEW_* names (via *Ref in tools/release/data/app-store-submission.json) and 18 shell-read names. Temporary src/lib/zz-env-probe.ts with process.env[\"FW_REVIEW_BRACKET\"] -> failed naming it; with const { FW_REVIEW_DESTRUCT } = process.env -> failed naming it; temporary tools/zz-env-probe.sh reading ${FW_REVIEW_SHELL:-x} and $FW_REVIEW_SHELL2 -> failed naming both; probes removed. After: 2 passed.",
+    "note": "Scan now covers process.env.X, process.env[\"X\"], destructuring from process.env, *Ref name fields in scripts/ and tools/ JSON (process.env[name] cannot be resolved statically), and $NAME / ${NAME} in *.sh under src, scripts, tools, tests (a name counts when it has a ${NAME:-} style default or is read without being assigned in that script). Ignore list with reasons: PATH, HOME, PWD, TMPDIR, BASH_SOURCE, CI, GITHUB_*, PGHOST/PGPORT/PGUSER/PGDATABASE/PGPASSWORD. Inline shell in .github/workflows run: blocks is not scanned; workflow vars.X stays checked, and names a workflow passes to repo scripts are caught by the script scan. Names only in the doc, no values."
+  },
+  {
+    "id": "DAT-04.06",
+    "status": "fixed",
+    "commit": "1015232df7992937f74045fe09397a6a5d3a5f0c",
+    "files": [
+      "docs/ENVIRONMENT.md",
+      "tests/unit/dat-04-06-environment-targets.test.ts"
+    ],
+    "test": "tests/unit/dat-04-06-environment-targets.test.ts: maps each environment to a database target, a migration ledger source and an apply owner; names the canonical ledger and says so where a target is undecided",
+    "proof": "Before: old ENVIRONMENT.md -> both tests failed. After: 2 passed.",
+    "note": "Table covers local fixture, preview, staging, production. Staging project, production project, preview database and the staging apply owner are written as 'not designated, owner decision'; the hosted project is noted as inactive. Local fixture has no ledger (CI replays files in name order). Same commit as DOC-01.06 because both edit ENVIRONMENT.md."
+  },
+  {
+    "id": "DOC-01.02",
+    "status": "fixed",
+    "commit": "56733fdc4e8000cd8f175d257fcbb603d640b725",
+    "files": [
+      "docs/app-map.md",
+      "docs/ios-guide/APP_STORE_CANDIDATE_STATUS_20260810.md",
+      "docs/ios-guide/APP_STORE_GRAPH_FINAL_REPORT_20260809.md",
+      "docs/ios-guide/MOBILE_REFINEMENT_ACCEPTANCE.md",
+      "docs/ios-guide/MOBILE_REFINEMENT_REPORT_20260809.md",
+      "docs/ui-loop/REPORT.md",
+      "docs/ui-loop/TICKETS.md",
+      "tests/unit/doc-01-02-historical-banners.test.ts"
+    ],
+    "test": "tests/unit/doc-01-02-historical-banners.test.ts: gives every historical document under docs/, in any sub-folder, the standard dated banner; points each new banner at the README, and at the migration manifest where the document discusses migrations",
+    "proof": "Before (new test, banners stashed): 2 failed, listing the 7 unbannered docs files including docs/ios-guide/APP_STORE_GRAPH_FINAL_REPORT_20260809.md. Deleting only its manifest line -> pointer test 1 failed. After: 4 passed, plus maintained-doc-links passing (9 tests across both files).",
+    "note": "Test now walks every *.md under docs/ recursively, excluding docs/trello-acceptance/ and docs/handoff-20261203/ (current-run records), and requires the standard '> Historical document, dated YYYY-MM-DD.' banner on every docs file that is not maintained or generated. Classification of sub-folder files: maintained docs/ios-guide/DESIGN.md (canonical design system, read by ios/scripts/generate-theme.sh and the brand release test); historical, bannered: ios-guide APP_STORE_CANDIDATE_STATUS_20260810 (2026-08-10, manifest line), APP_STORE_GRAPH_FINAL_REPORT_20260809 (2026-08-09, manifest line), MOBILE_REFINEMENT_ACCEPTANCE (2026-08-09, git add date, tied to that release pass), MOBILE_REFINEMENT_REPORT_20260809 (2026-08-09), ui-loop REPORT and TICKETS (2026-06-12). docs/app-map.md had only a non-standard 'Historical snapshot' line and now also has the standard banner (2026-04-04, git add date). All diffs are banner lines at line 1 only; content below untouched. Generated: docs/APP-STORE-READINESS.md (tools/release/generate-app-store-readiness.mjs --write), not edited. Regenerated to stdout without --write: all repository-owned rows match; only 8 environment-dependent rows differ because this shell has no release credentials, so staleness cannot be judged here (file says Generated 2026-08-10). tools/ui-baseline.mjs writes only screenshots under docs/ui-loop/<label>/, no .md. Not fixed, outside write list: memory.md (top-level) still lacks a manifest pointer next to its migration step; DEPENDENCY-REVIEW stays in MAINTAINED; video_production_packet.md banner date (reviewer lows)."
+  },
+  {
+    "id": "DOC-01.08",
+    "status": "fixed",
+    "commit": "56733fdc4e8000cd8f175d257fcbb603d640b725",
+    "files": [
+      "docs/app-map.md",
+      "docs/ios-guide/APP_STORE_CANDIDATE_STATUS_20260810.md",
+      "docs/ios-guide/APP_STORE_GRAPH_FINAL_REPORT_20260809.md",
+      "docs/ios-guide/MOBILE_REFINEMENT_ACCEPTANCE.md",
+      "docs/ios-guide/MOBILE_REFINEMENT_REPORT_20260809.md",
+      "docs/ui-loop/REPORT.md",
+      "docs/ui-loop/TICKETS.md",
+      "tests/unit/doc-01-02-historical-banners.test.ts"
+    ],
+    "test": "tests/unit/doc-01-02-historical-banners.test.ts: gives every historical document under docs/, in any sub-folder, the standard dated banner; points each new banner at the README, and at the migration manifest where the document discusses migrations",
+    "proof": "Before (new test, banners stashed): 2 failed, listing the 7 unbannered docs files including docs/ios-guide/APP_STORE_GRAPH_FINAL_REPORT_20260809.md. Deleting only its manifest line -> pointer test 1 failed. After: 4 passed, plus maintained-doc-links passing (9 tests across both files).",
+    "note": "Test now walks every *.md under docs/ recursively, excluding docs/trello-acceptance/ and docs/handoff-20261203/ (current-run records), and requires the standard '> Historical document, dated YYYY-MM-DD.' banner on every docs file that is not maintained or generated. Classification of sub-folder files: maintained docs/ios-guide/DESIGN.md (canonical design system, read by ios/scripts/generate-theme.sh and the brand release test); historical, bannered: ios-guide APP_STORE_CANDIDATE_STATUS_20260810 (2026-08-10, manifest line), APP_STORE_GRAPH_FINAL_REPORT_20260809 (2026-08-09, manifest line), MOBILE_REFINEMENT_ACCEPTANCE (2026-08-09, git add date, tied to that release pass), MOBILE_REFINEMENT_REPORT_20260809 (2026-08-09), ui-loop REPORT and TICKETS (2026-06-12). docs/app-map.md had only a non-standard 'Historical snapshot' line and now also has the standard banner (2026-04-04, git add date). All diffs are banner lines at line 1 only; content below untouched. Generated: docs/APP-STORE-READINESS.md (tools/release/generate-app-store-readiness.mjs --write), not edited. Regenerated to stdout without --write: all repository-owned rows match; only 8 environment-dependent rows differ because this shell has no release credentials, so staleness cannot be judged here (file says Generated 2026-08-10). tools/ui-baseline.mjs writes only screenshots under docs/ui-loop/<label>/, no .md. Not fixed, outside write list: memory.md (top-level) still lacks a manifest pointer next to its migration step; DEPENDENCY-REVIEW stays in MAINTAINED; video_production_packet.md banner date (reviewer lows)."
+  },
+  {
+    "id": "INT-ACTIVITY-DISCONNECTED-FLASH",
+    "status": "not-fixed",
+    "commit": "f8bfca3869737167c7491616b3bfbdcb79fef2de",
+    "files": [
+      "src/app/app/activity/page.tsx",
+      "src/app/app/activity/timeline-source.ts",
+      "tests/unit/int-activity-connection-notice.test.ts"
+    ],
+    "test": "tests/unit/int-activity-connection-notice.test.ts > shows nothing while the connection state is not known (plus known+disconnected and known+connected cases)",
+    "proof": "Before fix: npx vitest run tests/unit/int-activity-connection-notice.test.ts -> 1 failed, 2 passed (unknown state returned the Disconnected notice). After fix: 3 of 3 pass; with prd-02-03 file 26 of 26. Lane gate: lint 0, typecheck 0, test:unit 82 files 623 of 623, build 0, mobile-component-clipping chromium+mobile-webkit on port 3580 38 passed.",
+    "note": "Partial. activitySignalNotice(integration, known = true) returns null when known is false; the page passes known = persistenceError == null, so after a failed goal-context load the notice is hidden instead of Disconnected. Caveat: a failed goal or integration write also sets persistenceError, hiding the notice until the next success. Remaining: the flash before the first load, because the goal-context store snapshot has no loaded flag and src/lib/use-goal-context.ts is outside the lane-8 write list. Exact change needed there: add integrationLoaded: boolean to storeSnapshot and notify(); set a module flag false in configureGoalContextPersistence and configureSignedOutGoalContext, true in hydrateGoalContextFromServer and configurePreviewGoalContext. Page hookup: activitySignalNotice(goalContext.integrationSummary, goalContext.integrationLoaded && goalContext.persistenceError == null). No lane branch has commits on use-goal-context.ts beyond the dev base. Mobile spec activity assertions at line 306+ only run in its hosted candidate branch; the local run covers the route render only. Commit trailer uses Opus 5.5 per the session attribution, not the brief Fable 5.2 line."
+  }
+]

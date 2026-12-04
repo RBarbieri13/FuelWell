@@ -1,0 +1,108 @@
+{
+  "lane": "5b",
+  "head": "b0b630a7c5e9b92ef04f1571f44dc27cf313c9e0",
+  "first_review_findings": [
+    {
+      "summary": "SEC-08.05 energy rule is app-layer only; database still accepts contradictory targets (20260809173000:60)",
+      "severity": "high",
+      "status": "open",
+      "evidence": "Known and accepted: database half owned by another agent. No change in this lane."
+    },
+    {
+      "summary": "SEC-08.05 tolerance 0.7 pinned by one fixture",
+      "severity": "medium",
+      "status": "open",
+      "evidence": "Known and accepted as provisional (goal-target-policy.ts:29 unchanged). Not re-raised."
+    },
+    {
+      "summary": "SEC-08.05 stored inconsistent plan blocks every partial Coach goal edit (goal-tools.ts:72)",
+      "severity": "medium",
+      "status": "partly",
+      "evidence": "At HEAD goal-tools.ts:72 calls goalPlanSchema, which no longer has the energy rule, so no block today. The fixer's after-merge swap changes goal-tools.ts:72 to goalPlanWriteSchema.parse(next), which re-validates the merged plan and brings the block back for a stored plan that breaks the rule. Apply the energy rule at :72 only when macroTargets or calories are in the edit, or accept and document it when the swap lands."
+    },
+    {
+      "summary": "SEC-08.05 preview Coach turn rejects an older browser-held plan (preview-snapshot.ts:42)",
+      "severity": "medium",
+      "status": "closed",
+      "evidence": "goalPlanSchema (goal-target-policy.ts:39-55) keeps shape, limits and floor<=calories<=ceiling only; energy rule moved to goalPlanWriteSchema (:60). preview-snapshot.ts:42 still uses the read schema. grep: goalPlanWriteSchema has no src caller, so no read path uses it. sec-08-05 test covers previewSnapshotSchema with 7000 kcal vs 1805 kcal macros."
+    },
+    {
+      "summary": "DAT-01.07 retry shows empty 'Plan this week' card with enabled Start; Start can overwrite a saved week (meal-plan/page.tsx:155)",
+      "severity": "medium",
+      "status": "closed",
+      "evidence": "mealPlanView (use-meal-plan.ts:158-162) returns loading/unavailable whenever mode is unknown; page.tsx:156-157 renders the loading skeleton; Start card only for a finished load. replacePlan (use-meal-plan.ts:341) refuses any write while mode is unknown, checked before enqueue. Sequences tried by reading: double click on Start (both queued writes carry the same seed, harmless; button disabled while saving); retry racing a save (a save needs a known mode, retry only exists when mode is unknown); identity change mid-load (epoch bump, stale load returns at :277, queued writes return changedAccount at :345/:350); remount (module state keeps mode and initialized); week rollover (:257-264 resets and bumps epoch). First-load identity reset runs in IdentityStoreBoundary useLayoutEffect, before the page's useEffect starts the load, so no stuck skeleton on direct entry. Mutations: guard at :341 removed -> 2 of 24 fail; mealPlanView keyed on status instead of mode -> 5 of 24 fail; reverted, status clean."
+    },
+    {
+      "summary": "DAT-01.07 dashboard goal_plans read error silently falls back to profile targets (dashboard/page.tsx:78)",
+      "severity": "medium",
+      "status": "closed",
+      "evidence": "loadDashboardGoalContext (dashboard-data.ts:48-57) passes requireSuccessfulReads:true and maps a throw to unavailable; page.tsx returns DashboardUnavailable. New account: goal_plans and integration_daily_summaries reads are maybeSingle on unique keys (idx_goal_plans_one_active, UNIQUE(user_id,provider,summary_date)), so a missing row is data:null,error:null, not unavailable; authenticated keeps SELECT on both (20260809173000:63, no later REVOKE); profile PGRST116 and daily_logs maybeSingle unchanged. Tested ('uses the profile targets when the account has no active goal plan'). Mutation requireSuccessfulReads:false -> 2 of 18 fail; reverted."
+    },
+    {
+      "summary": "DAT-07.04 test recomputes API and client legs, cannot catch a route regression",
+      "severity": "medium",
+      "status": "open",
+      "evidence": "Known and accepted: route-level test after merge."
+    },
+    {
+      "summary": "SEC-08.04 parity test reads one migration; misses later drift, unmapped goalLimits keys, weight/rate bounds",
+      "severity": "medium",
+      "status": "partly",
+      "evidence": "Closed: test now replays every supabase/migrations/*.sql in name order, tracks ADD/DROP of the two named constraints, fails on a later re-definition with drift and on a drop without replacement (self-tests at :106-117). Still open: goalLimits keys are not iterated (a new key passes); target_weight_kg 35..300 and weekly_rate_kg 0..1.5 are not compared; an extra CHECK under a different name added later, or /* */ block comments, are not seen."
+    }
+  ],
+  "new_findings": [
+    {
+      "severity": "low",
+      "id": "DAT-01.07",
+      "file": "src/app/app/dashboard/dashboard-data.ts",
+      "line": 53,
+      "summary": "An integration_daily_summaries read error now blanks the whole Today page, not only the Garmin context.",
+      "failure_scenario": "Garmin summary read returns 57P01 while goal_plans, profile and daily_logs succeed: dashboard shows 'Today is unavailable' although targets and totals were read. Fail-closed, so no wrong data, but over-blocking.",
+      "suggested_fix": "Owner call: keep, or require success only for goal_plans and render the page without integration context on that error."
+    },
+    {
+      "severity": "low",
+      "id": "DAT-01.07",
+      "file": "src/app/app/dashboard/dashboard-client.tsx",
+      "line": 58,
+      "summary": "DashboardRetryButton (router.refresh) has no committed test; verified only by the fixer's scratch browser run.",
+      "failure_scenario": "A regression that drops the onClick leaves a dead Try again button on the unavailable card. No data harm: the action is a read-only refresh and the card already fails closed.",
+      "suggested_fix": "Cover it in the Playwright suite after merge (force the unavailable state, click, assert a new server render). Not worth a DOM unit test setup for this alone."
+    }
+  ],
+  "commands": [
+    {
+      "command": "npx vitest run <9 lane 5b unit files incl. use-meal-plan, goal-target-policy>",
+      "result": "9 files, 83 of 83 pass"
+    },
+    {
+      "command": "npx vitest run tests/unit",
+      "result": "84 files, 660 of 660 pass"
+    },
+    {
+      "command": "use-meal-plan.ts:341 guard -> if (false); vitest dat-01-load-failure + use-meal-plan",
+      "result": "2 failed, 22 passed; git checkout"
+    },
+    {
+      "command": "dashboard-data.ts requireSuccessfulReads:true -> false; vitest dat-01-load-failure",
+      "result": "2 failed, 16 passed; git checkout"
+    },
+    {
+      "command": "mealPlanView: mode check -> status !== 'error'; vitest dat-01-load-failure + dat-01-07-meal-plan-page",
+      "result": "5 failed, 19 passed; git checkout"
+    },
+    {
+      "command": "grep goalPlanWriteSchema|goalPlanSchema src tests",
+      "result": "write schema has no src caller; readers (preview-snapshot.ts:42) use read schema"
+    },
+    {
+      "command": "grep grants/revokes on goal_plans, integration_daily_summaries in supabase/migrations",
+      "result": "authenticated SELECT granted (20260809173000:63), no later REVOKE"
+    },
+    {
+      "command": "git -C lane-5b status --short (end)",
+      "result": "empty"
+    }
+  ]
+}

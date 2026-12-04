@@ -10,7 +10,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # App versioning
 
-The app displays the version in `package.json`, currently `1.4.0`. Verify a distributed iOS build using its build number, source SHA and immutable deployment. The release evidence and architecture are indexed in [README.md](README.md).
+The app displays the version in `package.json`, currently `2.0.0`. Verify a distributed iOS build using its build number, source SHA and immutable deployment. The release evidence and architecture are indexed in [README.md](README.md).
 
 # Pilot UI polish workflow
 

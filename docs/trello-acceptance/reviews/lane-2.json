@@ -1,0 +1,197 @@
+{
+  "lane": "2",
+  "head": "59f7ebf6af252f18d1f087cc6de2e6cfcf0aa1a8",
+  "scope_violations": [],
+  "items": [
+    {
+      "id": "DAT-09.01",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "The ten migrated routes (23 handlers) are correct: user id only from the verified session, user-scoped client kept, no new service client, authenticated and signed-out responses unchanged, every method fails closed with 503 and no signedIn key. Proved: deleting src/lib/api-identity.ts:21 fails 21 tests. Not closed as worded: coach/history GET and DELETE and coach/artifacts GET still answer a lookup error as signed out; goal-context and photo-estimate answer it as 401 sign-in; src/lib/supabase/middleware.ts discards the lookup error; preferences-sync, user-menu, settings-client, profile-client, onboarding page, coach page and update-password/actions.ts still call auth.getUser themselves. Needs a second pass in the lanes that own those files."
+    },
+    {
+      "id": "DAT-09.03",
+      "verdict": "closed",
+      "test_bites": "read-only",
+      "note": "Label comes from the server-resolved identity.mode, so there is no client loading state. Signed-in mode returns null. IdentityStoreBoundary forces a document reload or a replace to /login on any auth change, so a stale label cannot survive sign-in or sign-out. Static copy, no account details. Reuses the existing user-menu preview note tokens and shape (lemon-50/100/700, rounded-[0.95rem]). Sidebar is hidden below md and the mobile strip is md:hidden, so exactly one shows. Browser spec not run by me and not yet registered in tests/helpers/suites.ts. The mobile label is a block paragraph below the logo, title and menu row (mobile-header.tsx:59-66), so it cannot overlap those controls at 390px; whether it wraps to two lines at that width was not rendered."
+    },
+    {
+      "id": "MKT-01.01",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "All ten migrated routes read the body through readBoundedJson after the identity check; the bound is enforced on the stream and on Content-Length; malformed, oversized and empty bodies become null and return the route's existing 400 before any database call. No handler that accepted an empty body now rejects it (none did). Proved on grocery-history: restoring request.json fails the oversized case. Remainder: src/app/api/user-state/goal-context/route.ts:13 still uses request.json (outside this lane's list)."
+    },
+    {
+      "id": "DAT-07.01",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "Routes half closed: workout-log GET resolves a missing date with calendarDate(now, requestTimeZone(request)); no header falls back to UTC, so a caller that sends neither date nor zone still gets 200. The only client caller sends date. Proved: reverting the line fails 2 of 4 tests; 4 pass under TZ=Pacific/Kiritimati. Body-log claim verified: route schema requires entry.date (body-log/route.ts:8), saveBodyLogEntry writes entry_date explicitly (body-log-repository.ts:84), both client callers pass a date. Still open outside this lane: src/lib/coach/tools/progress-tools.ts:223-225 and the DEFAULT CURRENT_DATE columns. No other server-date fallback remains under src/app/api (grep: only day-log:60, coach/turn:417 and workout-log:55, all zone-aware)."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "id": "DAT-09.01",
+      "file": "src/lib/supabase/middleware.ts",
+      "line": 45,
+      "summary": "Pre-existing and outside lane 2's write list, not caused by this diff: a real auth outage can still reach the migrated routes as signed out. The proxy runs getUser on every /api request before the route and discards its error. When the access token is expired and the token endpoint answers a non-retryable error (anything except 502, 503, 504 or a thrown fetch), auth-js deletes the session inside the proxy (GoTrueClient.js:3892), so readApiIdentity then sees no session and returns signed-out.",
+      "failure_scenario": "Signed-in user returns after the access token expired while the auth token endpoint returns HTTP 500. Harness with the installed @supabase/ssr 0.9.0 and auth-js 2.101.1: proxy pass gets AuthApiError 500 and clears the cookie, route pass classifies signed-out, so GET /api/day-log returns 200 {signedIn:false, meals:[]} and writes return 401. HTTP 429 on refresh takes the same code path (read, not run). The hooks' responseMatchesIdentity guard rejects signedIn:false for an authenticated store, so no local or sample data is adopted, but the user is signed out by an outage. On non-preview hosts the same discarded error also redirects /app pages to /login. Separately, a cookie that is not valid base64url makes getUser throw inside the proxy (unhandled rejection in the harness); pre-existing, not checked in the Next runtime.",
+      "suggested_fix": "In updateSession, read the getUser error; for any error other than AuthSessionMissingError on an /api path return the 503 identity-unavailable response (or forward a request header that readApiIdentity turns into unavailable), and do not redirect /app pages to /login on a lookup error. Owner: whichever lane holds src/lib/supabase/middleware.ts."
+    },
+    {
+      "severity": "high",
+      "id": "DAT-09.01",
+      "file": "src/app/app/onboarding/page.tsx",
+      "line": 452,
+      "summary": "Pre-existing and outside lane 2's write list, same branch the old 401 took, not a lane 2 regression: three callers stay writable after a failed load and then replace the server document with un-hydrated state. Onboarding sets draftMode 'server' in the load catch (line 452) and the autosave effect (lines 478-498) PUTs the blank default draft 450 ms later with no user action. The grocery page empties history then sets mode 'server' in the catch (grocery-list/page.tsx:177,203) and the next archive PUTs [entry] alone (line 408). The preferences store is configured writable with EMPTY state before the GET (use-preferences.ts:209-216) and is never hydrated on failure, so the next toggle PUTs all four lists built from EMPTY.",
+      "failure_scenario": "Signed-in user with a saved onboarding draft opens /app/onboarding; the draft GET gets the 503 (one failed identity lookup); 450 ms later the autosave PUT succeeds and the saved draft is replaced by step 0 with empty data. Same shape: preferences GET 503, user likes one recipe, PUT stores likes [x] and empty dislikes, diets and allergies; grocery-history GET 503, user archives the list, the earlier archived lists are gone.",
+      "suggested_fix": "After a failed load keep the store read-only: do not set draftMode or historyMode to 'server', and do not enable the preferences writer, until one GET has succeeded. Owners of src/app/app/onboarding/page.tsx, src/app/app/grocery-list/page.tsx and src/lib/use-preferences.ts."
+    },
+    {
+      "severity": "high",
+      "id": "MKT-01.01",
+      "file": "tests/unit/mkt-01-bounded-json-routes.test.ts",
+      "line": 54,
+      "summary": "Rated high by the brief's rule (a test that cannot fail); the other 18 rows bite and the route code is correct by reading. The two account/delete rows cannot fail. Proved: with account/delete/route.ts:69 restored to request.json().catch(() => null) all 20 tests still pass, because zod strips the padding and the handler returns 400 at the missing challenge cookie before any database call. No row checks a route's own limit either (every route gets the same 5 MiB body), so raising any limit up to 4 MiB passes.",
+      "failure_scenario": "A later edit removes the bound from the account deletion handler or raises body-log from 8 KiB to 4 MiB; the suite stays green.",
+      "suggested_fix": "For account/delete assert the stream is not read past the cap (body from a ReadableStream that counts pulled bytes, or a valid challenge cookie plus an oversized body expecting 400 with no insert). Add one per-route case just over that route's limit."
+    },
+    {
+      "severity": "medium",
+      "id": "DAT-09.01",
+      "file": "src/app/api/coach/history/route.ts",
+      "line": 49,
+      "summary": "Not migrated (outside the write list): coach/history GET (line 21) and DELETE (line 49) and coach/artifacts GET (artifacts/route.ts:20) still drop the getUser error and answer 200 signedIn:false on a lookup failure.",
+      "failure_scenario": "Auth lookup fails while a signed-in user taps New conversation: DELETE returns 200 {signedIn:false}; client-store.ts:952-956 only checks response.ok, clears the thread and reports success; nothing was archived, so the old thread replays on reload. GET during the same failure shows an empty Coach thread.",
+      "suggested_fix": "Move both coach routes onto readApiIdentity and return identityUnavailable() on unavailable, in the lane that owns src/app/api/coach/**."
+    },
+    {
+      "severity": "medium",
+      "id": "DAT-09.01",
+      "file": "src/lib/api-identity.ts",
+      "line": 21,
+      "summary": "Only AuthSessionMissingError counts as signed out, so a token the auth server definitively rejects (HTTP 401 or 403 other than session_not_found) is reported as 503 'try again shortly' on every request until the access token expires. Before this lane those requests got the signed-out response. Rated medium, not high: the holder is not a genuinely signed-out visitor, and pages already throw for the same state because src/lib/app-identity.ts (unchanged) uses the same rule.",
+      "failure_scenario": "Harness, synthetic responses: a /user answer of 403 bad_jwt, 403 user_not_found or 401 makes proxy and route both classify unavailable(AuthApiError), the cookie is kept and the second request repeats it, so all ten routes return 503 with Retry-After 5 although retrying cannot succeed. Which real event produces those codes (account deleted on another device, signing-key rotation) was not exercised against a real auth server; if the server answers session_not_found the case maps to signed-out. Proven signed-out and never 503: no cookie, garbage cookie, rejected refresh token, session_not_found.",
+      "suggested_fix": "Treat AuthApiError with status 401 or 403 as an invalid session: return 401 on every method (not signedIn:false and not 503), and apply the same rule in readAppIdentity."
+    },
+    {
+      "severity": "low",
+      "id": "DAT-09.01",
+      "file": "src/app/api/user-state/goal-context/route.ts",
+      "line": 11,
+      "summary": "Not migrated (outside the write list): goal-context PUT and food/photo-estimate (route.ts:86-88) deny on a lookup error but answer 401 'Sign in', and goal-context still parses with unbounded request.json at line 13.",
+      "failure_scenario": "Auth lookup fails while a signed-in user saves a goal plan: the response says to sign in although the session is valid. No write and no paid call happens.",
+      "suggested_fix": "Use readApiIdentity and readBoundedJson in the owning lanes."
+    },
+    {
+      "severity": "low",
+      "id": "DAT-09.01",
+      "file": "src/lib/preferences-sync.tsx",
+      "line": 57,
+      "summary": "Client side of the gap is untouched: subscribeAuthenticatedUserIds publishes null when getUser fails or returns an error, which configures signed-out preferences, units, grocery history and the onboarding draft. user-menu.tsx:85 (inside the write list) and settings-client.tsx:445 skip the user-scoped cache clear on sign-out when the lookup fails. src/app/app/update-password/actions.ts:8 also calls getUser directly and is missing from the fixer's inventory.",
+      "failure_scenario": "getUser rejects on a network error before any auth event: the grocery page shows the signed-out history state and onboarding shows 'Your session expired' for a valid session. All of these deny writes; none adopts another account's data.",
+      "suggested_fix": "Second pass: one client identity source that separates lookup failure from signed out."
+    },
+    {
+      "severity": "low",
+      "id": "DAT-09.01",
+      "file": "tests/unit/dat-09-api-identity.test.ts",
+      "line": 72,
+      "summary": "The table covers 20 of the 23 migrated handlers (the fixer's note says 19). day-log PATCH, day-log DELETE and workout-log DELETE have no lookup-error or signed-out case. Their guards are present (day-log/route.ts:107,147; workout-log/route.ts:109) by reading only.",
+      "failure_scenario": "A later edit drops the unavailable check from workout-log DELETE; no test fails.",
+      "suggested_fix": "Add the three rows."
+    },
+    {
+      "severity": "low",
+      "id": "DAT-09.01",
+      "file": "src/lib/api-identity.ts",
+      "line": 15,
+      "summary": "The signed-out versus lookup-failed rule now lives in two places (readAppIdentity and readApiIdentity) although src/lib/app-identity.ts was in the write list; the checklist asks for one central resolution.",
+      "failure_scenario": "A change to one discriminator (for example the 401/403 handling above) is not applied to the other, and pages and APIs disagree about the same session.",
+      "suggested_fix": "Export one classify function and call it from both."
+    },
+    {
+      "severity": "low",
+      "id": "MKT-01.01",
+      "file": "src/app/api/user-state/grocery-history/route.ts",
+      "line": 53,
+      "summary": "4 MiB is enforced on the stream, only after authentication, and is under the platform body cap, so it is safe; it is generous. A list is capped at 500 items by grocery-list PUT and the page keeps 4 lists, about 0.8 MiB realistic, and history item objects have no field validation, so the byte cap is the only bound on what is stored and returned by GET. In the other direction grocery-list PUT at 1 MiB can refuse a schema-valid 500-item list whose fields are all at maximum length in multi-byte text.",
+      "failure_scenario": "An authenticated client stores a 4 MiB grocery_history document made of arbitrary item objects; every later GET returns it whole.",
+      "suggested_fix": "Lower to 2 MiB or validate history items with the grocery item schema."
+    }
+  ],
+  "commands": [
+    {
+      "command": "git -C W diff --name-only 88e3dc81..HEAD (20 paths) against the lane 2 write list",
+      "result": "No path outside the list. No migration, baseline image, test.skip or .only in the diff."
+    },
+    {
+      "command": "npx vitest run tests/unit/dat-09-api-identity.test.ts tests/unit/dat-07-workout-log-day.test.ts tests/unit/dat-09-session-mode-label.test.ts tests/unit/mkt-01-bounded-json-routes.test.ts",
+      "result": "4 files, 71 passed."
+    },
+    {
+      "command": "npx vitest run",
+      "result": "81 files: 656 passed, 1 failed. The only failure is tests/unit/browser-suite-selection.test.ts (preview-mode-label.spec.ts not yet in suites.ts), the known one."
+    },
+    {
+      "command": "npx tsc --noEmit; npx eslint <20 changed files>",
+      "result": "Both exit 0."
+    },
+    {
+      "command": "node /private/tmp/fw-review-2/identity-harness.cjs W (installed @supabase/ssr 0.9.0 + auth-js 2.101.1, cookie jar, fake fetch, proxy pass then route pass, two requests per case; output in /private/tmp/fw-review-2/identity-harness.out)",
+      "result": "signed-out: no cookie, garbage cookie, 403 session_not_found, refresh rejected 400 (proxy clears the cookie first). unavailable and persistent: /user 500, 429, network throw, refresh network throw, 403 bad_jwt, 403 user_not_found, 401. Refresh 500: proxy clears the session, route then signed-out. A cookie that is not valid base64url makes getUser throw in the proxy itself (pre-existing 500 before the route runs)."
+    },
+    {
+      "command": "Revert proof 1: delete src/lib/api-identity.ts:21, run dat-09-api-identity.test.ts, git checkout",
+      "result": "21 failed (helper case plus 20 route rows). Restored."
+    },
+    {
+      "command": "Revert proof 2: grocery-history PUT back to request.json, run mkt-01 test, git checkout",
+      "result": "1 failed (oversized body reached the repository). Restored."
+    },
+    {
+      "command": "Revert proof 3: account/delete DELETE back to request.json, run mkt-01 test, git checkout",
+      "result": "20 passed. The account/delete rows do not bite. Restored."
+    },
+    {
+      "command": "Revert proof 4: workout-log GET back to a UTC slice, run dat-07 test, git checkout; then TZ=Pacific/Kiritimati run on the real code",
+      "result": "2 of 4 failed on the revert; 4 passed under the far-east zone. Restored."
+    },
+    {
+      "command": "git -C W status --short (after all proofs)",
+      "result": "Empty."
+    },
+    {
+      "command": "grep callers of the ten routes and of status === 401 / signedIn in src",
+      "result": "No caller branches on 401 and none treats 503 as signed out. The five hooks (use-body-log, use-day-log, use-meal-plan, use-workout-log, use-grocery-list) throw on !response.ok, keep the snapshot and refuse writes until a load succeeds. Settings delete and export surface the error. Three callers can overwrite server data after a failed load: onboarding draft, grocery history, preferences (see the high finding); pre-existing."
+    },
+    {
+      "command": "Database gate (port 54412)",
+      "result": "Not run: the diff has no SQL, migration or repository change."
+    },
+    {
+      "command": "Browser suites and tests/preview-mode-label.spec.ts",
+      "result": "Not run, as instructed."
+    },
+    {
+      "command": "Security: account isolation",
+      "result": "Yes, held. Every migrated handler takes the id from identity.user (src/lib/api-identity.ts:19-20) and passes identity.supabase, the cookie-scoped client from src/lib/supabase/server.ts:4, so RLS applies. Body fields named expectedUserId are only compared to it (for example preferences/route.ts:70, grocery-history/route.ts:57). No new createServiceClient; the one in account/delete/route.ts:107 is unchanged."
+    },
+    {
+      "command": "Security: fail closed",
+      "result": "Held inside the ten routes: lookup error, thrown lookup or failed client gives 503 before any read or write on all 23 handlers (api-identity.ts:21-25). Not held around them: the proxy (middleware.ts:45) and the three client callers in the high findings, and coach/history, coach/artifacts."
+    },
+    {
+      "command": "Security: server-side confirmation",
+      "result": "Unchanged. account/delete/route.ts:69-104: schema, signed challenge cookie bound to user.id (77), expiry (81), phrase match (85), single-use nonce insert through the user client (90-104). Oversized, malformed and empty bodies become null and fail the schema at line 70, so none can count as a confirmation."
+    },
+    {
+      "command": "Security: metering",
+      "result": "Not applicable: no paid or metered call is touched by this diff."
+    },
+    {
+      "command": "Security: SQL",
+      "result": "Not applicable: no SQL, migration, function or policy in the diff."
+    }
+  ]
+}

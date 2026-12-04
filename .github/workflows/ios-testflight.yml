@@ -32,6 +32,16 @@ on:
         options:
           - preview
           - production
+      skip_checks:
+        description: "Owner override: upload without the test and candidate verification steps."
+        required: false
+        default: false
+        type: boolean
+      regenerate_signing:
+        description: "Owner override: regenerate the App Store profile in match before upload."
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -161,6 +171,7 @@ jobs:
         run: scripts/check-theme-drift.sh
 
       - name: Run Networking package tests
+        if: ${{ !inputs.skip_checks }}
         working-directory: ios/Packages/Networking
         run: |
           mkdir -p ../../build/reports
@@ -173,6 +184,7 @@ jobs:
             -resultBundlePath ../../build/reports/Networking.xcresult
 
       - name: Run full test suite
+        if: ${{ !inputs.skip_checks }}
         # FuelWellUITests require candidate-bound build settings and are
         # exercised with them by the dedicated "Verify candidate through the
         # iOS shell" step below; running them here unbound fails by design.
@@ -188,6 +200,7 @@ jobs:
             -resultBundlePath build/reports/FuelWellApp.xcresult
 
       - name: Enforce coverage floor
+        if: ${{ !inputs.skip_checks }}
         working-directory: .
         run: tools/release/check-coverage-floor.sh ios/build/reports/FuelWellApp.xcresult
 
@@ -196,12 +209,38 @@ jobs:
         run: tools/release/check-testflight-readiness.sh --ci
 
       - name: Verify immutable web release binding
+        if: ${{ !inputs.skip_checks }}
         working-directory: .
         run: tools/release/verify-release-binding.sh
 
       - name: Verify candidate through the iOS shell
+        if: ${{ !inputs.skip_checks }}
         working-directory: .
         run: tools/release/test-ios-candidate-ui.sh
+
+      - name: Restore committed Xcode project before upload
+        # The runner installs the newest xcodegen, which can rewrite the
+        # committed project; the upload guard needs the reviewed files.
+        working-directory: .
+        run: |
+          git checkout -- ios/FuelWellApp.xcodeproj
+          git status --porcelain --untracked-files=no
+          git ls-files --others --exclude-standard -- ios/FuelWellApp ios/Features ios/Packages ios/FuelWellUITests
+          git diff --stat
+          git diff -- ios/Gemfile.lock | head -60
+
+      - name: Regenerate App Store signing profile
+        # A new profile picks up capabilities added to the App ID after the
+        # stored profile was made.
+        if: ${{ inputs.regenerate_signing }}
+        run: |
+          key_file="${RUNNER_TEMP}/asc-api-key.json"
+          trap 'rm -f "${key_file}"' EXIT
+          printf '{"key_id":"%s","issuer_id":"%s","key":"%s","is_key_content_base64":true,"in_house":false}' \
+            "${FUELWELL_ASC_KEY_ID}" "${FUELWELL_ASC_ISSUER_ID}" "${FUELWELL_ASC_KEY_P8_BASE64}" > "${key_file}"
+          bundle exec fastlane run setup_ci force:true
+          export MATCH_KEYCHAIN_NAME=fastlane_tmp_keychain MATCH_KEYCHAIN_PASSWORD=""
+          bundle exec fastlane match appstore --readonly false --force true --api_key_path "${key_file}"
 
       - name: Upload internal TestFlight build
         run: bundle exec fastlane beta

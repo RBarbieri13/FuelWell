@@ -1,0 +1,131 @@
+{
+  "lane": "1",
+  "head": "291d68e9163feede473ddccf77830216d6a7a5c8",
+  "scope_violations": [],
+  "items": [
+    {
+      "id": "PRD-02.01",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Samples gated by resolveActivitySource on usePreviewIdentity(), whose scope comes from the server-rendered initialUserId in IdentityStoreBoundary (no client loading state). Anonymous scope (null) and any non-preview scope get includeSamples false, so unknown identity defaults to no samples. Sign-in or account change without reload triggers onAuthStateChange -> reload. baseActivityLog has no other consumer; daily-detail buildSampleHistory is only reached through buildChartDays(includeSamples). Forcing includeSamples true and buildChartDays to always return history made 7 of 10 tests fail."
+    },
+    {
+      "id": "PRD-02.02",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Signed-in list is persisted workouts only, shown once persistence.userId matches the session owner; empty state reads 'No activity logged today.' with an Add workout action; chart shows its own empty state. See medium finding on the Fitness page showing that empty state while loading or on a load error."
+    },
+    {
+      "id": "PRD-02.04",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "Code closed and proved by render tests with mocked identity hooks. No signed-in browser evidence; acceptance on a real empty account is owner-blocked on staging accounts."
+    },
+    {
+      "id": "PRD-02.05",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "Same as PRD-02.04 for a populated account: render test proves own rows only and owner mismatch drops rows; no signed-in browser run."
+    },
+    {
+      "id": "DEV-01.02",
+      "verdict": "closed",
+      "test_bites": "read-only",
+      "note": "macroSegmentsForTotals and buildSampleHistory bodies diffed against 88e3dc81: identical apart from the export keyword. Types moved unchanged. Chart behaviour for preview unchanged except the note text now counts real signals (low finding). The unit test pins output; it is a characterisation test, not a revert test."
+    },
+    {
+      "id": "TST-02.04",
+      "verdict": "closed",
+      "test_bites": "read-only",
+      "note": "Reasoned from workouts-view.tsx:452: with matchesType forced true, the Cardio+Recovery total equals the unfiltered Cardio total so toBeLessThan fails, and Cardio/Conditioning rows fail the per-row 'Recovery' check. No fixed counts or order assumed; only that Cardio spans several types including Recovery. Not rebuilt or run by the reviewer."
+    },
+    {
+      "id": "DAT-07.04",
+      "verdict": "partly",
+      "test_bites": "read-only",
+      "note": "Spec imports from ./helpers/test, uses page.clock.install with a fixed instant and test.use({timezoneId}) per describe. It proves the device half end to end: client store date, x-fuelwell-time-zone header, fuelwell-time-zone cookie and rollover refresh agree. lane-5b unit test proves serverCalendarDay maps the cookie to the same date and re-implements the day-log GET expression (does not call the route handler). Together the locally provable half is covered. Remaining: signed-in run for server pages and API routes (owner-blocked on staging accounts), plus a real code gap: /app/dashboard/score uses todayIsoDate() on the server (medium finding), so 'all surfaces' is not yet true regardless of accounts."
+    },
+    {
+      "id": "DES-01.01",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "Each of the 16 removed tokens has zero hits in git grep across the whole repo (src, ios, tools, public, tests, docs), as var(), as utility suffix (bg-/text-/border-sky-300 etc.), arbitrary value or string-built class; no template-built class names for sky/rose/sage steps exist (tones.ts uses literal 50/100/500/700). tools/build-dashboard has its own --color-fw-green, unaffected. sky-300/sky-400/rose-600 also exist in the Tailwind default palette, so any future use would silently take the default colour rather than fail, but there is no current use. Audit proved: re-adding --color-sage-50 fails the unused check; appending ':root { --primary: #000000; }' to globals.css fails the contradiction check. Part (c) pixel baselines for other components remains owner-only."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "id": "DAT-07.04",
+      "file": "src/app/app/dashboard/score/page.tsx",
+      "line": 36,
+      "summary": "Signed-in score page computes today with todayIsoDate() on the server (server process zone), not serverCalendarDay() from the cookie like dashboard, nutrition, daily-review and progress pages. Not lane 1 code and unfixed in every lane worktree.",
+      "failure_scenario": "Chicago user at 19:30 local on a UTC server: dashboard shows day D, /app/dashboard/score reads daily_logs for D+1 and shows an empty score.",
+      "suggested_fix": "Use `const { date: today } = await serverCalendarDay();` in the signed-in branch, and add the route to the DAT-07.04 signed-in check."
+    },
+    {
+      "severity": "medium",
+      "id": "PRD-02.02",
+      "file": "src/components/daily-detail/detail-surfaces.tsx",
+      "line": 368,
+      "summary": "Fitness detail surface has no loading or error branch: resolveActivitySource returns [] until persistence is authenticated for the owner, so a signed-in user sees 'No activity logged today.' and zero totals while the log loads or after a load error. Daily Review has a loading/error branch; Fitness does not.",
+      "failure_scenario": "Signed-in account with 2 workouts; /api/workout-log returns 500. /app/fitness says 'No activity logged today.' instead of surfacing the failure.",
+      "suggested_fix": "Branch on persistence.status/mode in FitnessDetailSurface as DailyReviewSurface does: show a loading state while unknown and an error state on failure; only show the empty state when authenticated and loaded with zero workouts."
+    },
+    {
+      "severity": "low",
+      "id": null,
+      "file": "src/app/app/progress/progress-client.tsx",
+      "line": 87,
+      "summary": "Outside PRD-02 wording and lane 1 scope: Progress and the coach progress tool (src/lib/coach/tools/progress-tools.ts:37) build synthetic macro history from src/components/progress/sample-history.ts for every account, labelled source 'sample'. Not a timeline of activity, so not counted against PRD-02, but it is another place signed-in users see sample data.",
+      "failure_scenario": "Signed-in account with one day of meals opens /app/progress 30d: 29 bars are synthetic.",
+      "suggested_fix": "Raise as a separate card if signed-in charts should show only persisted days."
+    },
+    {
+      "severity": "low",
+      "id": "DEV-01.02",
+      "file": "src/components/daily-detail/calorie-balance-chart.tsx",
+      "line": 175,
+      "summary": "Preview copy changed: the today note used a fixed '3 activity signals'; it now counts actual signals, so a preview user who logs a workout sees '4 activity signals'. More accurate, but a preview behaviour change beyond the move.",
+      "failure_scenario": "Preview user logs one workout and one meal: note reads '1 meal logged and 4 activity signals counted.' (base: 3).",
+      "suggested_fix": "None needed; mention it in the fix note."
+    },
+    {
+      "severity": "low",
+      "id": "DAT-07.04",
+      "file": "tests/calendar-day-agreement.spec.ts",
+      "line": 61,
+      "summary": "calendarDate(new Date(instant), cookie.value) runs in the test process, so it proves the pure function, not that a server page used the cookie. The preceding comment reads as if it shows server agreement.",
+      "failure_scenario": "A server page that ignored the cookie would still pass this assertion.",
+      "suggested_fix": "Reword the comment to say it checks the cookie zone gives the client date, and leave server proof to the signed-in run."
+    },
+    {
+      "severity": "low",
+      "id": "DES-01.01",
+      "file": "docs/THEME-OWNERSHIP.md",
+      "line": 33,
+      "summary": "Ingredient sheet location given as src/components/log; the drawer/dialog lives in src/app/app/log/page.tsx.",
+      "failure_scenario": "A reader looking for the sheet component in src/components/log does not find it.",
+      "suggested_fix": "Point the row at src/app/app/log/page.tsx."
+    },
+    {
+      "severity": "low",
+      "id": "DES-01.01",
+      "file": "tests/helpers/theme-tokens.ts",
+      "line": 101,
+      "summary": "Utility match accepts any `[a-z-]+-<suffix>` and scans only src/, so the unused check over-counts usage (e.g. a data-primary attribute counts for --color-primary) and cannot see ios/ or tools/. Safe direction (it can miss unused tokens, never flags a used one), and the doc states the src-only limit.",
+      "failure_scenario": "An orphan --color-foo whose suffix appears in any hyphenated word stays undetected.",
+      "suggested_fix": "Optional: restrict the prefix list to Tailwind utility prefixes (bg, text, border, ring, fill, stroke, from, via, to, outline, decoration, divide, placeholder, caret, accent, shadow)."
+    }
+  ],
+  "commands": [
+    { "command": "git -C W diff --name-only 88e3dc81..HEAD", "result": "15 paths, all inside the lane 1 write list; CSS files have removals only" },
+    { "command": "git -C W diff 88e3dc81..HEAD -- tests/smoke.spec.ts", "result": "import extended and one test added; no assertion removed or weakened" },
+    { "command": "diff of macroSegmentsForTotals and buildSampleHistory bodies base vs sample-history.ts", "result": "identical except `export`" },
+    { "command": "git grep for each of 16 removed tokens (bare suffix and full name) across the repo", "result": "0 hits outside the audit test, helper and docs; only tools/build-dashboard defines its own --color-fw-green" },
+    { "command": "npx vitest run tests/unit/prd-02-activity-source.test.ts tests/unit/dev-01-sample-history.test.ts tests/unit/des-01-theme-token-audit.test.ts", "result": "3 files, 21 passed" },
+    { "command": "npx vitest run", "result": "606 passed, 1 failed: browser-suite-selection.test.ts (known, spec registered at merge)" },
+    { "command": "revert: resolveActivitySource always includeSamples true + buildChartDays always history; vitest prd-02", "result": "7 failed, 3 passed; restored with git checkout" },
+    { "command": "revert: re-add --color-sage-50 in globals.css; vitest des-01", "result": "unused check failed listing src/app/globals.css --color-sage-50; restored" },
+    { "command": "inject ':root { --primary: #000000; }' into globals.css; vitest des-01", "result": "contradiction check failed; restored; git status --short empty" }
+  ]
+}

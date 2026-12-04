@@ -1,0 +1,78 @@
+{
+  "lane": "7",
+  "head": "1de4e7ae9ca501b171607c1b6031b2b677b09db6",
+  "scope_violations": [],
+  "items": [
+    { "id": "SEC-01.01", "verdict": "closed", "test_bites": "proved", "note": "Lock diff is exactly ws 8.21.0->8.23.1, cross-spawn 7.0.6->7.1.2, root engines, fsevents 2.3.2 dev:true; all 673 resolved URLs are registry.npmjs.org. Base lock audit confirms GHSA-37g9-w4hg-h9qr (ws high, <8.23.0) and GHSA-ghv9-86vm-4v8m (cross-spawn critical, <7.1.0). Parents: realtime-js ws ^8.18.2, eslint cross-spawn ^7.0.6, both satisfied." },
+    { "id": "SEC-01.04", "verdict": "partly", "test_bites": "proved", "note": "Audit gate now green (both audits exit 0, 0 vulnerabilities). Deployed version is still not verified; the fixer's own note says so, but its status says fixed. That half is owner-blocked." },
+    { "id": "SEC-01.05", "verdict": "closed", "test_bites": "proved", "note": "Two new register rows are truthful: severities, runtime/dev reach, parents, before/after versions and ranges match npm audit and the published version lists (8.22.2 is the last ws below 8.23.0; 7.0.6 the last cross-spawn below 7.1.0)." },
+    { "id": "OPS-02.02", "verdict": "closed", "test_bites": "proved", "note": "engines >=22 <23 matches Dockerfile node:22, all four setup-node workflows (22) and local 22.20.0. No engine-strict anywhere (no .npmrc), so a mismatch only warns. Nothing else reads vercel.json; Fly deploy builds from Dockerfile. Effect on Vercel's default Node and install is unverified: no Vercel docs in the repo and project settings not read." },
+    { "id": "IOS-01.01", "verdict": "partly", "test_bites": "proved", "note": "Shipping graph and native-only labels done and accurate against project.yml and project.pbxproj (FuelWellApp depends only on DesignSystem; six manifest fields; ASWebAuthenticationSession with fuelwell scheme). The checklist's web-first/native decision is deliberately left to the owner." },
+    { "id": "IOS-01.04", "verdict": "closed", "test_bites": "proved", "note": "All 33 reports including HANDOFF-REPORT.md carry the banner; the test regex covers HANDOFF-REPORT.md and fails when its banner is removed. See low finding on the Brand Fonts report." },
+    { "id": "DOC-01.07", "verdict": "partly", "test_bites": "proved", "note": "Mailbox URL gone from the register, every row dated, November rows marked historical, 2026-12-03 not-observed row is honest. Current provider evidence is still absent (owner-blocked), which the register now states." },
+    { "id": "DAT-04.07", "verdict": "partly", "test_bites": "proved", "note": "Guard refuses with psql ON_ERROR_STOP=1 and in the Supabase SQL Editor (single implicit transaction), but plain psql -f continues past the raise and creates the objects the gap names. Opt-out GUC is acceptable for an accident guard. Detection key public.coach_messages.conversation_id cannot fire on a native-only database (native coach_messages has user_id/body)." }
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "id": "DAT-04.07",
+      "file": "ios/supabase/archive/202605260001_phase7_founding100.sql",
+      "line": 10,
+      "summary": "The guard is a DO block that raises, but the files have no transaction wrapper, so with psql's default ON_ERROR_STOP off the error only aborts the guard statement and every later statement runs. Same in 202605240001_phase2_architecture.sql and 202605260002_phase7_account_linkage.sql.",
+      "failure_scenario": "On the web chain (33 migrations, local PG 17), `psql -X -q -f ios/supabase/archive/202605260001_phase7_founding100.sql` then the 0002 file: psql exits 0, prints the REFUSED error, and public.subscription_entitlements, reserve_founding100(uuid,text) and link_marketing_signup_to_user(uuid,text) are created; public function count 32 -> 34. native-archive-guard.sh passes only because it uses ON_ERROR_STOP=1.",
+      "suggested_fix": "Make refusal client-independent: wrap each archived file in begin; <guard> ... commit; so the aborted transaction discards everything and the final commit rolls back. Then marketing-legacy-link.sql cannot \\ir the files inside its own transaction (the inner commit would end it); restructure that fixture (set the opt-out and strip/replace the wrapper, or load the archive in its own disposable database). Alternatively put `\\set ON_ERROR_STOP on` at the top of each file (psql-only; makes the editor route a syntax error). Extend native-archive-guard.sh to also apply each file without ON_ERROR_STOP and assert the schema snapshot is unchanged."
+    },
+    {
+      "severity": "low",
+      "id": "DAT-04.07",
+      "file": "ios/supabase/archive/202605260001_phase7_founding100.sql",
+      "line": 9,
+      "summary": "The in-file comment tells callers to opt in with session-level `set`, not `set local`.",
+      "failure_scenario": "Someone follows the comment in a console or pooled session; the opt-out stays on for the rest of that session and a later accidental apply is not refused.",
+      "suggested_fix": "Say `set local fuelwell.allow_native_archive = 'on';` inside a transaction, as the merge patch for marketing-legacy-link.sql does."
+    },
+    {
+      "severity": "low",
+      "id": "IOS-01.04",
+      "file": "ios/HANDOFF-REPORT-PHASE4-BRAND-FONTS.md",
+      "line": 1,
+      "summary": "Blanket banner says the report is not part of the shipping app, but the font registry it describes ships: FuelWellApp.swift:10 calls FuelWellFontRegistry.registerBundledFonts() from DesignSystem.",
+      "failure_scenario": "A reader treats bundled brand fonts and their registration as native-only and removes or ignores them, breaking the shipping shell's launch-time font setup.",
+      "suggested_fix": "Give the DesignSystem-only reports (Brand Fonts, possibly Gallery Snapshot Baselines) a banner that says the DesignSystem part ships, or list them under What ships in ios/README.md."
+    },
+    {
+      "severity": "low",
+      "id": "DOC-01.07",
+      "file": "docs/RELEASE-RUNBOOK.md",
+      "line": 23,
+      "summary": "The 2026-12-03 row cites per-card notes in docs/trello-acceptance, but at lane HEAD that folder holds only checklists/ and ledger.json; the card notes arrive with 8a50b14b on the integration branch. Separately, the first historical row links ALPHA-STABILIZATION.md, which still carries the same private mailbox URL at line 48 (outside lane 7's write list).",
+      "failure_scenario": "Reading the lane branch alone, the cited per-card notes do not exist; following the register's first link still reaches a private mailbox URL.",
+      "suggested_fix": "No lane change needed if merged onto the integration branch; flag ALPHA-STABILIZATION.md:45,48 to the docs lane."
+    },
+    {
+      "severity": "low",
+      "id": "OPS-02.02",
+      "file": "tests/unit/ops-02-node-pin.test.ts",
+      "line": 30,
+      "summary": "The workflow check only matches numeric `node-version:` values; `node-version-file`, `lts/*` or a bare `node` on a runner default (ios-ci.yml:75, macos-15 runner, node --check only) are skipped silently.",
+      "failure_scenario": "A workflow changed to `node-version: lts/*` resolves Node 24 and the test still passes.",
+      "suggested_fix": "Fail on any setup-node step whose node-version is not the engines major or that uses node-version-file other than .nvmrc."
+    }
+  ],
+  "commands": [
+    { "command": "git -C W diff --name-only 88e3dc81..HEAD", "result": "48 paths, all inside the lane 7 write list; no .github/workflows change" },
+    { "command": "node structural diff of base vs head package-lock.json packages", "result": "changed only root (engines), node_modules/cross-spawn, node_modules/fsevents (dev:true), node_modules/ws; 673 resolved URLs, all registry.npmjs.org" },
+    { "command": "npm ls ws cross-spawn fsevents", "result": "ws@8.23.1 via @supabase/realtime-js (^8.18.2), cross-spawn@7.1.2 via eslint (^7.0.6), no invalid entries" },
+    { "command": "npm audit --omit=dev --audit-level=high (W)", "result": "exit 0, found 0 vulnerabilities" },
+    { "command": "npm audit --audit-level=high (W)", "result": "exit 0, found 0 vulnerabilities" },
+    { "command": "npm audit --json on base lock (scratch)", "result": "exit 1: cross-spawn critical GHSA-ghv9-86vm-4v8m <7.1.0; ws high GHSA-37g9-w4hg-h9qr <8.23.0; --omit=dev: 1 high" },
+    { "command": "npx vitest run 4 lane test files", "result": "4 files, 46 tests passed" },
+    { "command": "revert ws to 8.21.0 in lock, run sec-01; then cross-spawn to 7.0.6", "result": "each fails 1 of 4; restored, status clean" },
+    { "command": "restore base RELEASE-RUNBOOK.md, run doc-01", "result": "3 of 4 fail; restored" },
+    { "command": "remove banner from ios/HANDOFF-REPORT.md, run ios-01", "result": "1 of 35 fails (HANDOFF-REPORT.md); restored" },
+    { "command": "empty vercel.json + engines >=20, run ops-02; then ios-testflight node-version 20", "result": "3 of 3 fail; then 1 of 3 fails; restored, git status clean" },
+    { "command": "run-db-gate.sh W 54417 tests/database/native-archive-guard.sh /private/tmp/fw-review-7/no-onerrorstop.sh", "result": "guard fixture PASS; probe without ON_ERROR_STOP: psql exit 0, subscription_entitlements, reserve_founding100(uuid,text), link_marketing_signup_to_user(uuid,text) created" },
+    { "command": "run-db-gate.sh W 54417 (full)", "result": "14 pass, 1 fail: marketing-legacy-link.sql refused by the guard at phase7_founding100.sql:22, as expected without the opt-out" },
+    { "command": "npm run test:unit", "result": "81 files, 632 tests passed" }
+  ]
+}

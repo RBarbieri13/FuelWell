@@ -1,0 +1,235 @@
+{
+  "lane": "5-wave2",
+  "head": "34272b95179d74e4d69610172c645bd57ed159d1",
+  "base": "d4f7651fffb8fc219aa5dd3238493174bfb77151",
+  "scope_violations": [
+    "tools/supabase/data/migration-manifest.json"
+  ],
+  "items": [
+    {
+      "id": "DAT-05.03",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Was 'partly' in the first wave. All five references now reject a forged insert and a forged update as role authenticated with 23503, and the fixture asserts each one (tests/database/forged-cross-owner-children.sql:87-98). Six scratch mutations of the migration each fail the fixture: meals key back to one column (two writes ACCEPTED), integration key back to one column (two ACCEPTED), trigger accepts any existing recipe (two ACCEPTED), trigger rejects shared recipes (honest write fails at :57), trigger on INSERT only (update ACCEPTED), goal_events key made CASCADE ('a deleted parent did not detach its child with the owner kept'). Extra forgeries tried by the reviewer and refused: INSERT ON CONFLICT DO UPDATE, MERGE, UPDATE of user_id together with the reference (42501 from RLS on meals and grocery_items). ON DELETE keeps today's behaviour for legitimate rows: meals cascade, the other three keep the row with only the reference column nulled, both accounts still delete cleanly. Child user_id is NOT NULL on all four tables, so MATCH SIMPLE cannot be skipped with a null owner. Residuals in the findings: stored cross-owner rows, an owner probe through the definer trigger, Coach undo of grocery items."
+    },
+    {
+      "id": "SEC-08.05",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Database half. The stored checks equal the lane 5b rule (GOAL_ENERGY_TOLERANCE = 0.7 at lane-5b src/lib/goal-target-policy.ts:29, lane-5b head f8f51af2). Proof: 102,274 plans run through the real goalPlanWriteSchema in Node and through pg_get_expr of both stored constraints, 0 mismatches (47,388 rejected on both sides); 118,267 energy and calorie pairs in a band around the edge against the exact rule 10*|e-c| <= 7*max, 0 mismatches; all 840 pairs exactly on the edge accepted on both sides; the JS float comparison equals the exact integer rule on all 38 million reachable pairs. Nulls: any NULL profile target or missing, null, string, boolean, array or nested JSON value leaves the rule satisfied and the limit rule decides, as in the app. All zero: satisfied on both sides. Only difference: negative values (SQL rejects, TS formula accepts), unreachable because both sides bound the values first. Mutations caught by tests/database/goal-energy-rule.sql: '<' instead of '<=' on profiles, tolerance 0.71 on goal_plans, rule disabled on goal_plans. Unit test caught tolerance 0.75 and fat factor 8 (3 of 4 tests fail). Not constrained: daily_goal_contexts.targets_jsonb, a derived snapshot. The app-side friendly rejection is lane 5b's; until then a contradictory save through save_goal_with_history fails with 23514."
+    },
+    {
+      "id": "SEC-08.07",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Database half. tests/database/goal-limit-boundaries.sql writes 129 rows as role authenticated, one step below, at and above every bound of 20261120000100, and asserts the count (:135). A rejection counts only when it names the limit constraint. Scratch mutations of 20261120000100 caught: protein max 401 ('protein 401: got ok' on insert and update), profile fat min 19 ('profile fat 19: got ok'). Energy cases are in goal-energy-rule.sql."
+    },
+    {
+      "id": "SEC-04.08-purge",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Answers the first-wave retention finding. coach_reserve_usage differs from the 20261118090000 body by exactly one line (pg_get_functiondef diff: '+ PERFORM public.coach_purge_detached_usage();'); invoker, search_path '', acl {postgres,service_role} unchanged. The purge cannot remove a counted row: its cutoff (line 21) is read before the reservation's since_time (line 67) and it deletes only created_at < cutoff, while the sum counts created_at >= since_time. Proved at the edge: a detached hold 5 seconds inside the window stays and still makes the second reservation return 'budget'; one 5 seconds outside is removed. Detached usage rows without a hold count toward no plan even inside the window (LEFT JOIN on a NULL user), so removing the stale ones changes nothing. No slowdown: both lookups use existing indexes (coach_holds_member_time, idx_coach_usage_user_day); 2,000 purge calls against 300,000 owned holds and no detached rows took 31 ms in total. No contention: 8 parallel streams of 10 reservations against 2,000 stale holds with settled usage and 500 stale usage rows gave 80 'reserved', 0 rows left, no deadlock, warning or error in the server log. Handler proved: a delete that raises becomes a WARNING and the reservation still returns 'reserved'. Mutations caught by the fixture: cutoff 23 hours, usage delete without the owner filter, holds delete without the owner filter, PERFORM removed, REVOKE removed. Direct call refused for anon and authenticated; service_role still has no DELETE on either table. Note: an unsettled detached hold, including one kept for reconciliation after an unpriceable settlement, is gone 24 hours after its creation once anyone uses Coach."
+    },
+    {
+      "id": "OPS-03.05",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "SQL half closed: a receipt hit now leaves one 'receipt-replayed' row with the request id. Still open in the app lane, as the fixer says: the first attempt's 'mutation-saved' row carries no request key, each attempt gets a fresh correlation id, and the orphan 'mutation-requested' row is untouched. commit_coach_tool differs from the 20261120001400 body by the five added lines only (pg_get_functiondef diff); definer, search_path '', acl {postgres,service_role} unchanged. No cross-user leak: the row holds the caller's own user id, tool and request id; user B presenting A's request id gets B's own result and nothing lands in A's audit; B reads 0 of A's rows; authenticated cannot insert (42501). Spam: 500 replays in a minute wrote 1 row. The changed assertion in tests/database/coach-tool-transaction-guards.sql:49-52 is a strengthening: with a replay that also writes a second 'mutation-saved' row it still fails 'retry duplicated', and without the replay row it fails too. The assertion added to tests/database/log-transactions.sql:41-43 is the first one in that file that can see what the retry wrote (the older count at :38 is read under the statement's own snapshot). Mutations caught: limiter removed, insert removed, changed retry served, duplicate saved row."
+    },
+    {
+      "id": "FIXTURE-legacy-link",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "The fixer could not verify the setting against the guard. Verified here: with lane 7's guarded archive files (fw-lanes/lane-7/ios/supabase/archive) the lane 5 fixture passes, and with the new line removed it fails 'ARCHIVED NATIVE SQL REFUSED'. On this branch the setting is inert and the fixture passes."
+    },
+    {
+      "id": "MANIFEST",
+      "verdict": "closed",
+      "test_bites": "read-only",
+      "note": "SHA-256 of the four new files equals the JSON and markdown values; 4 files added, 0 existing migrations modified (git diff --name-status); the 36 earlier entries are untouched. release-manifest, supabase-migration-runner and the parity test pass (33 tests). The JSON manifest is outside the write list, declared, and required by tools/supabase/apply-migrations.sh."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "id": "SEC-08.05",
+      "file": "supabase/migrations/20261203100100_goal_macro_energy_rule.sql",
+      "line": 47,
+      "summary": "A stored profile or goal plan that already breaks the energy rule can no longer be updated at all, whichever column the update touches. Nothing in the apply path checks for such rows first; the warning is only in the file header (lines 10-13) and the fix note.",
+      "failure_scenario": "Scratch database with rows stored before the rule: profile 1200 kcal with 400/800/250 g and profile 7000 kcal with 40/40/20 g (both inside the limit rule, both editable before). After the migration UPDATE profiles SET display_name and UPDATE profiles SET preferences_jsonb both fail with 23514 profiles_target_macro_energy. In the app that is src/lib/profile-preferences.ts:174, the profile update in 20260810040034_server_authoritative_user_app_state.sql:68 and the Coach preference patch in 20261118000200_coach_atomic_confirmations.sql:165. Same for a stored goal plan (goal_reason edit fails with goal_plans_target_macro_energy). A save that rewrites the targets consistently is accepted, so a settings save repairs the row.",
+      "suggested_fix": "Before applying, run the preflight in migrations[1] and apply only when both counts are 0, or correct those rows first. To remove the lockout altogether, enforce the profile rule in a BEFORE INSERT OR UPDATE OF calorie_target, protein_target, carbs_target, fat_target trigger instead of a CHECK (not tested)."
+    },
+    {
+      "severity": "medium",
+      "id": "DAT-05.03",
+      "file": "supabase/migrations/20261203100000_owner_keys_for_remaining_references.sql",
+      "line": 59,
+      "summary": "Stored cross-owner rows are treated differently after the migration in two ways, one of them not stated. Stated: the parent's delete no longer removes or detaches them. Not stated: a second UPDATE of such a row inside one transaction fails with 23503 even when the reference is not touched (PostgreSQL re-checks a key whose row version was written by the same transaction). Header line 12 says existing rows are not checked.",
+      "failure_scenario": "Scratch database with one stored violation per reference, migration applied (no error, 0 rows changed). As the row's owner: UPDATE meals SET name succeeds once; a second UPDATE meals SET name in the same transaction fails 'violates foreign key constraint meals_daily_log_owner_fk'; same on goal_events. After the other user deletes the parent, the meal keeps daily_log_id pointing at nothing, VALIDATE refuses, and the row stays until someone sets the column to NULL.",
+      "suggested_fix": "Run the preflight in migrations[0] before applying. If any count is above 0, repair first: set the reference to NULL or to the owner's own parent. No file change needed when the counts are 0. Correct header line 12."
+    },
+    {
+      "severity": "low",
+      "id": "DAT-05.03",
+      "file": "supabase/migrations/20261203100000_owner_keys_for_remaining_references.sql",
+      "line": 101,
+      "summary": "The recipe trigger is SECURITY DEFINER and runs before the row-level security check, so it answers for an owner the caller names. That lets a signed-in user confirm that a known recipe id is a private recipe of a known user id, which the comment at lines 96-98 says cannot happen. Definer is not needed: under the caller's rights the recipes policies already expose exactly own and shared recipes.",
+      "failure_scenario": "As authenticated user A: INSERT INTO grocery_items(user_id, ..., source_recipe_id) VALUES (B, ..., X). X is B's private recipe: 42501 from RLS. X is A's recipe or does not exist: 23503 from the trigger. The two answers differ. Needs both UUIDs; reveals existence and owner only.",
+      "suggested_fix": "ALTER FUNCTION public.require_usable_source_recipe() SECURITY INVOKER. Tested: both probes then return the same 23503, honest own and shared writes work, and forged-cross-owner-children, coach-undo, log-transactions and coach-confirmations pass. A constraint trigger is not a fix: the missing id then fails with the foreign key's own message. Changes the checksum, so regenerate the manifest."
+    },
+    {
+      "severity": "low",
+      "id": "DAT-05.03",
+      "file": "supabase/migrations/20261203100000_owner_keys_for_remaining_references.sql",
+      "line": 117,
+      "summary": "The trigger checks every INSERT, including the re-insert that restore_coach_undo performs from its stored snapshot (20261118000150_coach_undo_storage.sql:112-116). A snapshot row whose source recipe was shared and has since been made private, or a stored cross-owner row, now makes the whole undo fail.",
+      "failure_scenario": "Emulated with the restore statement: A's item sourced from B's shared recipe, B makes the recipe private, the item is deleted and re-inserted from its jsonb snapshot: 23503 'violates the source recipe owner rule'. Before the migration the re-insert succeeded. Nothing under src writes source_recipe_id today, so this needs a direct Data API write first.",
+      "suggested_fix": "Accept and note it, or have the trigger skip rows whose id already existed with the same reference (not tested)."
+    },
+    {
+      "severity": "low",
+      "id": "DAT-05.03",
+      "file": "supabase/migrations/20261203100000_owner_keys_for_remaining_references.sql",
+      "line": 45,
+      "summary": "The lock comment understates the footprint. The file holds ACCESS EXCLUSIVE on seven tables (daily_logs, goal_plans, connected_accounts, meals, goal_events, daily_goal_contexts, integration_daily_summaries) and SHARE ROW EXCLUSIVE on grocery_items until commit, and builds three unique indexes under that lock.",
+      "failure_scenario": "With one session holding a row lock in meals, the migration waited 5 seconds, failed on lock_timeout and left nothing behind; a plain SELECT count(*) FROM daily_logs from a third session was blocked 4.8 seconds meanwhile. Index build measured 233 ms for 300,000 daily_logs rows. A second run after the holder finished succeeded.",
+      "suggested_fix": "Apply in a quiet window and retry on a lock timeout. No file change needed."
+    },
+    {
+      "severity": "low",
+      "id": "SEC-04.08",
+      "file": "supabase/migrations/20261203100200_purge_detached_coach_spend.sql",
+      "line": 32,
+      "summary": "WHEN OTHERS turns every purge error into a WARNING that only the server log sees, and no committed test forces that path. If the purge ever fails permanently, retention is unbounded again without any signal. A statement timeout is not caught and fails the reservation.",
+      "failure_scenario": "Scratch: a delete trigger that raises gives 'WARNING: Detached Coach spend was not purged', the reservation returns 'reserved' and the stale hold stays, on every call. With a 500 ms statement_timeout and a slow delete the reservation itself fails with 57014.",
+      "suggested_fix": "Keep the fail-open behaviour. Add a release probe or audit query that counts detached rows older than 25 hours and expects 0, and add the raising-trigger case to coach-detached-spend-purge.sql."
+    },
+    {
+      "severity": "low",
+      "id": "OPS-03.05",
+      "file": "supabase/migrations/20261203100300_audit_coach_receipt_replays.sql",
+      "line": 34,
+      "summary": "The replay log is limited per receipt, not per account: one row a minute for every live receipt, up to 1,440 rows per receipt per day, and audit rows are kept for the life of the account.",
+      "failure_scenario": "A client that made 50 Coach actions in a day and resends each one every minute adds up to 72,000 audit rows that day. Each replay still has to pass the route's own limits.",
+      "suggested_fix": "Accept, or also cap replay rows per owner per minute (drop the request filter from a second EXISTS)."
+    },
+    {
+      "severity": "low",
+      "id": "SEC-08.05",
+      "file": "tests/unit/sec-08-05-energy-rule-sql-parity.test.ts",
+      "line": 29,
+      "summary": "The parity test pins the literal 0.7 and the factors found in the SQL; it does not import GOAL_ENERGY_TOLERANCE, which does not exist on this branch. After the merge a change to the TypeScript constant alone leaves this test green.",
+      "failure_scenario": "GOAL_ENERGY_TOLERANCE changed to 0.6 in src/lib/goal-target-policy.ts after the merge: this test still passes, and the database keeps accepting plans the app rejects.",
+      "suggested_fix": "After the merge replace the literal with the imported constant, as the test's own comment says."
+    }
+  ],
+  "migrations": [
+    {
+      "file": "supabase/migrations/20261203100000_owner_keys_for_remaining_references.sql",
+      "verdict": "safe with named change",
+      "required_change": "No file edit required. Run the preflight first. First result must show 0 for all five references; if not, repair those rows before applying (after the apply they keep ids that match nothing when the other parent is deleted, and reject a second update inside one transaction). Second result must show exactly four keys with on_delete c for meals and n for the other three. Apply in a quiet window: ACCESS EXCLUSIVE on seven tables until commit, lock_timeout 5 s is set inside the file, a failed attempt leaves nothing and a re-run is safe. Proved on a scratch database holding one stored violation per reference: applies without error, 0 rows changed, second apply changes nothing, new keys NOT VALID, VALIDATE refuses until the rows are fixed. Trigger function: SECURITY DEFINER, search_path '', EXECUTE revoked from PUBLIC, anon and authenticated (acl {postgres}). Recommended, not required: make the trigger function SECURITY INVOKER (low finding).",
+      "preflight_sql": "SELECT 'meals.daily_log_id' AS reference, count(*) AS cross_owner_rows FROM public.meals c LEFT JOIN public.daily_logs p ON p.id = c.daily_log_id WHERE c.daily_log_id IS NOT NULL AND p.user_id IS DISTINCT FROM c.user_id UNION ALL SELECT 'goal_events.goal_plan_id', count(*) FROM public.goal_events c LEFT JOIN public.goal_plans p ON p.id = c.goal_plan_id WHERE c.goal_plan_id IS NOT NULL AND p.user_id IS DISTINCT FROM c.user_id UNION ALL SELECT 'daily_goal_contexts.goal_plan_id', count(*) FROM public.daily_goal_contexts c LEFT JOIN public.goal_plans p ON p.id = c.goal_plan_id WHERE c.goal_plan_id IS NOT NULL AND p.user_id IS DISTINCT FROM c.user_id UNION ALL SELECT 'integration_daily_summaries.connected_account_id', count(*) FROM public.integration_daily_summaries c LEFT JOIN public.connected_accounts p ON p.id = c.connected_account_id WHERE c.connected_account_id IS NOT NULL AND p.user_id IS DISTINCT FROM c.user_id UNION ALL SELECT 'grocery_items.source_recipe_id', count(*) FROM public.grocery_items c LEFT JOIN public.recipes p ON p.id = c.source_recipe_id WHERE c.source_recipe_id IS NOT NULL AND p.user_id IS DISTINCT FROM c.user_id AND p.is_public IS NOT TRUE; SELECT conrelid::regclass AS child, conname, confdeltype AS on_delete, convalidated FROM pg_constraint WHERE contype = 'f' AND cardinality(conkey) = 1 AND (conrelid, confrelid) IN (('public.meals'::regclass, 'public.daily_logs'::regclass), ('public.goal_events'::regclass, 'public.goal_plans'::regclass), ('public.daily_goal_contexts'::regclass, 'public.goal_plans'::regclass), ('public.integration_daily_summaries'::regclass, 'public.connected_accounts'::regclass)) ORDER BY 1; SELECT (SELECT count(*) FROM public.daily_logs) AS daily_logs, (SELECT count(*) FROM public.goal_plans) AS goal_plans, (SELECT count(*) FROM public.connected_accounts) AS connected_accounts;"
+    },
+    {
+      "file": "supabase/migrations/20261203100100_goal_macro_energy_rule.sql",
+      "verdict": "safe with named change",
+      "required_change": "No file edit required. Run the preflight first and apply only when both counts are 0, or correct those rows first. A row counted there cannot be updated in any column after the apply until its targets are corrected. Otherwise: two CHECK constraints added NOT VALID, no scan, no row rewrite, ACCESS EXCLUSIVE on goal_plans and profiles for an instant, lock_timeout 5 s, IF NOT EXISTS guards, second apply changes nothing, no function. Proved on a scratch database with rows stored before any target rule (strings, null, missing keys, array, zero, negative, 1e400): applies without error, 0 rows changed.",
+      "preflight_sql": "SELECT 'goal_plans' AS tbl, count(*) AS rows_that_break_the_rule FROM public.goal_plans WHERE CASE WHEN jsonb_typeof(macro_targets->'calories') = 'number' AND jsonb_typeof(macro_targets->'protein') = 'number' AND jsonb_typeof(macro_targets->'carbs') = 'number' AND jsonb_typeof(macro_targets->'fat') = 'number' THEN abs((macro_targets->>'protein')::numeric * 4 + (macro_targets->>'carbs')::numeric * 4 + (macro_targets->>'fat')::numeric * 9 - (macro_targets->>'calories')::numeric) > 0.7 * greatest((macro_targets->>'protein')::numeric * 4 + (macro_targets->>'carbs')::numeric * 4 + (macro_targets->>'fat')::numeric * 9, (macro_targets->>'calories')::numeric) END UNION ALL SELECT 'profiles', count(*) FROM public.profiles WHERE abs(protein_target::numeric * 4 + carbs_target::numeric * 4 + fat_target::numeric * 9 - calorie_target) > 0.7 * greatest(protein_target::numeric * 4 + carbs_target::numeric * 4 + fat_target::numeric * 9, calorie_target);"
+    },
+    {
+      "file": "supabase/migrations/20261203100200_purge_detached_coach_spend.sql",
+      "verdict": "safe as is",
+      "required_change": "None. Two CREATE OR REPLACE FUNCTION statements, no table lock, no scan, no row change at apply time. The new definer function has search_path '' and EXECUTE for service_role only. Second apply changes nothing. The preflight confirms that production's coach_reserve_usage is the repository body being replaced (expect body_md5 5705919cebd88c21458732159421d590, prosecdef f), that the two indexes the purge relies on exist (coach_holds_member_time, idx_coach_usage_user_day) and how many detached rows the first reservations will remove.",
+      "preflight_sql": "SELECT p.oid::regprocedure AS fn, prosecdef, proconfig, md5(prosrc) AS body_md5 FROM pg_proc p WHERE p.oid = 'public.coach_reserve_usage(uuid,uuid,text,text,integer,integer,integer)'::regprocedure; SELECT indexrelid::regclass FROM pg_index WHERE indrelid IN ('public.coach_usage_reservations'::regclass, 'public.coach_usage'::regclass) ORDER BY 1; SELECT (SELECT count(*) FROM public.coach_usage_reservations WHERE user_id IS NULL) AS detached_holds, (SELECT count(*) FROM public.coach_usage WHERE user_id IS NULL) AS detached_usage;"
+    },
+    {
+      "file": "supabase/migrations/20261203100300_audit_coach_receipt_replays.sql",
+      "verdict": "safe as is",
+      "required_change": "None. One CREATE OR REPLACE FUNCTION, no table lock, no stored row read differently. Definer, search_path '', EXECUTE for service_role only, all unchanged. Second apply changes nothing. The preflight confirms that production's commit_coach_tool is the repository body being replaced (expect body_md5 0ee6434f469773b3a6241e60979029f8) and that idx_coach_audit_user_ts exists for the one-minute lookup.",
+      "preflight_sql": "SELECT p.oid::regprocedure AS fn, prosecdef, proconfig, proacl, md5(prosrc) AS body_md5 FROM pg_proc p WHERE p.oid = 'public.commit_coach_tool(uuid,uuid,uuid,text,text,uuid,date,text,jsonb,jsonb,jsonb,jsonb,jsonb)'::regprocedure; SELECT indexrelid::regclass FROM pg_index WHERE indrelid = 'public.coach_audit'::regclass ORDER BY 1;"
+    }
+  ],
+  "security_answers": {
+    "account_isolation": "No changed path reads or writes another user's rows. Composite keys: supabase/migrations/20261203100000_owner_keys_for_remaining_references.sql:59-75. Trigger rule: :108-109. Replay row uses p_owner only: supabase/migrations/20261203100300_audit_coach_receipt_replays.sql:36-37, and the receipt lookup is keyed by p_owner (:31). Purge matches user_id IS NULL only: supabase/migrations/20261203100200_purge_detached_coach_spend.sql:25 and :29.",
+    "fail_closed": "Forged writes raise 23503. A changed retry raises before any audit row (supabase/migrations/20261203100300_audit_coach_receipt_replays.sql:33). The purge is deliberately fail-open for housekeeping only (supabase/migrations/20261203100200_purge_detached_coach_spend.sql:32-34) and cannot change the reservation's answer.",
+    "server_side_confirmation": "Not touched by this diff.",
+    "metering": "The purge removes only rows outside the 24-hour window that the reservation sum ignores (supabase/migrations/20261203100200_purge_detached_coach_spend.sql:21 before :67), so spend cannot drop inside the window. Proved at 5 seconds either side of the edge.",
+    "sql": "Three definer functions, all with search_path '' (supabase/migrations/20261203100000_owner_keys_for_remaining_references.sql:101, supabase/migrations/20261203100200_purge_detached_coach_spend.sql:19, supabase/migrations/20261203100300_audit_coach_receipt_replays.sql:19); coach_reserve_usage stays invoker with search_path ''. EXECUTE revoked from PUBLIC, anon, authenticated on all four (supabase/migrations/20261203100000_owner_keys_for_remaining_references.sql:116, supabase/migrations/20261203100200_purge_detached_coach_spend.sql:36 and :95, supabase/migrations/20261203100300_audit_coach_receipt_replays.sql:91). RLS enabled and not forced on all 14 touched tables. The only dynamic SQL is the catalog-driven DROP CONSTRAINT with regclass and %I (supabase/migrations/20261203100000_owner_keys_for_remaining_references.sql:92)."
+  },
+  "commands": [
+    {
+      "command": "docs/trello-acceptance/tools/run-db-gate.sh /Users/robert.barbieri/Developer/fw-lanes/review-5 54471",
+      "result": "PostgreSQL 17.12, migrations applied: 40, fixtures passed: 27, failed: 0"
+    },
+    {
+      "command": "/private/tmp/fw-review-5w2/h.sh (own cluster on port 54471; mkdb, apply, fx, q)",
+      "result": "scratch databases base, prod1, prod2, pre3, pf, lk, alt1, alt2, l7db, mutdb; cluster stopped at the end"
+    },
+    {
+      "command": "prod1: migrations to 20261203090200, seed1.sql (one legitimate and one cross-owner row per reference), apply-locks.sql, second apply, snap.sql diff",
+      "result": "applied without error; rows hash unchanged; 21 strong relation locks listed; second apply: catalog and rows identical"
+    },
+    {
+      "command": "prod1: exp-a2.sql, exp-a3.sql, exp-a4.sql",
+      "result": "audit queries report 1 row each; VALIDATE refuses; forged variants refused; second update of a stored violator in one transaction fails 23503; owner probe 42501 against 23503; undo re-insert fails 23503; unique build 233 ms per 300,000 rows"
+    },
+    {
+      "command": "prod2: migrations to before 20261120000100, seed2.sql (legacy goal plans and profiles), rest to 20261203100000, apply-b.sql, second apply, exp-b.sql, exp-f.sql",
+      "result": "applied without error; row hashes unchanged; audit queries run on string macros without error; profiles 04 and 11 and a clean contradictory plan refuse every later update; corrected targets accepted"
+    },
+    {
+      "command": "node parity.mts (imports lane-5b src/lib/goal-target-policy.ts) then parity.sql on base",
+      "result": "102274 vectors, 0 mismatches on both stored checks; band of 118267 pairs, 0 mismatches; 840 exact-edge pairs accepted; float against exact rule 0 differences"
+    },
+    {
+      "command": "fdef.sql diffs: coach_reserve_usage at 100100 against 100200, commit_coach_tool at 100200 against 100300",
+      "result": "one added line; five added lines; secdef, config, acl, volatility, owner, return type identical"
+    },
+    {
+      "command": "prod2: perf-seed.sql, 2000 x coach_purge_detached_usage(), explain of both purge lookups, 8 parallel streams of 10 reservations",
+      "result": "31 ms total; index scans on coach_holds_member_time and idx_coach_usage_user_day; 80 reserved, 0 stale rows left, no deadlock or warning"
+    },
+    {
+      "command": "base: exp-c.sql, exp-d.sql, exp-e.sql",
+      "result": "window edge held at 5 seconds either side; raising delete swallowed with WARNING and 'reserved'; statement timeout not caught; purge refused for anon and authenticated; 500 replays gave 1 row; no cross-user receipt or audit row; invoker trigger closes the owner probe"
+    },
+    {
+      "command": "mutate.sh, 20 mutations on a scratch copy of supabase/migrations",
+      "result": "all 20 caught: 6 by forged-cross-owner-children, 3 by goal-energy-rule, 5 by coach-detached-spend-purge, 4 across coach-receipt-replay-audit, coach-tool-transaction-guards and log-transactions, 2 by goal-limit-boundaries"
+    },
+    {
+      "command": "scratch copy of the parity unit test with profiles tolerance 0.75 and fat factor 8",
+      "result": "3 of 4 tests fail; pristine copy 4 of 4 pass"
+    },
+    {
+      "command": "lk: migration 20261203100000 while another session holds a row lock in meals",
+      "result": "fails after 5 s on lock_timeout, 0 objects left, concurrent reader blocked 4785 ms, re-run ok"
+    },
+    {
+      "command": "l7db: marketing-legacy-link.sql against lane 7's guarded archive files, with and without the new line",
+      "result": "PASS with the line; FAIL 'ARCHIVED NATIVE SQL REFUSED' without it"
+    },
+    {
+      "command": "base: all four migrations applied a second time, fp.sql fingerprint before and after",
+      "result": "second apply ok for all four; fingerprint identical"
+    },
+    {
+      "command": "npx vitest run tests/unit/release-manifest.test.ts tests/unit/supabase-migration-runner.test.ts tests/unit/sec-08-05-energy-rule-sql-parity.test.ts (in the review worktree)",
+      "result": "3 files, 33 tests passed"
+    },
+    {
+      "command": "shasum -a 256 on the four new migrations; git diff --name-status d4f7651f..34272b95 -- supabase/migrations",
+      "result": "equal to the manifest values; 4 added, 0 modified"
+    },
+    {
+      "command": "git -C /Users/robert.barbieri/Developer/fw-lanes/review-5 status --short; git rev-parse HEAD",
+      "result": "empty; 34272b95179d74e4d69610172c645bd57ed159d1"
+    }
+  ],
+  "not_checked": [
+    "Hosted Supabase: the function owner there, PostgREST relationship cache after the key rename, and real row counts. No hosted database was allowed. No embed or foreign-key hint under src uses the four renamed keys (grep).",
+    "Whether production holds rows that break the new rules. Only the preflight on production can tell.",
+    "The app half of OPS-03.05 and SEC-08.05 (other lanes).",
+    "The advisor tool was rate-limited for the whole session, so no second opinion was taken."
+  ]
+}

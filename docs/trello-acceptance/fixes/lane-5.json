@@ -1,0 +1,262 @@
+[
+  {
+    "id": "SEC-06.02",
+    "status": "fixed",
+    "commit": "8a42218af0a74f2207f8e9d51d7711b25259c27c",
+    "files": [
+      "supabase/migrations/20261203090000_coach_release_usage.sql",
+      "tests/database/coach-metering.sh"
+    ],
+    "test": "tests/database/coach-metering.sh (release block: privileges, budget returns after release, settled hold kept, other user's hold kept, four release/settle race rounds)",
+    "proof": "Before: run-db-gate against a schema without 20261203* migrations: coach-metering.sh FAIL 'function public.coach_release_usage(uuid,uuid) does not exist'. After: full gate 23 passed, 0 failed (migrations applied: 36); race log shows both legal outcomes (settle wins: settled=1 released=f; release wins: settled empty released=t).",
+    "note": "SQL half only; the application caller and its unit test belong to the app lane. The function is SECURITY DEFINER (siblings are INVOKER) so service_role keeps no DELETE grant on coach_usage_reservations. 'Known not to have reached the provider' is the caller's decision; the DB only refuses to release a settled hold."
+  },
+  {
+    "id": "SEC-04.08",
+    "status": "fixed",
+    "commit": "b547c76d1dc03b4eb6513467d34ddc2369b369b7",
+    "files": [
+      "supabase/migrations/20261203090100_coach_spend_survives_account_deletion.sql",
+      "tests/database/coach-usage-account-deletion.sql"
+    ],
+    "test": "tests/database/coach-usage-account-deletion.sql",
+    "proof": "Before (schema without the migration): FAIL 'Deleting a member with an unsettled hold freed the plan allowance'. After: PASS in the full gate; also account-storage-lifecycle.sql still passes. First commit dd90b8c2 added the ON DELETE SET NULL change; b547c76d added removal of out-of-window rows inside finish_confirmed_account_deletion.",
+    "note": "PRIVACY REVIEWER: (1) coach_usage_reservations.user_id and coach_usage.user_id are now nullable ON DELETE SET NULL, so EVERY delete of an auth.users row detaches instead of deleting, not just finish_confirmed_account_deletion. (2) Rows inside the 24 h window at deletion time are kept with no user id: plan id, model, operation, token/search counts, cents, timestamps. finish_confirmed_account_deletion deletes older holds, their settled rows and older pre-metering rows first. (3) Kept rows are pseudonymous, not anonymous: on a small plan, plan id plus timestamps can identify a person. (4) Nothing purges kept rows after they age out of the window; the migration comment gives the DELETE statement for a purge. Scheduling it is an owner decision. (5) Pre-metering usage rows (no reservation_id) inside the window lose their plan link and count toward no plan. (6) docs/ACCOUNT-DATA-LIFECYCLE.md line 11 and src/app/privacy/page.tsx line 64 say deletion removes records carrying the user id; they should add that de-identified Coach spend records from the last 24 hours are retained. Neither file is in this lane's write list. SUPERSEDED IN PART: point (4) is closed by SEC-04.08-purge (20261203100200)."
+  },
+  {
+    "id": "SEC-04.07",
+    "status": "fixed",
+    "commit": "8a42218af0a74f2207f8e9d51d7711b25259c27c",
+    "files": [
+      "tests/database/coach-metering.sh"
+    ],
+    "test": "tests/database/coach-metering.sh (negative cost, input, output, searches rejected by CHECK; negative settle arguments raise 'Invalid usage'; no usage row left)",
+    "proof": "Before: constraint coach_usage_valid_amounts dropped on a scratch DB: coach-metering.sh FAIL 'negative cost accepted'. After: PASS in the full gate.",
+    "note": "The settle-argument guard has no separate mutation proof; it is asserted with raise_exception and the exact message."
+  },
+  {
+    "id": "DAT-04.04",
+    "status": "fixed",
+    "commit": "2c0a7d8b03d8a3b0bc210031a0dcb87e970741e2",
+    "files": [
+      "supabase/migrations/20261203090200_drop_redundant_single_column_fks.sql",
+      "tests/database/legacy-foreign-key-upgrade.sql"
+    ],
+    "test": "tests/database/legacy-foreign-key-upgrade.sql",
+    "proof": "Before: same fixture with an empty stand-in migration: FAIL 'Upgraded schema differs from a fresh replay' listing the five legacy keys. After: PASS; the migration drops nothing on a fresh replay (62 foreign keys before and after). Verifier harness /private/tmp/fw-lane-5/upgrade-harness.sh (default legacy names, pg_dump -s) now differs from fresh only by the random \\restrict token lines, for structure and with privileges.",
+    "note": "Comparison uses catalog queries (constraints, indexes, columns, policies, triggers, grants), not pg_dump, because the CI runner's pg_dump may be older than the server. A single-column key is dropped when another key on the same child and parent maps the same column pair inside a longer key; ON DELETE actions are not compared."
+  },
+  {
+    "id": "DAT-04.05",
+    "status": "fixed",
+    "commit": "89ec8d3a30ff081813ddef444a35bee5c5ffd75c",
+    "files": [
+      "tests/database/app-queries.sql",
+      "tests/unit/dat-04-05-app-query-coverage.test.ts"
+    ],
+    "test": "tests/database/app-queries.sql; tests/unit/dat-04-05-app-query-coverage.test.ts (fails when src/ names a table or RPC the fixture does not list)",
+    "proof": "Before: three mutations on a scratch DB each fail the fixture (renamed workout_exercises.target_reps -> 42703; revoked authenticated SELECT on coach_audit -> 42501; dropped save_integration_with_summary -> 42883). After: PASS in the full gate; unit test passes and fails when a row is renamed.",
+    "note": "Final version is in 5805de83 (adds coach_release_usage and the preflight reads). Queries are re-typed from src/ as SQL with the real column lists, not executed through the TypeScript repositories, so a column list changed in src/ without updating the fixture is not detected by the fixture; the unit test only checks table and RPC names. The 6 columns the verifier could not resolve were nested embeds; they are now executed as joins and exist. 16 RPCs are called with the role the app uses; finish_confirmed_account_deletion is called with an unknown account and accepted only with 42501."
+  },
+  {
+    "id": "DAT-05.03",
+    "status": "fixed",
+    "commit": "e14898aff16c09c33f4eee974fe03848eab15a57",
+    "files": [
+      "supabase/migrations/20261203100000_owner_keys_for_remaining_references.sql",
+      "tests/database/forged-cross-owner-children.sql"
+    ],
+    "test": "tests/database/forged-cross-owner-children.sql (28 forged writes as role authenticated, each with its expected SQLSTATE; for the five references: forged insert and forged update rejected with 23503, honest insert and update accepted, parent delete still cascades or detaches the owner's own children)",
+    "proof": "Before (schema through 20261203090200): FAIL listing all ten new attempts as ACCEPTED (meal, goal event, goal context, integration summary, grocery item; insert and update each), so each forged row is valid apart from its parent. After: PASS in the full gate. Migration applied twice on a scratch database holding one stored violation per reference: no error, 0 rows changed, each audit query reports its row, VALIDATE refuses (/private/tmp/fw-lane-5/w2/dat05-existing.log). First-wave commit 92e1b68f added the fixture for the nine pairs already enforced.",
+    "note": "Parent classification: daily_logs, goal_plans and connected_accounts are private per-user rows (single owner-only policy each), so four references get an owner-composite foreign key (child (parent_id,user_id) -> parent (id,user_id)), NOT VALID, with the same ON DELETE as the key replaced (CASCADE for meals, SET NULL of the reference column for the other three) and UNIQUE(id,user_id) on the three parents. recipes are per-user rows the owner may share (policy 'Anyone can read public recipes', is_public), so grocery_items.source_recipe_id gets a BEFORE INSERT/UPDATE trigger that accepts the writer's own recipe or a shared one; a missing id fails the same way so ids cannot be probed. The four single-column keys are dropped by the 20261203090200 catalog rule (otherwise legacy-foreign-key-upgrade.sql, which re-runs that migration, would differ from fresh). OWNER STEPS: validation is later, after the audit queries return no rows: ALTER TABLE ... VALIDATE CONSTRAINT meals_daily_log_owner_fk / goal_events_goal_plan_owner_fk / daily_goal_contexts_goal_plan_owner_fk / integration_daily_summaries_account_owner_fk. AUDIT: SELECT c.id, c.user_id, c.daily_log_id FROM public.meals c LEFT JOIN public.daily_logs p ON p.id = c.daily_log_id WHERE c.daily_log_id IS NOT NULL AND p.user_id IS DISTINCT FROM c.user_id; SELECT c.id, c.user_id, c.goal_plan_id FROM public.goal_events c LEFT JOIN public.goal_plans p ON p.id = c.goal_plan_id WHERE c.goal_plan_id IS NOT NULL AND p.user_id IS DISTINCT FROM c.user_id; SELECT c.id, c.user_id, c.goal_plan_id FROM public.daily_goal_contexts c LEFT JOIN public.goal_plans p ON p.id = c.goal_plan_id WHERE c.goal_plan_id IS NOT NULL AND p.user_id IS DISTINCT FROM c.user_id; SELECT c.id, c.user_id, c.connected_account_id FROM public.integration_daily_summaries c LEFT JOIN public.connected_accounts p ON p.id = c.connected_account_id WHERE c.connected_account_id IS NOT NULL AND p.user_id IS DISTINCT FROM c.user_id; SELECT c.id, c.user_id, c.source_recipe_id FROM public.grocery_items c LEFT JOIN public.recipes p ON p.id = c.source_recipe_id WHERE c.source_recipe_id IS NOT NULL AND p.user_id IS DISTINCT FROM c.user_id AND p.is_public IS NOT TRUE; RESIDUALS: (1) a stored cross-owner row found by the first four queries is no longer deleted or detached when the other user's parent is deleted; it keeps a dangling id until corrected. (2) A shared recipe later made private keeps references made while shared; the trigger is not a lock, so a recipe flipped to private in the same instant can slip through. (3) No src/ code names these relationships or writes these columns directly (grep), so no PostgREST embed changes. Not run through PostgREST HTTP (no hosted target)."
+  },
+  {
+    "id": "SEC-08.05",
+    "status": "fixed",
+    "commit": "3f8f0bd301587814013433cc22c9e9798f791473",
+    "files": [
+      "supabase/migrations/20261203100100_goal_macro_energy_rule.sql",
+      "tests/database/goal-energy-rule.sql",
+      "tests/unit/sec-08-05-energy-rule-sql-parity.test.ts"
+    ],
+    "test": "tests/database/goal-energy-rule.sql (40 writes as role authenticated: goal_plans insert and update, profiles update; a rejection counts only when it names the expected constraint); tests/unit/sec-08-05-energy-rule-sql-parity.test.ts (4 tests: constraint names, literal 0.7, factors 4, 4, 9, comparison shape)",
+    "proof": "Before (schema without the migration): FAIL, 17 contradictory writes 'got ok', including 1200 kcal with 400/800/250 g on insert, on update and on profile targets (/private/tmp/fw-lane-5/w2/sec0805-before.log). After: PASS in the full gate. Mutations: tolerance 0.8 in the migration fails the unit test and the fixture ('profile one gram past the edge: got ok'); fat factor 8 fails the unit test; file restored, checksum equal.",
+    "note": "Database half only. Same rule as goalPlanWriteSchema in lane-5b src/lib/goal-target-policy.ts: reject when abs(energy - calories) / max(energy, calories) > 0.7, energy = 4p + 4c + 9f; written as abs(energy - calories) <= 0.7 * greatest(energy, calories) (no division). Edge parity: gap exactly 0.7 is accepted on both sides (3000 kcal vs 100/80/20 g; 1200 kcal vs 400/555/20 g), one gram past is rejected. Constraints goal_plans_target_macro_energy and profiles_target_macro_energy, both NOT VALID; the names sort after *_target_limits so a write breaking both is reported by the limit rule, as the app reports only the floor/ceiling issue. DIFFERENCE FROM THE TASK WORDING: on goal_plans a plan 'without macros' can only mean the column default (accepted); a plan with a macro missing from the JSON is rejected by the existing goal_plans_target_limits, as the app rejects it by shape. On profiles, NULL targets are accepted. FOR THE SESSION APPLYING TO PRODUCTION: run the audit queries BEFORE applying. A stored plan or profile that breaks the rule is not scanned, but every later UPDATE of that row fails, whichever column it touches (for a profile: preferences, display name, onboarding flags), until its targets are corrected. Shown on a scratch database (/private/tmp/fw-lane-5/w2/sec0805-existing.log). Validation (ALTER TABLE ... VALIDATE CONSTRAINT) is a later owner step. AUDIT: SELECT id, user_id, macro_targets FROM public.goal_plans WHERE jsonb_typeof(macro_targets->'calories') = 'number' AND jsonb_typeof(macro_targets->'protein') = 'number' AND jsonb_typeof(macro_targets->'carbs') = 'number' AND jsonb_typeof(macro_targets->'fat') = 'number' AND abs((macro_targets->>'protein')::numeric * 4 + (macro_targets->>'carbs')::numeric * 4 + (macro_targets->>'fat')::numeric * 9 - (macro_targets->>'calories')::numeric) > 0.7 * greatest((macro_targets->>'protein')::numeric * 4 + (macro_targets->>'carbs')::numeric * 4 + (macro_targets->>'fat')::numeric * 9, (macro_targets->>'calories')::numeric); SELECT id, calorie_target, protein_target, carbs_target, fat_target FROM public.profiles WHERE abs(protein_target::numeric * 4 + carbs_target::numeric * 4 + fat_target::numeric * 9 - calorie_target) > 0.7 * greatest(protein_target::numeric * 4 + carbs_target::numeric * 4 + fat_target::numeric * 9, calorie_target); App-side observations, not changed (no TypeScript in this lane): profile targets are written only by src/app/app/onboarding/page.tsx:723-726 and src/components/settings/settings-client.tsx:534-537, both from calculateMacroTargets, so neither can break the rule; lane-5b at eaa8d317 defines goalPlanWriteSchema but no file under src/ calls it (route, persistence and goal-tools still parse goalPlanSchema), so until that is wired a contradictory plan from the app surfaces as a database check violation. daily_goal_contexts.targets_jsonb is a derived snapshot with no limit check and got none here. The unit test asserts the literal 0.7 with a comment for the orchestrator to tie it to GOAL_ENERGY_TOLERANCE after the merge."
+  },
+  {
+    "id": "SEC-08.07",
+    "status": "fixed",
+    "commit": "1b0f93a9485b5973231930a270a7f90038159015",
+    "files": [
+      "tests/database/goal-limit-boundaries.sql"
+    ],
+    "test": "tests/database/goal-limit-boundaries.sql (129 writes as role authenticated: 52 goal_plans rows as insert and as update, 24 profiles updates, one macro given as text)",
+    "proof": "The constraints already existed, so the proof is a mutation: on a scratch database with protein max 401 and fat min 21 in goal_plans_target_limits and profiles_target_limits dropped, FAIL listing 'protein 401: got ok', 'fat 20: got goal_plans_target_limits' and eight profile bounds 'got ok' (/private/tmp/fw-lane-5/w2/sec0807-mutation.log). On the real schema: PASS in the full gate.",
+    "note": "Database half only. Bounds read from 20261120000100_goal_target_policy.sql: floor 1200..5000, ceiling floor..7000, calories floor..ceiling, protein 40..400, carbs 40..800, fat 20..250, target weight 35..300, weekly rate 0..1.5; profiles calories 1200..7000 and the same macro bounds. Each bound is written one step below, at and one step above; plus ceiling one below, equal to and one above the floor, and calories one outside floor and ceiling. Every row keeps its macro energy consistent with its calories so it can break only the limit it names, and a rejection must name the limit constraint. The energy cases are in goal-energy-rule.sql (SEC-08.05)."
+  },
+  {
+    "id": "SEC-04.08-purge",
+    "status": "fixed",
+    "commit": "31d6cf1f2e28416cd54bbc81ba5e1694bb0c8379",
+    "files": [
+      "supabase/migrations/20261203100200_purge_detached_coach_spend.sql",
+      "tests/database/coach-detached-spend-purge.sql"
+    ],
+    "test": "tests/database/coach-detached-spend-purge.sql (as service_role: stale detached holds, their settled usage rows and stale detached pre-metering usage rows are gone after the next reservations, 50 holds per call; a detached hold inside the window still makes the plan return 'budget'; rows with a user id and rows inside the window stay; helper not executable by anon, authenticated or PUBLIC; service_role still has no DELETE on either table)",
+    "proof": "Before (schema through 20261203100100, privilege block removed in a scratch copy): FAIL 'One reservation removed 0 stale detached holds, expected a batch of 50'. After: PASS in the full gate. pg_get_functiondef of coach_reserve_usage before and after differs by one added line, 'PERFORM public.coach_purge_detached_usage();'; prosecdef (false), proconfig (search_path=\"\"), proacl (postgres, service_role), volatility, owner, return type and arguments are identical. Migration applied twice without error. Eight parallel streams of ten reservations against 2000 stale rows: 80 reserved, 0 stale rows left, no deadlock or warning in the server log.",
+    "note": "Supersedes point (4) of the SEC-04.08 note ('nothing purges kept rows'). Retention is now bounded by Coach traffic, not by a clock: with no reservation at all the rows stay. The delete lives in a new SECURITY DEFINER function coach_purge_detached_usage() (search_path pinned, EXECUTE for service_role only) because coach_reserve_usage runs with the caller's rights and service_role holds no DELETE on the ledgers; it is called first thing in coach_reserve_usage, also on calls that end 'budget', 'rate' or 'unavailable'. It can remove only rows with no user id older than 24 hours: holds (settled usage follows by the existing cascade, the only foreign key that references either ledger) and usage rows with no hold, by the first wave's coalesce(created_at, day+1) expression. FOR UPDATE SKIP LOCKED, 50 rows of each kind per call. NOT VERIFIED: the handler that turns a purge error into a WARNING so a reservation never fails because of housekeeping; no test forces that path, and if it ever fires the purge stops silently apart from the server log. An unsettled detached hold removed here loses its reconciliation record (its owner is already deleted, so coach_settle_usage could not settle it). No NOT VALID constraint in this migration. docs/ACCOUNT-DATA-LIFECYCLE.md and src/app/privacy/page.tsx still need the retention sentence from the first-wave note; they can now say the de-identified records are removed after 24 hours by the next Coach use."
+  },
+  {
+    "id": "OPS-03.05",
+    "status": "fixed",
+    "commit": "9fc486a66f661c152783011acae8e824228b6a13",
+    "files": [
+      "supabase/migrations/20261203100300_audit_coach_receipt_replays.sql",
+      "tests/database/coach-receipt-replay-audit.sql",
+      "tests/database/coach-tool-transaction-guards.sql",
+      "tests/database/log-transactions.sql"
+    ],
+    "test": "tests/database/coach-receipt-replay-audit.sql (as service_role: a replay returns the original receipt; revision, meals, items, daily log, receipts, undo and other audit rows unchanged; exactly one 'receipt-replayed' row carrying the request id; an immediate second replay adds none; a changed retry is refused and adds none; a replay after the row is aged two minutes adds one)",
+    "proof": "Before (schema through 20261203100200): FAIL 'Expected exactly one receipt-replayed audit row for the replay, found 0'. After: PASS in the full gate. pg_get_functiondef of commit_coach_tool before and after differs only by the five added lines of the receipt-found branch; prosecdef (true), proconfig, proacl, volatility, owner and return type identical. Migration applied twice without error.",
+    "note": "SQL half only. The row is (user_id = p_owner, tool = p_tool, result_summary = 'receipt-replayed') as asked, PLUS args_jsonb = {\"request_id\": p_request}, which goes beyond the three named columns: the bound needs it and it gives each replay a retrievable request key. Its correlation_id comes from the column default, so it is the retry's own. BOUND: a client can resend one request without limit and audit rows live as long as the account, so a receipt is logged at most once per minute (1440 rows per receipt at most, receipts expire after a day); the per-owner revision row lock already serializes concurrent retries. The insert runs inside the definer function, and coach-audit-tamper.sql still passes (no role gained UPDATE or DELETE). RULE 6, task-mandated change to an existing assertion in coach-tool-transaction-guards.sql. Before: \"OR (SELECT count(*) FROM public.coach_audit WHERE user_id=a AND tool='log_meal')<>1 THEN RAISE EXCEPTION 'retry duplicated'\". After: mutation-saved count <>1 OR receipt-replayed count <>1 OR total for the tool <>2, same exception, plus a new check that the refused changed retry leaves the total at 2. It still fails if the saved event is duplicated; it had to change because the replay row carries the same tool. log-transactions.sql: the existing assertion is unchanged and still passes, because its count is read in the same statement as the retry, before the replay row is visible; an exact-shape check (1 saved, 1 replayed, 2 total) is added after it. Both changed fixtures fail on the schema without the migration. REMAINING for the app lane: the original 'mutation-saved' row still carries no request key (the function had to stay identical apart from the receipt branch), so a replay is tied to the first attempt through coach_tool_receipts(user_id, request_id) while the receipt lasts; the fresh correlation id per attempt (route.ts) and the orphan mutation-requested row are untouched. GET /api/coach/audit passes result_summary through, so the new value shows as-is."
+  },
+  {
+    "id": "FIXTURE-legacy-link",
+    "status": "fixed",
+    "commit": "bb72788e46c5e64c5c8b453bda259c474261baa2",
+    "files": [
+      "tests/database/marketing-legacy-link.sql"
+    ],
+    "test": "tests/database/marketing-legacy-link.sql",
+    "proof": "Added \"set local fuelwell.allow_native_archive = 'on';\" immediately after the opening begin;. PASS before and after in the full gate.",
+    "note": "The guard in the archived native SQL files belongs to another lane and does not exist on this branch, so the setting is inert here; that it satisfies the guard is not verified."
+  },
+  {
+    "id": "LEG-01.03",
+    "status": "fixed",
+    "commit": "a6f0ce30f87d981f88352523927134d70f1ea393",
+    "files": [
+      "tools/supabase/audit-marketing-links.sql",
+      "tests/database/marketing-link-audit.sql",
+      "tests/unit/leg-01-03-audit-marketing-links.test.ts"
+    ],
+    "test": "tests/database/marketing-link-audit.sql (reports exactly the mismatched marketing_signups row, the mismatched founders_100 row and the link to an unverified account; the correct link and an unlinked row are not reported; run as a SELECT-only role); tests/unit/leg-01-03-audit-marketing-links.test.ts (one select, no write keyword)",
+    "proof": "Before: the audit file did not exist, so the fixture failed at its first read of it. After: PASS in the full gate; unit test passes.",
+    "note": "Applies only to installations with the native marketing_signups and founders_100 linkage columns (the web chain has no marketing_signups). An account that changed its email after linking also appears. Running it on staging remains owner-blocked."
+  },
+  {
+    "id": "ADOPT-DB",
+    "status": "fixed",
+    "commit": "94082c9903f16e40135771a3e270fa50460efb63",
+    "files": [
+      "tests/database/coach-audit-tamper.sql",
+      "tests/database/coach-confirmation-guards.sql",
+      "tests/database/coach-tool-transaction-guards.sql",
+      "tests/database/coach-ledger-guards.sh"
+    ],
+    "test": "coach-audit-tamper.sql (from lane-3 probe 1), coach-confirmation-guards.sql (probe 2: expiry, foreign conversation and owner, tool/kind pairing, cancelled and replayed nonce), coach-tool-transaction-guards.sql (probe 3, added in 5805de83), coach-ledger-guards.sh (from lane-4 db-extra.sh: six racing reservations, repeated hold id, conflicting second settlement, ledger immutability, release-probe constraints)",
+    "proof": "Lane-3 regress variants: GRANT UPDATE on coach_audit to authenticated -> coach-audit-tamper.sql FAIL 'AUTH UPDATE ALLOWED'; GRANT DELETE to service_role -> FAIL 'SERVICE DELETE ALLOWED'. Others pass on the current schema in the full gate. No mutation proof was run for the confirmation, transaction and ledger fixtures.",
+    "note": "Dropped from db-extra.sh: the negative-row block (now in coach-metering.sh) and the db-delete.sh reproduction (now coach-usage-account-deletion.sql)."
+  },
+  {
+    "id": "MANIFEST",
+    "status": "fixed",
+    "commit": "34272b95179d74e4d69610172c645bd57ed159d1",
+    "files": [
+      "docs/SUPABASE-MIGRATION-MANIFEST.md",
+      "tools/supabase/data/migration-manifest.json"
+    ],
+    "test": "tools/supabase/apply-migrations.sh plan lists all 40 files as reviewed; tests/unit/release-manifest.test.ts and tests/unit/supabase-migration-runner.test.ts pass",
+    "proof": "node tools/supabase/generate-migration-manifest.mjs --write, once, in the last commit of the second wave; plan output shows 'reviewed' for 40 files including the four new ones.",
+    "note": "tools/supabase/data/migration-manifest.json is outside the stated write list but is the reviewed-checksum file that apply-migrations.sh requires; it is the generator's paired output with the markdown, so both were regenerated. The generator also rewrote the Generated timestamp and migration count. Commit c7b474e4 added the first manifest rows; this commit supersedes it after the SEC-04.08 migration changed. Second wave: 34272b95 supersedes d4f7651f and adds 20261203100000, 20261203100100, 20261203100200 and 20261203100300. The generator tags 20261203100200 'review idempotency'; it is CREATE OR REPLACE only and was applied twice on a scratch database without error."
+  },
+  {
+    "id": "DAT-04.04-guard",
+    "status": "fixed",
+    "commit": "f7fd6090eac78870f03eb3c7083ef3a3fe7f65b5",
+    "files": [
+      "supabase/migrations/20261203090200_drop_redundant_single_column_fks.sql",
+      "tests/database/redundant-foreign-key-guards.sql"
+    ],
+    "test": "tests/database/redundant-foreign-key-guards.sql (ten fk_guard_* tables: eight single keys must survive, two must go, orphan insert checked before and after)",
+    "proof": "Before: run-db-gate.sh W 54450 tests/database/redundant-foreign-key-guards.sql with the 34272b95 migration text fails, all eight guarded single keys dropped. Removing each guard condition on its own also fails the fixture. After: PASS. Fresh replay compared before and after the edit: 216 public pg_constraint rows identical and pg_dump -s identical, in autocommit and in --single-transaction. tests/database/legacy-foreign-key-upgrade.sql still passes.",
+    "note": "Edited in place as the task directed. The single key is now dropped only when the longer key is validated, has the same ON DELETE and ON UPDATE action, has this column in any SET NULL or SET DEFAULT column list, has the same deferrability, and every other column of it is NOT NULL or tied by a validated CHECK (col IS NULL OR other IS NOT NULL). The CHECK branch refines the brief's 'no nullable companion': coach_uploaded_artifacts.message_id has a nullable companion conversation_id tied by artifact_message_requires_conversation, and the committed legacy-foreign-key-upgrade.sql requires that single key to go. What 20261203100000 expects is unchanged. Remains: 20261203100000_owner_keys_for_remaining_references.sql has its own copy of the drop rule for the four owner keys it adds, without these guards. It adds those keys NOT VALID on purpose and drops the single keys in the same file; its header says stored rows are not checked and lists the VALIDATE CONSTRAINT statements as a later owner step. Effect until that step: a stored row that already points at another user's parent is covered by no foreign key. The task said not to change what that file expects, so it was not edited. Exact change if the lead wants it closed: add AND owner_fk.convalidated to that file's drop loop so the single keys stay until validation, and drop them in the owner step right after each VALIDATE CONSTRAINT; this changes the schema a fresh replay ends with, so legacy-foreign-key-upgrade.sql and the fixtures for 20261203100000 would need the same update. Production safety: read-only catalog scan plus DROP CONSTRAINT of keys a stricter rule selects than before, so it can only drop fewer keys; no row is read or written; on a database that already ran the earlier text this file is skipped as applied, so keys the earlier text dropped stay dropped; the edit cannot restore them, and the header query no longer lists them. Preflight: the SELECT in the migration header lists every candidate single key with the reason it would be kept (delete_differs, update_differs, covering_not_validated, deferrability_differs, nullable_companion). Not verified: whether the earlier text was ever applied to a hosted database; no hosted database was touched."
+  },
+  {
+    "id": "SEC-04.08-lock",
+    "status": "fixed",
+    "commit": "9a77a0f1ef8899062d049bb343486a44e5e43e14",
+    "files": [
+      "supabase/migrations/20261203090100_coach_spend_survives_account_deletion.sql",
+      "tests/database/migration-lock-timeout.sh"
+    ],
+    "test": "tests/database/migration-lock-timeout.sh (case auth.users held in ACCESS SHARE; each migration run in autocommit and in --single-transaction must exit non-zero with 55P03, the blocker must still be alive, public constraints must be unchanged)",
+    "proof": "Before: with the 34272b95 migration text the fixture waits about 20 seconds and fails, reporting that 20261203090100 did not stop with a lock timeout while auth.users was in use. After: PASS in about 5 seconds per mode. Fresh replay schema identical to before in both modes.",
+    "note": "How migrations are applied, confirmed by reading: run-db-gate.sh and CI use psql -f per file in autocommit; tools/supabase/apply-migrations.sh uses --single-transaction. SET LOCAL would be a no-op in autocommit, so the key changes sit in one DO block that starts with set_config('lock_timeout','5s',true); that holds in both modes, and is the second-wave form. The function body is unchanged. The fixture adds about 21 seconds to the gate. Production safety: same DDL as before, now abandoned after five seconds of waiting with nothing changed, instead of queueing every reader and writer of auth.users behind it; safe to re-run. Preflight: SELECT a.pid, a.xact_start, l.relation::regclass, l.mode FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE l.relation IN ('auth.users'::regclass,'public.coach_usage'::regclass,'public.coach_usage_reservations'::regclass) AND a.xact_start < now() - interval '5 seconds'; any row is a transaction that would make the migration give up."
+  },
+  {
+    "id": "SEC-06.02-released-marker",
+    "status": "fixed",
+    "commit": "779948d229bc168949446d1eca858d63171f94d9",
+    "files": [
+      "supabase/migrations/20261203110000_coach_release_keeps_the_hold.sql",
+      "tests/database/coach-release-keeps-hold.sh",
+      "tests/database/coach-metering.sh",
+      "tests/database/migration-lock-timeout.sh"
+    ],
+    "test": "tests/database/coach-release-keeps-hold.sh; tests/database/coach-metering.sh release and settle race block; tests/database/migration-lock-timeout.sh second case",
+    "proof": "Before (schema without 20261203110000): coach-release-keeps-hold.sh fails with 'Reserve-then-release cycle 2 returned reserved at one request per minute', and the edited coach-metering.sh fails with \"Release/settle race 'release-first' ended in an illegal state: settle='' release='t' usage=0 hold=0\". After: both PASS. Fifteen mutations of the migration, M1 to M15, each applied to a copy of the migrated database, each fail one of the fixtures. Purge plans on 200000 holds use index scans on coach_holds_released and coach_holds_member_time. Final check at 613e29d0: all 42 migrations replayed with psql --single-transaction per file, as apply-migrations.sh applies them, and pg_dump -s is identical to the autocommit replay (5803 lines each).",
+    "note": "Signature kept: coach_release_usage(p_id uuid, p_user uuid) RETURNS boolean, SECURITY DEFINER, search_path '', execute for service_role only; table COMMENT updated. Proven: 200 reserve and release cycles at one request per minute give 1 reserved and 199 rate; a released hold frees spend and stays as a marked row; release twice returns false; settle after release records the cost and it counts; a settled hold is not released; a NULL settle marks the hold and release is refused; release then NULL settle counts the full ceiling; a hold older than five minutes is not released; released holds without cost are purged after the 24-hour window and holds with a usage row or an unpriced mark are kept. Deviations from the suggested shape: (1) settle does not clear released_at; neither mark is ever cleared, a usage row or unpriced_at outweighs released_at in the spend sum, and coach_settle_usage stays SECURITY INVOKER. (2) A NULL settle was recorded nowhere, so a second column unpriced_at and a definer helper coach_mark_unpriced_usage(p_id, p_user), service_role only, were added; it can only set that mark on the named member's own hold. (3) The race assertion in coach-metering.sh was replaced, not weakened: the old schema allowed two end states, the new one allows exactly one (usage row 1, hold row 1, settle recorded). For lane 4, outside my write list: a released hold keeps its id, so a retry that reuses the same Idempotency-Key after a 401 or 402 release now gets 23505 from coach_reserve_usage and src/lib/coach/paid-usage.ts answers with its duplicate 409. Re-arming the row would reopen the rate bypass. Lane 4 should mint a new attempt id for that retry or word the 409 for it. Production safety: two nullable columns without a default (catalog change only), NULL for every stored hold so every stored hold counts exactly as before; functions are CREATE OR REPLACE; lock timeout 5 seconds; re-applies cleanly. The partial index build reads coach_usage_reservations once while writes to it wait. Preflight: SELECT count(*) FROM public.coach_usage_reservations; to size that index build, plus the lock query under SEC-04.08-lock."
+  },
+  {
+    "id": "SEC-04.08-hold-id",
+    "status": "fixed",
+    "commit": "af8a0a93444b4238048cda2da6cfbd5e662055a9",
+    "files": [
+      "supabase/migrations/20261203110100_unlink_detached_coach_holds.sql",
+      "tests/database/coach-detached-hold-id.sql",
+      "tests/unit/sec-04-08-detached-hold-id.test.ts",
+      "tests/database/migration-lock-timeout.sh"
+    ],
+    "test": "tests/database/coach-detached-hold-id.sql; tests/unit/sec-04-08-detached-hold-id.test.ts (3 tests pinning the fixture ids to providerAttemptIds)",
+    "proof": "Before (schema without 20261203110100): fixture fails with 'A retained spend record still carries the id the application derived for the deleted user'. After: PASS. Mutations caught: trigger that never fires, usage row not moved, backfill removed. The migration re-applies without error. Final check at 613e29d0: all 42 migrations replayed with psql --single-transaction per file, as apply-migrations.sh applies them, and pg_dump -s is identical to the autocommit replay (5803 lines each).",
+    "note": "A hold that loses its user gets gen_random_uuid() in the same statement through an AFTER UPDATE OF user_id row trigger, and coach_usage.reservation_id moves with it in one data-modifying statement, so the existing key is never rebuilt. Direct deletes are covered: the trigger fires on the foreign key's ON DELETE SET NULL action, so finish_confirmed_account_deletion and a plain DELETE FROM auth.users behave alike; the fixture deletes one user each way and checks four holds, both settled costs still linked, the plan total and the budget boundary. Consequence to know: a detached unsettled hold can no longer be matched to provider logs by request id. Production safety: one trigger and one function are added; the only rows rewritten are holds that already have no user, zero expected until 20261203090100 is live and an account has been deleted; amounts, plan and times are untouched; lock timeout 5 seconds. Preflight: SELECT count(*) FROM public.coach_usage_reservations WHERE user_id IS NULL; is the number of rows the last statement rewrites."
+  },
+  {
+    "id": "DAT-04.05-columns",
+    "status": "fixed",
+    "commit": "7c98b8fd676fb0b04a325808cc526075b06c25df",
+    "files": [
+      "tests/unit/dat-04-05-app-query-coverage.test.ts",
+      "tests/database/app-queries.sql"
+    ],
+    "test": "tests/unit/dat-04-05-app-query-coverage.test.ts: 'reads the columns of every select and write in the application', 'selects every column the application selects, from the same table', 'writes every column the application writes, to the same table'",
+    "proof": "Before: the 34272b95 test has three tests that compare table and RPC names only, so no column is checked. After: seven temporary edits under src, among them a fake select column and a fake coach_messages write key, each fail the test; each was reverted with git checkout -- <file>. With the fixture change stashed the test reports profiles.onboarding_complete missing. npx vitest run tests/unit/dat-04-05-app-query-coverage.test.ts: 6 passed.",
+    "note": "The test reads src with the TypeScript compiler: 79 table calls, 276 selected columns, 90 written keys. It found one real gap, the profiles write of onboarding_complete, now exercised in tests/database/app-queries.sql. One select builds its list at run time and is listed by name in INDIRECT_SELECTS; any new unresolved select fails the test. Remains: filter and order columns (.eq, .in, .order and the like) are not covered. No migration."
+  },
+  {
+    "id": "LOWS",
+    "status": "fixed",
+    "commit": "12ffeb6f0bb8006bd1d10f30407e7f5b6b7af122",
+    "files": [
+      "tests/database/coach-tool-transaction-guards.sql",
+      "tests/database/coach-confirmation-guards.sql",
+      "tools/supabase/audit-marketing-links.sql"
+    ],
+    "test": "tests/database/coach-tool-transaction-guards.sql ('expired receipt served', 'expired draft not replaced'); tests/database/coach-confirmation-guards.sql (foreign owner and tool/kind blocks)",
+    "proof": "Tautology: with commit_coach_tool mutated to serve expired receipts the old fixture passes and the new one fails with 'Retry changed'; with the draft upsert mutated to DO NOTHING the old fixture passes and the new one fails with 'expired draft not replaced'. Catch-alls: with either call broken by an invalid time zone the old fixture prints PROBE confirmation OK and the new one fails with 'invalid value for parameter \"TimeZone\"'. Unmutated: both PASS.",
+    "note": "The tautology compared a row with the predicate just written into it and was replaced by two assertions through commit_coach_tool. No database function reads drafts with the expiry filter; the route does that in TypeScript (loadWorkoutDraft), so the draft is asserted through the function that writes it and the receipt through the function that reads it. Both confirmation refusals raise SQLSTATE P0001, the same state as the fixture's own RAISE, so the blocks compare the state and the exact message ('Meal changed', 'Unsupported Coach action'). The audit script header now says relation does not exist means not applicable and that the output holds email addresses and belongs in a private file. Not changed: the same catch-all form in coach-tool-transaction-guards.sql lines 25, 34, 57 and 64, which the review did not name."
+  },
+  {
+    "id": "MANIFEST-3",
+    "status": "fixed",
+    "commit": "613e29d09b8ae4b7f43ed77cbc28678d42be4dc0",
+    "files": [
+      "docs/SUPABASE-MIGRATION-MANIFEST.md",
+      "tools/supabase/data/migration-manifest.json"
+    ],
+    "test": "tools/supabase/apply-migrations.sh plan",
+    "proof": "Before: plan lists 4 files as unreviewed (20261203090100, 20261203090200, 20261203110000, 20261203110100) and refuses. After node tools/supabase/generate-migration-manifest.mjs --write, run once in the last commit: plan exits 0 and lists 42 files as reviewed. Lane gate at 613e29d0: run-db-gate.sh W 54450 twice on fresh clusters, each 'migrations applied: 42' and 'fixtures passed: 31, failed: 0'; npm run lint exit 0; npm run typecheck exit 0; npm run test:unit exit 0 with 81 files and 601 tests; git status --short empty.",
+    "note": "613e29d0 supersedes 34272b95. The checksums of 20261203090100 and 20261203090200 changed because both were edited in place: a database whose schema_migrations already records them skips them, and one that does not gets the new text. No hosted database was read or written, so which case holds for staging or production is not verified. CI (.github/workflows/root-web-ci.yml) replays every migration and runs every file in tests/database with PGHOST 127.0.0.1 and PGDATABASE fuelwell_test, so the four new fixtures run there without a workflow change; no CI run was made, because nothing was pushed."
+  }
+]

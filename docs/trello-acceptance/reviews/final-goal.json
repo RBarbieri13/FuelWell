@@ -1,0 +1,201 @@
+{
+  "group": "goal",
+  "head": "7499cb31c623c75018441ec4067dc15b31df6df2",
+  "reviewed_from": "Fixer worktree /Users/robert.barbieri/Developer/fw-lanes/post-goalid at 7499cb31 (branch post-goalid/trello-acceptance-20261203), read and tested in place without edits; git status --short empty at start and end. Diff reviewed: 849ecea3..7499cb31 (route.ts schema swap, tests/unit/sec-08-02-plan-id-spelling.test.ts new, two ids changed in tests/unit/authenticated-storage-routes.test.ts, fixer report). Mutations ran in a throwaway detached worktree /private/tmp/claude-501/s/647127950401/scratchpad/revert-goalid at 7499cb31, removed afterwards. Previous round: docs/trello-acceptance/reviews/final-goal.json at head 67365c20.",
+  "items": [
+    {
+      "id": "SEC-08.02",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "The id spelling gap is closed. src/app/api/user-state/goal-context/route.ts:30-33 adds goalPlanBodySchema: an id must start with 'goal-default' or match /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/ (no i, m or u flag), parsed at :108 before goalStorage, loadGoalTargetState or any write; a ZodError answers 400 at :168. Why it holds: goal_plans.id is UUID (supabase/migrations/20260612170000_goal_loop_integrations.sql:5) and goal_target_state emits it through goal_plan_as_json as uuid text, which Postgres 17.12 always prints as lowercase canonical 8-4-4-4-12 (1000 of 1000 gen_random_uuid values match the regex; upper case round-trips to different text). For ids that pass the regex, text equality at route.ts:116 is exactly uuid equality, so a pause or completion of the active plan always goes through the gate. Attacked: upper case, braces, no hyphens, moved hyphens, urn:uuid: prefix, leading or trailing space, trailing newline (JS $ without m does not match before \\n), tab, NUL, zero-width space, U+2028, fullwidth digit, Arabic-Indic digit, Cyrillic a: all refused by the regex. readBoundedJson does a plain JSON.parse with no trim or reviver. goal-default branch: JS startsWith and SQL LIKE 'goal-default%' agree (case-sensitive, no wildcard in the pattern; 'Goal-default' and 'goal_default' are false in both); with an active plan the route treats any goal-default id as leaving the active plan (:116) and the database writes the active plan's row (migration :132-133), so both sides name the same row; with no active plan the database mints a new uuid and nothing in force changes unless status is active, which is assessed by planTargets. No other write path in the route takes a plan id (profileTargets and integrationSummary carry none). Earlier closures (database privileges, first plan, plan field binding, retake confirm step, replay and stale state) are untouched by this diff and not re-run here except the unit suite. Remaining SEC-08.02 findings are the rollout window, the onboarding save order and untested bindings, carried forward unchanged; none is the confirmation bypass."
+    },
+    {
+      "id": "SEC-08.06",
+      "verdict": "closed",
+      "test_bites": "proved",
+      "note": "Unchanged by this diff; no migration or history code touched. Verdict carried from the previous round. The unconfirmed pause noted there can no longer be produced through the route."
+    }
+  ],
+  "prior_high": [
+    {
+      "source": "reviews/final-goal.json round 1 (also reviews/final-lane-7.json, reviews/final-lane-5b.json)",
+      "summary": "Unit suite red: 2 of 1429 failing in tests/unit/dat-04-05-app-query-coverage.test.ts because of this group's queries.",
+      "status": "closed",
+      "proof": "npx vitest run --testTimeout=60000 at 7499cb31: Test Files 180 passed (180), Tests 1917 passed (1917)."
+    },
+    {
+      "source": "reviews/final-goal.json round 1",
+      "summary": "Accounts that had not finished onboarding were never asked to confirm, through Settings.",
+      "status": "closed",
+      "proof": "Unchanged by this diff. tests/unit/sec-08-02-first-plan-exemption.test.ts passes at 7499cb31. Mutation proof from the previous round not re-run."
+    },
+    {
+      "source": "reviews/final-goal.json round 1",
+      "summary": "Retake the setup quiz could not finish when the result was high-impact.",
+      "status": "closed",
+      "proof": "Unchanged by this diff. tests/unit/sec-08-02-retake-confirm-step.test.tsx passes at 7499cb31. Not seen in a browser."
+    },
+    {
+      "source": "reviews/lane-5b.json",
+      "summary": "SEC-08.05 energy rule missing in the database.",
+      "status": "closed",
+      "proof": "Unchanged by this diff; no migration changed. Database gate not re-run in this round."
+    },
+    {
+      "source": "reviews/final-goal.json round 2",
+      "summary": "SEC-08.02 id spelling: pausing or completing the active plan skipped confirmation when the id was spelled differently (medium, route.ts:109).",
+      "status": "closed",
+      "proof": "route.ts:30-33 and :108 at 7499cb31. tests/unit/sec-08-02-plan-id-spelling.test.ts 13 of 13 pass; with the schema swap reverted (goalPlanWriteSchema.parse at :108) 11 fail, 2 controls pass; with an i flag on the regex 3 fail."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "id": "SEC-08.02",
+      "file": "supabase/migrations/20261203130000_goal_writes_through_the_server.sql",
+      "line": 85,
+      "summary": "Carried forward, unchanged at 7499cb31. The migration drops the function and grants the previous build writes with in the same step that adds the new ones. From apply until the new build serves, nobody can save daily targets or a goal plan and no new member can finish setup. Fails closed; a short outage, not a hole.",
+      "failure_scenario": "As in the previous round (probe-member.out OLD BUILD lines): goal_events insert 42501, profile target update 42501, onboarding profile update 42501, four-argument save_goal_with_history 42883.",
+      "suggested_fix": "Apply then deploy back to back at a quiet time with SUPABASE_SERVICE_ROLE_KEY checked first, or split the file into additive and revoking halves."
+    },
+    {
+      "severity": "medium",
+      "id": "SEC-08.02",
+      "file": "src/lib/profile-preferences.ts",
+      "line": 231,
+      "summary": "Carried forward, unchanged at 7499cb31. updateProfileAndVerify sends the targets with the onboarding_complete flag to the server first (:231-236) and only then updates the other profile columns from the browser (:241-246); when the second step fails the account is onboarded without date of birth, weight, height, activity or goal.",
+      "failure_scenario": "Server write succeeds, browser update fails; if the member leaves, the dashboard treats the account as set up with default answers.",
+      "suggested_fix": "For an account not yet onboarded save the answers first and call the server with completeOnboarding last, or write both in one transaction."
+    },
+    {
+      "severity": "low",
+      "id": null,
+      "file": "docs/ENVIRONMENT.md",
+      "line": 10,
+      "summary": "Carried forward, unchanged at 7499cb31. The SUPABASE_SERVICE_ROLE_KEY row does not say that an unset key stops every goal target and plan save and setup completion (route.ts:80-81 answers 503).",
+      "failure_scenario": "Environment without the key: every new member is stopped at the last setup step and the document does not name the cause.",
+      "suggested_fix": "Add goal target saves and setup completion to that row."
+    },
+    {
+      "severity": "low",
+      "id": "SEC-08.02",
+      "file": "src/app/api/user-state/goal-context/route.ts",
+      "line": 58,
+      "summary": "Carried forward, lines shifted by this diff. Three bindings removable with every goal test green, none exploitable: scope fixed to one value (:59), missing-secret guard (:55-57), completeOnboarding left out of the signed input (:145). An unconfirmed plan save whose Idempotency-Key equals an approved history row id answers 500 'Confirmation already used' (:85-88, :126). New in this round, same class: dropping the $ anchor from the id regex at :31 leaves all 13 id-spelling tests green; not exploitable, because Postgres 17.12 refuses a uuid with any trailing character (space, tab, newline, '}', 'x' all 'invalid input syntax for type uuid'), so such an id answers 500 and writes nothing.",
+      "failure_scenario": "Previous round mutations l3, l4, j9 survived; this round regex without $ : Tests 13 passed (13).",
+      "suggested_fix": "Add one test per binding, and one id-spelling case with a trailing character expecting 400. Answer the header collision with 409."
+    },
+    {
+      "severity": "low",
+      "id": "SEC-08.05",
+      "file": "src/app/api/coach/turn/route.ts",
+      "line": 1184,
+      "summary": "Carried forward, unchanged at 7499cb31, outside this group's diff: the catch for non-destructive Coach tools sends 'Tool failed: ' plus the thrown message to the model.",
+      "failure_scenario": "A non-destructive tool that throws a validation or database error hands its text to the model.",
+      "suggested_fix": "Replace the thrown message with a fixed sentence unless the error is a known user-safe type."
+    }
+  ],
+  "dropped_findings": [
+    {
+      "id": "DAT-09.01",
+      "file": "src/app/app/log/page.tsx",
+      "line": 120,
+      "reason": "Fixed at 7499cb31 by dc2d9a9f (ancestor of HEAD). TotalsSummary gets targetsLoaded={goalPlanLoaded} (:502) and the meal impact is set only when goalPlanLoaded (:191-200); restaurant picks gated at :347. tests/unit/dat-01-07-log-page-targets-not-loaded.test.tsx 4 of 4 pass; targetsLoaded forced true: 2 fail. Gap: forcing the impact gate at :192 to true leaves all 4 green, so the impact card gating is not tested."
+    }
+  ],
+  "regression": {
+    "answer": "No legitimate client can hold a plan id that is neither a lowercase uuid nor goal-default..., and before this change such an id already failed, so no working save turns into a 400.",
+    "evidence": [
+      "Only sender of goalPlan to this route: saveGoalPlan in src/lib/goal-context-sync.tsx:143-151, installed as goalWriter (src/lib/use-goal-context.ts:345) and run only from setGoalPlan (:221-247). setGoalPlan has no caller in src (grep of setGoalPlan across src and ios finds only its definition and the hook export at :413). Coach goal changes use commit_coach_confirmation, not this route.",
+      "The plan a signed-in store holds is either the goal_plans row read through PostgREST (src/lib/goal-context-sync.tsx:174-184, id: row.id at :54) from a UUID column (supabase/migrations/20260612170000_goal_loop_integrations.sql:5), always lowercase canonical text, or buildDefaultGoalPlan with id 'goal-default-active' (src/lib/goal-context.ts:103).",
+      "localStorage: a signed-in scope never loads the cache; user-scoped keys fuelwell-goal-plan-v1:<user> are only removed (src/lib/use-goal-context.ts:396-402). Only the preview scope reads localStorage (:50-53), and preview writes never reach the route (:222-228).",
+      "No other minting: Coach uses crypto.randomUUID (src/lib/coach/tools/goal-tools.ts:157); git log -G over src finds no goal-<timestamp> or goal-<n> plan id minting in history; ios has no reference to goal_plans, goal-context or goalPlan.",
+      "Before the change a non-uuid, non-goal-default id reached (p_goal->>'id')::uuid at supabase/migrations/20261203130000_goal_writes_through_the_server.sql:134 and failed, answering 500. 'goal-1' in the two old tests only passed because persistence is mocked; the database could never store it."
+    ]
+  },
+  "migrations": [
+    {
+      "file": "supabase/migrations/20261203130000_goal_writes_through_the_server.sql",
+      "safe_to_apply": "Unchanged by this diff; see the previous round. Not safe to apply and leave without deploying the new build.",
+      "stored_rows": "Unchanged by this diff; not re-run.",
+      "locks": "Unchanged by this diff; not re-run.",
+      "idempotent": "Unchanged by this diff; not re-run.",
+      "preflight": "As in the previous round.",
+      "required_rollout_order": "As in the previous round. No migration added or changed in 849ecea3..7499cb31.",
+      "gate": "Not re-run by me this round. Fixer claims port 54430: 17.12, 44 migrations, 36 of 36 fixtures; unverified."
+    }
+  ],
+  "security_answers": {
+    "member_writes": "Unchanged by this diff.",
+    "account_isolation": "Unchanged by this diff. Owner is still user.id from readApiIdentity (route.ts:92-105).",
+    "fail_closed": "Unchanged, plus: a refused id answers 400 before goalStorage, loadGoalTargetState or any write (route.ts:108 then :168). Body is the ZodError message: the issue list with path id and 'The goal plan id is not valid.', no stack or database detail.",
+    "server_side_confirmation": "Skip is now refused in every case found: the id spelling bypass is closed (route.ts:30-33, :108, :116). A confirmation issued for the stored spelling cannot be spent on another spelling (test passes; the other spelling is refused at 400).",
+    "writers": "Unchanged by this diff.",
+    "previous_build": "Unchanged by this diff.",
+    "metering": "Not applicable.",
+    "sql": "Unchanged by this diff."
+  },
+  "not_loaded_store": {
+    "src/app/app/log/page.tsx": "Fixed by dc2d9a9f, now in HEAD; impact card gating not covered by a test.",
+    "src/lib/coach/client-store.ts:701": "Unchanged; no defect for a signed-in account.",
+    "other_readers": "Unchanged."
+  },
+  "commands": [
+    {
+      "command": "git -C /Users/robert.barbieri/Developer/fw-lanes/post-goalid diff 849ecea3..7499cb31 --stat",
+      "result": "docs/trello-acceptance/fixes/post-goalid.json | 15 +++++; src/app/api/user-state/goal-context/route.ts | 9 ++-; tests/unit/authenticated-storage-routes.test.ts | 4 +-; tests/unit/sec-08-02-plan-id-spelling.test.ts | 85 +++++. 4 files changed, 110 insertions(+), 3 deletions(-)"
+    },
+    {
+      "command": "npx vitest run tests/unit/sec-08-02-plan-id-spelling.test.ts tests/unit/authenticated-storage-routes.test.ts tests/unit/sec-08-02-*.test.ts* (fixer worktree)",
+      "result": "Test Files  8 passed (8); Tests  99 passed (99)"
+    },
+    {
+      "command": "npx tsc --noEmit; npm run lint (fixer worktree)",
+      "result": "tsc=0; lint=0"
+    },
+    {
+      "command": "npx vitest run --testTimeout=60000 (throwaway worktree at 7499cb31, clean)",
+      "result": "Test Files  180 passed (180); Tests  1917 passed (1917)"
+    },
+    {
+      "command": "Mutation: route.ts:108 goalPlanBodySchema.parse -> goalPlanWriteSchema.parse; npx vitest run tests/unit/sec-08-02-plan-id-spelling.test.ts tests/unit/authenticated-storage-routes.test.ts",
+      "result": "Failed Tests 11: all 10 'does not save the active plan paused|completed with its id in ...' and 'does not accept a confirmation issued for the stored spelling on another spelling'; the 2 controls pass."
+    },
+    {
+      "command": "Mutation: regex gets the i flag",
+      "result": "Tests  3 failed | 10 passed (13)"
+    },
+    {
+      "command": "Mutation: regex loses the $ anchor",
+      "result": "Tests  13 passed (13) (survives; not exploitable, see the low finding)"
+    },
+    {
+      "command": "Mutation: log page targetsLoaded={true}; then impact gate goalPlanLoaded -> true; npx vitest run tests/unit/dat-01-07-log-page-targets-not-loaded.test.tsx",
+      "result": "Tests  2 failed | 2 passed (4); then Tests  4 passed (4)"
+    },
+    {
+      "command": "node regex probe (scratchpad rx.mjs and inline)",
+      "result": "canonical true; upper, trailing \\n, leading/trailing space, braces, urn:uuid:, no hyphens, fullwidth d, NUL, zero-width space, U+2028, Cyrillic a, fullwidth 1, Arabic-Indic 1: all false; 'Goal-default-x'.startsWith('goal-default') false"
+    },
+    {
+      "command": "Throwaway Postgres 17.12 cluster (LC_ALL=C), psql probes",
+      "result": "lowercase uuid ::uuid::text = itself t; upper case f; gen_random_uuid()::text matches the regex 1000 of 1000; 'goal-default-x' LIKE 'goal-default%' t, 'Goal-default' f, 'goal_default' f; uuid with trailing space, leading space, '}', 'x', newline or tab: ERROR invalid input syntax for type uuid"
+    },
+    {
+      "command": "grep -rn setGoalPlan|saveGoalPlan|goal-context src ios; git log -G 'goal-\\$\\{|`goal-|\"goal-\" *\\+' -- src",
+      "result": "setGoalPlan: definition and hook export only; goal-context PUT: goal-context-sync.tsx:144,154 and profile-preferences.ts:196 (profileTargets); no historical goal-<x> id minting; ios no references."
+    },
+    {
+      "command": "git worktree remove --force <scratchpad>/revert-goalid; git -C post-goalid status --short; rev-parse HEAD",
+      "result": "removed; status empty; 7499cb31c623c75018441ec4067dc15b31df6df2"
+    }
+  ],
+  "not_checked": [
+    "Database gate (run-db-gate.sh) not re-run this round; no migration changed in the diff.",
+    "The route against a real database end to end: unit tests mock persistence; casting behaviour proved separately on a throwaway Postgres 17.12.",
+    "Hosted database: untouched.",
+    "Browser: no page sends a goal plan, so nothing to drive; not run.",
+    "Earlier mutation results for first plan, retake, replay and privileges not re-run; their files are unchanged in 849ecea3..7499cb31.",
+    "Throwaway Postgres data dir and socket dir /private/tmp/claude-501/s/647127950401/scratchpad/pgp2 and sk2 were left in place because a removal command was blocked by the safety check; the server is stopped."
+  ]
+}

@@ -1,0 +1,38 @@
+[
+  {
+    "id": "SEC-09.03",
+    "status": "fixed",
+    "commit": "edf131720248a1c2c101f3735c11671d5f558648",
+    "files": ["tests/unit/sec-09-coach-chat-hook-isolation.test.tsx"],
+    "test": "tests/unit/sec-09-coach-chat-hook-isolation.test.tsx: 'a. after sign-out nothing of A is shown and nothing of A is stored where B or a visitor reads'; 'c. B signs in after A on the same browser: B sees none of A and B's first message is stored only under B's scope, which is the server'",
+    "proof": "Real useCoachChat rendered with renderHook, only fetch and @/lib/supabase/client mocked. npx vitest run tests/unit/sec-09-coach-chat-hook-isolation.test.tsx: 4 passed. Mutation A, clearCoachChatForUser restored to its pre-fix body (no cleared-listener call, scope falls back to preview): scenarios a and b fail (items still hold A's 3 messages after the cache clear). Mutation B, coachChatPersistKey persists every scope: a, b, c, d all fail. Mutation C, only the one line activeCoachChatScope = PREVIEW_COACH_CHAT_SCOPE: hook tests still pass, because the hook never reads the module scope; that line is covered by tests/unit/sec-09-coach-chat-identity.test.ts via getCoachChatScope. All mutations reverted with git checkout.",
+    "note": "Scenario c: signed-in chat is server-authoritative, so B's first message is asserted to go to the server with x-fuelwell-expected-owner user-b and to be stored under no browser key, including B's key."
+  },
+  {
+    "id": "SEC-09.04",
+    "status": "fixed",
+    "commit": "edf131720248a1c2c101f3735c11671d5f558648",
+    "files": ["tests/unit/sec-09-coach-chat-hook-isolation.test.tsx"],
+    "test": "tests/unit/sec-09-coach-chat-hook-isolation.test.tsx: 'b. a reply still streaming for A when A signs out is not shown and not stored under any key'; 'd. a preview visitor's chat stays under the preview key and never appears for A after sign-in'",
+    "proof": "Same run and mutations as SEC-09.03. Scenario b fails under the pre-fix clearCoachChatForUser (late reply text shown after sign-out cache clear) and under persist-every-scope; scenario d fails under persist-every-scope. Passes on 6ba641cd code.",
+    "note": "Sign-out is driven by the real clearUserScopedIdentityCaches, then a SIGNED_OUT auth event, matching user-menu.tsx order."
+  },
+  {
+    "id": "DAT-07.04",
+    "status": "fixed",
+    "commit": "1090c18894be6d04a4088e0126d536634876ed03",
+    "files": ["tests/unit/dat-07-04-day-log-route-day.test.ts"],
+    "test": "tests/unit/dat-07-04-day-log-route-day.test.ts: 'DAT-07.04 the day-log API route uses the same day as the server page and the client' for America/Chicago at 2026-03-08T04:30:00Z and Pacific/Auckland at 2026-11-11T12:30:00Z",
+    "proof": "Real GET and POST from src/app/api/day-log/route.ts with mocked @/lib/supabase/server and next/headers, fake timers. npx vitest run: 6 passed. Mutation, GET default date set to new Date().toISOString().slice(0, 10): 2 failed. Mutation, POST zone set to \"UTC\": 2 failed. Both reverted with git checkout.",
+    "note": "Asserts route date, rpc p_day and p_zone, and meals query bounds equal serverCalendarDay() and todayIsoDate() for the device zone, and differ from the UTC day."
+  },
+  {
+    "id": "SEC-08.05",
+    "status": "fixed",
+    "commit": "3feb366f96c18088a9afc05571bf7fecdaf3eb9e",
+    "files": ["tests/unit/sec-08-05-energy-rule-sql-parity.test.ts"],
+    "test": "tests/unit/sec-08-05-energy-rule-sql-parity.test.ts: 'uses the app's tolerance', 'weighs protein, carbs and fat at 4, 4 and 9 kcal per gram on both sides of the comparison', 'compares the absolute gap with the tolerance times the larger of energy and calories'",
+    "proof": "npx vitest run: 4 passed. Mutation GOAL_ENERGY_TOLERANCE = 0.75: 2 failed. Mutation macroEnergy fat factor 9 to 8: 1 failed. Both reverted with git checkout.",
+    "note": "Every existing literal expectation kept; constant and macroEnergy-derived factors added alongside. Removed the stale comment saying the constant did not exist on the branch."
+  }
+]

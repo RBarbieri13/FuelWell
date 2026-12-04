@@ -1,0 +1,83 @@
+[
+  {
+    "id": "MKT-01.02",
+    "status": "fixed",
+    "commit": "582bdfc3af4943ecebf51e8e0e55025863a43863",
+    "files": [
+      "src/app/api/signup/route.ts",
+      "tests/unit/mkt-01-signup-hardening.test.ts"
+    ],
+    "test": "tests/unit/mkt-01-signup-hardening.test.ts > MKT-01.02 signup email shape (21 reject cases, 7 accept cases) | REWORK: tests/unit/mkt-01-signup-hardening.test.ts > MKT-01.02 internationalised signup email (7 accept, 22 reject, adversarial timing); rejects 'a\\ufe0f@example.com' and 'a\\u034f@example.com' (invisible marks)",
+    "proof": "Before (src stashed): npx vitest run on the three new test files, 22 failed, incl. a@b.co,c.d, <a@b.co>, a@b..c each returned 200. After: all pass; full unit suite 641 passed. | REWORK: Before (ASCII regex at cc08a48a): 7 accept cases failed (josé@example.com, NFD jose+U+0301, user@bücher.de, ü.ber@bücher.example, 用户@例子.广告, иван@пример.рф, ÉMILE@EXAMPLE.COM). After: 80/80 pass. Base regex /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/ swapped in: 14 of the new reject cases fail. Regex probe on 4 KB adversarial inputs: max 1.19 ms. Follow-up 582bdfc3: \\p{M} let invisible marks through (a+U+FE0F, a+U+034F returned 200 in a regex probe; 2 new reject tests failed); zod refine now rejects Default_Ignorable_Code_Point; 83/83 pass, full unit 682 passed.",
+    "note": "Owner/ops: provider acceptance of non-ASCII (SMTPUTF8) recipients is not verified because no provider calls are allowed. NFC and NFD spellings of one address are accepted as typed and stored as separate rows (no normalisation)."
+  },
+  {
+    "id": "MKT-01.04",
+    "status": "fixed",
+    "commit": "e3ba131b42f466d1b251dc3905743f13a9c97190",
+    "files": [
+      "src/app/api/signup/route.ts",
+      "tests/unit/founders-signup.test.ts",
+      "tests/unit/mkt-01-signup-hardening.test.ts"
+    ],
+    "test": "tests/unit/mkt-01-signup-hardening.test.ts > MKT-01.04 signup content type and body bounds | REWORK: tests/unit/mkt-01-signup-hardening.test.ts > MKT-01.04 > accepts a padded body of exactly 4096 bytes; rejects a valid body that is one byte over the limit > with an honest content-length / with a lying small content-length / chunked with no content-length",
+    "proof": "Before: text/plain, missing and form content types returned 503 (reached the client) instead of 415. After: 415 with no createServiceClient/rpc/email call. Lying content-length, chunked oversize, null, arrays, numeric strings, unexpected objects, empty body were already controlled 400 and are now covered by tests. | REWORK: Oversized bodies are now valid JSON with a schema-valid email padded with spaces to 4097 bytes. readBoundedJson limit 4096->10000000 in route.ts: 3 failed (all three over-limit tests). Limit 4096->4095: 1 failed (exact-4096 accept). Reverted, git diff empty; file 50 passed.",
+    "note": "Nothing for the owner. src/lib/bounded-json.ts is outside the lane write list and has no direct unit test; it is covered only through route.ts."
+  },
+  {
+    "id": "MKT-03.04",
+    "status": "fixed",
+    "commit": "910e47fc56bae99206613ebec7d2f5e583af6aac",
+    "files": [
+      "src/app/(marketing)/page.tsx",
+      "src/lib/campaign-copy.ts",
+      "tests/unit/founders-email.test.ts",
+      "tests/unit/mkt-03-campaign-copy.test.ts"
+    ],
+    "test": "tests/unit/mkt-03-campaign-copy.test.ts > keeps season-and-year and month-and-year launch claims out of marketing sources | REWORK: tests/unit/mkt-03-campaign-copy.test.ts > makes no availability claim that the Founders 100 count could falsify",
+    "proof": "Before: that test failed on page.tsx:209 Launching Fall 2026. After: passes. New hero line: 'Founders 100 spots are open — lock in your spot now'. | REWORK: Before ('Founders 100 spots are open — lock in your spot now'): new test failed. After: 4/4 pass; founders-email inline pin of LAUNCH_STATUS_LINE updated to the new line. 320px and 1280px home page: no overflow.",
+    "note": "Owner to approve 'Pre-launch — sign up to hear when access opens' (before: 'Founders 100 spots are open — lock in your spot now'); it must change at launch. The inline LAUNCH_STATUS_LINE pin in tests/unit/founders-email.test.ts was updated to the new line; the email snapshot file is unchanged."
+  },
+  {
+    "id": "MKT-03.01",
+    "status": "owner-only",
+    "commit": "8e58baaaad884862ef1bca8875c206914a840bc3",
+    "files": [
+      "src/app/(marketing)/founders-100/founders-100-content.tsx",
+      "src/app/(marketing)/founders-100/signup/page.tsx",
+      "src/app/(marketing)/page.tsx",
+      "src/lib/campaign-copy.ts",
+      "src/lib/email.ts",
+      "tests/unit/founders-email.test.ts",
+      "tests/unit/mkt-03-campaign-copy.test.ts",
+      "tests/unit/mkt-03-offer-terms.test.ts"
+    ],
+    "test": "tests/unit/mkt-03-campaign-copy.test.ts; tests/unit/founders-email.test.ts > pins the shared campaign copy | REWORK: tests/unit/mkt-03-offer-terms.test.ts (offer phrases absent outside campaign-copy; strings verbatim; surfaces read the module)",
+    "proof": "Before: renders-shared-lines test failed (home page did not read the module). After: passes; existing email snapshot unchanged and still passes. | REWORK: Before: 2 of 3 tests failed (6 files carried offer phrases; home page did not read the module). After: 3/3 pass; founders-email snapshot test unchanged and passing; rendered /, /founders-100, /founders-100/signup at 320 and 1280 contain each original sentence verbatim. Independent check: git grep -F of each constant value at 88e3dc81 finds it in the original file (pricing sentence matched as its two original lines).",
+    "note": "Zero words changed in any offer string; six constants in src/lib/campaign-copy.ts with a comment that 'for life' and 'as long as you stay subscribed' disagree and the choice is the owner's legal decision. Agent work left, outside this lane's write list: make src/components/signup-form.tsx:203 ('locked in for life') and src/app/(marketing-preview)/v2/founders-100/page.tsx (lines 28, 268, 294, 301, 356, 363) read campaign-copy, then empty NOT_YET_CENTRALISED in tests/unit/mkt-03-offer-terms.test.ts. Owner only: pick the offer term."
+  },
+  {
+    "id": "PRD-01.06",
+    "status": "fixed",
+    "commit": "de50d3ed3b434cc8e13691741d899fb03c74cb4a",
+    "files": [
+      "src/app/(marketing)/features/page.tsx",
+      "tests/unit/prd-01-features-copy.test.ts"
+    ],
+    "test": "tests/unit/prd-01-features-copy.test.ts > does not claim instant or automatic logging | REWORK: tests/unit/prd-01-features-copy.test.ts > makes no scan or barcode claim; does not claim the photo identifies every food",
+    "proof": "Before: 3 tests failed. After: pass. | REWORK: Before (cc08a48a copy): 2 new tests failed. After: 5/5 pass. Rendered /features at 320 and 1280 contains the new lines. The section-anchor assertion changed from toContain('Scan a barcode') to toContain('Take a photo') because the barcode text is removed.",
+    "note": "Owner to approve the three reworded lines (before/after in proof of commit de50d3ed: description 'or scan a barcode' -> 'or describe it'; 'Take a photo and let AI identify everything on your plate' -> 'Take a photo and get suggested foods to review'; 'Scan a barcode to pull up nutrition for items in our catalog' -> 'Search foods by name when you’d rather type'). Still overstated, outside this fix list: the description's 'portion estimates' and bullet 'Get suggested portion estimates from the photo, ready to adjust' (photo-estimate.ts asks the model for names only; portion is a database serving); home page.tsx:131 and founders-100-content.tsx:71 claim menu scanning. Coach log_custom_meal half is out of lane."
+  },
+  {
+    "id": "MKT-03-single-source",
+    "status": "fixed",
+    "commit": "cf1a917a030ab5533301427b956d5ffe351ea137",
+    "files": [
+      "src/app/(marketing-preview)/v2/founders-100/page.tsx",
+      "tests/unit/mkt-03-single-source-copy.test.ts"
+    ],
+    "test": "tests/unit/mkt-03-single-source-copy.test.ts > MKT-03 launch and offer sentences exist once",
+    "proof": "Before: npx vitest run tests/unit/mkt-03-single-source-copy.test.ts -> 1 failed 1 passed; v2 page repeated FOUNDERS_PAGE_OFFER_TERM and FOUNDERS_PRICING_TERM. After: 2 passed. Gate: lint 0, typecheck 0, test:unit 684 passed 82 files, build 0, preview 37 passed. Prerendered .next/server/app/v2/founders-100.html shows both sentences unchanged.",
+    "note": "signup-form.tsx had no literal equal to any constant, so it was not edited. Left as is because they state the offer differently from every constant and are an owner legal decision: signup-form.tsx \"Your Founders 100 Pricing — locked in for life\" and \"No payment required today. We're collecting Founders 100 members now and will activate your discounted rate when we launch. Choose your plan at launch.\" vs FOUNDERS_SIGNUP_OFFER_LINE \"Lock in founding-member pricing for life. Only 100 spots — no payment required today.\"; v2 page \"/month for life\" vs FOUNDERS_PRICE_PERIOD \"/mo for life\"; v2 page \"for life — save 50%\", \"lifetime pricing\" hero line and \"Secure your lifetime rate\" CTA have no matching constant. Neither file contains launch status wording equal to LAUNCH_STATUS_LINE or FOUNDERS_ACCESS_NOTICE. Existing NOT_YET_CENTRALISED list in mkt-03-offer-terms.test.ts still holds both files because of these strings."
+  }
+]

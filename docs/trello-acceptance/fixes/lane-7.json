@@ -1,0 +1,124 @@
+[
+  {
+    "id": "SEC-01.01",
+    "status": "fixed",
+    "commit": "9c35e2ad393de8d7bbcbc161cd5e9314dba6725b",
+    "files": [
+      "package-lock.json",
+      "docs/DEPENDENCY-REVIEW.md",
+      "tests/unit/sec-01-audit-floor.test.ts"
+    ],
+    "test": "tests/unit/sec-01-audit-floor.test.ts (4 tests: lock floor and register row for ws and cross-spawn)",
+    "proof": "Before: tests/unit/sec-01-audit-floor.test.ts on the old lock failed 4 of 4; npm audit --omit=dev exit 1 (ws 8.21.0 high), npm audit exit 1 (cross-spawn 7.0.6 critical). After: 4 of 4 pass; clean npm ci, then npm audit --omit=dev --audit-level=high exit 0 and npm audit --audit-level=high exit 0 (0 vulnerabilities). ws 8.21.0 to 8.23.1 (runtime, via @supabase/realtime-js), cross-spawn 7.0.6 to 7.1.2 (dev, via eslint); lock-only update inside existing ranges, no override needed. tools/build-dashboard: 0 vulnerabilities; tools/pdf: 0 critical, 0 high, 1 moderate, 2 low (unchanged, documented residuals).",
+    "note": "Deployed version still not verified (needs an approved deployment). Later npm install --package-lock-only also adds a harmless dev:true flag to fsevents 2.3.2 and engines in the root package entry (commit for OPS-02.02)."
+  },
+  {
+    "id": "SEC-01.04",
+    "status": "fixed",
+    "commit": "9c35e2ad393de8d7bbcbc161cd5e9314dba6725b",
+    "files": [
+      "package-lock.json",
+      "docs/DEPENDENCY-REVIEW.md",
+      "tests/unit/sec-01-audit-floor.test.ts"
+    ],
+    "test": "tests/unit/sec-01-audit-floor.test.ts (4 tests: lock floor and register row for ws and cross-spawn)",
+    "proof": "Before: tests/unit/sec-01-audit-floor.test.ts on the old lock failed 4 of 4; npm audit --omit=dev exit 1 (ws 8.21.0 high), npm audit exit 1 (cross-spawn 7.0.6 critical). After: 4 of 4 pass; clean npm ci, then npm audit --omit=dev --audit-level=high exit 0 and npm audit --audit-level=high exit 0 (0 vulnerabilities). ws 8.21.0 to 8.23.1 (runtime, via @supabase/realtime-js), cross-spawn 7.0.6 to 7.1.2 (dev, via eslint); lock-only update inside existing ranges, no override needed. tools/build-dashboard: 0 vulnerabilities; tools/pdf: 0 critical, 0 high, 1 moderate, 2 low (unchanged, documented residuals).",
+    "note": "Deployed version still not verified (needs an approved deployment). Later npm install --package-lock-only also adds a harmless dev:true flag to fsevents 2.3.2 and engines in the root package entry (commit for OPS-02.02)."
+  },
+  {
+    "id": "SEC-01.05",
+    "status": "fixed",
+    "commit": "9c35e2ad393de8d7bbcbc161cd5e9314dba6725b",
+    "files": [
+      "package-lock.json",
+      "docs/DEPENDENCY-REVIEW.md",
+      "tests/unit/sec-01-audit-floor.test.ts"
+    ],
+    "test": "tests/unit/sec-01-audit-floor.test.ts (4 tests: lock floor and register row for ws and cross-spawn)",
+    "proof": "Before: tests/unit/sec-01-audit-floor.test.ts on the old lock failed 4 of 4; npm audit --omit=dev exit 1 (ws 8.21.0 high), npm audit exit 1 (cross-spawn 7.0.6 critical). After: 4 of 4 pass; clean npm ci, then npm audit --omit=dev --audit-level=high exit 0 and npm audit --audit-level=high exit 0 (0 vulnerabilities). ws 8.21.0 to 8.23.1 (runtime, via @supabase/realtime-js), cross-spawn 7.0.6 to 7.1.2 (dev, via eslint); lock-only update inside existing ranges, no override needed. tools/build-dashboard: 0 vulnerabilities; tools/pdf: 0 critical, 0 high, 1 moderate, 2 low (unchanged, documented residuals).",
+    "note": "Deployed version still not verified (needs an approved deployment). Later npm install --package-lock-only also adds a harmless dev:true flag to fsevents 2.3.2 and engines in the root package entry (commit for OPS-02.02)."
+  },
+  {
+    "id": "OPS-02.02",
+    "status": "fixed",
+    "commit": "0cd9f18994cce670d3fb99c438ec79fab59db412",
+    "files": [
+      "package.json",
+      "package-lock.json",
+      ".nvmrc",
+      "vercel.json",
+      "tests/unit/ops-02-node-pin.test.ts"
+    ],
+    "test": "tests/unit/ops-02-node-pin.test.ts",
+    "proof": "Before: 3 of 3 failed with no engines, .nvmrc or vercel.json. After: 3 of 3 pass (engines.node >=22 <23, .nvmrc 22, Dockerfile node:22, every workflow node-version 22).",
+    "note": "vercel.json (installCommand npm ci) was added because nothing in the repository set one. It takes effect only on a future approved Vercel deploy; nothing was deployed and the Vercel project settings were not read."
+  },
+  {
+    "id": "IOS-01.01",
+    "status": "fixed",
+    "commit": "d038af76ec26377ea32debf6bc21a622be4fe4b8",
+    "files": [
+      "ios/README.md",
+      "ios/HANDOFF-REPORT.md",
+      "ios/HANDOFF-REPORT-*.md (32 files)",
+      "tests/unit/ios-01-handoff-banner.test.ts"
+    ],
+    "test": "tests/unit/ios-01-handoff-banner.test.ts",
+    "proof": "Before: 34 of 34 failed (no banner, no README). After: 35 of 35 pass (33 reports, count check, README sections).",
+    "note": "The 33 reports are HANDOFF-REPORT.md plus 32 HANDOFF-REPORT-*.md; all carry the banner. README describes today's shipping graph only; the web-first versus native decision stays with the owner."
+  },
+  {
+    "id": "IOS-01.04",
+    "status": "fixed",
+    "commit": "d038af76ec26377ea32debf6bc21a622be4fe4b8",
+    "files": [
+      "ios/README.md",
+      "ios/HANDOFF-REPORT*.md",
+      "tests/unit/ios-01-handoff-banner.test.ts"
+    ],
+    "test": "tests/unit/ios-01-handoff-banner.test.ts",
+    "proof": "Same as IOS-01.01. xcodebuild FuelWellApp Debug, iPhone 17 simulator, CODE_SIGNING_ALLOWED=NO: BUILD SUCCEEDED after the ios edits (markdown and SQL only).",
+    "note": "ios/Features and ios/Packages are labelled in ios/README.md, not with per-directory READMEs."
+  },
+  {
+    "id": "DOC-01.07",
+    "status": "fixed",
+    "commit": "1de4e7ae9ca501b171607c1b6031b2b677b09db6",
+    "files": [
+      "docs/RELEASE-RUNBOOK.md",
+      "tests/unit/doc-01-release-register.test.ts"
+    ],
+    "test": "tests/unit/doc-01-release-register.test.ts",
+    "proof": "Before: 3 of 4 failed (no date column, no 2026-12-03 row, mail.google.com link). After: 4 of 4 pass; maintained-doc-links.test.ts still passes.",
+    "note": "November 20 rows kept as historical, GitHub run links kept; evidence itself is not refreshed (needs provider access)."
+  },
+  {
+    "id": "DAT-04.07",
+    "status": "fixed",
+    "commit": "80c8e78125d025356e6bc90b0dd8cfeb34da56b5",
+    "files": [
+      "ios/supabase/archive/202605240001_phase2_architecture.sql",
+      "ios/supabase/archive/202605260001_phase7_founding100.sql",
+      "ios/supabase/archive/202605260002_phase7_account_linkage.sql",
+      "tests/database/native-archive-guard.sh"
+    ],
+    "test": "tests/database/native-archive-guard.sh (per archived file on the web chain: psql -f, -v ON_ERROR_STOP=1, -1, stdin, \\i in autocommit, \\i inside begin/commit; asserts guard message, nonzero exit except autocommit \\i, the file's tables and functions unchanged by name, catalog snapshot of relations+acl, functions+prosrc md5+acl, columns+type, policies, triggers, extensions unchanged; then opt-out inside a rolled-back transaction applies with ON_ERROR_STOP=1 and creates the native tables, phase2 into a scratch schema)",
+    "proof": "Before (archive files at 48d19d45, new fixture): run-db-gate.sh W 54407 <fixture> -> exit 1, 35 FAIL lines, e.g. founding100 (plain) psql exited 0 and created founding100_reservations, reserve_founding100, subscription_entitlements; same for -1, stdin and \\i. After (80c8e781): exit 0, all three files \"refused in every psql mode and applies with the opt-out\". Full gate without the marketing-legacy-link line: 14 pass, 1 fail (marketing-legacy-link.sql refused at phase7_founding100.sql:27, expected). With the temporary line after begin;: 15 pass, 0 fail; file restored with git checkout.",
+    "note": "Design: `\\set ON_ERROR_STOP on` is line 1 of each archived file, ahead of the guard; the file opens and commits no transaction, so the fixture shape holds. Executed SQL is otherwise unchanged (git diff shows only the \\set line plus comments), so with the opt-out set a clean apply is unchanged; a re-apply or partial apply that used to continue past an error now stops at the first error. Limits: psql does not treat a failed \\i as an error of the including script, so in autocommit the caller continues after the refused file (the file itself creates nothing); ON_ERROR_STOP stays on in the caller after \\i/\\ir (harmless for the gate and CI, which already set it). A one-query client gets a syntax error at line 1 for any database, native included (verified: psql -c \" <file>\" -> ERROR syntax error at or near \"\\\", exit 1, subscription_entitlements absent, with and without the opt-out via PGOPTIONS); so the Supabase SQL Editor/CLI route is gone and the phase2 header comment now says psql only. Not covered, not verified: a client that splits statements and continues past errors, and text pasted at an interactive psql prompt. Callers checked with git grep: only marketing-legacy-link.sql loads the files; the Swift test and tools/release/check-phase7-*.sh only grep content and are unaffected (the release scripts report pre-existing env blockers before and after). Also applied the low finding: the comment now says `set local` inside a transaction. STILL REQUIRED at merge (outside lane 7 write list): add `set local fuelwell.allow_native_archive = 'on';` after `begin;` in tests/database/marketing-legacy-link.sql."
+  },
+  {
+    "id": "DOM-HARNESS",
+    "status": "fixed",
+    "commit": "220ce612405facb08f95c0167590d659538f5a78",
+    "files": [
+      "package.json",
+      "package-lock.json",
+      "vitest.config.ts",
+      "docs/DEPENDENCY-REVIEW.md",
+      "tests/unit/dom-harness.test.tsx"
+    ],
+    "test": "tests/unit/dom-harness.test.tsx (3 tests: renderHook effect/act re-render/rerender re-subscribe/unmount cleanup; sessionStorage and localStorage present; storage empty at start of each test)",
+    "proof": "Before (glob added, packages absent): npx vitest run tests/unit/dom-harness.test.tsx -> 1 file failed, Failed to resolve import @testing-library/react. After: 3 of 3 pass, no act warnings. Mutants fail as expected: dropping the effect cleanup fails test 1; dropping localStorage.clear fails test 3; dropping the docblock fails all 3 with document is not defined (default env is still node). Lock: 47 entries added, all dev, 0 removed, 0 existing entries changed except the root devDependencies. Clean npm ci exit 0; npm audit --omit=dev --audit-level=high exit 0 and npm audit --audit-level=high exit 0 (0 vulnerabilities, 726 deps). lint 0, typecheck 0. Unit suite 81 files/632 tests, 2.75-3.03s before; 82 files/635 tests, 2.74-3.38s after. npm run build exit 0; no jsdom or @testing-library under .next/standalone. Playwright preview --list still 37 tests in 5 files.",
+    "note": "jsdom pinned at 29.1.1 because 30.x and 31.x require Node >=22.22.2 and this Mac runs 22.20.0; 29.1.1 needs ^22.13.0, narrower than engines >=22 <23 (dev only, engines not changed). IS_REACT_ACT_ENVIRONMENT is set by @testing-library/react, so tests/helpers/dom.ts was not needed. Vitest has no globals, so hook tests must call cleanup() in afterEach. sec-01-audit-floor.test.ts not changed (it checks advisory floors only). Commit trailer uses Opus 5.5 per the session attribution rule, not the brief Fable 5.2 line."
+  }
+]

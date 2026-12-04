@@ -181,7 +181,7 @@ struct FuelWellWebView: UIViewRepresentable {
         ) -> WKWebView? {
             guard navigationAction.targetFrame == nil, let url = navigationAction.request.url else { return nil }
             if policy.disposition(for: url) == .openExternal,
-               (!navigationAction.sourceFrame.isMainFrame || navigationAction.navigationType != .linkActivated) {
+               !navigationAction.sourceFrame.isMainFrame || navigationAction.navigationType != .linkActivated {
                 return nil
             }
             handleNavigation(to: url, in: webView)

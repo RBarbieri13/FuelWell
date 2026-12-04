@@ -1,0 +1,261 @@
+{
+  "lane": "4",
+  "head": "d352bb3f90b97201ae673e82399c8847d20bb8ee",
+  "scope_violations": [],
+  "items": [
+    {
+      "id": "SEC-06.02",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "TypeScript half only. Release fires on HTTP-style status 400/401/402/403/404/413/422/429 and keeps the hold on 408/409/5xx/timeout/no status; three mutations prove the tests bite (costFree forced false: 10 fail; 500 added to the set: 1 fails; release rejection not swallowed: 1 fails). Not closed as worded because (1) the status that triggers a release is read from the error body as well as the HTTP status, so an error that arrives after streamed output can release (finding 1); (2) on the Vercel AI Gateway path, the production default, 400/404/422/429 are not provably pre-billing (finding 2); (3) public.coach_release_usage is not on this branch and is uncommitted in lane 5, so against a real database every release is a swallowed error today; (4) the most common fallback trigger, a 5xx or 529 on the primary model, still keeps its full ceiling for 24 hours by design. Contract check against lane 5's untracked migration: name, p_id and p_user match exactly; service client; p_user is the session user in all three callers (coach turn route.ts:381 gated by evaluatePaidProviderAccess at 397/777, photo route.ts:86-93, preflight route.ts:16-32 operator env id); the attempt id is sha256(owner, operation, key, sequence) so one user cannot name another user's hold. No release-then-settle or settle-failure-then-release path exists inside meteredProviderCall: release is only in the catch around call(), settle only after call() resolved, and MeteringError from usage validation or settle is thrown outside the try. tests/unit/paid-usage.test.ts has zero diff lines and passes. Security-lane answers. Account isolation: p_user is always the session or operator id, never request input (lines above); the release passes p_id and p_user together and lane 5's function filters on both. Fail closed: reserve error, rejected reserve, unknown reserve answer, bad cap and empty user all throw MeteringError before dispatch (paid-usage.ts:60-76); a failed release keeps the hold; a settle failure throws and returns no output (paid-usage.ts:93-99). Server-side confirmation: not touched by this diff. Metering: no paid call without a reservation; release after possible cost: findings 1 and 2; release raced against settle: not possible inside one invocation, and across invocations only through the retry path in the idempotency finding; spend dropping without refund: not applicable, no settled row is changed. SQL: no SQL in this diff."
+    },
+    {
+      "id": "REL-03.03",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "deriveLiveAreas never returns verified from configuration alone (mutation: configured counts as verified, 5 of 8 tests fail). The page badge override that turns the provider card from 'Ready' into 'Configured, not verified' has no test: with the override removed all 645 unit tests still pass. The Supabase card still renders 'Ready' from two env vars alone (finding 5). No other consumer reads the provider pass as healthy: GET /api/launch-preflight returns productionReady null and drops checks; POST workflow=passed returns configurationReady only after a fresh attested passing probe; tools/release/test-ios-candidate-ui.sh:166 requires configurationReady and liveReady together; /preview uses previewReady only. Leak check: none. The page renders static check text, the app version, checked and expiry times and area states; resolveCoachProviderConfig() is used only as a boolean (page.tsx:121) and the evidence id, failure class and deployment scope are not rendered. Who can load it: isPreviewHost only (page.tsx:117-118, preview-session.ts:24-33): 404 when VERCEL_ENV is production, on a Vercel preview only with FUELWELL_PREVIEW_MODE set, locally only on localhost in development or test. On such a host the middleware skips the sign-in redirect for /app routes (src/lib/supabase/middleware.ts:47), so anyone who can reach that preview deployment sees it without signing in."
+    },
+    {
+      "id": "REL-03.05",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "The page now shows last checked, expiry and a state per area. Still open: the public GET gives states without what was covered (fixer disclosed; route is outside the write list), and the page is 404 on production hosts (page.tsx:117-118), so in production the JSON is still the only readiness surface. Header wording is wrong for future and unparseable timestamps and for a failed lookup (findings 7 and 8)."
+    },
+    {
+      "id": "PRD-01.05",
+      "verdict": "partly",
+      "test_bites": "proved",
+      "note": "Reverting the gate fails 3 of 11 tests (kimchi stew, dragon fruit, mixed description). Both probe cases from the gap now return no candidate. Unknown or generic inputs still map to a specific food when half the words match one name word (14 cases in the finding). False rejects: none found. All 1,094 database names pass the gate and return their own entry (0 null, 0 other). The only tags in the database are five diet attributes (high-protein, low-carb, low-fat, vegan-friendly, high-fiber); the name-only gate rejects them, which is correct, while resolveFood with tags accepts them. Non-Latin, empty, one-character and punctuation-only inputs return no candidate. Every candidate is a review-required draft; nothing is saved without review."
+    },
+    {
+      "id": "ADOPT-L4",
+      "verdict": "closed",
+      "test_bites": "read-only",
+      "note": "21 tests in 4 files, all pass. All assert real behaviour. Overlap with existing tests is partial, not total: the settle-failure case repeats paid-usage.test.ts:54-58 (and is repeated a third time in sec-06-release-hold.test.ts:41), 'kill switch unset' repeats photo-estimate-route.test.ts:104, and the 413 case extends photo-estimate-route.test.ts:121 with a chunked body. Each adopted file hoists mocks it never uses (create, latest, est, update)."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "id": "SEC-06.02",
+      "file": "src/lib/coach/paid-usage.ts",
+      "line": 32,
+      "summary": "The release decision trusts providerErrorStatus, which reads status or statusCode from the error object and from its nested error body (provider-health.ts:60), not only the HTTP status. The SDK builds a mid-stream SSE error as APIError(undefined, body) (node_modules/@anthropic-ai/sdk/core/streaming.js:110-113), so body.status or body.statusCode becomes the status after HTTP 200 and after output was streamed. Any thrown object with a numeric status also qualifies, including a plain {status: 404}.",
+      "failure_scenario": "Coach turn (route.ts:815-830, messages.stream). The provider returns 200, streams 'Here is a billed partial answer' to the member, then sends event: error with data {\"type\":\"error\",\"status\":429,...} or {\"statusCode\":400,...}. Scratch run through the real SDK and meteredProviderCall: rpc calls were coach_reserve_usage then coach_release_usage, with the text already shown. The hold is deleted, input and partial output tokens are unaccounted, and the member can repeat it past the cap. With Anthropic's documented body (no status field) the hold is kept. The shape of the Vercel AI Gateway's mid-stream error body could not be confirmed without a paid call, so this is unproven-safe, not observed live.",
+      "suggested_fix": "In costFree accept only an SDK HTTP error: error instanceof Anthropic.APIError && typeof error.status === 'number' && DEFINITIVE_REFUSALS.has(error.status). Never read status from the body or from non-SDK errors. Add tests with a real APIError(undefined, {status: 429}) and a plain {status: 404} that must keep the hold."
+    },
+    {
+      "severity": "high",
+      "id": "SEC-06.02",
+      "file": "src/lib/coach/paid-usage.ts",
+      "line": 28,
+      "summary": "The comment at lines 26-27 says maxRetries 0 makes the status the only attempt. That holds for the SDK (provider-client.ts:69; client.js:486-571; no caller overrides it) but not for the Vercel AI Gateway, which production uses by default (provider-client.ts:36-44) and which documents its own provider routing and failover per model. A final 4xx can follow an earlier upstream attempt inside the same gateway request. Vercel's docs do not say that attempt is unbilled or which status wins.",
+      "failure_scenario": "Non-streaming photo call through the gateway. The gateway tries upstream provider A, which starts generating and then times out or errors after accepting the request; the gateway fails over to provider B, which answers 429 or 404; the gateway returns that 4xx. The hold is released although provider A may have billed. Per status. Direct Anthropic with an HTTP status: 400, 401, 402, 403, 404, 413 and 429 are request rejections per Anthropic's error reference, and 422 is not issued. Gateway: only 401 and 402 are cited as the gateway's own authentication and billing errors in its Messages API reference; 400, 403, 404, 413, 422 and 429 are not proven pre-billing. Not demonstrated: no paid call was allowed.",
+      "suggested_fix": "On the gateway provider release only on 401 and 402 until the rest are confirmed, or pin one upstream with providerOptions.gateway.only so no failover exists, or get the billing rule for failed upstream attempts in writing from Vercel and cite it in the comment. Keep the full set for direct Anthropic only."
+    },
+    {
+      "severity": "medium",
+      "id": "SEC-06.02",
+      "file": "src/lib/coach/paid-usage.ts",
+      "line": 86,
+      "summary": "A release deletes the reservation row, and coach_reserve_usage counts recent_calls from the same table (20261118090000_coach_paid_usage.sql, the 1 minute count before the insert). Refused attempts therefore stop counting toward member_requests_per_minute.",
+      "failure_scenario": "A member sends requests the provider rejects with 400 (for example an attachment the provider cannot process) or keeps sending during a provider 429. Each attempt reserves, dispatches, gets 4xx and is deleted, across up to three model candidates per round. recent_calls stays at 0, so the per-minute limit never trips and the member can send provider requests without bound, which also prolongs a shared provider rate limit for other members. Read from the SQL; not run because the release function is not on this branch.",
+      "suggested_fix": "Keep released attempts in the rate count: have lane 5 mark the hold released (zero cost) instead of deleting it, or count refused attempts in a separate per-minute counter."
+    },
+    {
+      "severity": "medium",
+      "id": "SEC-06.02",
+      "file": "src/lib/coach/paid-usage.ts",
+      "line": 86,
+      "summary": "The release result is discarded with no log: {error}, {data: false} and a rejected call all look the same as success, and a successful release leaves no record of which attempt id was freed or on what status.",
+      "failure_scenario": "The lane 5 migration is missing or its grant is wrong on a deployed database. Every release returns a PostgREST function-not-found error, is swallowed, and holds stay for 24 hours while the unit tests pass. In the other direction, a hold released wrongly cannot be reconciled later: the table comment tells operators to settle by X-Client-Request-Id, but the row is gone and coach_settle_usage raises no-data.",
+      "suggested_fix": "Log one sanitized line per release with attempt id, operation, status and whether the RPC returned true, and a warning when it returned an error or false."
+    },
+    {
+      "severity": "medium",
+      "id": "REL-03.03",
+      "file": "src/app/app/launch-preflight/page.tsx",
+      "line": 76,
+      "summary": "The gap's named symptom, a configured-only provider shown as 'Ready', is fixed only by this badge override and no test covers it.",
+      "failure_scenario": "Replace the condition on line 76 with false: npx vitest run passes 84 files and 645 tests, and the provider card shows 'Ready' again with no live evidence. The fixer's proof for this part was HTML read from a preview server, not a test.",
+      "suggested_fix": "Move the badge choice into a pure function in src/lib/launch-preflight.ts and unit test it, or add a rendered assertion for 'Configured, not verified' on /app/launch-preflight."
+    },
+    {
+      "severity": "medium",
+      "id": "REL-03.03",
+      "file": "src/app/app/launch-preflight/page.tsx",
+      "line": 200,
+      "summary": "The override applies to coach-provider only. The 'Supabase auth and database' card still renders the 'Ready' badge from the presence of two env vars (launch-preflight.ts:89-94), with the text 'Signed-in routes can use auth and database reads', while the new 'Deployed database' live card on the same page says Unknown.",
+      "failure_scenario": "NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY are set to a project whose database is down or unmigrated, and no probe has run. The page shows 'Ready' for Supabase auth and database from configuration alone.",
+      "suggested_fix": "Apply the same configured-only badge to the supabase check unless the database live area is verified."
+    },
+    {
+      "severity": "medium",
+      "id": "REL-03.05",
+      "file": "src/lib/launch-preflight.ts",
+      "line": 278,
+      "summary": "The workflow area is verified whenever evidence.workflow is pass, and releaseEvidence sets that from timestamps alone, without requiring the probe to have passed. The test titled 'does not count a workflow attestation without a passing probe' (tests/unit/rel-03-launch-preflight-live-areas.test.ts:40) uses a row with workflow_at null, so it passes for a different reason and cannot fail for the one it names.",
+      "failure_scenario": "Row with checked_at 11:30, database_ok false, provider_ok false, workflow_at 11:45, now 12:00. Result: database failed, provider failed, workflow 'Verified live. The release workflow attested this check.' attestWorkflow refuses to write such a row, so it needs an out-of-band write to occur, but the page and the test do not enforce what the test title claims.",
+      "suggested_fix": "Report workflow verified only when database and provider are both pass, and give the test a workflow_at later than checked_at with provider_ok null and false."
+    },
+    {
+      "severity": "medium",
+      "id": "REL-03.05",
+      "file": "src/app/app/launch-preflight/page.tsx",
+      "line": 208,
+      "summary": "The header sentence states times that the evidence logic has already rejected. A future checked_at prints as a real last check with a future expiry, and an unparseable checked_at prints 'Last checked: Never. Expires: Never.'",
+      "failure_scenario": "checked_at 2026-12-03T13:00Z with now 12:00Z: all three areas are Unknown (correct) but the header reads 'Last checked: 2026-12-03 13:00 UTC. Expires: 2026-12-03 15:00 UTC.' checked_at 'yesterday-ish': 'Last checked: Never. Expires: Never.' A timestamp without a zone is read as local time and shown as a later UTC time.",
+      "suggested_fix": "Return an explicit evidence status (none, current, expired, invalid) from deriveLiveAreas and print 'The stored check time is invalid' for future or unparseable values."
+    },
+    {
+      "severity": "medium",
+      "id": "REL-03.05",
+      "file": "src/app/app/launch-preflight/page.tsx",
+      "line": 121,
+      "summary": "latestObservation returns null for a query error, a thrown client, a missing provider credential and an unbound release manifest (release-observations.ts:48-56). The page prints 'Last checked: Never. No live check on record.' for all of them.",
+      "failure_scenario": "The service key is missing or the database is unreachable while a passing probe from 20 minutes ago exists. The page says no live check is on record. The areas stay Unknown, so it fails closed, but the statement about what was checked is false.",
+      "suggested_fix": "Distinguish 'evidence could not be read' from 'no record' in latestObservation and show it."
+    },
+    {
+      "severity": "medium",
+      "id": "REL-03.05",
+      "file": "src/app/app/launch-preflight/page.tsx",
+      "line": 118,
+      "summary": "The second half of the gap is open: the public GET /api/launch-preflight still returns states without what each covered, and the page that now carries the explanation returns 404 on production hosts.",
+      "failure_scenario": "On a production deployment an operator opens /app/launch-preflight and gets 404; the GET JSON shows database, provider and workflow as pass, fail or unknown with no description of the tables checked or the provider request made.",
+      "suggested_fix": "Add the per-area coverage text to the GET response in the lane that owns src/app/api/launch-preflight/route.ts, reusing deriveLiveAreas."
+    },
+    {
+      "severity": "medium",
+      "id": "PRD-01.05",
+      "file": "src/lib/food/photo-estimate.ts",
+      "line": 29,
+      "summary": "The gate checks only the top search hit and passes when half of the query words match one word of its name, so unknown, generic or differently ranked foods still become a specific candidate. All are review-required drafts; none is saved without review.",
+      "failure_scenario": "estimateFromDescription results: 'beef stew' gives Ground beef 90/10; 'coffee beans' gives Black bean burger patty; 'bread' gives Chicken tenders, breaded; 'salmon fillet' gives Filet mignon (salmon ranks second); 'sweet potatoes' gives Corn, sweet (Sweet potato ranks second); 'apples' gives Applesauce (Apple ranks second); 'cheese' and 'Kraft mac and cheese' give Cheese puffs; 'fish and chips' gives Banana, dried chips because line 51 splits on 'and' although 'Fish and chips' is in the database; 'the' gives Corn on the cob; 'food' gives Cheeseburger, fast food; 'meal' gives Chicken breast, meal prep; '100 g' gives Tortilla, flour (per 100g); 'mixed plate' gives Rotisserie chicken, mixed.",
+      "suggested_fix": "Require every query word of three or more letters to match the name (or the name's head word to match), try the whole description against the database before splitting on 'and', and add these cases to the test. Ranking fixes belong to the lane that owns search-utils and food-database."
+    },
+    {
+      "severity": "medium",
+      "id": "SEC-06.02",
+      "file": "src/lib/coach/paid-usage.ts",
+      "line": 86,
+      "summary": "A released attempt id can be reserved again, and the reservation's primary key is the only replay guard in the coach turn route and the photo route (route.ts:383 and 815; photo-estimate.ts:107-110). An HTTP retry with the same Idempotency-Key used to stop at the first attempt with 'duplicate'. After a release it dispatches again. This is the release-then-later-settle path for one hold id.",
+      "failure_scenario": "Request 1 with key K: attempt 0 (primary model) gets 429 and is released; attempt 1 (fallback model) answers and settles. The client retries with K, or the member replays it. Attempt 0 has no row, so the reserve passes and the request is dispatched; if the primary now answers, a second paid inference runs and settles for a turn that already completed. Both charges are metered, so the cap holds, but the member pays twice and the existing guarantee 'does not redispatch a duplicate' no longer holds. Reasoned from the reserve SQL and lane 5's delete; not run because the function is not on this branch.",
+      "suggested_fix": "Keep a released marker for the attempt id (lane 5: mark instead of delete), or refuse a new turn when any attempt of the same key has a settled row."
+    },
+    {
+      "severity": "low",
+      "id": "SEC-06.02",
+      "file": "src/lib/coach/paid-usage.ts",
+      "line": 23,
+      "summary": "ProviderNotDispatched is exported and tested but thrown by nothing, so it is dead code and a standing way for any future thrower to free a hold. Real pre-dispatch failures do exist after the reserve: buildSystemPrompt and toCoachAnthropicTools run inside the call closure (src/app/api/coach/turn/route.ts:816-822), and the SDK validates the request and credentials before fetch. Those throw without a status, so the hold is kept for 24 hours.",
+      "failure_scenario": "buildSystemPrompt throws on a malformed snapshot: nothing left the process, the full ceiling is held for 24 hours, and ProviderNotDispatched is never used.",
+      "suggested_fix": "Remove the class and its test until something throws it, or wire it in the lane that owns route.ts by building the request arguments before meteredProviderCall. Do not leave it exported and unused."
+    },
+    {
+      "severity": "low",
+      "id": "SEC-06.02",
+      "file": "src/lib/coach/paid-usage.ts",
+      "line": 86,
+      "summary": "Only an asynchronous release failure is swallowed. A synchronous throw from client.rpc inside the catch block would replace the original provider error. The test covers a rejected promise only.",
+      "failure_scenario": "client.rpc throws before returning a builder: the caller sees that error instead of the provider's 4xx, and the route classifies the wrong failure.",
+      "suggested_fix": "Wrap the release in try/catch, or start the chain with Promise.resolve().then(() => client.rpc(...))."
+    },
+    {
+      "severity": "low",
+      "id": "REL-03.03",
+      "file": "src/lib/release-observations.ts",
+      "line": 36,
+      "summary": "Existing code, exported as a type by this lane: status() treats any truthy value as pass, so malformed evidence such as the string \"false\" reads as verified. The column is boolean, so this needs a malformed row to occur.",
+      "failure_scenario": "Row with database_ok \"false\" and provider_ok \"false\" as strings: both areas render 'Verified live'.",
+      "suggested_fix": "Use value === true for pass and value === false for fail; everything else unknown."
+    },
+    {
+      "severity": "low",
+      "id": "ADOPT-L4",
+      "file": "tests/unit/sec-06-release-hold.test.ts",
+      "line": 41,
+      "summary": "The settle-failure case exists three times (paid-usage.test.ts:54-58, sec-06-metering-fail-closed.test.ts:23-24 and here), and the adopted files hoist mocks they never use.",
+      "failure_scenario": "No wrong result; maintenance noise only.",
+      "suggested_fix": "Keep the version here, which also asserts no release is called, and drop the unused hoisted mocks."
+    }
+  ],
+  "commands": [
+    {
+      "command": "git -C W diff --name-only 88e3dc81..HEAD",
+      "result": "12 paths, all inside the lane 4 write list. tests/unit/paid-usage.test.ts: 0 diff lines."
+    },
+    {
+      "command": "npx vitest run <8 lane test files>",
+      "result": "8 files, 67 tests passed."
+    },
+    {
+      "command": "npx vitest run (full unit suite, unmodified HEAD)",
+      "result": "84 files, 645 tests passed. npx tsc --noEmit exit 0."
+    },
+    {
+      "command": "Mutation M1: costFree returns false; vitest sec-06-release-hold + paid-usage",
+      "result": "10 failed (all release cases). File restored."
+    },
+    {
+      "command": "Mutation M2: add 500 to DEFINITIVE_REFUSALS",
+      "result": "1 failed ('keeps the hold on ambiguous status 500'). File restored."
+    },
+    {
+      "command": "Mutation M3: remove the .then swallow on the release",
+      "result": "1 failed ('a failed or throwing release never hides the original error'). File restored."
+    },
+    {
+      "command": "Mutation M4: revert the isConfidentMatch gate in photo-estimate.ts",
+      "result": "3 of 11 failed (kimchi stew, dragon fruit, mixed description). File restored."
+    },
+    {
+      "command": "Mutation M5: providerConfigured counts as verified in deriveLiveAreas",
+      "result": "5 of 8 failed. File restored."
+    },
+    {
+      "command": "Mutation M6: remove the badge override at page.tsx:76; full unit suite",
+      "result": "645 passed. No test covers the override. File restored."
+    },
+    {
+      "command": "git -C W status --short (after every mutation and at the end)",
+      "result": "Empty."
+    },
+    {
+      "command": "node --experimental-strip-types /private/tmp/fw-review-4/status-probe.mjs",
+      "result": "providerErrorStatus on real SDK errors: HTTP 429 gives 429; mid-stream APIError with Anthropic body gives undefined; with body.status 429 gives 429; with body.statusCode 400 gives 400; plain {status: 404} gives 404; connection, timeout and abort give undefined."
+    },
+    {
+      "command": "vitest --config /private/tmp/fw-review-4/vitest.scratch.config.ts stream-release (real SDK messages.stream with a fake fetch, no network)",
+      "result": "After streamed text was delivered: Anthropic-shaped error body keeps the hold (reserve only); body with status 429 or statusCode 400 calls coach_release_usage."
+    },
+    {
+      "command": "vitest scratch prd-probe (about 140 names through estimateFromDescription and searchFoods)",
+      "result": "Probe cases rejected; 14 false accepts listed in the PRD-01.05 finding."
+    },
+    {
+      "command": "vitest scratch rel-probe and wf-probe (16 evidence rows through releaseEvidence and deriveLiveAreas)",
+      "result": "null, stale, exactly 2h, unparseable, future and array rows: all areas unknown. Header wording wrong for future and unparseable times. String booleans read as verified. workflow_at with failed probe reads workflow verified."
+    },
+    {
+      "command": "Vercel documentation search (AI Gateway routing, failover, Anthropic Messages endpoint errors)",
+      "result": "Gateway documents provider routing and failover per model and its own error format for auth, billing and routing. Nothing on billing of failed upstream attempts or on the mid-stream error body."
+    },
+    {
+      "command": "tools/run-db-gate.sh W 54414",
+      "result": "Not run. public.coach_release_usage is not on this branch; it is an untracked file in the lane 5 worktree. Contract compared by reading that file."
+    },
+    {
+      "command": "vitest scratch prd-sweep (every database name and every distinct tag through the name-only gate)",
+      "result": "1,094 names: 0 rejected, 0 mapped to another food. 5 distinct tags, all diet attributes, all rejected by the gate."
+    },
+    {
+      "command": "git -C W diff 88e3dc81..HEAD | grep for key prefixes, JWTs, email addresses, private hosts, test.skip, .only, snapshots",
+      "result": "No match."
+    },
+    {
+      "command": "Read src/lib/supabase/middleware.ts:6-58 and src/lib/preview-session.ts:24-33",
+      "result": "Preview hosts skip the /app sign-in redirect; production hosts are never preview hosts."
+    }
+  ]
+}

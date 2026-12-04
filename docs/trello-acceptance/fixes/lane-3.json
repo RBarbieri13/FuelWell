@@ -1,0 +1,104 @@
+[
+  {
+    "id": "SEC-09.03",
+    "status": "fixed",
+    "commit": "5cfeb656685700bea6acefa8f759b94dc7727c4d",
+    "files": [
+      "src/lib/coach/client-store.ts",
+      "src/lib/coach/chat-storage.ts",
+      "tests/unit/sec-09-coach-chat-identity.test.ts"
+    ],
+    "test": "tests/unit/sec-09-coach-chat-identity.test.ts (16 tests): the earlier 9 unchanged, plus describe 'SEC-09.04 a reply still in flight when the identity changes' (6 tests: sign-out, A straight to B, session expiry, preview in flight then sign-in, browser write follows the owning scope, write refused for a previous scope) and 'SEC-09.04 clearing an account's Coach cache' (1 test)",
+    "proof": "Rework after review (earlier commit ea44b46f). The transcript (items, hydrated, hasEarlier, conversation id, history cursor, last turn) moved out of React refs into createCoachChatTranscript in client-store.ts, owned by the identity guard. Every change goes through write(identity, change), which refuses unless the identity that started the request is still current and matches the transcript's scope; reset opens an empty transcript before any listener runs. A's late chunk, final message, conversation id, earlier-history page and retry state are all dropped after sign-out, A to B, or expiry. Mutations (each restored, 16 of 16 pass after): write guard removed 5 fail; reset keeps the transcript 2 fail; controller ignores the clear signal 1 fail. Full unit suite 654 passed in 86 files.",
+    "note": "Not verified: the React hook (useCoachChat) is not rendered in any test. No DOM harness exists and I was told not to add a dependency. The hook-level render test is still owed by the orchestrator, after the lanes merge and the DOM harness is added. It must cover the hook's own wiring that the pure tests cannot: onReset aborting the stream and clearing the queued turn, the acknowledgement buffer and the busy flag, and React state mirroring the transcript. Not verified: the signed-in sign-out flow in a browser, because no real account sign-in is allowed. Preview-mode browser check at 1280x800 and 390x844 passed (only the preview key in sessionStorage, replay after reload, New chat empties, no console errors)."
+  },
+  {
+    "id": "SEC-09.04",
+    "status": "fixed",
+    "commit": "5cfeb656685700bea6acefa8f759b94dc7727c4d",
+    "files": [
+      "src/lib/coach/chat-storage.ts",
+      "src/lib/coach/client-store.ts",
+      "tests/unit/sec-09-coach-chat-identity.test.ts"
+    ],
+    "test": "tests/unit/sec-09-coach-chat-identity.test.ts: 'sign-out: the cache clear drops account A at once and nothing reaches the preview key', 'account A straight to account B: A's late reply reaches neither B's memory nor any key', 'session expiry mid-stream: no cache clear ran, the auth event alone drops account A', 'preview reply in flight, then sign-in: it is not kept for the account or written under its key', 'the browser write follows the scope that owns the items, not the module scope', 'a write for the current scope is refused while the transcript still belongs to the previous one', 'leaves the account before storage is touched and never lands on the preview scope'",
+    "proof": "Root cause reproduced first: with the old clearCoachChatForUser (scope set to 'preview' before the hook cleared) and the old persist effect, A's streaming text was written to sessionStorage under fuelwell-coach-chat-v1:preview (/private/tmp/fw-lane-3/scratch/original-defect.txt). Fix: clearCoachChatForUser now moves the scope to 'signed-out' (never 'preview'), then signals listeners (the controller invalidates the guard and empties the transcript synchronously), then removes A's key; persist() takes its key from the transcript's own scope and refuses when the guard has moved on, so it no longer reads the module scope. Mutations (each restored): old clearCoachChatForUser 2 fail; persist keyed by module scope 1 fail; write guard removed 5 fail. After: 16 of 16 pass; no sessionStorage or localStorage write of A's text in any of the four sequences.",
+    "note": "The module-level scope in chat-storage.ts (getCoachChatScope, setCoachChatScope) is no longer read by product code for writes; it is kept because tests outside my write list import it. Candidate for removal by whoever owns those tests. Hook-level render test owed as stated under SEC-09.03."
+  },
+  {
+    "id": "DAT-06.05",
+    "status": "fixed",
+    "commit": "4c117e6a9cc50220d603145dd8693db0855e6786",
+    "files": [
+      "tests/unit/dat-06-coach-grocery-reload.test.ts"
+    ],
+    "test": "tests/unit/dat-06-coach-grocery-reload.test.ts 'add and check leave every recipe's item set, category and details intact'",
+    "proof": "No product defect: test-only. Real Coach tools add_grocery_item and check_grocery_item plus real commitCoachTool feed an in-memory stand-in for save_coach_grocery_change; real loadGroceryList (mapper) reloads; per-source id sets, category, source, servingSize and vitaminBenefit match. Regression check: making the stand-in overwrite category and notes fails the test (1 failed); restored 2 of 2 pass.",
+    "note": "The SQL function itself is not run in vitest; a second test reads the migration text and asserts the ON CONFLICT update omits category and notes, tying the stand-in to it. The real SQL is covered by tests/database/coach-undo.sql (14 of 14 fixtures PASS). The client PUT path (applyCoachGrocery) is not covered."
+  },
+  {
+    "id": "OPS-03.02",
+    "status": "fixed",
+    "commit": "2f1cec7242411f6607054863418ec3e6115dfaa3",
+    "files": [
+      "src/lib/coach/tool-transaction.ts",
+      "tests/unit/ops-03-coach-tool-commit-sqlstate.test.ts"
+    ],
+    "test": "tests/unit/ops-03-coach-tool-commit-sqlstate.test.ts (2 tests): 'a failed commit_coach_tool throws with the SQLSTATE as error.code and the log class is sqlstate_40001', and the success path returns the data",
+    "proof": "Test only; the product change is the earlier commit 0dca2999. The review found the SQLSTATE hunk in tool-transaction.ts had no test. The new test runs the real commitCoachTool against a mocked service client whose rpc returns error code 40001 and asserts error.code, the generic message and the logged errorClass. Mutation: hunk reverted, 1 fail ('expected undefined to be 40001'); restored, 2 of 2 pass.",
+    "note": "Still a console.error server log; no log drain or alert wiring exists to test."
+  },
+  {
+    "id": "OPS-03.05",
+    "status": "fixed",
+    "commit": "18ed56f2355f2faef416b12f42646c55d7a0ce97",
+    "files": [
+      "src/app/api/coach/turn/route.ts",
+      "src/lib/coach/action-failure.ts",
+      "tests/unit/ops-03-coach-action-trace.test.ts"
+    ],
+    "test": "tests/unit/ops-03-coach-action-trace.test.ts describe 'OPS-03.05 an audit failure changes the outcome only when nothing was saved yet' (2 tests)",
+    "proof": "Rework after review (earlier commit 0dca2999). A replay whose 'receipt-replayed' audit insert fails now still returns the original receipt result and records one sanitized 'coach replay audit failed' log (trace id, attempt id, tool, error class; no input, key or database text). A first commit whose 'mutation-requested' audit fails keeps the fail-closed behaviour: nothing is committed and the user is told it was not applied. Before (unguarded replay audit, the previous lane head): 1 fail, the reply said the action could not be applied although it was saved. Mutation: swallowing the first-commit audit failure makes the fail-closed test fail (commit called). After: both pass; file total 7.",
+    "note": "The first-commit test passes on the previous code too, so it is a regression guard, not a fail-before test. No SQL change to commit_coach_tool, as instructed; the database lane owns the in-transaction replay audit described in the earlier note (20261120001400_coach_tool_transactions.sql, receipt branch)."
+  },
+  {
+    "id": "DAT-07.01",
+    "status": "fixed",
+    "commit": "3ceeb70eff987dd4f18ac4811ee41cb37ad7630b",
+    "files": [
+      "src/lib/coach/tools/progress-tools.ts",
+      "tests/unit/dat-07-coach-weight-trend-zone.test.ts"
+    ],
+    "test": "tests/unit/dat-07-coach-weight-trend-zone.test.ts (UTC, Asia/Tokyo, Pacific/Auckland, Pacific/Kiritimati, America/Los_Angeles, Pacific/Honolulu, 90 day window in Tokyo and Los Angeles)",
+    "proof": "get_weight_trend cutoff now steps snapshot.date in UTC. Before: 4 of 8 fail (Asia/Tokyo, Pacific/Auckland, Pacific/Kiritimati, Tokyo 90 day: cutoff one day early); west zones passed already. After: 8 of 8 pass.",
+    "note": "Coach half only. Not touched (outside my write list): src/app/api/workout-log/route.ts:52, src/app/api/body-log/route.ts, and the DEFAULT CURRENT_DATE columns."
+  },
+  {
+    "id": "PRD-01.06",
+    "status": "fixed",
+    "commit": "fc7dedfdfeb12dbb98ed122b10548649e0a039f9",
+    "files": [
+      "src/lib/coach/meal-macro-source.ts",
+      "src/lib/coach/tools/meal-tools.ts",
+      "src/lib/coach/types.ts",
+      "src/app/api/coach/turn/route.ts",
+      "tests/unit/prd-01-coach-custom-meal-label.test.ts",
+      "tests/unit/prd-01-coach-photo-turn-gate.test.ts"
+    ],
+    "test": "tests/unit/prd-01-coach-custom-meal-label.test.ts (14 tests: the four sources checked in the stored item, the tool result and the rendered MealLoggedCard; integration-connected note; resolver rules; exported schema required list) and tests/unit/prd-01-coach-photo-turn-gate.test.ts (5 route-level tests, provider SDK mocked)",
+    "proof": "Rework after review (earlier commit 3a332447). One table in meal-macro-source.ts (describeMealMacroSource) decides the stored nutritionSource, the badge, the data source and the sentence for database match, user-stated, description estimate and photo estimate; the card and the tool result both read it, so an estimate no longer says 'FuelWell food database'. The server decides the source (resolveCustomMealMacroSource): the route records hasImage and the user's own text on ToolContext.turn; an image turn is a photo estimate whatever the model declares; 'user stated' stands only when every macro number is in that turn's user message; macros_source is now optional in the exported schema and an omitted value is a description estimate. Before (gate test against the previous lane head): 4 of 5 fail, e.g. expected 'manual' to be 'photo_estimate'. Mutations (each restored): route sets no image fact 3 fail; resolver ignores the image 4 fail; old label mapping 7 fail; resolver trusts user_stated 2 fail; schema back to .default('estimate') 1 fail. After: 19 of 19 pass. Browser check in preview at 1280x800 and 390x844: card shows badge 'Estimate' and 'Macro source: estimate from your description; review before relying on it.'",
+    "note": "Still open, not in my listed items: an image-turn estimate is relabelled but is still saved without a review step. The image fact is per request, so 'log that' sent in the turn after a photo gets the description label unless the model declares photo. Unchanged labels I saw and did not touch: log_meal with expanded ingredients stores generated_food_estimate yet shows the database label; edit_meal shows user-entered; RestaurantPicksCard menu macros (outside my write list) store as a description estimate. The number match is by value, so a user message that happens to contain all four numbers in another sense would pass. Marketing copy not touched."
+  },
+  {
+    "id": "ADOPT-L3",
+    "status": "fixed",
+    "commit": "4f28e62c92e2258748ac1e523f5e873848dc7f5d",
+    "files": [
+      "tests/unit/adopt-l3-confirmation-token.test.ts",
+      "tests/unit/adopt-l3-coach-turn-guards.test.ts"
+    ],
+    "test": "adopt-l3-confirmation-token.test.ts (7: missing, garbage, altered payload, altered signature, other secret, no secret in production, valid); adopt-l3-coach-turn-guards.test.ts (7: saveMessages failure after commit, persistCoachKnowledge failure 503 before action, 4 malformed preview snapshots 400, 6 attachments 400)",
+    "proof": "Scratch probes at /private/tmp/fw-lane-3/scratch existed and were converted with real assertions (probe console.log lines became expectations). The SEC-09 hydration probe is covered by sec-09-coach-chat-identity.test.ts. Adopted tests pass against unchanged product code, so they are regression guards, not fail-before tests.",
+    "note": "SQL probes in /private/tmp/fw-lane-3/fixtures left for the database lane."
+  }
+]

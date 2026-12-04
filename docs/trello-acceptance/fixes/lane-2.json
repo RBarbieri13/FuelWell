@@ -1,0 +1,104 @@
+[
+  {
+    "id": "DAT-09.01",
+    "status": "fixed",
+    "commit": "97afb4a3c6a1602cb15b40a818a24670fa64b97c",
+    "files": [
+      "src/lib/api-identity.ts",
+      "src/app/api/account/delete/route.ts",
+      "src/app/api/account/export/route.ts",
+      "src/app/api/body-log/route.ts",
+      "src/app/api/day-log/route.ts",
+      "src/app/api/grocery-list/route.ts",
+      "src/app/api/meal-plan/route.ts",
+      "src/app/api/user-state/grocery-history/route.ts",
+      "src/app/api/user-state/onboarding-draft/route.ts",
+      "src/app/api/user-state/preferences/route.ts",
+      "src/app/api/workout-log/route.ts",
+      "tests/unit/dat-09-api-identity.test.ts",
+      "src/lib/app-identity.ts",
+      "tests/unit/dat-09-identity-lookup.test.ts"
+    ],
+    "test": "tests/unit/dat-09-api-identity.test.ts (unchanged, still passing); tests/unit/dat-09-identity-lookup.test.ts: 'classifyIdentityLookupFailure' (8 signed-out rows, 22 unavailable rows covering every auth-js error class) and 'readApiIdentity and readAppIdentity against the installed auth client' (no session, verified session, /user 403 bad_jwt, 403 user_not_found, 401, 403 session_not_found, malformed access token, rejected refresh token, /user 500, 429, HTML 500, network failure)",
+    "proof": "Original fix (169efe03): 39 failed before, 69 passed after. Rework (97afb4a3), review finding 'a token the auth server rejects with 401/403 gives a persistent 503': npx vitest run tests/unit/dat-09-identity-lookup.test.ts tests/unit/dat-09-proxy-session.test.ts against the code before 97afb4a3: 54 failed, 11 passed (measured when the two files held 65 tests). After: 65 passed in the two files at 9f0bf1d9 (one route-level undecodable-cookie test was removed because the proxy test covers that case; one chunked-session test was added). Mutation check: with the 400/401/403 rule removed from the classifier, 13 tests fail. Built server with a fake local auth server (/private/tmp/fw-lane-2/integration.out): /user 403 bad_jwt gives /api/day-log 200 signedIn:false and /app/dashboard 307 to /login, session cookie cleared.",
+    "note": "The route files listed were changed in 169efe03602cc5909ce3beac29454a3b3e51ac09; 97afb4a3 changes src/lib/api-identity.ts, src/lib/app-identity.ts and the tests. One classifier, classifyIdentityLookupFailure in src/lib/api-identity.ts, is now used by readApiIdentity, readAppIdentity and the proxy (lookUpIdentity). Rule: no error, AuthSessionMissingError, AuthInvalidJwtError, or AuthApiError with status 400, 401 or 403 is signed out; everything else (500, 429, 404, 408, 502-504, network, non-JSON body, timeout, any unknown error) is unavailable. It matches on error.name and error.status, not instanceof, because existing tests pass plain objects. A malformed access token is sent to the auth server, which answers 403 bad_jwt, so it is signed out; a session cookie that cannot be decoded is cleared by the proxy before any lookup. STILL OPEN for the post-merge pass (not migrated, as instructed; outside the write list): src/app/api/coach/artifacts/route.ts:18, src/app/api/coach/history/route.ts:20 and :48, src/app/api/food/photo-estimate/route.ts:86, src/app/api/user-state/goal-context/route.ts:11 still call supabase.auth.getUser themselves and read a lookup error as signed out. The proxy now answers 503 in front of every /api route when the lookup is unavailable (built-server check: /api/coach/history 503 on a refresh 500), so these handlers only see the old behaviour if their own second lookup fails after the proxy's succeeded. Exact change needed in each: replace the getUser call with readApiIdentity() and return identityUnavailable() on status 'unavailable'. Review low finding closed by this commit: the signed-out versus lookup-failed rule lived in two places and now lives in one. Review low findings not in the rework list and not done: day-log PATCH, day-log DELETE and workout-log DELETE have no rows in tests/unit/dat-09-api-identity.test.ts; src/lib/preferences-sync.tsx:57 still publishes a null identity when the browser getUser call fails, which puts the stores in signed-out mode (edits are refused, nothing is written). Six client components unchanged, as in the first report."
+  },
+  {
+    "id": "MKT-01.01",
+    "status": "fixed",
+    "commit": "3c475cfe69efec826d91afc8abcf685568faf034",
+    "files": [
+      "src/app/api/account/delete/route.ts",
+      "src/app/api/account/export/route.ts",
+      "src/app/api/body-log/route.ts",
+      "src/app/api/day-log/route.ts",
+      "src/app/api/grocery-list/route.ts",
+      "src/app/api/meal-plan/route.ts",
+      "src/app/api/user-state/grocery-history/route.ts",
+      "src/app/api/user-state/onboarding-draft/route.ts",
+      "src/app/api/user-state/preferences/route.ts",
+      "src/app/api/workout-log/route.ts",
+      "tests/unit/mkt-01-bounded-json-routes.test.ts"
+    ],
+    "test": "tests/unit/mkt-01-bounded-json-routes.test.ts (21 tests): 9 route handlers x 'malformed JSON gives 400, no database call' and 'oversized body gives 4xx, no database call', plus 'account/delete DELETE' (3 tests): 'deletes when a normal-sized confirmed body is sent', 'refuses a confirmed body just over the 4 KiB limit', 'refuses malformed JSON without reading it with request.json'",
+    "proof": "Original fix (169efe03): against unfixed code 13 of 20 cases failed; after, 20 passed. Rework (3c475cfe), review finding 'account/delete rows cannot fail': the generic account/delete row was replaced by 3 tests that send the real challenge cookie and exact phrase from the route's own POST. With the route hunk reverted to the reviewer's form (request.json().catch(() => null)): npx vitest run tests/unit/mkt-01-bounded-json-routes.test.ts, 2 failed of 21 (the over-limit confirmed body reached the delete rpc; malformed JSON was read with request.json). Route restored: 21 passed.",
+    "note": "Route change is in 169efe03602cc5909ce3beac29454a3b3e51ac09; 3c475cfe changes the test file only. Limits: body-log POST 8 KiB; grocery-list PUT 1 MiB (500 items); workout-log POST 128 KiB, DELETE 8 KiB; meal-plan PUT 128 KiB; preferences PUT 512 KiB; onboarding-draft PUT 256 KiB, DELETE 4 KiB; grocery-history PUT 4 MiB (4 lists x 1000 items); account/delete DELETE 4 KiB. Oversized and malformed bodies both return the route's existing 400 (same pattern as day-log), not 413. Shared parser unchanged, no content-type requirement. Remaining unbounded: src/app/api/user-state/goal-context/route.ts (another wave). Review low finding not in the rework list and not done: the generous 4 MiB grocery-history limit."
+  },
+  {
+    "id": "DAT-07.01",
+    "status": "fixed",
+    "commit": "169efe03602cc5909ce3beac29454a3b3e51ac09",
+    "files": [
+      "src/app/api/workout-log/route.ts",
+      "tests/unit/dat-07-workout-log-day.test.ts"
+    ],
+    "test": "tests/unit/dat-07-workout-log-day.test.ts: zone east of UTC (Pacific/Auckland gives 2026-06-16 at 13:00Z), zone west (America/Los_Angeles gives 2026-06-15), no header gives UTC, unknown zone is 400 only when no date is sent",
+    "proof": "Before: 2 of 4 failed (east zone returned the server-zone date; unknown zone not rejected). After: 4 passed, also under TZ=Pacific/Kiritimati.",
+    "note": "Routes half only. workout-log GET now uses calendarDate(new Date(), requestTimeZone(request)) when no date param is sent, same as day-log. Body-log half is a false gap: the POST schema requires date and saveBodyLogEntry writes entry_date explicitly, so the DEFAULT CURRENT_DATE on body_log_entries.entry_date (migration 20260712213000) is unreachable through this route; no change made. The workout-log client GET always sends date and does not send x-fuelwell-time-zone (src/lib/use-workout-log.ts:177); not needed while date is sent. Not done, out of my write list: src/lib/coach/tools/progress-tools.ts:223-225 and the DB defaults."
+  },
+  {
+    "id": "DAT-09.03",
+    "status": "fixed",
+    "commit": "59f7ebf6af252f18d1f087cc6de2e6cfcf0aa1a8",
+    "files": [
+      "src/components/layout/session-mode-label.ts",
+      "src/components/layout/sidebar.tsx",
+      "src/components/layout/mobile-header.tsx",
+      "src/app/app/layout.tsx",
+      "tests/unit/dat-09-session-mode-label.test.ts",
+      "tests/preview-mode-label.spec.ts"
+    ],
+    "test": "tests/unit/dat-09-session-mode-label.test.ts (2 tests); tests/preview-mode-label.spec.ts (1280px and 390px on /app/dashboard and /app/coach, 4 tests)",
+    "proof": "Before: unit test failed on missing module; spec run against a build without the label (suites.ts temporarily registered): 4 failed, element not found. After: unit 2 passed; spec 4 passed; full preview suite with the spec registered 41 passed (37 existing + 4 new); mobile-component-clipping on chromium port 3522 19 passed. suites.ts restored with git checkout, git status clean.",
+    "note": "Sidebar shows 'Sample mode' plus 'Sample data. Changes stay on this device.' (text only when collapsed, tooltip carries the detail); mobile header shows the same as a strip under the logo row. Signed-in mode renders nothing. The 'signed-in never shows it' half needs a real account and is not covered by the browser spec (the unit test covers the function). REQUIRED FOLLOW-UP outside my write list: tests/helpers/suites.ts must add \"preview-mode-label\" to the preview list; until then tests/unit/browser-suite-selection.test.ts 'assigns every browser spec to an explicit suite' fails, so npm run test:unit is 656 passed, 1 failed on this branch. scrollPaddingTop in app/layout.tsx is 5.5rem in preview mode to clear the taller header."
+  },
+  {
+    "id": "DAT-09-proxy",
+    "status": "fixed",
+    "commit": "97afb4a3c6a1602cb15b40a818a24670fa64b97c",
+    "files": [
+      "src/lib/supabase/middleware.ts",
+      "src/lib/api-identity.ts",
+      "src/lib/app-identity.ts",
+      "tests/unit/dat-09-proxy-session.test.ts",
+      "tests/unit/dat-09-identity-lookup.test.ts"
+    ],
+    "test": "tests/unit/dat-09-proxy-session.test.ts (real @supabase/ssr and auth-js through updateSession, only fetch stubbed): no session; verified session; verified session split across cookie chunks with multi-byte characters; token refresh HTTP 500, HTML 500 and 429 (API 503 with no Set-Cookie, page not redirected and told identity is unavailable, session hidden from code behind the proxy); /user 500 and network failure; refresh success then /user 500 keeps the rotated cookie; client-sent unavailable header ignored; refresh 400 invalid grant signs out and clears; /user 403 and 401 sign out and clear; undecodable chunked cookie cleared; preview host never shows the sample session on a failed lookup",
+    "proof": "Before (code at 3c475cfe): npx vitest run tests/unit/dat-09-identity-lookup.test.ts tests/unit/dat-09-proxy-session.test.ts, 54 failed, 11 passed; a refresh 500 answered with Set-Cookie clearing the session and a redirect to /login. After (97afb4a3): 64 passed; 65 passed at 9f0bf1d942309232f87e92227e37da62227a9d5b, a test-only commit that adds the chunked-session case (it fails, 1 of 23, when the decode check is changed to decode each chunk on its own). Mutation check: with the hold-back of session removal taken out of the proxy, 10 proxy tests fail. Built server (npm run build with a synthetic local auth URL, fake auth server on 127.0.0.1:3525, app on 3521, output in /private/tmp/fw-lane-2/integration.out): no session = /api/day-log 200 signedIn:false, /app/dashboard 307 /login; refresh 500 = /api/day-log, /api/coach/history and /api/user-state/preferences 503 with no Set-Cookie, /app/dashboard and /app/onboarding 500 (not /login), cookie not cleared; /user 500 = API 503, page 500, no Set-Cookie; refresh 400 invalid grant = signed out, cookie cleared; /user 403 bad_jwt = signed out, cookie cleared; undecodable cookie = signed out, cookie cleared, no unhandled rejection in the server log; spoofed x-fuelwell-identity-unavailable header ignored; verified session /app/onboarding 200.",
+    "note": "src/proxy.ts was not changed; the fix is in updateSession. The proxy buffers every cookie write from the auth client until the lookup is classified. Signed out: session cookies are expired on the response. Unavailable: a buffered session removal is dropped (auth-js removes the session on any non-retryable refresh error, HTTP 500 and 429 included), a rotated session after a successful refresh is still written, /api requests get identityUnavailable() (503, no-store, Retry-After 5) from the proxy, and page requests continue with the request header x-fuelwell-identity-unavailable (stripped from the incoming request first), which readAppIdentity turns into a thrown error. Not verified against a hosted auth server: no real sign-in and no hosted service were allowed; the proof uses the installed client libraries with stubbed responses and a fake local auth server. Residuals: (1) there is no error.tsx or global-error.tsx anywhere under src/app, so a page shows the framework 500 page while identity is unavailable; adding one is outside the write list. (2) The browser-side auth client (src/lib/supabase/client.ts, outside the write list) still removes its session on a refresh HTTP 500; that is auth-js behaviour, and the server keeps the cookie. (3) auth-js retries 502/503/504 and network refresh failures with backoff for up to about 30 seconds inside the proxy before giving up; unchanged. (4) auth-js logs the cookie decode error with console.error once per request that carries an undecodable cookie."
+  },
+  {
+    "id": "DAT-09-client-writes",
+    "status": "fixed",
+    "commit": "89054de2d9798c88d558994ae718d59144e1d200",
+    "files": [
+      "src/lib/use-preferences.ts",
+      "src/app/app/onboarding/page.tsx",
+      "src/app/app/grocery-list/page.tsx",
+      "tests/unit/dat-09-client-writes.test.ts"
+    ],
+    "test": "tests/unit/dat-09-client-writes.test.ts (13 tests): documentSaveTarget table and the page-mode sequence (load failed then edit gives no target; load 503 then retry success then edit saves to the server; signed-out and preview as before); preferences store: edit after a failed load issues no write, edit made while loading is dropped when the load fails, edit made while loading is saved on top of the loaded document, retry success then edit saves, another account's document stays read-only, signed-out message as before, preview saves to the browser only",
+    "proof": "Before (code at 97afb4a3): npx vitest run tests/unit/dat-09-client-writes.test.ts, 11 failed, 2 passed. After (89054de2): 13 passed. Screenshots from the built server, preview sample user, normal state, 1280px and 390px, horizontal overflow 0, 'Sample mode' label on one line, no clipping or overlap: docs/trello-acceptance/screenshots/lane-2/onboarding-1280.png, onboarding-390.png, grocery-list-1280.png, grocery-list-390.png. Failed-load state forced by a temporary uncommitted edit under next dev (reverted, git status clean): onboarding-load-failed-forced-1280.png and -390.png, grocery-list-load-failed-forced-1280.png and -390.png, grocery-list-archive-refused-forced-1280.png and -390.png in the same folder.",
+    "note": "documentSaveTarget(mode) in src/lib/use-preferences.ts is the one 'may this store save now' function: preview saves to the browser, server saves to the server, loading, failed and signed-out save nowhere. Preferences: an edit made before the document loads is held and applied on top of the loaded document; if the load fails it is rejected with a message and the store returns to the last acknowledged state. Onboarding: a failed draft load replaces the form with 'Your setup progress did not load' and a Try again button; autosave, Start over, Skip and Finish all go through documentSaveTarget. Grocery list: a failed history load shows the error with Try again in Past lists, and Clear list refuses to archive ('Your past lists have not loaded, so this list was not cleared.'). Not verified: the wiring of the two pages is not unit-tested (vitest runs in node with no DOM here, and no new dependency was allowed); it is covered by the pure function, by reading the code and by the forced-state screenshots. The failed state was not exercised with a real signed-in account because real sign-in was not allowed. Same pattern found and NOT fixed: (1) src/components/settings/use-units.ts:164-175 (configureUnitsPersistence) accepts setUnits before the server value loads; outside the write list; it writes one explicit scalar, so a blank document cannot be saved, but a pre-load edit wins over the stored value. (2) src/lib/use-goal-context.ts:308-325 (configureGoalContextPersistence) is writable before hydrate; left alone because setGoalPlan has no product caller, the integration writes are explicit summaries, and gating it breaks tests/unit/authenticated-storage-authority.test.ts:119-125 and 243-254, which write without hydrating. (3) src/lib/preferences-sync.tsx:170-176 and src/lib/goal-context-sync.tsx:188-193 report a failed load with 'Refresh to retry' and no retry control; exact change needed: a retry callback that re-runs the load effect."
+  }
+]
