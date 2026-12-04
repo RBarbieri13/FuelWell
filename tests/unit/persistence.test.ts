@@ -5,7 +5,9 @@ import {
   loadRecentMessages,
   mergeProfilePreferences,
   persistCoachKnowledge,
+  saveMessages,
 } from "@/lib/coach/persistence";
+import { actionId } from "@/lib/coach/action-id";
 import { buildCoachKnowledgeBase } from "@/lib/coach/knowledge";
 import { makeSnapshot } from "./helpers";
 
@@ -279,5 +281,45 @@ describe("loadRecentMessages", () => {
         }),
       ])
     );
+  });
+});
+
+// The photo review hold reads this fact back on the next turn; nothing else stores it.
+describe("the image fact on a Coach message row", () => {
+  it("saveMessages writes image into content_jsonb under the row's own id", async () => {
+    const calls: Array<{ table: string; op: string; args: unknown }> = [];
+    await saveMessages(makeSupabase({}, calls), "conv-1", [
+      { role: "user", content: "what is on this plate?", image: true },
+      { role: "assistant", content: "Chicken and rice." },
+    ], "turn-1");
+    await saveMessages(makeSupabase({}, calls), "conv-1", [{ role: "user", content: "Yes" }], "turn-2");
+
+    const rows = calls.filter((call) => call.op === "upsert").flatMap((call) => (call.args as [Array<Record<string, unknown>>])[0]);
+    expect(rows.map(({ id, content_jsonb }) => ({ id, content_jsonb }))).toEqual([
+      { id: actionId("conv-1", "turn-1", "user"), content_jsonb: { text: "what is on this plate?", image: true } },
+      { id: actionId("conv-1", "turn-1", "assistant"), content_jsonb: { text: "Chicken and rice." } },
+      { id: actionId("conv-1", "turn-2", "user"), content_jsonb: { text: "Yes" } },
+    ]);
+  });
+
+  it("loadRecentMessages reads image back, and no image for a row without it", async () => {
+    const supabase = makeSupabase({
+      "coach_conversations.select": [{ data: { id: "conv-1" }, error: null }],
+      "coach_messages.select": [{
+        data: [
+          { role: "user", content_jsonb: { text: "Yes" }, artifacts_jsonb: [] },
+          { role: "assistant", content_jsonb: { text: "Chicken and rice.", image: "true" }, artifacts_jsonb: [] },
+          { role: "user", content_jsonb: { text: "what is on this plate?", image: true }, artifacts_jsonb: [] },
+        ],
+        error: null,
+      }],
+    }, []);
+
+    const out = await loadRecentMessages(supabase, "user-1");
+    expect(out.messages).toEqual([
+      { role: "user", content: "what is on this plate?", artifacts: [], image: true },
+      { role: "assistant", content: "Chicken and rice.", artifacts: [] },
+      { role: "user", content: "Yes", artifacts: [] },
+    ]);
   });
 });

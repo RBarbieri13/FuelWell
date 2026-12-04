@@ -118,21 +118,27 @@ describe("PRD-01.06 a meal proposed in a turn that carried an image is held as a
     expect(toolResult).not.toMatch(/user-entered|user_stated/);
   });
 
-  it("the same message without an image keeps user_stated, so the image is what decides", async () => {
+  // Every meal the model proposes waits for its card (tests/unit/prd-01-06-photo-review.test.ts
+  // covers the save on the tap); the card carries the source the tap will store.
+  it("the same message without an image keeps user_stated on its card, so the image is what decides", async () => {
     modelCallsLogCustomMeal("user_stated");
     const turn = await submit({ messages: [{ role: "user", content: STATED_TEXT }] });
 
-    expect(turn.stored).toBe("manual");
-    expect(turn.text).toContain("Macro source: user-entered.");
+    expect(turn.saves).toBe(0);
+    expect(turn.text).toContain(REVIEW_CARD);
+    expect(turn.text).toContain('"macros_source":"user_stated"');
+    expect(turn.text).toContain("Save this meal to dinner? Lasagna: 620 kcal, 32 g protein, 48 g carbs, 30 g fat.");
+    expect(turn.text).not.toMatch(/photo/i);
   });
 
   it("the model may not upgrade its own numbers to user_stated", async () => {
     modelCallsLogCustomMeal("user_stated");
     const turn = await submit({ messages: [{ role: "user", content: "That lasagna was my dinner, save it" }] });
 
-    expect(turn.stored).toBe("description_estimate");
-    expect(turn.text).toContain("Macro source: estimate from your description; review before relying on it.");
-    expect(turn.text).not.toContain("user-entered");
+    expect(turn.saves).toBe(0);
+    expect(turn.text).toContain(REVIEW_CARD);
+    expect(turn.text).toContain('"macros_source":"estimate"');
+    expect(turn.text).not.toMatch(/user_stated|user-entered|photo/i);
   });
 
   it("a card tap with no token that claims user_stated on an image turn is held as a photo estimate too", async () => {
