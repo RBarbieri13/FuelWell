@@ -1,7 +1,32 @@
 [
   {
-    "id": "PRD-01.06-window",
+    "id": "PRD-01.06-every-model-meal-card",
     "status": "fixed",
+    "commit": "b822153c2526f9b540da316e1f91b388c8b538e8",
+    "files": [
+      "src/app/api/coach/turn/route.ts",
+      "src/lib/coach/photo-review.ts",
+      "src/lib/coach/tool-transaction.ts",
+      "src/lib/coach/confirmation.ts",
+      "src/lib/coach/persistence.ts",
+      "supabase/migrations/20261203140000_coach_photo_review_commit.sql",
+      "tools/supabase/data/migration-manifest.json",
+      "docs/SUPABASE-MIGRATION-MANIFEST.md",
+      "tests/database/app-queries.sql",
+      "tests/database/coach-photo-review-commit.sql",
+      "tests/database/coach-photo-review-race.sh",
+      "tests/unit/prd-01-06-photo-review.test.ts",
+      "tests/unit/prd-01-coach-photo-turn-gate.test.ts",
+      "tests/unit/prd-01-06-macro-source-labels.test.ts",
+      "tests/unit/persistence.test.ts"
+    ],
+    "test": "tests/unit/prd-01-06-photo-review.test.ts > 'every meal the Coach model proposes waits for its card': '%s with no photo saves nothing on its turn, shows a plain card, then saves once on Yes' (log_meal, log_custom_meal, log_recipe_as_meal), 'a second Yes on a plain card saves nothing and says so; Cancel on another saves nothing', 'two cards waiting at once: each Yes saves only its own meal', 'photo, a question, then 'ok log it'', 'a restatement of a photo in digits / in words only, turns later, still gets a card and no save', 'a meal the model calls a photo estimate is worded and stored as one'; the photo describe ('%s on an image turn ...', second tap, cancel, forged tap); 'Yes and Cancel on one review card: exactly one takes effect'; tests/database/coach-photo-review-commit.sql (cards 3 and 4 each save their own meal); tests/database/coach-photo-review-race.sh",
+    "proof": "Mutation: provider-tool path made to save directly (hold only for non-model sources): 24 failed, 10 passed of 34 across prd-01-06-photo-review and prd-01-coach-photo-turn-gate, including every no-photo card test, both restatement tests and the photo tests. Restored: 34 passed. Gates at b822153c2526f9b540da316e1f91b388c8b538e8: tsc exit 0; lint exit 0; vitest 180 files, 1919 of 1919 passed; run-db-gate.sh port 54329 with TZ=UTC: 45 migrations, fixtures passed 38, failed 0. Without TZ=UTC, at 01:29 UTC (19:29 CST), 6 coach fixtures fail on 'Invalid meal or log date' at this commit and identically at c6dde8f7: the fixtures pass current_date with zone UTC across the date line.",
+    "note": "Rule (owner decision, round 5): any tool call from the Coach model on /api/coach/turn whose result adds a meal is held for a confirm_required card; the model is told nothing was saved (pausedMeal, or paused for a photo estimate). Covered tools: log_meal, log_custom_meal, log_recipe_as_meal (the only tools whose run emits add_meal; undo_last_action can restore a deleted meal but is destructive and already confirmed). The hold keys on source=provider-tool plus an add_meal mutation, not on tool names. Card wording: photo wording when an item is photo_estimate (image on this turn or the turn before, or macros_source photo_estimate), else 'Save this meal to <slot>? <foods with numbers>.' A custom meal card pins macros_source to the resolved source (photo_estimate, user_stated or estimate) and a photo card signs subject 'photo', so the tap re-runs the tool with the proposing turn's facts and stores the same source. Card shows are now audited as 'review-card-shown' (none existed before); save, cancel and reject audits unchanged. Removed: openPhotoReview, photo ids on history rows and the id read, carried(), photoMealUse and the per-photo key/other_card outcome in commit_coach_photo_review (signature drops p_photo; migration is local only, never applied). Kept: the one-card-per-reply guard (oneAtATime, now worded for any meal), because client-store.ts keeps one confirm per assistant message and a second card would replace the first; so two cards in one reply are not shown, and the 'two cards' test uses two pending cards from two turns. The direct typed log and the propose button keep main's one-turn image window plus the typed-calories exception; the 20-row window is gone. Preview (signed out) never reaches the model, so the model path always has a user. Not changed: system-prompt.ts still says 'LOG IT immediately ... Every log shows an Undo'; the tool result now tells the model it paused. Not verified in a browser or with a real model."
+  },
+  {
+    "id": "PRD-01.06-window",
+    "status": "superseded",
     "commit": "f18ef100ce7f1c74e9495eebb313641c71c95e37",
     "files": [
       "src/app/api/coach/turn/route.ts",
@@ -17,7 +42,7 @@
     ],
     "test": "tests/unit/prd-01-06-photo-review.test.ts > 'photo, a question, then 'ok log it': held for the card, then saved once as a photo estimate' and 'typed 'yes' twice after a photo: every proposal is a card, and of three cards for one photo only one saves' and 'a cancel leaves the photo open'; round 3: 'a second food on the photo turn is refused there, and after the first card is saved it still needs its own card' (probe 1) and 'a saved card for another meal does not release the photo: the plate still needs its own card' (probe 9); round 4: 'the hold follows the photo's numbers through the 20 rows the model is given' (restated estimate past the image row, hold end, photo id in the save key)",
     "proof": "Round 4: with src at dea9240d the restated-estimate test fails (saved with no card), 2 failed of 32 with the photo_estimate test; fixed: 32 passed. photoMealUse with a constant photo id: the per-photo key test fails, 1 of 44. Round 3: probes 1 and 9 at 7bf73344: 2 failed, 25 passed of 27 (each saved with no card). After the fix: 28 passed. Per-meal key reverted to the whole photo: probe 1 fails, 1 of 28. Round 2 proof (403041068dc3): old one-turn window failed both window tests. Gates at f18ef100ce7f1c74e9495eebb313641c71c95e37: tsc exit 0; lint exit 0; vitest 180 files, 1922 of 1922 passed; run-db-gate.sh port 54410: 45 migrations, fixtures passed 38, failed 0; apply-migrations.sh plan exit 0.",
-    "note": "Rule (round 4): a photo holds every meal the model, a button or a no-number typed log proposes while its image row, or any later row written while it held that states a digit, is in the 20 history rows the model is given. Such rows carry the photo id in content_jsonb.photo. No tap, save or cancel releases it; it ends when every such row has left the window. Any meal the tool would store as photo_estimate is held for its card regardless. Each card authorises one meal; the one-save guard is keyed on photo plus meal (photoMealUse). Limits: a restatement spelled in words with no digit does not carry the hold; the same meal from one photo cannot be saved twice even after the first is deleted (photo-review.ts:60); a card binds to the newest photo in view (route.ts:527); typed partial numbers are held and worded as a photo estimate (route.ts:664). Round 2 photoReviewed marker was removed in round 3."
+    "note": "Superseded by PRD-01.06-every-model-meal-card: the window, the carried photo id and the per-photo key were removed. Rule (round 4): a photo holds every meal the model, a button or a no-number typed log proposes while its image row, or any later row written while it held that states a digit, is in the 20 history rows the model is given. Such rows carry the photo id in content_jsonb.photo. No tap, save or cancel releases it; it ends when every such row has left the window. Any meal the tool would store as photo_estimate is held for its card regardless. Each card authorises one meal; the one-save guard is keyed on photo plus meal (photoMealUse). Limits: a restatement spelled in words with no digit does not carry the hold; the same meal from one photo cannot be saved twice even after the first is deleted (photo-review.ts:60); a card binds to the newest photo in view (route.ts:527); typed partial numbers are held and worded as a photo estimate (route.ts:664). Round 2 photoReviewed marker was removed in round 3."
   },
   {
     "id": "PRD-01.06-flag-test",
@@ -28,7 +53,8 @@
       "tests/unit/persistence.test.ts"
     ],
     "test": "tests/unit/persistence.test.ts > 'the image and photo review facts on a Coach message row' (2 tests)",
-    "proof": "Removing the image write in saveMessages and the image read in loadRecentMessages together: 2 failed, 10 passed of 12. Round 3 dropped the photoReviewed parts of these tests with the marker itself. Gates at 7ce15c41d0687dad7b68964d10132fe377c92df1: tsc exit 0; lint exit 0; vitest 180 files, 1918 of 1918 passed; run-db-gate.sh port 54410: 45 migrations, fixtures passed 38, failed 0; apply-migrations.sh plan exit 0."
+    "proof": "Removing the image write in saveMessages and the image read in loadRecentMessages together: 2 failed, 10 passed of 12. Round 3 dropped the photoReviewed parts of these tests with the marker itself. Gates at 7ce15c41d0687dad7b68964d10132fe377c92df1: tsc exit 0; lint exit 0; vitest 180 files, 1918 of 1918 passed; run-db-gate.sh port 54410: 45 migrations, fixtures passed 38, failed 0; apply-migrations.sh plan exit 0.",
+    "note": "Round 5 (b822153c2526f9b540da316e1f91b388c8b538e8): the photo and id parts were dropped with the photo field; the image write and read tests remain."
   },
   {
     "id": "PRD-01.06-cancel-race",
@@ -48,7 +74,7 @@
     ],
     "test": "tests/unit/prd-01-06-photo-review.test.ts > 'Yes and Cancel on one review card: exactly one takes effect' (2 tests); tests/database/coach-photo-review-race.sh; tests/database/coach-photo-review-commit.sql",
     "proof": "Route: Yes path switched back to commitCoachTool: 3 failed, 22 passed of 25, including 'a Yes that read the card as unused after the Cancel committed saves nothing'. Database: card-use insert moved to the Cancel branch only: coach-photo-review-race.sh and coach-photo-review-commit.sql both FAIL ('A cancelled card saved a meal'). Restored: both PASS. Gates at 403041068dc3569482eac861c71be9d2a44f8449: tsc exit 0; lint exit 0; vitest 180 files, 1915 of 1915 passed; run-db-gate.sh port 54410: 45 migrations, fixtures passed 38, failed 0; apply-migrations.sh plan exit 0. Round 3 at 7ce15c41d0687dad7b68964d10132fe377c92df1: race assertions now exit explicitly under macOS bash 3.2. FOR UPDATE on coach_action_revisions removed in a scratch run: FAIL, 'Yes then Cancel: expected saved replayed, got saved used'. Restored: PASS.",
-    "note": "Both new DB fixtures as inherited failed or hung: no JWT role claim and service_role reads of meals and revisions. Fixed with claims, SECURITY DEFINER pg_temp read helpers and a race loop that stops when the first answer dies."
+    "note": "Both new DB fixtures as inherited failed or hung: no JWT role claim and service_role reads of meals and revisions. Fixed with claims, SECURITY DEFINER pg_temp read helpers and a race loop that stops when the first answer dies. Round 5 (b822153c2526f9b540da316e1f91b388c8b538e8): p_photo removed from the function and both fixtures; the commit fixture now checks two cards each saving their own meal."
   },
   {
     "id": "PRD-01.06-typed-numbers",
@@ -60,7 +86,7 @@
     ],
     "test": "tests/unit/prd-01-06-photo-review.test.ts > 'a meal the member types with its own calories after a photo is theirs: saved at once, not as a photo estimate'; 'a meal typed after a photo meal was reviewed and saved is the member's own, saved at once'; 'a custom meal the model fills in beyond the numbers the member typed is still held while a photo is in view'; round 4: 'a meal the model calls a photo estimate is held even when the member typed all four numbers'",
     "proof": "Round 4: with src at dea9240d that test fails (saved as photo_estimate with no card); fixed: passes. Round 3: a model log_custom_meal counts as the member's own when all four of its numbers appear next to their macro word in this turn's text (resolveCustomMealMacroSource). With that line reverted to the fast-path flag only: 'a meal typed after a photo meal was reviewed and saved' fails, 1 of 28. Gates at f18ef100ce7f1c74e9495eebb313641c71c95e37: tsc exit 0; lint exit 0; vitest 180 files, 1922 of 1922 passed; run-db-gate.sh port 54410: 45 migrations, fixtures passed 38, failed 0; apply-migrations.sh plan exit 0.",
-    "note": "Not fixed: a typed meal with only some numbers, for example 'breakfast was oatmeal, 300 calories, 10g protein', stays held and worded as a photo estimate, because the model supplies the other numbers. It fails closed; no new parsing was added."
+    "note": "Not fixed: a typed meal with only some numbers, for example 'breakfast was oatmeal, 300 calories, 10g protein', stays held and worded as a photo estimate, because the model supplies the other numbers. It fails closed; no new parsing was added. Round 5 (b822153c2526f9b540da316e1f91b388c8b538e8): a model-proposed meal always gets a card now, so 'saved at once' holds only for the direct typed log; a model log_custom_meal with all four typed numbers gets a plain card and is stored as manual on Yes."
   },
   {
     "id": "DAT-09.01-coach-turn-503",
