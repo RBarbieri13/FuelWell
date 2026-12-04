@@ -97,5 +97,6 @@ jobs:
           --build-arg FUELWELL_ARCHIVE_SHA256=${{ steps.source.outputs.digest }}
           --build-arg NEXT_PUBLIC_SUPABASE_URL=${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          --env FUELWELL_APPLE_TEAM_ID=${{ secrets.FUELWELL_APPLE_TEAM_ID }}
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

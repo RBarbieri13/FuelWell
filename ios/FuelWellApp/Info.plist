@@ -4,6 +4,8 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>FuelWell</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIconName</key>
@@ -33,14 +35,8 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
-	<key>FuelWellExpectedDeploymentID</key>
-	<string>$(FUELWELL_EXPECTED_DEPLOYMENT_ID)</string>
-	<key>FuelWellExpectedDeploymentURL</key>
-	<string>$(FUELWELL_EXPECTED_DEPLOYMENT_URL)</string>
-	<key>FuelWellExpectedEnvironment</key>
-	<string>$(FUELWELL_EXPECTED_ENVIRONMENT)</string>
-	<key>FuelWellExpectedGitSHA</key>
-	<string>$(FUELWELL_EXPECTED_GIT_SHA)</string>
+	<key>FuelWellExpectedFlyAppName</key>
+	<string>$(FUELWELL_EXPECTED_FLY_APP_NAME)</string>
 	<key>FuelWellExpectedPackageVersion</key>
 	<string>$(FUELWELL_EXPECTED_PACKAGE_VERSION)</string>
 	<key>FuelWellReleaseSchemaVersion</key>
