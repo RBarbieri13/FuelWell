@@ -87,7 +87,7 @@ export function TopBarSearch() {
           }
           autoComplete="off"
           spellCheck={false}
-          placeholder="Search foods, recipes, workouts"
+          placeholder="Search FuelWell"
           value={query}
           onFocus={() => {
             load();
