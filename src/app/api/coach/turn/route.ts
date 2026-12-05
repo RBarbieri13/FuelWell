@@ -887,6 +887,7 @@ export async function POST(request: Request) {
                 }
                 if (body.confirmedTool.mode === "propose") {
                   const proposed = await proposeAction(def, input);
+                  if (typeof proposed === "string") await audit(def.name, input, `refused-proposal: ${proposed}`);
                   if (proposed !== true) emit({ type: "text_delta", text: proposed || "That action is no longer available." });
                   emit({ type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "deterministic-tool-action" }, conversationId: conversationId ?? undefined });
                   return;

@@ -12,7 +12,8 @@ export type CoachCardAction =
   | { kind: "invoke_tool"; name: string; input: Record<string, unknown> }
   | { kind: "confirm_tool"; name: string; input: unknown; token: string }
   | { kind: "cancel_confirm"; name: string; input: unknown; token: string }
-  | { kind: "open_route"; route: string };
+  | { kind: "open_route"; route: string }
+  | { kind: "undo_card"; artifactId: string };
 
 export type ArtifactCardProps<A extends ArtifactSpec = ArtifactSpec> = {
   artifact: A;

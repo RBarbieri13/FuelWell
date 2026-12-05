@@ -64,6 +64,7 @@ import { createClient } from "@/lib/supabase/client";
 import { hasSupabaseConfig } from "@/lib/preview-session";
 import { subscribeAuthenticatedUserIds } from "@/lib/preferences-sync";
 import { resolveStorageAuthorityMode } from "@/lib/authenticated-storage-types";
+import { cardUndoTarget, latestUndoableArtifactId } from "@/lib/coach/card-undo";
 
 export type ChatItem = {
   id: string;
@@ -78,6 +79,8 @@ export type ChatItem = {
   tools?: string[];
   /** A saved change was acknowledged during this turn, so an error must not say nothing changed. */
   changed?: boolean;
+  /** A card's one-tap Undo runs as a turn the member does not see unless it fails or is refused. */
+  hidden?: boolean;
 };
 
 export type CoachProfile = {
@@ -119,6 +122,22 @@ async function fetchProviderHealthNotice(): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+type QuietUndo = { artifactId: string };
+
+type TranscriptWriter = {
+  write: (identity: CoachTurnIdentity, update: (current: { items: ChatItem[] }) => { items: ChatItem[] }) => unknown;
+};
+
+export function markArtifactUndone(transcript: TranscriptWriter, identity: CoachTurnIdentity, artifactId: string) {
+  transcript.write(identity, (current) => ({
+    items: current.items.map((item) =>
+      item.artifacts.some((artifact) => artifact.id === artifactId)
+        ? { ...item, artifacts: item.artifacts.map((artifact) => (artifact.id === artifactId ? { ...artifact, undone: true } : artifact)) }
+        : item
+    ),
+  }));
 }
 
 let itemIdCounter = 0;
@@ -612,6 +631,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
     attachments?: CoachAttachment[];
     confirmedTool?: CoachCardToolRequest;
     identity: CoachTurnIdentity;
+    quiet?: QuietUndo;
   } | null>(null);
   const runTurnRef = useRef<typeof runTurn | null>(null);
 
@@ -757,7 +777,8 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
       attachments?: CoachAttachment[],
       confirmedTool?: CoachCardToolRequest,
       replaceIds?: string[],
-      requestKey: string = crypto.randomUUID()
+      requestKey: string = crypto.randomUUID(),
+      quiet?: QuietUndo,
     ): Promise<void> => {
       const turnIdentity = identityGuardRef.current.capture();
       if (!hydrated || turnIdentity.scope === "signed-out") return;
@@ -776,7 +797,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
       // Taps that land mid-stream queue instead of vanishing (e.g. hitting
       // "Start workout" the moment the plan card renders).
       if (busyRef.current) {
-        queuedTurnRef.current = { userText, attachments, confirmedTool, identity: turnIdentity };
+        queuedTurnRef.current = { userText, attachments, confirmedTool, identity: turnIdentity, quiet };
         return;
       }
       const controller = new AbortController();
@@ -797,6 +818,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
           kind,
         })),
         artifacts: [],
+        ...(quiet ? { hidden: true } : {}),
       };
       const assistantItem: ChatItem = {
         id: nextItemId(),
@@ -804,7 +826,9 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
         text: "",
         artifacts: [],
         streaming: true,
+        ...(quiet ? { hidden: true } : {}),
       };
+      let quietSettled = false;
       const replaced = new Set(replaceIds ?? []);
       transcriptRef.current.write(turnIdentity, (current) => ({
         lastTurn: {
@@ -826,7 +850,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
         ...items
           // Failed/retried turns stay out of the provider transcript: error
           // bubbles are UI state, not conversation content.
-          .filter((i) => i.text.trim().length > 0 && !i.error && !replaced.has(i.id))
+          .filter((i) => i.text.trim().length > 0 && !i.error && !i.hidden && !replaced.has(i.id))
           .slice(-20)
           .map((i) => ({ role: i.role, content: i.text })),
         { role: "user" as const, content: userText, attachments },
@@ -883,6 +907,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
           patchAssistant({
             streaming: false,
             error: !err?.budgetExceeded,
+            hidden: false,
             confirm: null,
             text: [
               err?.error ?? "Coach is unavailable right now. Try again in a moment.",
@@ -928,6 +953,10 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
                 patchAssistant((cur) => ({ tools: [...(cur.tools ?? []), event.name] }));
                 break;
               case "artifact":
+                if (quiet && event.artifact.type === "undo_confirm") {
+                  quietSettled = true;
+                  markArtifactUndone(transcriptRef.current, turnIdentity, quiet.artifactId);
+                }
                 // Paragraph-break any text that continues after this card so
                 // round boundaries don't render as run-on sentences.
                 patchAssistant((cur) => ({
@@ -960,11 +989,12 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
                 // is confirmed straight away through the same signed confirm path. A typed
                 // undo reaches undo_last_action through the model and keeps its card.
                 if (oneTapUndo && event.toolName === "undo_last_action") {
+                  quietSettled = Boolean(quiet);
                   void runTurnRef.current?.("Yes, undo it.", undefined, {
                     name: event.toolName,
                     input: event.input,
                     token: event.token,
-                  });
+                  }, undefined, undefined, quiet);
                   break;
                 }
                 patchAssistant({
@@ -1036,7 +1066,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
       }
 
       if (!identityGuardRef.current.isCurrent(turnIdentity)) return;
-      patchAssistant({ streaming: false });
+      patchAssistant(quiet && !quietSettled ? { streaming: false, hidden: false } : { streaming: false });
       busyRef.current = false;
       setBusy(false);
     },
@@ -1104,7 +1134,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
       const next = queuedTurnRef.current;
       queuedTurnRef.current = null;
       if (identityGuardRef.current.isCurrent(next.identity)) {
-        void runTurn(next.userText, next.attachments, next.confirmedTool);
+        void runTurn(next.userText, next.attachments, next.confirmedTool, undefined, undefined, next.quiet);
       }
     }
   }, [busy, runTurn]);
@@ -1114,9 +1144,35 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
     [runTurn]
   );
 
+  const sampleMode = resolveStorageAuthorityMode(preview, hasSupabaseConfig()) === "preview";
+  const undoTargetId = latestUndoableArtifactId(items, sampleMode);
+
+  const undoCard = useCallback(
+    (artifactId: string) => {
+      const identity = identityGuardRef.current.capture();
+      const current = transcriptRef.current.read().items;
+      if (latestUndoableArtifactId(current, sampleMode) !== artifactId) return;
+      const artifact = current.flatMap((item) => item.artifacts).find((candidate) => candidate.id === artifactId);
+      const target = artifact ? cardUndoTarget(artifact) : null;
+      if (!target) return;
+      if (sampleMode) {
+        if (target.kind === "remove_meal") storeRemoveMeal(target.id);
+        else if (target.kind === "remove_workout") removeWorkout(target.id);
+        else return;
+        markArtifactUndone(transcriptRef.current, identity, artifactId);
+        return;
+      }
+      void runTurn("Undo", undefined, { name: "undo_last_action", input: { target }, mode: "propose" }, undefined, undefined, { artifactId });
+    },
+    [runTurn, sampleMode]
+  );
+
   const handleCardAction = useCallback(
     (action: CoachCardAction) => {
       switch (action.kind) {
+        case "undo_card":
+          undoCard(action.artifactId);
+          break;
         case "send_message":
         case "invoke_tool": {
           const text = formatActionAsMessage(action);
@@ -1146,7 +1202,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
           break;
       }
     },
-    [runTurn]
+    [runTurn, undoCard]
   );
 
   const newConversation = useCallback(async () => {
@@ -1187,6 +1243,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
     busy,
     sendMessage,
     handleCardAction,
+    undoTargetId,
     newConversation,
     retryLastTurn,
     hasEarlier,

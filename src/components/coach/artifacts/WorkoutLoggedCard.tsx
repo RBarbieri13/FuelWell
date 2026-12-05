@@ -5,11 +5,13 @@ import { SEMANTIC_TONES, toneStyles } from "@/lib/design/tones";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { ArtifactSpec, WorkoutEntry } from "@/lib/coach/types";
 import type { ArtifactCardProps } from "./contract";
-import { CardPageLink, CoachCard, UndoPill } from "./card-family";
+import { CardPageLink, CoachCard, CoachReceipt, UndoPill } from "./card-family";
 
 type WorkoutLoggedArtifact = ArtifactSpec & {
   workout: WorkoutEntry;
   undoable?: boolean;
+  canUndo?: boolean;
+  undone?: boolean;
   fromSession?: boolean;
 };
 
@@ -40,6 +42,10 @@ export function WorkoutLoggedCard({ artifact, onAction }: ArtifactCardProps<Work
     );
   }
 
+  if (artifact.undone) {
+    return <CoachReceipt label={`Removed: ${workout.name}`} done={false} title="Workout removed" detail={workout.name} struck />;
+  }
+
   const exercises = workout.exercises ?? [];
   const burned = workout.calories && workout.calories > 0 ? Math.round(workout.calories) : null;
   const distance =
@@ -56,8 +62,8 @@ export function WorkoutLoggedCard({ artifact, onAction }: ArtifactCardProps<Work
       label={`Workout logged: ${workout.name}`}
       actions={
         <>
-          {artifact.undoable && (
-            <UndoPill label="Undo logging this workout" onUndo={() => onAction({ kind: "invoke_tool", name: "undo_last_action", input: {} })} />
+          {(artifact.canUndo ?? artifact.undoable) && (
+            <UndoPill label="Undo logging this workout" onUndo={() => onAction({ kind: "undo_card", artifactId: artifact.id })} />
           )}
           <CardPageLink href="/app/workouts">Open Move</CardPageLink>
         </>

@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { MealGoalImpact } from "@/lib/goal-context";
 import type { ArtifactCardProps } from "./contract";
-import { CoachCard, MacroTags, UndoPill } from "./card-family";
+import { CoachCard, CoachReceipt, MacroTags, UndoPill } from "./card-family";
 
 type MealLoggedArtifact = {
   id: string;
@@ -19,6 +19,8 @@ type MealLoggedArtifact = {
   remaining: { calories: number; protein: number };
   goalImpact?: MealGoalImpact;
   undoable?: boolean;
+  canUndo?: boolean;
+  undone?: boolean;
   updated?: boolean;
 };
 
@@ -51,6 +53,10 @@ export function MealLoggedCard({
         />
       </div>
     );
+  }
+
+  if (artifact.undone) {
+    return <CoachReceipt label={`Removed: ${meal.name}`} done={false} title="Meal removed" detail={meal.name} struck />;
   }
 
   const caloriesLeft = Math.round(remaining?.calories ?? 0);
@@ -91,10 +97,10 @@ export function MealLoggedCard({
       label={`Meal ${artifact.updated ? "updated" : "logged"}: ${meal.name}`}
       actions={
         <>
-          {artifact.undoable && (
+          {(artifact.canUndo ?? artifact.undoable) && (
             <UndoPill
               label={`Undo logging ${meal.name}`}
-              onUndo={() => onAction({ kind: "invoke_tool", name: "undo_last_action", input: {} })}
+              onUndo={() => onAction({ kind: "undo_card", artifactId: artifact.id })}
             />
           )}
           <p className="ml-auto text-[13px] text-ink-muted">

@@ -25,6 +25,7 @@ import { coachImageTypes, coachTextTypes, MAX_COACH_ATTACHMENT_BYTES, type Artif
 import { coachToolLabel } from "@/lib/coach/tool-labels";
 import { takeHandedFiles } from "@/lib/coach/attachment-handoff";
 import { ArtifactRenderer, StreamingTextBubble } from "@/components/coach/artifacts";
+import { cardUndoTarget } from "@/lib/coach/card-undo";
 import type { ConfirmDay } from "@/components/coach/artifacts/ConfirmCard";
 import { CoachWelcome, type WelcomeDay } from "@/components/coach/coach-welcome";
 import { CoachComposer, formatAttachmentSize, type AttachIntent, type CoachSeesChip } from "@/components/coach/coach-composer";
@@ -114,8 +115,9 @@ export default function CoachPage() {
   const grocery = useGroceryList();
   const prefs = usePreferences();
   const [profile, setProfile] = useState<CoachProfile>(INITIAL_PROFILE);
-  const { items, busy, sendMessage, handleCardAction, newConversation, retryLastTurn, hasEarlier, loadEarlier, loadingEarlier } =
+  const { items: transcript, busy, sendMessage, handleCardAction, undoTargetId, newConversation, retryLastTurn, hasEarlier, loadEarlier, loadingEarlier } =
     useCoachChat(profile);
+  const items = useMemo(() => transcript.filter((item) => !item.hidden), [transcript]);
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<CoachAttachment[]>([]);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -419,7 +421,10 @@ export default function CoachPage() {
                               )}
                               {item.artifacts.map((artifact) => (
                                 <div key={artifact.id} className="fw-artifact-scope w-full max-w-[92%] min-w-0" data-testid={`artifact-${artifact.type}`}>
-                                  <ArtifactRenderer artifact={artifact} onAction={handleCardAction} />
+                                  <ArtifactRenderer
+                                    artifact={cardUndoTarget(artifact) ? { ...artifact, canUndo: artifact.id === undoTargetId } : artifact}
+                                    onAction={handleCardAction}
+                                  />
                                 </div>
                               ))}
                             </div>
@@ -550,7 +555,7 @@ function PastChat({
                 )}
                 {message.artifacts.map((artifact) => (
                   <div key={artifact.id} className="fw-artifact-scope w-full max-w-[92%] min-w-0">
-                    <ArtifactRenderer artifact={artifact} onAction={() => undefined} />
+                    <ArtifactRenderer artifact={cardUndoTarget(artifact) ? { ...artifact, canUndo: false } : artifact} onAction={() => undefined} />
                   </div>
                 ))}
               </div>
