@@ -17,11 +17,9 @@ import {
   X,
 } from "lucide-react";
 import { Sheet } from "@/components/ui/sheet";
-import { todayIsoDate, type MealType } from "@/lib/fuelwell-data";
-import { buildDailyGoalContext } from "@/lib/goal-context";
+import { type MealType } from "@/lib/fuelwell-data";
 import { nextOpenMeal } from "@/lib/next-open-meal";
-import { useDayLog } from "@/lib/use-day-log";
-import { useGoalContextStore } from "@/lib/use-goal-context";
+import { useDayBudget } from "@/lib/use-day-log";
 import { cn } from "@/lib/utils/cn";
 
 type Action = {
@@ -30,7 +28,6 @@ type Action = {
   sheetLabel?: string;
   href: string;
   icon: ComponentType<{ className?: string; strokeWidth?: number }>;
-  coral?: boolean;
 };
 
 // The meal itself leads (SHL-03). "Log single item" opened the same search
@@ -43,7 +40,7 @@ const logActions: Action[] = [
 
 // Groceries and Review left the phone tab bar for here (SHL-02).
 const goToActions: Action[] = [
-  { label: "Ask coach", href: "/app/coach", icon: MessageSquare, coral: true },
+  { label: "Ask coach", href: "/app/coach", icon: MessageSquare },
   { label: "Add groceries", href: "/app/grocery-list", icon: ShoppingBasket },
   { label: "Daily review", href: "/app/daily-review", icon: ClipboardList },
   { label: "Recipes", href: "/app/recipes", icon: BookOpen },
@@ -55,27 +52,17 @@ function mealLabel(meal: MealType) {
 }
 
 // Mounted only while the sheet or menu is open, so the shell does not load
-// the day log on every page. Calories left come from the same goal context
-// the Log page uses, and stay blank until the plan has loaded rather than
-// showing the sample targets to a signed-in user.
+// the day log on every page. Calories left come from useDayBudget, the one
+// source Log and Today read, and stay blank until the plan has loaded rather
+// than showing the sample targets to a signed-in user.
 function useLeadMeal() {
-  const { meals, totals, targets } = useDayLog();
-  const { goalPlan, integrationSummary, goalPlanLoaded } = useGoalContextStore();
+  const { meals, context, loaded } = useDayBudget();
   const [now] = useState(() => new Date());
   const meal = nextOpenMeal(
     meals.map((record) => record.mealType),
     now
   );
-  const kcalLeft = goalPlanLoaded
-    ? buildDailyGoalContext({
-        date: todayIsoDate(),
-        meals,
-        totals,
-        targets,
-        goalPlan,
-        integration: integrationSummary,
-      }).remaining.calories
-    : null;
+  const kcalLeft = loaded ? context.remaining.calories : null;
   return { meal, kcalLeft, href: `/app/log?meal=${meal}` };
 }
 
@@ -90,7 +77,7 @@ function ActionIcon({ action, size }: { action: Action; size: "sheet" | "menu" }
       className={cn(
         "flex size-8 shrink-0 items-center justify-center bg-primary-50",
         size === "sheet" ? "rounded-full" : "rounded-[10px]",
-        action.coral ? "text-accent-600" : "text-primary-700"
+        "text-primary-700"
       )}
     >
       <action.icon className={size === "sheet" ? "size-[18px]" : "size-[17px]"} strokeWidth={2} />
@@ -270,7 +257,7 @@ export function QuickLogMenuButton() {
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpenOn(open ? null : pathname)}
         className={cn(
-          "fw-press inline-flex min-h-11 items-center gap-1.5 rounded-full px-[18px] text-sm font-bold text-white transition-colors",
+          "fw-press inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full text-sm font-bold text-white transition-colors lg:px-[18px]",
           open ? "bg-primary-800" : "bg-primary-700 hover:bg-primary-800"
         )}
       >
@@ -279,7 +266,7 @@ export function QuickLogMenuButton() {
         ) : (
           <Plus aria-hidden="true" className="size-4" strokeWidth={2.6} />
         )}
-        Quick log
+        <span className="max-lg:sr-only">Quick log</span>
       </button>
       {open && (
         <div

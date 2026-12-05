@@ -44,9 +44,13 @@ export interface FacetBarProps<T extends string = string> {
   facets: readonly Facet[];
   /** Element before the first facet, e.g. an "All filters" icon pill. */
   leading?: React.ReactNode;
+  /** Element after the last facet, e.g. a "Hide checked" toggle pill. */
+  trailing?: React.ReactNode;
   resultCount: number;
   /** Noun for the count, default "results": `{one: "workout", other: "workouts"}`. */
   resultNoun?: { one: string; other: string };
+  /** Words after the count on the result line only, e.g. "for Breakfast Wrap"; the sheet's Show button leaves them out. */
+  resultSuffix?: React.ReactNode;
   sort?: FacetSort<T>;
   /** Shows the "Clear" pill when any facet is active. */
   onClearAll?: () => void;
@@ -54,6 +58,8 @@ export interface FacetBarProps<T extends string = string> {
   clearPlacement?: "results" | "facets";
   /** Lets the facet row run to the screen edge on phones (cancels a 16px gutter). */
   bleed?: boolean;
+  /** Wraps the facet row onto a second line when it does not fit, instead of scrolling, so no pill is cut at the edge. */
+  wrap?: boolean;
   className?: string;
 }
 
@@ -61,6 +67,11 @@ const pill =
   "fw-press relative inline-flex h-10 shrink-0 select-none items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-bold leading-none transition-colors after:absolute after:inset-x-0 after:-inset-y-0.5 after:content-['']";
 const pillOff = "bg-surface text-ink ring-1 ring-inset ring-hairline-strong hover:bg-primary-50";
 const pillOn = "bg-primary-950 text-white hover:bg-primary-900";
+
+/** The facet pill look, for toggle pills placed in `leading` or `trailing`. */
+export function facetPillClass(active: boolean) {
+  return cn(pill, active ? pillOn : pillOff);
+}
 
 const plural = (n: number, noun: { one: string; other: string }) => (n === 1 ? noun.one : noun.other);
 
@@ -74,12 +85,15 @@ export function FacetBar<T extends string = string>({
   search,
   facets,
   leading,
+  trailing,
   resultCount,
   resultNoun = { one: "result", other: "results" },
+  resultSuffix,
   sort,
   onClearAll,
   clearPlacement = "results",
   bleed = false,
+  wrap = false,
   className,
 }: FacetBarProps<T>) {
   const [openId, setOpenId] = useState<string | null>(null);
@@ -129,13 +143,17 @@ export function FacetBar<T extends string = string>({
         </label>
       )}
 
-      {(facets.length > 0 || leading) && (
+      {(facets.length > 0 || leading || trailing) && (
         <div
           role="group"
           aria-label="Filters"
+          onFocus={(event) => {
+            if (!wrap) event.target.scrollIntoView({ block: "nearest", inline: "nearest" });
+          }}
           className={cn(
-            "flex min-w-0 gap-2 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-            bleed && "-mx-4 px-4 md:mx-0 md:px-0",
+            "flex min-w-0 gap-2 py-0.5",
+            wrap ? "flex-wrap" : "overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+            bleed && !wrap && "-mx-4 scroll-px-4 px-4 md:mx-0 md:px-0",
           )}
         >
           {leading}
@@ -169,14 +187,16 @@ export function FacetBar<T extends string = string>({
               </button>
             );
           })}
+          {trailing}
           {clearPlacement === "facets" && clearPill}
         </div>
       )}
 
       <div className="flex min-h-9 min-w-0 items-center justify-between gap-3 text-[13px] text-ink-muted">
         <div className="flex min-w-0 items-center gap-2.5">
-          <p aria-live="polite" aria-atomic="true" className="min-w-0 truncate">
+          <p aria-live="polite" aria-atomic="true" className={cn("min-w-0", resultSuffix ? "break-words" : "truncate")}>
             <b className="font-bold text-ink">{resultCount.toLocaleString()}</b> {noun}
+            {resultSuffix}
           </p>
           {clearPlacement === "results" && clearPill}
         </div>
@@ -273,6 +293,8 @@ interface FacetChoicesProps<V extends string> {
   mode?: "single" | "multi";
   /** Accessible name, e.g. "Meal". */
   label: string;
+  /** Disables unpicked choices whose count is 0, so a tap cannot lead to an empty list. */
+  disableEmpty?: boolean;
   className?: string;
 }
 
@@ -286,6 +308,7 @@ export function FacetChoices<V extends string>({
   onChange,
   mode = "multi",
   label,
+  disableEmpty = false,
   className,
 }: FacetChoicesProps<V>) {
   return (
@@ -298,6 +321,7 @@ export function FacetChoices<V extends string>({
             key={choice.value}
             type="button"
             aria-pressed={on}
+            disabled={disableEmpty && empty}
             onClick={() => {
               if (mode === "single") onChange(on ? [] : [choice.value]);
               else onChange(on ? selected.filter((v) => v !== choice.value) : [...selected, choice.value]);
@@ -307,6 +331,7 @@ export function FacetChoices<V extends string>({
               "gap-2",
               on ? "bg-primary-700 text-white hover:bg-primary-800" : "bg-surface text-primary-800 ring-1 ring-inset ring-hairline-strong hover:bg-primary-50",
               empty && "text-ink-subtle",
+              disableEmpty && empty && "cursor-not-allowed bg-page ring-hairline hover:bg-page",
             )}
           >
             {choice.label}

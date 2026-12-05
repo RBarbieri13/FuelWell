@@ -595,6 +595,12 @@ html {
     --fw-nav-clearance: env(safe-area-inset-bottom, 0px);
   }
 
+  @media (max-width: 47.99rem) {
+    body:has(.fw-shell [data-fw-hide-tabbar]) {
+      --fw-nav-clearance: env(safe-area-inset-bottom, 0px);
+    }
+  }
+
   /* !important: the rail's md:block utility outranks the components layer. */
   .fw-shell:has([data-fw-hide-nav]) .fw-app-nav {
     display: none !important;

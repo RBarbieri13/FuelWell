@@ -374,3 +374,29 @@ export function useWorkoutLog() {
     updateWorkout,
   };
 }
+
+/**
+ * Reads whole days for the week strip and Do it again (MOV-04, MOV-11).
+ * Signed in: the server, or this device's copy of a day the request fails.
+ * Preview: this device's copy. Signed out: nothing. Today is the live log.
+ */
+export async function readWorkoutLogDays(days: readonly string[]): Promise<Record<string, WorkoutEntry[]>> {
+  await initializeWorkoutLog();
+  const { mode, userId } = snapshot.persistence;
+  const rows = await Promise.all(
+    days.map(async (day): Promise<[string, WorkoutEntry[]]> => {
+      if (day === date) return [day, snapshot.workouts];
+      if (mode === "preview") return [day, readCache(previewCacheKey(day)) ?? EMPTY];
+      if (mode !== "authenticated" || !userId) return [day, EMPTY];
+      try {
+        const body = await readResponse(
+          await fetch(`/api/workout-log?date=${encodeURIComponent(day)}`, { cache: "no-store" }),
+        );
+        return [day, body.signedIn && body.userId === userId ? body.workouts : EMPTY];
+      } catch {
+        return [day, readCache(userCacheKey(userId, day)) ?? EMPTY];
+      }
+    }),
+  );
+  return Object.fromEntries(rows);
+}

@@ -6,24 +6,23 @@ test("Workouts: keeps the library secondary while preserving its controls", asyn
   test.setTimeout(120_000);
   await authenticateCandidate(page, "/app/workouts");
 
-  await expect(page.getByRole("heading", { name: "Coach recommends" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Pick my own" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Activity", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Workout database" })).toHaveCount(0);
+  await expect(page.getByText("Coach recommends")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Browse by movement" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Workout library" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Customize with Coach" })).toHaveAttribute(
     "href",
     /\/app\/coach\?prompt=/
   );
 
-  const libraryControl = page.getByRole("button", { name: "Browse workout library" });
-  await expect(libraryControl).toHaveAttribute("aria-expanded", "false");
-  await libraryControl.click();
-
-  const libraryHeading = page.getByRole("heading", { name: "Workout database" });
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await expect(page).toHaveURL(/view=library/);
+  const libraryHeading = page.getByRole("heading", { name: "Workout library" });
   await expect(libraryHeading).toBeVisible();
   await expect(libraryHeading).toBeFocused();
-  await page.getByRole("button", { name: "Upper", exact: true }).click();
-  await page.getByRole("button", { name: "Strength", exact: true }).click();
+  const focus = page.getByRole("group", { name: "Focus" });
+  await focus.getByRole("button", { name: /^Push\b/ }).click();
+  await focus.getByRole("button", { name: /^Pull\b/ }).click();
+  await page.getByRole("group", { name: "Type" }).getByRole("button", { name: /^Strength\b/ }).click();
   await expectUpperStrengthResults(page);
 });
 
@@ -31,11 +30,8 @@ test("Workouts: opens the library for a direct filtered URL", async ({ page }) =
   test.setTimeout(120_000);
   await authenticateCandidate(page, "/app/workouts?body=upper&type=Strength");
 
-  await expect(page.getByRole("heading", { name: "Workout database" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Hide workout library" })).toHaveAttribute(
-    "aria-expanded",
-    "true"
-  );
+  await expect(page.getByRole("heading", { name: "Workout library" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(Back to workouts|Workouts)$/ }).first()).toBeAttached();
   await expectUpperStrengthResults(page);
 });
 
@@ -45,60 +41,53 @@ for (const width of [320, 375, 390, 430]) {
     await page.setViewportSize({ width, height: 844 });
     await authenticateCandidate(page, "/app/workouts");
 
-    const pickCard = page.getByRole("heading", { name: "Pick my own" });
-    const activityCard = page.getByRole("heading", { name: "Activity", exact: true });
-    await expect(pickCard).toBeVisible();
-    await expect(activityCard).toBeVisible();
-    const pickBox = await pickCard.boundingBox();
-    const activityBox = await activityCard.boundingBox();
-    expect(pickBox).not.toBeNull();
-    expect(activityBox).not.toBeNull();
-    expect(Math.abs((pickBox?.y ?? 0) - (activityBox?.y ?? 0))).toBeLessThan(8);
+    const libraryButton = page.getByRole("button", { name: "Library", exact: true });
+    const logButton = page.getByRole("button", { name: "Log activity", exact: true });
+    await expect(libraryButton).toBeVisible();
+    await expect(logButton).toBeVisible();
+    const libraryBox = await libraryButton.boundingBox();
+    const logBox = await logButton.boundingBox();
+    expect(libraryBox).not.toBeNull();
+    expect(logBox).not.toBeNull();
+    expect(Math.abs((libraryBox?.y ?? 0) - (logBox?.y ?? 0))).toBeLessThan(8);
 
-    await page.getByRole("button", { name: "Log activity" }).click();
-    await expect(page.getByRole("heading", { name: "Custom activity details" })).toBeVisible();
-    await page.getByRole("button", { name: "Hide activity" }).click();
-    await expect(page.getByRole("heading", { name: "Custom activity details" })).toHaveCount(0);
+    await logButton.click();
+    const sheet = page.getByRole("dialog", { name: "Log activity" });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByRole("group", { name: "Activity type" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Browse workout library" }).click();
-    const libraryHeading = page.getByRole("heading", { name: "Workout database" });
+    await libraryButton.click();
+    const libraryHeading = page.getByRole("heading", { name: "Workout library" });
     await expect(libraryHeading).toBeFocused();
     await expect
       .poll(async () => (await libraryHeading.boundingBox())?.y ?? Number.POSITIVE_INFINITY)
       .toBeLessThan(220);
 
-    await expect(page.getByRole("combobox", { name: "Body part" })).toBeVisible();
-    await expect(page.getByRole("combobox", { name: "Workout length" })).toBeVisible();
-    await expect(page.getByRole("combobox", { name: "Intensity" })).toBeVisible();
-    await expect(page.getByRole("combobox", { name: "Workout type" })).toBeVisible();
-    await expect(page.getByRole("combobox", { name: "Smart filter" })).toBeVisible();
+    await expect(page.getByRole("searchbox").first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Focus", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Time", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Intensity", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: /^All filters/ }).click();
+    const allFilters = page.getByRole("dialog", { name: "All filters" });
+    for (const facet of ["Time", "Intensity", "Type", "Equipment", "Smart filter"]) {
+      await expect(allFilters.getByRole("group", { name: facet })).toBeVisible();
+    }
+    await page.keyboard.press("Escape");
+    await expect(allFilters).toHaveCount(0);
 
-    const resultRows = page.locator("#workout-results-table tbody tr");
-    await expect(resultRows).toHaveCount(20);
-    await expect(page.getByText(/Page 1 of \d+ · Showing 1-20 of/)).toBeVisible();
-    await expect(page.getByRole("columnheader", { name: "Body part" })).toBeHidden();
-
-    const defaultTableGeometry = await page.getByTestId("workout-results-scroll").evaluate((element) => ({
-      clientWidth: element.clientWidth,
-      scrollWidth: element.scrollWidth,
-    }));
-    expect(defaultTableGeometry.scrollWidth).toBeLessThanOrEqual(defaultTableGeometry.clientWidth);
-
-    await page.getByRole("button", { name: "Show all columns" }).click();
-    await expect(page.getByRole("columnheader", { name: "Body part" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Essential only" })).toBeVisible();
-
-    await page.getByRole("button", { name: "Next" }).click();
-    await expect(page.getByText(/Page 2 of \d+/)).toBeVisible();
+    const results = page.getByTestId("workout-results");
+    await expect(results.locator(":scope > li")).toHaveCount(20);
+    await expect(page.getByText(/^20 of \d+ shown$/)).toBeVisible();
+    await page.getByRole("button", { name: /^Show \d+ more$/ }).click();
+    await expect(page.getByText(/^\d+ of \d+ shown$/)).not.toHaveText(/^20 of/);
 
     const geometry = await page.evaluate(() => ({
       viewport: document.documentElement.clientWidth,
       documentWidth: document.documentElement.scrollWidth,
-      tableClientWidth: document.querySelector<HTMLElement>("[data-testid='workout-results-scroll']")?.clientWidth ?? 0,
-      tableScrollWidth: document.querySelector<HTMLElement>("[data-testid='workout-results-scroll']")?.scrollWidth ?? 0,
     }));
     expect(geometry.documentWidth).toBeLessThanOrEqual(geometry.viewport);
-    expect(geometry.tableScrollWidth).toBeGreaterThan(geometry.tableClientWidth);
 
     await page.screenshot({
       path: testInfo.outputPath(`workouts-library-${width}.png`),

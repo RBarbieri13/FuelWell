@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isMealType, nextOpenMeal } from "@/lib/next-open-meal";
-import { isNavHiddenRoute } from "@/components/layout/nav-visibility";
+import { isNavHiddenRoute, isTabBarHiddenRoute } from "@/components/layout/nav-visibility";
 import { SEARCH_GROUP_LIMIT, searchEverything } from "@/lib/global-search";
 
 function at(hour: number) {
@@ -41,10 +41,12 @@ describe("nextOpenMeal", () => {
 });
 
 describe("navigation hide contract", () => {
-  it("hides the navigation on setup and a live workout session", () => {
+  it("hides the navigation on setup and the phone tab bar in a live workout session", () => {
     expect(isNavHiddenRoute("/app/onboarding")).toBe(true);
     expect(isNavHiddenRoute("/app/onboarding/step")).toBe(true);
-    expect(isNavHiddenRoute("/app/workouts/low-impact-strength/live")).toBe(true);
+    expect(isTabBarHiddenRoute("/app/onboarding")).toBe(true);
+    expect(isTabBarHiddenRoute("/app/workouts/low-impact-strength/live")).toBe(true);
+    expect(isNavHiddenRoute("/app/workouts/low-impact-strength/live")).toBe(false);
   });
 
   it("keeps the navigation everywhere else", () => {
@@ -57,6 +59,7 @@ describe("navigation hide contract", () => {
       "/app/daily-review",
     ]) {
       expect(isNavHiddenRoute(route), route).toBe(false);
+      expect(isTabBarHiddenRoute(route), route).toBe(false);
     }
     expect(isNavHiddenRoute(null)).toBe(false);
   });

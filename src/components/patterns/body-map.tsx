@@ -29,6 +29,10 @@ interface BodyMapProps {
   onSelect?: (group: MuscleGroup) => void;
   /** Text beside a region, e.g. "Push 37". Front labels sit left, back labels right. */
   labels?: Partial<Record<MuscleGroup, string>>;
+  /** Accessible names for the region buttons, e.g. "Back, Pull, 37 workouts". Defaults to "Back, back". */
+  names?: Partial<Record<MuscleGroup, string>>;
+  /** Groups that act as buttons when `onSelect` is set; the rest draw as picture only. Defaults to every group. */
+  selectable?: readonly MuscleGroup[];
   sides?: "both" | BodySide;
   /** sm 62x122 (WKT-01 card), md 120x236, lg 160x315; labels add side room. */
   size?: "sm" | "md" | "lg";
@@ -68,6 +72,8 @@ export function BodyMap({
   selected = [],
   onSelect,
   labels,
+  names,
+  selectable,
   sides = "both",
   size = "md",
   tone = "primary",
@@ -86,6 +92,8 @@ export function BodyMap({
           selected={selected}
           onSelect={onSelect}
           labels={labels}
+          names={names}
+          selectable={selectable}
           height={HEIGHTS[size]}
           tone={tone}
           caption={captions}
@@ -109,6 +117,8 @@ function Figure({
   selected,
   onSelect,
   labels,
+  names,
+  selectable,
   height,
   tone,
   caption,
@@ -118,6 +128,8 @@ function Figure({
   selected: readonly MuscleGroup[];
   onSelect?: (group: MuscleGroup) => void;
   labels?: Partial<Record<MuscleGroup, string>>;
+  names?: Partial<Record<MuscleGroup, string>>;
+  selectable?: readonly MuscleGroup[];
   height: number;
   tone: Tone;
   caption: boolean;
@@ -129,6 +141,7 @@ function Figure({
   const vbW = sideLabels.length ? 184 : 120;
   const width = Math.round((height * vbW) / 236);
   const parts = silhouetteParts(side);
+  const isButton = (group: MuscleGroup) => Boolean(onSelect) && (!selectable || selectable.includes(group));
 
   return (
     <figure className="m-0 flex flex-col items-center gap-0.5">
@@ -145,11 +158,28 @@ function Figure({
         <g aria-hidden="true" className="fill-surface">
           {parts.map((d, i) => <path key={i} d={d} />)}
         </g>
+        {onSelect && (
+          // Wider invisible strokes so small regions still take a finger. They
+          // sit under every region's own shape, so a neighbour's stroke never
+          // covers a region (chest over shoulders).
+          <g aria-hidden="true">
+            {regions.filter((region) => isButton(region.group)).map((region) => (
+              <path
+                key={`hit-${region.group}`}
+                d={region.d}
+                data-hit={region.group}
+                className="cursor-pointer fill-none stroke-transparent"
+                strokeWidth={10}
+                onClick={() => onSelect(region.group)}
+              />
+            ))}
+          </g>
+        )}
         {regions.map((region) => {
           const isSelected = selected.includes(region.group);
           const fill = fillFor(highlight[region.group], isSelected, tone);
-          const name = `${MUSCLE_LABEL[region.group]}, ${side}`;
-          if (!onSelect) return <path key={region.group} d={region.d} className={cn("transition-[fill] duration-300", fill)} />;
+          const name = names?.[region.group] ?? `${MUSCLE_LABEL[region.group]}, ${side}`;
+          if (!onSelect || !isButton(region.group)) return <path key={region.group} d={region.d} className={cn("transition-[fill] duration-300", fill)} />;
           return (
             <g
               key={region.group}
@@ -166,8 +196,6 @@ function Figure({
               }}
               className="cursor-pointer outline-none [&:focus-visible>path]:stroke-primary-950 [&:focus-visible>path]:[stroke-width:2.5]"
             >
-              {/* Wider invisible stroke so small regions still take a finger. */}
-              <path d={region.d} className="fill-none stroke-transparent" strokeWidth={10} />
               <path d={region.d} className={cn("transition-[fill] duration-300", fill)} />
             </g>
           );
