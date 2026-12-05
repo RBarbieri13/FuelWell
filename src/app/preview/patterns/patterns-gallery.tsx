@@ -4,7 +4,8 @@ import { useMemo, useRef, useState } from "react";
 import { Plus, SlidersHorizontal } from "lucide-react";
 import { BodyMap, type MuscleGroup } from "@/components/patterns/body-map";
 import { ExercisePhoto } from "@/components/patterns/exercise-photo";
-import { FacetBar, FacetChoices } from "@/components/patterns/facet-bar";
+import { FacetBar, FacetChoices, type Facet } from "@/components/patterns/facet-bar";
+import { FilterPanel } from "@/components/patterns/filter-panel";
 import { MediaCard } from "@/components/patterns/media-card";
 import { Plate } from "@/components/patterns/plate";
 import { FOOD_SUBJECTS, TASTE_SUBJECTS } from "@/components/patterns/plates/food-art";
@@ -14,9 +15,11 @@ import { ResponsiveSheet } from "@/components/patterns/responsive-sheet";
 import { Stepper } from "@/components/patterns/stepper";
 import { Badge, Tag } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Check, type CheckState } from "@/components/ui/check";
 import { Chip } from "@/components/ui/chip";
 import { Sheet, SheetFootActions } from "@/components/ui/sheet";
 import { Toast, useUndoToast } from "@/components/ui/toast";
+import { Toggle } from "@/components/ui/toggle";
 import { PHOTO_EXERCISE_NAMES } from "@/lib/exercise-diagrams";
 import { RECIPES } from "@/lib/recipes-data";
 
@@ -50,7 +53,7 @@ const SORTS = [
 ] as const;
 type Sort = (typeof SORTS)[number]["value"];
 
-function FacetDemo() {
+function useRecipeFacets() {
   const [query, setQuery] = useState("");
   const [meals, setMeals] = useState<Meal[]>([]);
   const [time, setTime] = useState<Time[]>([]);
@@ -67,49 +70,143 @@ function FacetDemo() {
   );
   const mealCount = (meal: Meal) => base.filter((recipe) => recipe.meal === meal).length;
 
+  const facets: Facet[] = [
+    {
+      id: "meal",
+      label: "Meal",
+      count: meals.length,
+      onClear: () => setMeals([]),
+      content: (
+        <FacetChoices
+          label="Meal"
+          choices={MEALS.map((meal) => ({ value: meal, label: meal, count: mealCount(meal) }))}
+          selected={meals}
+          onChange={setMeals}
+        />
+      ),
+    },
+    {
+      id: "time",
+      label: "Time",
+      valueLabel: TIMES.find((t) => t.value === time[0])?.label,
+      onClear: () => setTime([]),
+      content: <FacetChoices label="Time" mode="single" choices={TIMES} selected={time} onChange={setTime} />,
+    },
+    { id: "diet", label: "Diet", content: <p className="text-sm text-ink-muted">Diet choices go here.</p> },
+  ];
+
+  return {
+    search: { value: query, onChange: setQuery, placeholder: "Search recipes" },
+    facets,
+    results,
+    sort: { value: sort, options: SORTS, onChange: setSort },
+    clearAll: () => {
+      setMeals([]);
+      setTime([]);
+    },
+  };
+}
+
+function FacetDemo() {
+  const { search, facets, results, sort, clearAll } = useRecipeFacets();
   return (
     <FacetBar
-      search={{ value: query, onChange: setQuery, placeholder: "Search recipes" }}
+      search={search}
       resultCount={results.length}
       resultNoun={{ one: "recipe", other: "recipes" }}
-      sort={{ value: sort, options: SORTS, onChange: setSort }}
-      onClearAll={() => {
-        setMeals([]);
-        setTime([]);
-      }}
+      sort={sort}
+      onClearAll={clearAll}
       bleed
       leading={
         <Chip kind="filter" aria-label="All filters" className="h-10 px-3">
           <SlidersHorizontal aria-hidden="true" className="size-4" />
         </Chip>
       }
-      facets={[
-        {
-          id: "meal",
-          label: "Meal",
-          count: meals.length,
-          onClear: () => setMeals([]),
-          content: (
-            <FacetChoices
-              label="Meal"
-              choices={MEALS.map((meal) => ({ value: meal, label: meal, count: mealCount(meal) }))}
-              selected={meals}
-              onChange={setMeals}
-            />
-          ),
-        },
-        {
-          id: "time",
-          label: "Time",
-          valueLabel: TIMES.find((t) => t.value === time[0])?.label,
-          onClear: () => setTime([]),
-          content: (
-            <FacetChoices label="Time" mode="single" choices={TIMES} selected={time} onChange={setTime} />
-          ),
-        },
-        { id: "diet", label: "Diet", content: <p className="text-sm text-ink-muted">Diet choices go here.</p> },
-      ]}
+      facets={facets}
     />
+  );
+}
+
+function PanelDemo() {
+  const { search, facets, results, clearAll } = useRecipeFacets();
+  const [fits, setFits] = useState(false);
+  return (
+    <div className="grid min-w-0 gap-4 md:grid-cols-[280px_minmax(0,1fr)] md:items-start">
+      <FilterPanel
+        facets={facets}
+        search={search}
+        onClearAll={clearAll}
+        sticky={false}
+        footer={
+          <div className="flex min-h-11 items-center justify-between gap-3">
+            <span id="fits-label" className="type-label text-ink">
+              Fits what&apos;s left
+            </span>
+            <Toggle aria-labelledby="fits-label" checked={fits} onCheckedChange={setFits} />
+          </div>
+        }
+      />
+      <div className="flex min-w-0 flex-col gap-3">
+        <p className="text-[13px] text-ink-muted">
+          <b className="font-bold text-ink">{results.length}</b> recipes
+        </p>
+        {results.slice(0, 3).map((recipe) => (
+          <MediaCard
+            key={recipe.id}
+            layout="row"
+            onOpen={() => undefined}
+            plate={<Plate kind="food" subject={recipe.title} hints={{ category: recipe.meal }} />}
+            title={recipe.title}
+            meta={`${recipe.minutes} min · ${recipe.perServing.calories} kcal`}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ToggleCheckDemo() {
+  const [on, setOn] = useState(true);
+  const [diets, setDiets] = useState<Record<string, boolean>>({ Vegan: true, "Low fat": false, "Low carb": false });
+  const all = Object.values(diets);
+  const allState: CheckState = all.every(Boolean) ? true : all.some(Boolean) ? "mixed" : false;
+  return (
+    <div className="grid gap-6 md:grid-cols-2">
+      <div className="flex flex-col gap-1">
+        {[
+          { id: "t1", label: "Reminders", checked: on, set: setOn, disabled: false },
+          { id: "t2", label: "Off state", checked: false, set: () => undefined, disabled: false },
+          { id: "t3", label: "Disabled", checked: true, set: () => undefined, disabled: true },
+        ].map((row) => (
+          <div key={row.id} className="flex min-h-11 items-center justify-between gap-3">
+            <span id={row.id} className="type-label text-ink">
+              {row.label}
+            </span>
+            <Toggle aria-labelledby={row.id} checked={row.checked} onCheckedChange={row.set} disabled={row.disabled} />
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-col gap-1">
+        <div className="flex min-h-11 items-center gap-3">
+          <Check
+            aria-labelledby="diet-all"
+            checked={allState}
+            onCheckedChange={(next) => setDiets(Object.fromEntries(Object.keys(diets).map((k) => [k, next])))}
+          />
+          <span id="diet-all" className="type-label text-ink">
+            All diets
+          </span>
+        </div>
+        {Object.entries(diets).map(([name, value]) => (
+          <div key={name} className="flex min-h-11 items-center gap-3 pl-6">
+            <Check size="sm" aria-labelledby={`diet-${name.replace(/\s+/g, "-")}`} checked={value} onCheckedChange={(next) => setDiets({ ...diets, [name]: next })} />
+            <span id={`diet-${name.replace(/\s+/g, "-")}`} className="text-sm font-semibold text-ink">
+              {name}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -251,6 +348,10 @@ export function PatternsGallery() {
         <FacetDemo />
       </Section>
 
+      <Section id="panel" title="FilterPanel, same facet config">
+        <PanelDemo />
+      </Section>
+
       <Section id="sheet" title="Sheet, Popover, ResponsiveSheet">
         <SheetDemo />
       </Section>
@@ -390,6 +491,10 @@ export function PatternsGallery() {
 
       <Section id="stepper" title="Stepper">
         <StepperDemo />
+      </Section>
+
+      <Section id="toggle" title="Toggle and Check">
+        <ToggleCheckDemo />
       </Section>
 
       <Section id="ui" title="ui primitives">
