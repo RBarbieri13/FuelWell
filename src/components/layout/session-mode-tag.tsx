@@ -57,8 +57,9 @@ export function SessionModeTag({
           className,
         )}
       >
-        <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-lemon-50 px-3 text-xs font-bold whitespace-nowrap text-lemon-700">
-          <Info aria-hidden="true" className="size-3.5" strokeWidth={2.4} />
+        {/* Below 360 the icon goes so logo, tag and avatar share one row. */}
+        <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-lemon-50 px-3 text-xs font-bold whitespace-nowrap text-lemon-700 max-[359px]:px-2.5">
+          <Info aria-hidden="true" className="size-3.5 max-[359px]:hidden" strokeWidth={2.4} />
           {modeLabel.text}
         </span>
       </button>
