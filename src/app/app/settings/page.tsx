@@ -1,7 +1,6 @@
 import { resolveAppIdentity } from "@/lib/app-identity";
 import { getSampleDay } from "@/lib/preview-session";
 import { SettingsClient } from "@/components/settings/settings-client";
-import { Card } from "@/components/ui/card";
 import { DashboardRetryButton } from "../dashboard/dashboard-client";
 import packageMetadata from "../../../../package.json";
 
@@ -51,16 +50,12 @@ export default async function SettingsPage() {
   // read a Save would store those defaults over the member's answers.
   if (error && error.code !== NO_ROW) {
     return (
-      <div className="fw-app-surface min-h-full">
-        <main className="fw-page-inner py-8">
-          <Card className="mx-auto max-w-2xl p-6 text-center md:p-10">
-            <h1 className="fw-heading text-xl md:text-2xl">Settings are unavailable</h1>
-            <p className="fw-muted mx-auto mt-2 max-w-md text-sm md:text-base" role="alert">
-              We could not load your profile, so none of it is shown. Nothing was changed.
-            </p>
-            <DashboardRetryButton />
-          </Card>
-        </main>
+      <div className="px-4 pt-2 md:px-9 md:pt-8">
+        <h1 className="type-display text-ink">Settings are unavailable</h1>
+        <p className="mt-1.5 max-w-md text-sm leading-normal text-ink-muted" role="alert">
+          We could not load your profile, so none of it is shown. Nothing was changed.
+        </p>
+        <DashboardRetryButton />
       </div>
     );
   }
