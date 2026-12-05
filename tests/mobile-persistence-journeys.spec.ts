@@ -1,6 +1,7 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import { authenticateCandidate } from "./helpers/authenticate";
+import { fillActivity } from "./helpers/log-activity";
 
 const SALMON_RICE_PLATE_INGREDIENTS = ["Salmon fillet", "Cooked jasmine rice", "Broccoli florets", "Soy-ginger glaze", "Sesame seeds"];
 
@@ -127,48 +128,52 @@ async function completeOnboarding(page: Page, journey: Journey) {
 
   await page.getByRole("button", { name: "Start setup" }).click();
   await page.getByPlaceholder("Maya").fill(journey.name);
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Month").selectOption({ label: "May" });
   await page.getByLabel("Day").selectOption("15");
   await page.getByLabel("Year").selectOption("1990");
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Male/ }).click();
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Imperial" }).click();
   await page.getByLabel("Height (ft)").fill("5");
   await page.getByLabel("Height (in)").fill("10");
   await page.getByLabel("Weight (lb)").fill("175");
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Moderate/ }).click();
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Maintain/ }).click();
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Steady/ }).click();
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Maintain/ }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Balanced/ }).click();
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^No preference/ }).click();
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Mediterranean/ }).click();
   await page.getByRole("button", { name: /^High-protein bowls/ }).click();
-  await page.getByRole("button", { name: "Next" }).click();
   await page.getByLabel("Foods you love").fill("salmon, berries, oats");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: /^None/ }).click();
   await page.getByLabel("Foods you avoid or dislike").fill("mushrooms");
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Moderate/ }).click();
   await page.getByRole("button", { name: /^Mix of both/ }).click();
-  await page.getByRole("button", { name: "Next" }).click();
-  await page.getByRole("button", { name: /^None/ }).click();
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Strength/ }).click();
   await page.getByRole("button", { name: /^Cardio/ }).click();
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Weightlifting/ }).click();
   await page.getByRole("button", { name: /^Hiking/ }).click();
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Gym \+ home/ }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Only when useful/ }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Data first/ }).click();
-  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("button", { name: /^Complete (?:preview )?setup$/ }).click();
   await Promise.race([
     page.waitForURL(/\/app\/dashboard/, { timeout: 30_000 }),
@@ -271,11 +276,15 @@ async function runJourney(page: Page, journey: Journey, testInfo: TestInfo) {
   await page.goto("/app/workouts");
   await page.getByRole("button", { name: "Log activity" }).click();
   const planner = page.locator("#custom-activity-planner");
-  await planner.getByLabel("Activity type").selectOption({ label: journey.activity });
   const activityMinutes = 24 + journey.round;
-  await planner.getByLabel("Minutes").fill(`${activityMinutes}`);
-  await planner.getByRole("button", { name: "Add activity" }).click();
-  await expect(planner.getByRole("button", { name: "Add activity" })).toBeEnabled({ timeout: 30_000 });
+  const addButton = await fillActivity(planner, journey.activity, activityMinutes);
+  const saved = page.waitForResponse(
+    (response) => response.url().includes("/api/workout-log") && response.request().method() === "POST",
+    { timeout: 30_000 },
+  );
+  await addButton.click();
+  expect((await saved).ok(), "workout-log save did not succeed").toBe(true);
+  await expect(planner).toHaveCount(0, { timeout: 30_000 });
   await expect
     .poll(
       async () => {

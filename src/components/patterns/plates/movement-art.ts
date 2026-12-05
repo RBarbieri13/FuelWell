@@ -225,11 +225,17 @@ export function plateHash(s: string) {
   return h >>> 0;
 }
 
+const MOVEMENT_FAMILY_ORDER = Object.keys(POSES) as MovementFamily[];
+
 export function poseFor(family: MovementFamily, seed?: string): Pose {
   const list = POSES[family];
   if (seed === undefined || seed === "") return list[0];
   const named = list.find((pose) => pose.name === seed);
   if (named) return named;
+  // A pose named from another family keeps this family's tone: an incline
+  // walk is cardio (teal) even though "easy walk" is drawn under recovery.
+  const borrowed = MOVEMENT_FAMILY_ORDER.flatMap((other) => POSES[other]).find((pose) => pose.name === seed);
+  if (borrowed) return borrowed;
   if (/^\d+$/.test(seed)) return list[Number(seed) % list.length];
   return list[plateHash(seed) % list.length];
 }

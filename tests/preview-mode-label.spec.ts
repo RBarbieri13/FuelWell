@@ -13,7 +13,13 @@ for (const viewport of viewports) {
       const label = page.getByTestId(viewport.shown);
       await expect(label).toBeVisible();
       await expect(label).toContainText("Sample mode");
-      await expect(label).toContainText("Changes stay on this device");
+      if (viewport.name === "mobile") {
+        // SHL-10: phones show a compact tag; the full sentence is one tap away.
+        await label.click();
+        await expect(page.getByRole("dialog", { name: "Sample mode" })).toContainText("Changes stay on this device");
+      } else {
+        await expect(label).toContainText("Changes stay on this device");
+      }
       await expect(page.getByTestId(viewport.hidden)).toBeHidden();
       const box = await label.boundingBox();
       expect(box!.x).toBeGreaterThanOrEqual(0);

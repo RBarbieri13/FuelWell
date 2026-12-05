@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -168,6 +168,15 @@ describe("DAT-09.01 a failed browser lookup inside the signed-in app", () => {
 });
 
 describe("DAT-09.01 sign-out from the menu", () => {
+  // The account menu is a bottom sheet under md and a popover above it; jsdom
+  // has no matchMedia, so answer "phone".
+  beforeEach(() => {
+    window.matchMedia = ((query: string) => ({
+      matches: false, media: query, onchange: null,
+      addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+  });
+
   it("clears the signed-in account's browser caches even when the lookup would fail", async () => {
     server();
     const date = todayIsoDate();
@@ -178,7 +187,10 @@ describe("DAT-09.01 sign-out from the menu", () => {
     await renderSignedIn(<UserMenu session="authenticated" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Open user settings menu" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /Sign out/ }));
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: /Sign out/ }));
+    await settle();
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Sign out on this device?" })).getByRole("button", { name: "Sign out" }));
     await settle();
 
     expect(localStorage.getItem(preferenceStorageKey("user-a"))).toBeNull();

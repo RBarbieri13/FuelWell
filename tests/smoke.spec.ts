@@ -1,4 +1,4 @@
-import { expectCardioRecoveryResults, expectUpperStrengthResults } from "./helpers/workout-results";
+import { expectCardioConditioningResults, expectUpperStrengthResults } from "./helpers/workout-results";
 import { test, expect, type Page } from "./helpers/test";
 
 /**
@@ -190,21 +190,39 @@ test("Coach: agentic chat surface renders", async ({ page }) => {
 
 test("Workouts: two paths and working category filters", async ({ page }) => {
   await page.goto("/app/workouts");
-  await expect(page.getByText("Pick my own")).toBeVisible();
   await expect(page.getByText("Coach recommends")).toBeVisible();
-  await page.getByRole("button", { name: "Browse workout library" }).click();
-  await page.getByRole("button", { name: "Upper", exact: true }).click();
-  await page.getByRole("button", { name: "Strength", exact: true }).click();
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Workout library" })).toBeFocused();
+  const focus = page.getByRole("group", { name: "Focus" });
+  await focus.getByRole("button", { name: /^Push\b/ }).click();
+  await focus.getByRole("button", { name: /^Pull\b/ }).click();
+  await page.getByRole("group", { name: "Type" }).getByRole("button", { name: /^Strength\b/ }).click();
   await expectUpperStrengthResults(page);
 });
 
-test("Workouts: the type filter narrows a body part whose workouts span several types", async ({ page }) => {
+test("Workouts: the type filter narrows a family whose workouts span several types", async ({ page }) => {
   await page.goto("/app/workouts");
-  await page.getByRole("button", { name: "Browse workout library" }).click();
-  // The body-part chip row comes before the type chip row, so the first
-  // "Cardio" button is the body part.
-  await page.getByRole("button", { name: "Cardio", exact: true }).first().click();
-  await expectCardioRecoveryResults(page);
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await page.getByRole("group", { name: "Focus" }).getByRole("button", { name: /^Cardio\b/ }).click();
+  await expectCardioConditioningResults(page);
+});
+
+test("Workouts: logging and deleting an activity each offer a working Undo", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/app/workouts");
+  const today = page.getByTestId("logged-workouts");
+
+  await page.getByRole("button", { name: "Walk 30 min" }).click();
+  await expect(today.getByText("Walking", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(today).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Walk 30 min" }).click();
+  await expect(today.getByText("Walking", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Delete Walking" }).click();
+  await expect(today).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(today.getByText("Walking", { exact: true })).toBeVisible();
 });
 
 test("Progress: owns fitness navigation and keeps the activity deep link", async ({ page }) => {
@@ -239,7 +257,7 @@ test("Settings: page loads with sign out", async ({ page }) => {
 test("Settings: Garmin integration preview state is honest and source-labeled", async ({
   page,
 }) => {
-  await page.goto("/app/settings");
+  await page.goto("/app/settings?section=garmin");
   await expect(page.getByText("Garmin Connect")).toBeVisible();
   await page.getByRole("button", { name: "Use preview sample" }).click();
   await expect(page.getByText("Preview sample", { exact: true })).toBeVisible();
