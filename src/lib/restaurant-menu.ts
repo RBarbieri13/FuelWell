@@ -254,16 +254,6 @@ const ALIASES: Record<string, string[]> = {
   "taco-johns": ["taco john's", "taco johns"],
 };
 
-const BRAND_COLORS = [
-  { bg: "#14532d", fg: "#ffffff", ring: "#bbf7d0" },
-  { bg: "#7f1d1d", fg: "#ffffff", ring: "#fecaca" },
-  { bg: "#1d4ed8", fg: "#ffffff", ring: "#bfdbfe" },
-  { bg: "#4c1d95", fg: "#ffffff", ring: "#ddd6fe" },
-  { bg: "#92400e", fg: "#ffffff", ring: "#fde68a" },
-  { bg: "#0f766e", fg: "#ffffff", ring: "#99f6e4" },
-  { bg: "#111827", fg: "#ffffff", ring: "#d1d5db" },
-  { bg: "#be123c", fg: "#ffffff", ring: "#fecdd3" },
-];
 
 export const ALL_RESTAURANTS: readonly Restaurant[] = [
   ...RESTAURANT_DATABASE,
@@ -290,9 +280,6 @@ export type MapCenter = {
 export type RestaurantBrand = {
   initials: string;
   shortName: string;
-  bg: string;
-  fg: string;
-  ring: string;
 };
 
 export type MacroInsight = {
@@ -387,12 +374,7 @@ export function menuItemTotals(item: RestaurantMenuItem): MacroTotals {
   };
 }
 
-function stringHash(value: string) {
-  return value.split("").reduce((acc, char) => acc + char.charCodeAt(0), 0);
-}
-
 export function restaurantBrand(restaurant: Pick<Restaurant, "id" | "name">): RestaurantBrand {
-  const palette = BRAND_COLORS[stringHash(restaurant.id) % BRAND_COLORS.length];
   const words = restaurant.name
     .replace(/&/g, " ")
     .split(/\s+/)
@@ -405,7 +387,6 @@ export function restaurantBrand(restaurant: Pick<Restaurant, "id" | "name">): Re
   return {
     initials: initials || restaurant.name.slice(0, 2).toUpperCase(),
     shortName,
-    ...palette,
   };
 }
 
@@ -520,6 +501,34 @@ export function searchRestaurantMenus(input: {
     })
     .sort((a, b) => b.score - a.score)
     .slice(0, input.limit ?? 24);
+}
+
+/** Share of the day's calorie target one meal slot should take before what is left caps it. */
+export const MEAL_SLOT_SHARE: Record<string, number> = { breakfast: 0.25, lunch: 0.35, dinner: 0.35, snack: 0.15 };
+
+/**
+ * What one meal should spend: its share of the day, never more than is left. Protein, carbs and fat
+ * scale with the same share so a snack is not asked to cover the whole day's protein.
+ */
+export function mealSlotBudget(
+  mealType: string,
+  targets: Pick<MacroTotals, "calories" | "protein" | "carbs" | "fat">,
+  left: Pick<MacroTotals, "calories" | "protein" | "carbs" | "fat">,
+): MacroTotals {
+  const share = MEAL_SLOT_SHARE[mealType] ?? 0.35;
+  const slot = (key: keyof MacroTotals) => Math.max(0, Math.min(Math.round(targets[key] * share), Math.round(left[key])));
+  return { calories: slot("calories"), protein: slot("protein"), carbs: slot("carbs"), fat: slot("fat") };
+}
+
+/** The best scored item that fits the calorie budget; the lightest item when nothing fits. */
+export function bestFitWithin<T extends { item: Pick<RestaurantMenuItem, "calories">; score: number }>(
+  results: T[],
+  calorieBudget: number,
+): T | null {
+  const within = results.filter((result) => result.item.calories <= calorieBudget);
+  if (within.length > 0) return within.reduce((a, b) => (b.score > a.score ? b : a));
+  if (results.length === 0) return null;
+  return results.reduce((a, b) => (b.item.calories < a.item.calories ? b : a));
 }
 
 export function restaurantStats() {

@@ -2,6 +2,20 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import { authenticateCandidate } from "./helpers/authenticate";
 
+const SALMON_RICE_PLATE_INGREDIENTS = ["Salmon fillet", "Cooked jasmine rice", "Broccoli florets", "Soy-ginger glaze", "Sesame seeds"];
+
+/** Mirrors the app's grocery match: whole name, case and plurals evened out. */
+function groceryNameKey(name: string) {
+  return name
+    .split(",")[0]
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(" ")
+    .map((word) => (word.length > 3 && word.endsWith("s") && !word.endsWith("ss") ? word.slice(0, -1) : word))
+    .join(" ");
+}
+
 type Journey = {
   round: number;
   kind: "new" | "existing";
@@ -185,32 +199,37 @@ async function completeOnboarding(page: Page, journey: Journey) {
 }
 
 async function logMeal(page: Page, mealType: string, name: string, offset: number) {
-  await page.getByRole("button", { name: mealType, exact: true }).first().click();
+  // LOG-01/02: the meal pill picks the slot, the own-meal form adds to the meal tray, and the tray logs once.
+  await expect(page.locator("[data-log-ready]")).toBeAttached();
+  await page.getByRole("button", { name: /^Logging for .*Change meal$/ }).click();
+  await page.getByRole("radio", { name: mealType }).click();
   await page.getByRole("button", { name: "Add your own meal" }).click();
-  await page.getByLabel("Meal name").fill(name);
-  const form = page.getByRole("button", { name: `Add to ${mealType}` }).locator("xpath=ancestor::div[1]");
-  const macros = form.getByRole("spinbutton");
-  await macros.nth(0).fill(`${350 + offset}`);
-  await macros.nth(1).fill(`${25 + offset}`);
-  await macros.nth(2).fill(`${40 + offset}`);
-  await macros.nth(3).fill(`${10 + offset}`);
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByLabel("Protein g", { exact: true }).fill(`${25 + offset}`);
+  await page.getByLabel("Carbs g", { exact: true }).fill(`${40 + offset}`);
+  await page.getByLabel("Fat g", { exact: true }).fill(`${10 + offset}`);
+  await page.getByLabel("Calories", { exact: true }).fill(`${350 + offset}`);
+  const word = mealType.toLowerCase();
+  await page.getByRole("button", { name: `Add to ${word}` }).click();
+  const drawerTrigger = page.getByRole("button", { name: /^Open current meal, \d+ items?$/ });
+  await expect(drawerTrigger).toBeVisible();
+  await drawerTrigger.click();
+  const drawer = page.getByRole("dialog", { name: "Current meal" });
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("button", { name: "Close current meal" }).click();
+  await expect(drawer).toHaveCount(0);
   const saveResponse = page.waitForResponse(
     (response) => response.url().includes("/api/day-log") && response.request().method() === "POST",
     { timeout: 60_000 },
   );
-  await page.getByRole("button", { name: `Add to ${mealType}` }).click();
+  await page.getByRole("button", { name: `Log ${word}` }).first().click();
   const response = await saveResponse;
   expect(response.status(), `${name} save returned HTTP ${response.status()}`).toBe(200);
   const payload = (await response.json()) as { meals?: Array<{ name?: string }> };
   expect(payload.meals?.some((meal) => meal.name?.startsWith(name))).toBe(true);
   await expect(page.getByText(name).first()).toBeVisible();
-  const drawerTrigger = page.getByRole("button", { name: /Current meal \(\d+\)/ });
-  await expect(drawerTrigger).toBeVisible();
-  await drawerTrigger.click();
-  const drawer = page.getByRole("dialog", { name: "Ingredient drawer" });
-  await expect(drawer).toBeVisible();
-  await drawer.getByRole("button", { name: "Close ingredient drawer" }).click();
-  await expect(drawer).toHaveCount(0);
+  // The tray empties once its meal is saved.
+  await expect(drawerTrigger).toHaveCount(0);
 }
 
 async function runJourney(page: Page, journey: Journey, testInfo: TestInfo) {
@@ -289,9 +308,9 @@ async function runJourney(page: Page, journey: Journey, testInfo: TestInfo) {
   await page.getByLabel("Search recipes").fill("salmon rice plate");
   await page.getByRole("button", { name: "Open recipe" }).first().click();
   const recipe = page.getByRole("dialog", { name: "Salmon rice plate" });
-  await recipe.getByRole("button", { name: "Plan this meal" }).click();
+  await recipe.getByRole("button", { name: "Log as dinner" }).click();
   await recipe.getByRole("button", { name: "Add ingredients" }).click();
-  await expect(recipe.getByRole("status")).toContainText(/Groceries|already/, { timeout: 30_000 });
+  await expect(page.getByRole("status").filter({ hasText: /Groceries|already/ })).toBeVisible({ timeout: 30_000 });
   await assertPhoneFit(page, `${prefix} recipe`);
 
   await expect
@@ -302,14 +321,15 @@ async function runJourney(page: Page, journey: Journey, testInfo: TestInfo) {
         const payload = (await response.json()) as {
           items?: Array<{ name?: string; source?: string }>;
         };
-        return payload.items?.filter((item) => item.source === "Salmon rice plate").length ?? 0;
+        const listed = new Set((payload.items ?? []).map((item) => groceryNameKey(item.name ?? "")));
+        return SALMON_RICE_PLATE_INGREDIENTS.filter((name) => listed.has(groceryNameKey(name))).length;
       },
       {
-        message: "Expected the Salmon rice plate ingredients in the authenticated grocery list",
+        message: "Expected every Salmon rice plate ingredient on the authenticated grocery list, added now or already listed",
         timeout: 30_000,
       },
     )
-    .toBeGreaterThanOrEqual(5);
+    .toBe(SALMON_RICE_PLATE_INGREDIENTS.length);
   await page.goto("/app/grocery-list");
   await expect(page.getByLabel(/Edit item name for Soy.?ginger glaze/i).first()).toBeVisible({
     timeout: 30_000,
@@ -445,12 +465,24 @@ async function runJourney(page: Page, journey: Journey, testInfo: TestInfo) {
     });
   }
 
+  // NUT-03: the review's meals and activity sit behind disclosure rows.
+  const openReviewLogs = async () => {
+    for (const name of [/^Meals/, /^Activity/]) {
+      const row = page.getByRole("button", { name });
+      await expect(async () => {
+        if ((await row.getAttribute("aria-expanded")) === "false") await row.click();
+        await expect(row).toHaveAttribute("aria-expanded", "true", { timeout: 1_000 });
+      }).toPass({ timeout: 30_000 });
+    }
+  };
   await page.goto("/app/daily-review");
-  for (const meal of mealNames) await expect(page.getByText(meal).first()).toBeVisible();
+  await openReviewLogs();
+  for (const meal of mealNames) await expect(page.locator("#nutrition-log").getByText(meal).first()).toBeVisible();
   await expect(page.getByTestId("workout-log-ready")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(journey.activity).last()).toBeVisible({ timeout: 30_000 });
   await page.reload();
-  for (const meal of mealNames) await expect(page.getByText(meal).first()).toBeVisible();
+  await openReviewLogs();
+  for (const meal of mealNames) await expect(page.locator("#nutrition-log").getByText(meal).first()).toBeVisible();
   await expect(page.getByTestId("workout-log-ready")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(journey.activity).last()).toBeVisible({ timeout: 30_000 });
   await assertPhoneFit(page, `${prefix} review`);

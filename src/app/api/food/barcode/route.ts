@@ -12,15 +12,13 @@ export function GET(request: Request) {
     return Response.json({ error: "Enter an 8-14 digit barcode." }, { status: 400 });
   }
   const result = lookupBarcode(parsed.data.barcode);
+  // A code the catalog does not hold is an answer, not a failure, so it is not a 404 the browser logs.
   if (!result) {
-    return Response.json(
-      {
-        found: false,
-        barcode: parsed.data.barcode.replace(/\D/g, ""),
-        message: "This code is outside the sample catalog. Search foods or add the meal manually.",
-      },
-      { status: 404 },
-    );
+    return Response.json({
+      found: false,
+      barcode: parsed.data.barcode.replace(/\D/g, ""),
+      message: "This code is outside the sample catalog. Search foods or add the meal manually.",
+    });
   }
   return Response.json({ found: true, ...result });
 }

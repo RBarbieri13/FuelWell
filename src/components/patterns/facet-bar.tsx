@@ -208,7 +208,7 @@ export function FacetBar<T extends string = string>({
   );
 }
 
-function SortControl<T extends string>({ sort }: { sort: FacetSort<T> }) {
+export function SortControl<T extends string>({ sort }: { sort: FacetSort<T> }) {
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   const current = sort.options.find((option) => option.value === sort.value);

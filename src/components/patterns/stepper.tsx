@@ -22,6 +22,8 @@ export interface StepperProps {
   disabled?: boolean;
   /** "md" draws 36px buttons (RCP `.stepper`); "sm" 32px. Both keep 44px touch targets. */
   size?: "md" | "sm";
+  /** Puts minus and plus in the Tab order too; off by default, where the spinbutton's arrow keys step. */
+  tabbableButtons?: boolean;
   className?: string;
 }
 
@@ -44,6 +46,7 @@ export function Stepper({
   valueText,
   disabled = false,
   size = "md",
+  tabbableButtons = false,
   className,
 }: StepperProps) {
   const bounds = { min, max, step };
@@ -84,7 +87,7 @@ export function Stepper({
     return (
       <button
         type="button"
-        tabIndex={-1}
+        tabIndex={tabbableButtons ? undefined : -1}
         aria-label={`${direction === 1 ? "Increase" : "Decrease"} ${label}`}
         disabled={off}
         onClick={() => {

@@ -12,7 +12,7 @@ const keys = () => fetchMock.mock.calls.map(([, init]) => (init as RequestInit &
 
 async function estimateTwice(first: Response, second: Response) {
   fetchMock.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
-  render(<PhotoEstimateReview onLogCandidate={() => {}} />);
+  render(<PhotoEstimateReview mealWord="lunch" leftBefore={null} onAddItems={() => {}} onSearch={() => {}} />);
   fireEvent.change(screen.getByLabelText("Describe visible foods"), { target: { value: "chicken breast" } });
   const button = screen.getByRole("button", { name: /Estimate draft/i });
   fireEvent.click(button);

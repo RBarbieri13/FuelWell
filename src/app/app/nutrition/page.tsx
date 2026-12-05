@@ -4,6 +4,9 @@ import type { Metadata } from "next";
 import { NutritionDetailSurface } from "@/components/daily-detail/detail-surfaces";
 import { resolveAppIdentity } from "@/lib/app-identity";
 import { sumMeals } from "@/lib/fuelwell-data";
+import { accountDayView, previewDayView } from "@/lib/nutrition-day-view";
+import { redirect } from "next/navigation";
+import { dayParamNeedsCleanUrl, parseDayParam } from "@/lib/nutrition-week";
 import { getSampleDay } from "@/lib/preview-session";
 import { loadDashboardGoalContext, resolveDashboardInputs } from "../dashboard/dashboard-data";
 import { DashboardUnavailable } from "../dashboard/dashboard-unavailable";
@@ -14,16 +17,26 @@ export const metadata: Metadata = {
   title: "Nutrition detail · FuelWell",
 };
 
-export default async function NutritionPage() {
+export default async function NutritionPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ date?: string | string[] }>;
+} = {}) {
+  const params = (await searchParams) ?? {};
   const identity = await resolveAppIdentity();
   if (identity.mode === "preview") {
     const sample = getSampleDay();
-    return <NutritionDetailSurface meals={sample.meals} targets={sample.targets} />;
+    const { date: today } = await serverCalendarDay();
+    if (dayParamNeedsCleanUrl(params.date, today)) redirect("/app/nutrition");
+    const view = previewDayView(parseDayParam(params.date, today), today, sample.meals, sample.targets);
+    return <NutritionDetailSurface meals={sample.meals} targets={sample.targets} view={view} />;
   }
 
   const { supabase, user } = identity;
 
   const { date: today, timeZone } = await serverCalendarDay();
+  if (dayParamNeedsCleanUrl(params.date, today)) redirect("/app/nutrition");
+  const selected = parseDayParam(params.date, today);
 
   const [profileResult, meals] = await Promise.all([
     supabase
@@ -47,5 +60,7 @@ export default async function NutritionPage() {
   if (goalResult.unavailable) return <DashboardUnavailable />;
   const { goalContext } = goalResult;
 
-  return <NutritionDetailSurface meals={meals} targets={goalContext.targets} />;
+  const view = await accountDayView(supabase, user.id, selected, today, timeZone, meals, goalContext.targets);
+
+  return <NutritionDetailSurface meals={meals} targets={goalContext.targets} view={view} />;
 }

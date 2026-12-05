@@ -32,6 +32,8 @@ export type MealItem = MacroTotals & {
   id: string;
   name: string;
   servings: number;
+  /** Serving shown under the name, e.g. "Medium piece 150 g". Device storage only; see portionLabelFor. */
+  portionLabel?: string;
 };
 
 export type MealRecord = {
@@ -255,6 +257,20 @@ export function scoreMacro(current: number, target: number) {
   return Math.max(35, Math.round(100 - (ratio - 1) * 120));
 }
 
+export const NUTRITION_SCORE_WEIGHTS = {
+  calories: 0.35,
+  protein: 0.35,
+  carbs: 0.15,
+  fat: 0.15,
+} as const satisfies Record<keyof MacroTotals, number>;
+
+export type NutritionScorePart = {
+  key: keyof MacroTotals;
+  label: string;
+  points: number;
+  maxPoints: number;
+};
+
 export function calculateNutritionScore(totals: MacroTotals, targets: MacroTargets) {
   if (totals.calories <= 0) return null;
   const calorieScore = scoreMacro(totals.calories, targets.calories);
@@ -263,8 +279,41 @@ export function calculateNutritionScore(totals: MacroTotals, targets: MacroTarge
   const fatScore = scoreMacro(totals.fat, targets.fat);
 
   return Math.round(
-    calorieScore * 0.35 + proteinScore * 0.35 + carbScore * 0.15 + fatScore * 0.15
+    calorieScore * NUTRITION_SCORE_WEIGHTS.calories +
+      proteinScore * NUTRITION_SCORE_WEIGHTS.protein +
+      carbScore * NUTRITION_SCORE_WEIGHTS.carbs +
+      fatScore * NUTRITION_SCORE_WEIGHTS.fat
   );
+}
+
+/**
+ * The nutrition score split into points per input. Rounding uses the largest
+ * remainder so the parts always add up to the score shown beside them.
+ */
+export function nutritionScoreParts(
+  totals: MacroTotals,
+  targets: MacroTargets
+): NutritionScorePart[] | null {
+  const score = calculateNutritionScore(totals, targets);
+  if (score === null) return null;
+  const keys = ["calories", "protein", "carbs", "fat"] as const;
+  const labels = { calories: "Calories", protein: "Protein", carbs: "Carbs", fat: "Fat" };
+  const raw = keys.map((key) => scoreMacro(totals[key], targets[key]) * NUTRITION_SCORE_WEIGHTS[key]);
+  const floors = raw.map(Math.floor);
+  let spare = score - floors.reduce((sum, value) => sum + value, 0);
+  const order = raw
+    .map((value, index) => ({ index, remainder: value - floors[index] }))
+    .sort((a, b) => b.remainder - a.remainder || a.index - b.index);
+  const points = [...floors];
+  for (let step = 0; spare > 0 && step < order.length; step += 1, spare -= 1) {
+    points[order[step].index] += 1;
+  }
+  return keys.map((key, index) => ({
+    key,
+    label: labels[key],
+    points: points[index],
+    maxPoints: Math.round(NUTRITION_SCORE_WEIGHTS[key] * 100),
+  }));
 }
 
 export function buildScoreContributors(
