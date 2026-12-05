@@ -254,16 +254,6 @@ const ALIASES: Record<string, string[]> = {
   "taco-johns": ["taco john's", "taco johns"],
 };
 
-const BRAND_COLORS = [
-  { bg: "#14532d", fg: "#ffffff", ring: "#bbf7d0" },
-  { bg: "#7f1d1d", fg: "#ffffff", ring: "#fecaca" },
-  { bg: "#1d4ed8", fg: "#ffffff", ring: "#bfdbfe" },
-  { bg: "#4c1d95", fg: "#ffffff", ring: "#ddd6fe" },
-  { bg: "#92400e", fg: "#ffffff", ring: "#fde68a" },
-  { bg: "#0f766e", fg: "#ffffff", ring: "#99f6e4" },
-  { bg: "#111827", fg: "#ffffff", ring: "#d1d5db" },
-  { bg: "#be123c", fg: "#ffffff", ring: "#fecdd3" },
-];
 
 export const ALL_RESTAURANTS: readonly Restaurant[] = [
   ...RESTAURANT_DATABASE,
@@ -290,9 +280,6 @@ export type MapCenter = {
 export type RestaurantBrand = {
   initials: string;
   shortName: string;
-  bg: string;
-  fg: string;
-  ring: string;
 };
 
 export type MacroInsight = {
@@ -387,12 +374,7 @@ export function menuItemTotals(item: RestaurantMenuItem): MacroTotals {
   };
 }
 
-function stringHash(value: string) {
-  return value.split("").reduce((acc, char) => acc + char.charCodeAt(0), 0);
-}
-
 export function restaurantBrand(restaurant: Pick<Restaurant, "id" | "name">): RestaurantBrand {
-  const palette = BRAND_COLORS[stringHash(restaurant.id) % BRAND_COLORS.length];
   const words = restaurant.name
     .replace(/&/g, " ")
     .split(/\s+/)
@@ -405,7 +387,6 @@ export function restaurantBrand(restaurant: Pick<Restaurant, "id" | "name">): Re
   return {
     initials: initials || restaurant.name.slice(0, 2).toUpperCase(),
     shortName,
-    ...palette,
   };
 }
 
