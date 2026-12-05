@@ -112,6 +112,50 @@ const PINNED_BAR_OFFSET = "bottom-[calc(var(--onb-bar-bottom)-var(--onb-shell-pa
 const FIELD_CLEARANCE = "scroll-mb-[calc(var(--onb-bar-bottom)+8.5rem)]";
 const PREVIEW_KIND_STORAGE_KEY = "fuelwell:preview-user-kind";
 
+// Each question is its own history entry (decision C), so browser and
+// hardware Back step back one question. The trail mirrors this tab's setup
+// entries so the in-app back arrow can reuse the browser's entry; it lives in
+// sessionStorage because Next rewrites history.state after a reload.
+const SETUP_TRAIL_KEY = "fuelwell:onboarding:trail";
+type SetupTrail = { ids: string[]; pos: number };
+
+function readTrail(currentId: string): SetupTrail {
+  try {
+    const trail = JSON.parse(window.sessionStorage.getItem(SETUP_TRAIL_KEY) ?? "null") as SetupTrail | null;
+    if (trail && Array.isArray(trail.ids) && trail.ids[trail.pos] === currentId) return trail;
+  } catch {
+    // A missing or unreadable trail starts a new one.
+  }
+  return { ids: [currentId], pos: 0 };
+}
+
+function writeTrail(trail: SetupTrail) {
+  try {
+    window.sessionStorage.setItem(SETUP_TRAIL_KEY, JSON.stringify(trail));
+  } catch {
+    // Without storage the arrow falls back to replacing the entry.
+  }
+}
+
+function setupUrl(stepId: string) {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("reset");
+  url.searchParams.set("step", stepId);
+  return `${url.pathname}${url.search}`;
+}
+
+function urlStepId() {
+  return new URLSearchParams(window.location.search).get("step");
+}
+
+/** Once a reset has run, a reload must not wipe the draft again. */
+function dropResetParam() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has("reset")) return;
+  url.searchParams.delete("reset");
+  window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}`);
+}
+
 interface PersistedProgress {
   step: number;
   /** Names the screen; older drafts have only `step` (see resumeStepId). */
@@ -353,6 +397,8 @@ export default function OnboardingPage() {
   const [draftMode, setDraftMode] = useState<StoredDocumentMode>("loading");
   const [draftLoadAttempt, setDraftLoadAttempt] = useState(0);
   const hydrated = useRef(false);
+  const urlSynced = useRef(false);
+  const stepRef = useRef(0);
   const draftWriteVersion = useRef(0);
   const draftUserIdRef = useRef<string | null>(null);
 
@@ -364,6 +410,9 @@ export default function OnboardingPage() {
   const stepId: StepId = currentStep.id;
   const chapterNow = chapterPosition(stepId);
   const chapterBars = chapterFill(STEP_META.map((meta) => meta.id), step);
+  useEffect(() => {
+    stepRef.current = step;
+  }, [step]);
   const stepIndexOf = (id: string) => STEP_META.findIndex((meta) => meta.id === id);
   const [celebration, setCelebration] = useState<{
     macros: { calories: number; protein: number; carbs: number; fat: number };
@@ -404,7 +453,9 @@ export default function OnboardingPage() {
       if (saved && typeof saved.step === "number") {
         const resumedIndex = STEP_META.findIndex((meta) => meta.id === resumeStepId(saved));
         const restoredStep = Math.max(resumedIndex, 0);
-        setStep(restoredStep);
+        // A reload after browser Back stays on the earlier question it showed.
+        const shownIndex = STEP_META.findIndex((meta) => meta.id === urlStepId());
+        setStep(shownIndex >= 0 && shownIndex <= restoredStep ? shownIndex : restoredStep);
         setMaxStepReached(restoredStep);
         setResumed(true);
       } else if (previewMode) {
@@ -430,6 +481,8 @@ export default function OnboardingPage() {
             if (newUserPreview) {
               window.localStorage.setItem(PREVIEW_KIND_STORAGE_KEY, "new-user");
               window.history.replaceState(null, "", "/app/onboarding?preview=new-user");
+            } else {
+              dropResetParam();
             }
           }
           const raw = resetRequested ? null : window.localStorage.getItem(storageKey);
@@ -482,6 +535,7 @@ export default function OnboardingPage() {
           if (!response.ok) throw new Error(body.error ?? "Unable to reset saved onboarding progress.");
           assertAuthenticatedResponseOwner(body, userId);
           resetRequested = false;
+          dropResetParam();
         } else {
           const response = await fetch("/api/user-state/onboarding-draft", {
             cache: "no-store",
@@ -525,6 +579,46 @@ export default function OnboardingPage() {
       unsubscribe();
     };
   }, [preview, totalSteps, draftLoadAttempt]);
+
+  useEffect(() => {
+    if (draftMode === "loading" || urlSynced.current) return;
+    urlSynced.current = true;
+    const id = STEP_META[step].id;
+    if (urlStepId() === id) return;
+    const shown = urlStepId();
+    // Arriving without a step in the URL is a fresh visit: older entries in
+    // this tab are not setup questions, so the trail starts over.
+    if (shown !== id) {
+      writeTrail({ ids: [id], pos: 0 });
+      window.history.replaceState(window.history.state, "", setupUrl(id));
+      return;
+    }
+    writeTrail(readTrail(id));
+  }, [draftMode, step]);
+
+  useEffect(() => {
+    function onPopState() {
+      const id = urlStepId();
+      const index = STEP_META.findIndex((meta) => meta.id === id);
+      if (!id || index < 0) return;
+      const trail = readTrail(STEP_META[stepRef.current].id);
+      if (trail.ids[trail.pos - 1] === id) trail.pos -= 1;
+      else if (trail.ids[trail.pos + 1] === id) trail.pos += 1;
+      writeTrail(trail.ids[trail.pos] === id ? trail : { ids: [id], pos: 0 });
+      setError(null);
+      setStep(index);
+    }
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  function showStep(index: number) {
+    const id = STEP_META[index].id;
+    const trail = readTrail(STEP_META[step].id);
+    writeTrail({ ids: [...trail.ids.slice(0, trail.pos + 1), id], pos: trail.pos + 1 });
+    setStep(index);
+    window.history.pushState(null, "", setupUrl(id));
+  }
 
   // Preview progress stays browser-only. Authenticated progress is saved
   // through the user-scoped API and never falls back to localStorage.
@@ -717,13 +811,23 @@ export default function OnboardingPage() {
         }
       }
       setError(null);
-      setStep(nextStep);
+      showStep(nextStep);
       setMaxStepReached((reached) => Math.max(reached, nextStep));
     }
   }
 
   function back() {
-    if (step > 0) setStep(step - 1);
+    if (step <= 0) return;
+    const previousId = STEP_META[step - 1].id;
+    const trail = readTrail(STEP_META[step].id);
+    if (trail.ids[trail.pos - 1] === previousId) {
+      window.history.back();
+      return;
+    }
+    trail.ids[trail.pos] = previousId;
+    writeTrail(trail);
+    setStep(step - 1);
+    window.history.replaceState(window.history.state, "", setupUrl(previousId));
   }
 
   async function handleComplete(confirmation?: GoalChangeConfirmation) {
@@ -902,7 +1006,7 @@ export default function OnboardingPage() {
         bars={chapterBars}
         currentChapter={chapterNow?.chapterIndex ?? -1}
         isUnlocked={(chapterIndex) => stepIndexOf(SETUP_CHAPTERS[chapterIndex].steps[0]) <= maxStepReached}
-        onChapter={(chapterIndex) => setStep(stepIndexOf(SETUP_CHAPTERS[chapterIndex].steps[0]))}
+        onChapter={(chapterIndex) => showStep(stepIndexOf(SETUP_CHAPTERS[chapterIndex].steps[0]))}
         onBack={step > 0 ? back : undefined}
         onExit={handleSkip}
         session={preview ? "preview" : "authenticated"}
