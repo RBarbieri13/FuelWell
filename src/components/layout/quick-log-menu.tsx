@@ -17,11 +17,9 @@ import {
   X,
 } from "lucide-react";
 import { Sheet } from "@/components/ui/sheet";
-import { todayIsoDate, type MealType } from "@/lib/fuelwell-data";
-import { buildDailyGoalContext } from "@/lib/goal-context";
+import { type MealType } from "@/lib/fuelwell-data";
 import { nextOpenMeal } from "@/lib/next-open-meal";
-import { useDayLog } from "@/lib/use-day-log";
-import { useGoalContextStore } from "@/lib/use-goal-context";
+import { useDayBudget } from "@/lib/use-day-log";
 import { cn } from "@/lib/utils/cn";
 
 type Action = {
@@ -54,27 +52,17 @@ function mealLabel(meal: MealType) {
 }
 
 // Mounted only while the sheet or menu is open, so the shell does not load
-// the day log on every page. Calories left come from the same goal context
-// the Log page uses, and stay blank until the plan has loaded rather than
-// showing the sample targets to a signed-in user.
+// the day log on every page. Calories left come from useDayBudget, the one
+// source Log and Today read, and stay blank until the plan has loaded rather
+// than showing the sample targets to a signed-in user.
 function useLeadMeal() {
-  const { meals, totals, targets } = useDayLog();
-  const { goalPlan, integrationSummary, goalPlanLoaded } = useGoalContextStore();
+  const { meals, context, loaded } = useDayBudget();
   const [now] = useState(() => new Date());
   const meal = nextOpenMeal(
     meals.map((record) => record.mealType),
     now
   );
-  const kcalLeft = goalPlanLoaded
-    ? buildDailyGoalContext({
-        date: todayIsoDate(),
-        meals,
-        totals,
-        targets,
-        goalPlan,
-        integration: integrationSummary,
-      }).remaining.calories
-    : null;
+  const kcalLeft = loaded ? context.remaining.calories : null;
   return { meal, kcalLeft, href: `/app/log?meal=${meal}` };
 }
 
