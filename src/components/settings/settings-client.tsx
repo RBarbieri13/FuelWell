@@ -1051,7 +1051,7 @@ export function SettingsClient({
             )}
 
             {shownSection === "targets" && (
-        <Card className="space-y-4">
+        <div className="space-y-4">
           {/* Confirmation moved off the button: a control labelled "Saved"
               misstates what pressing it does, and the badge is announced by
               its live region on both breakpoints. */}
@@ -1076,7 +1076,7 @@ export function SettingsClient({
           </div>
           {healthError && <InlineError message={healthError} />}
 
-          <div className="divide-y divide-hairline-soft overflow-hidden rounded-inner border border-hairline">
+          <ListCard>
             <HealthProfileRow
               icon={User}
               label="Display name"
@@ -1249,47 +1249,79 @@ export function SettingsClient({
                 ])}
               />
             </HealthProfileRow>
-          </div>
-
-          <div className="grid gap-4 rounded-inner bg-page p-4 sm:grid-cols-2 xl:grid-cols-5">
-            <TextField
+            <HealthProfileRow
+              icon={CalendarDays}
               label="Date of birth"
-              type="date"
-              value={profileInputs.dateOfBirth}
-              onChange={(value) => updateProfileInput("dateOfBirth", value)}
-            />
-            <SelectField
+              detail="Age feeds the energy estimate."
+            >
+              <TextField
+                label="Date of birth"
+                hideLabel
+                type="date"
+                value={profileInputs.dateOfBirth}
+                onChange={(value) => updateProfileInput("dateOfBirth", value)}
+              />
+            </HealthProfileRow>
+            <HealthProfileRow
+              icon={User}
               label="Gender"
-              value={profileInputs.gender}
-              onChange={(value) => updateProfileInput("gender", value as Gender)}
-              options={[
-                ["male", "Male"],
-                ["female", "Female"],
-                ["other", "Other"],
-              ]}
-            />
-            <SelectField
+              detail="Sets the base formula for your targets."
+            >
+              <SelectField
+                label="Gender"
+                hideLabel
+                value={profileInputs.gender}
+                onChange={(value) => updateProfileInput("gender", value as Gender)}
+                options={[
+                  ["male", "Male"],
+                  ["female", "Female"],
+                  ["other", "Other"],
+                ]}
+              />
+            </HealthProfileRow>
+            <HealthProfileRow
+              icon={Salad}
               label="Diet"
-              value={profileInputs.dietaryPreference}
-              onChange={(value) => updateProfileInput("dietaryPreference", value)}
-              options={FOOD_STYLE_OPTIONS}
-            />
-            <SelectField
+              detail="Recipes and coach ideas respect this."
+            >
+              <SelectField
+                label="Diet"
+                hideLabel
+                value={profileInputs.dietaryPreference}
+                onChange={(value) => updateProfileInput("dietaryPreference", value)}
+                options={FOOD_STYLE_OPTIONS}
+              />
+            </HealthProfileRow>
+            <HealthProfileRow
+              icon={Dumbbell}
               label="Training level"
-              value={profileInputs.experienceLevel}
-              onChange={(value) => updateProfileInput("experienceLevel", value)}
-              options={[
-                ["beginner", "Beginner"],
-                ["intermediate", "Intermediate"],
-                ["advanced", "Advanced"],
-              ]}
-            />
-            <NumberField
+              detail="Workout suggestions start from here."
+            >
+              <SelectField
+                label="Training level"
+                hideLabel
+                value={profileInputs.experienceLevel}
+                onChange={(value) => updateProfileInput("experienceLevel", value)}
+                options={[
+                  ["beginner", "Beginner"],
+                  ["intermediate", "Intermediate"],
+                  ["advanced", "Advanced"],
+                ]}
+              />
+            </HealthProfileRow>
+            <HealthProfileRow
+              icon={ChefHat}
               label="Meals per day"
-              value={profileInputs.mealsPerDay}
-              onChange={(value) => updateProfileInput("mealsPerDay", value)}
-            />
-          </div>
+              detail="How the day's targets are split into meals."
+            >
+              <NumberField
+                label="Meals per day"
+                hideLabel
+                value={profileInputs.mealsPerDay}
+                onChange={(value) => updateProfileInput("mealsPerDay", value)}
+              />
+            </HealthProfileRow>
+          </ListCard>
 
           <div className="flex items-start gap-3 px-1">
             <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary-700" strokeWidth={2} />
@@ -1307,7 +1339,7 @@ export function SettingsClient({
             <Save className="size-3.5" strokeWidth={2.4} />
             Save health profile
           </Button>
-        </Card>
+        </div>
             )}
 
             {shownSection === "units" && (
