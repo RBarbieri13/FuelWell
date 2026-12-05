@@ -20,8 +20,11 @@ export interface StepperProps {
   /** Overrides the spoken value, e.g. "2 servings". */
   valueText?: string;
   disabled?: boolean;
-  /** "md" draws 36px buttons (RCP `.stepper`); "sm" 32px. Both keep 44px touch targets. */
-  size?: "md" | "sm";
+  /** "md" draws 36px buttons (RCP `.stepper`); "sm" 32px. Both keep 44px touch targets.
+   *  "lg" is the TDY-09 weight card: 52px buttons either side of a 44px serif figure. */
+  size?: "md" | "sm" | "lg";
+  /** One muted line under the value, "lg" only (e.g. "Last weigh-in 181.0 lb · Thu"). */
+  caption?: React.ReactNode;
   /** Puts minus and plus in the Tab order too; off by default, where the spinbutton's arrow keys step. */
   tabbableButtons?: boolean;
   className?: string;
@@ -47,8 +50,10 @@ export function Stepper({
   disabled = false,
   size = "md",
   tabbableButtons = false,
+  caption,
   className,
 }: StepperProps) {
+  const large = size === "lg";
   const bounds = { min, max, step };
   const latest = useRef(value);
   const timers = useRef<{ delay?: ReturnType<typeof setTimeout>; every?: ReturnType<typeof setInterval> }>({});
@@ -112,11 +117,13 @@ export function Stepper({
         onPointerCancel={stop}
         onContextMenu={(event) => repeat && event.preventDefault()}
         className={cn(
-          "fw-press relative flex shrink-0 touch-manipulation items-center justify-center rounded-full bg-surface text-ink shadow-segment after:absolute after:content-[''] hover:bg-primary-50 disabled:pointer-events-none disabled:text-ink-faint disabled:shadow-none",
-          size === "md" ? "size-9 after:-inset-1" : "size-8 after:-inset-1.5",
+          "fw-press relative flex shrink-0 touch-manipulation items-center justify-center rounded-full bg-surface text-ink after:absolute after:content-[''] hover:bg-primary-50 disabled:pointer-events-none disabled:text-ink-faint disabled:shadow-none",
+          large
+            ? "size-13 text-primary-800 ring-1 ring-inset ring-hairline-strong disabled:ring-hairline"
+            : cn("shadow-segment", size === "md" ? "size-9 after:-inset-1" : "size-8 after:-inset-1.5"),
         )}
       >
-        <Icon aria-hidden="true" className="size-4" strokeWidth={2.4} />
+        <Icon aria-hidden="true" className={large ? "size-[22px]" : "size-4"} strokeWidth={large ? 2 : 2.4} />
       </button>
     );
   };
@@ -124,7 +131,9 @@ export function Stepper({
   return (
     <div
       className={cn(
-        "inline-flex items-center gap-1 rounded-full bg-track p-1",
+        large
+          ? "flex w-full items-center justify-between gap-3 rounded-card border border-hairline bg-surface p-3.5"
+          : "inline-flex items-center gap-1 rounded-full bg-track p-1",
         disabled && "opacity-60",
         className,
       )}
@@ -146,12 +155,24 @@ export function Stepper({
           event.preventDefault();
           if (next !== value) onChange(next);
         }}
-        className="flex min-h-9 min-w-11 items-center justify-center rounded-full px-1 tabular-nums outline-offset-0"
+        className={cn(
+          "flex min-h-9 min-w-11 items-center justify-center rounded-full px-1 tabular-nums outline-offset-0",
+          large && "min-w-0 flex-1 flex-col rounded-inner",
+        )}
       >
         <span className="flex items-baseline gap-1">
-          <span className={cn("type-figure text-ink", size === "sm" && "text-lg")}>{shown}</span>
-          {unit && <span className="text-xs font-semibold text-ink-muted">{unit}</span>}
+          <span
+            className={cn(
+              "type-figure text-ink",
+              size === "sm" && "text-lg",
+              large && "text-[44px] leading-none tracking-[-0.02em]",
+            )}
+          >
+            {shown}
+          </span>
+          {unit && <span className={cn("font-semibold text-ink-muted", large ? "text-[15px] font-normal" : "text-xs")}>{unit}</span>}
         </span>
+        {large && caption ? <span className="type-meta mt-1.5 text-center text-ink-muted">{caption}</span> : null}
       </div>
       {button(1)}
     </div>
