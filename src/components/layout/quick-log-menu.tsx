@@ -147,7 +147,8 @@ function useComposerClearance(active: boolean) {
   const [clearance, setClearance] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!active) return;
+    // Without ResizeObserver the pill keeps the fixed README rest line.
+    if (!active || typeof ResizeObserver === "undefined") return;
     let composer: Element | null = null;
     const resize = new ResizeObserver(measure);
 

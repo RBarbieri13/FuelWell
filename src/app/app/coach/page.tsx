@@ -205,7 +205,8 @@ export default function CoachPage() {
 
   useEffect(() => {
     const composer = composerRef.current;
-    if (!composer) return;
+    // Without ResizeObserver the panel keeps its fixed fallback line.
+    if (!composer || typeof ResizeObserver === "undefined") return;
     const measure = () =>
       setComposerClearance(Math.round(window.innerHeight - composer.getBoundingClientRect().top));
     const resize = new ResizeObserver(measure);
