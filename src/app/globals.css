@@ -580,17 +580,20 @@ html {
   /* Bottom clearance a page needs above the phone tab bar, including the
      raised Quick log disc (26px over the bar). 0 on desktop and wherever the
      navigation is hidden, except the phone safe area. See NAV-API.md. */
-  .fw-shell {
+  /* Set on body, not the shell: the undo toast portals to body and reads the
+     same clearance as --fw-bottom-clearance. */
+  body:has(.fw-shell) {
     --fw-nav-clearance: calc(5.125rem + max(env(safe-area-inset-bottom, 0px), 0.875rem));
+    --fw-bottom-clearance: var(--fw-nav-clearance);
   }
 
   @media (min-width: 48rem) {
-    .fw-shell {
+    body:has(.fw-shell) {
       --fw-nav-clearance: 0px;
     }
   }
 
-  .fw-shell:has([data-fw-hide-nav]) {
+  body:has(.fw-shell [data-fw-hide-nav]) {
     --fw-nav-clearance: env(safe-area-inset-bottom, 0px);
   }
 
