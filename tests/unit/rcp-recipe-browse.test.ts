@@ -1,3 +1,4 @@
+import type { MealType } from "@/lib/fuelwell-data";
 import { describe, expect, it } from "vitest";
 import { HIGH_PROTEIN_GRAMS, RECIPES, applyRecipeFilters, type Recipe } from "@/lib/recipes-data";
 import {
@@ -103,10 +104,11 @@ describe("fault 2: best fit is scored, not the first recipe", () => {
   });
   it("best fit sort ranks by score, other sorts by field", () => {
     const list = RECIPES.slice(0, 40);
-    const sc = { left: LEFT, loggedTypes: [] };
-    const best = sortRecipes(list, "best", sc);
+    const sc = { left: LEFT, loggedTypes: [] as MealType[], now: new Date(2026, 11, 5, 12, 0) };
+    const slotScore = (recipe: Recipe) => scoreRecipe(recipe, sc, "lunch") * (recipe.meal === "Lunch" ? 1 : 0.6);
+    const best = sortRecipes(list, "best", sc).filter((recipe) => slotScore(recipe) > 0);
     for (let i = 1; i < best.length; i += 1) {
-      expect(scoreRecipe(best[i - 1], sc)).toBeGreaterThanOrEqual(scoreRecipe(best[i], sc));
+      expect(slotScore(best[i - 1])).toBeGreaterThanOrEqual(slotScore(best[i]));
     }
     const quick = sortRecipes(list, "quick", sc);
     expect(quick[0].minutes).toBe(Math.min(...list.map((recipe) => recipe.minutes)));
@@ -162,6 +164,7 @@ describe("grocery matching", () => {
     expect(matchesGroceryItem("Cherry tomatoes, halved", "Cherry tomato")).toBe(true);
     expect(matchesGroceryItem("Salmon fillet", "Salmon fillets")).toBe(true);
     expect(matchesGroceryItem("Sesame seeds", "SESAME SEED")).toBe(true);
+    expect(matchesGroceryItem("Soy-ginger glaze", "Soy Ginger Glaze")).toBe(true);
     expect(matchesGroceryItem("Butter", "Peanut butter")).toBe(false);
     expect(matchesGroceryItem("Chicken thighs", "Chicken breast")).toBe(false);
     expect(matchesGroceryItem("Rice", "Rice vinegar")).toBe(false);
@@ -223,5 +226,28 @@ describe("best fit sort when little is left", () => {
     expect(sorted.slice(0, fits).every((recipe) => recipeFit(recipe, left).fits)).toBe(true);
     const over = sorted.slice(fits).map((recipe) => recipeFit(recipe, left).kcalOver);
     expect(over).toEqual([...over].sort((a, b) => a - b));
+  });
+});
+
+describe("best fit sort follows the next open meal", () => {
+  it("ranks dinners first in the evening with breakfast and lunch logged", () => {
+    const left = { calories: 1400, protein: 102, carbs: 152, fat: 50 };
+    const evening = new Date(2026, 11, 5, 19, 0);
+    const sorted = sortRecipes(RECIPES, "best", { left, loggedTypes: ["breakfast", "lunch"], now: evening });
+    expect(sorted.slice(0, 12).every((recipe) => recipe.meal === "Dinner")).toBe(true);
+  });
+  it("ranks breakfasts first in the morning", () => {
+    const left = { calories: 2000, protein: 140, carbs: 220, fat: 70 };
+    const morning = new Date(2026, 11, 5, 8, 0);
+    const sorted = sortRecipes(RECIPES, "best", { left, loggedTypes: [], now: morning });
+    expect(sorted.slice(0, 12).every((recipe) => recipe.meal === "Breakfast")).toBe(true);
+  });
+});
+
+describe("empty state sentence", () => {
+  it("reads naturally for a search with no other filters", () => {
+    expect(describeClash(EMPTY_FACETS, [], "zzzzqqq")).toBe('No recipe matches "zzzzqqq".');
+    expect(describeClash({ ...EMPTY_FACETS, meal: "Dinner" }, ["low-carb"], "")).toBe("No low carb dinner matches these filters.");
+    expect(describeClash({ ...EMPTY_FACETS, maxMinutes: 15 }, [], "tofu")).toBe('No recipe matching "tofu" ready in 15 min.');
   });
 });

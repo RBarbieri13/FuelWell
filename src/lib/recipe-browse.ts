@@ -227,6 +227,7 @@ export type ScoreContext = {
   left: MacrosLeft;
   loggedTypes: readonly MealType[];
   likes?: readonly string[];
+  now?: Date;
 };
 
 /**
@@ -289,7 +290,11 @@ export const RECIPE_SORTS: readonly { value: RecipeSort; label: string }[] = [
 ];
 
 /** Stable: ties keep the incoming order (search rank, then likes). */
+/** Recipes for another meal than the next open one rank below it unless they fit far better. */
+const OFF_SLOT_WEIGHT = 0.6;
+
 export function sortRecipes(list: readonly Recipe[], sort: RecipeSort, ctx: ScoreContext) {
+  const slot = nextOpenMeal(ctx.loggedTypes, ctx.now ?? new Date());
   const key = (recipe: Recipe) => {
     switch (sort) {
       case "quick":
@@ -299,7 +304,7 @@ export function sortRecipes(list: readonly Recipe[], sort: RecipeSort, ctx: Scor
       case "kcal":
         return recipe.perServing.calories;
       default: {
-        const score = scoreRecipe(recipe, ctx);
+        const score = scoreRecipe(recipe, ctx, slot) * (mealTypeOf(recipe.meal) === slot ? 1 : OFF_SLOT_WEIGHT);
         return score > 0 ? -score : recipeFit(recipe, ctx.left).kcalOver;
       }
     }
@@ -321,14 +326,16 @@ export function describeClash(facets: RecipeFacets, diets: readonly DietFilter[]
   const words = diets.filter((diet) => diet !== "high-protein").map((diet) => dietLabel(diet).toLowerCase());
   if (facets.collection) words.push(COLLECTION_LABEL[facets.collection].toLowerCase());
   const noun = facets.meal ? facets.meal.toLowerCase() : "recipe";
-  const parts = [`No ${[...words, noun].join(" ")}`];
-  if (query.trim()) parts.push(`matching "${query.trim()}"`);
+  const subject = `No ${[...words, noun].join(" ")}`;
+  const term = query.trim();
+  const parts: string[] = [];
   if (facets.maxMinutes !== null) parts.push(`ready in ${facets.maxMinutes} min`);
   if (facets.maxCalories !== null) parts.push(`at ${facets.maxCalories} kcal or less`);
   if (facets.fitsToday) parts.push("that fits what's left");
   const protein = facets.minProtein ?? (diets.includes("high-protein") ? 30 : null);
-  parts.push(protein !== null ? `has ${protein}g of protein.` : "matches.");
-  return parts.join(" ");
+  if (protein !== null) parts.push(`has ${protein}g of protein`);
+  if (parts.length === 0) return term ? `${subject} matches "${term}".` : `${subject} matches these filters.`;
+  return `${[subject, ...(term ? [`matching "${term}"`] : []), ...parts].join(" ")}.`;
 }
 
 /**
