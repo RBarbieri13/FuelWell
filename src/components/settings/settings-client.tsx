@@ -436,18 +436,17 @@ export function SettingsClient({
   const [deleteSubmitting, setDeleteSubmitting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const searchParams = useSearchParams();
-  const [hashSection, setHashSection] = useState<SettingsSectionId | null>(null);
-  const section = resolveSettingsSection(searchParams.get("section"), "") ?? hashSection;
+  const section = resolveSettingsSection(searchParams.get("section"), "");
   const [query, setQuery] = useState("");
+  const [shownCalories, setShownCalories] = useState(calorieTarget);
   const { requestSignOut, signOutSheet } = useSignOut({ preview: isPreview });
 
+  // Old links point at #anchors. Move them onto ?section= so the back link to
+  // the hub is a real navigation, not a state the page keeps holding.
   useEffect(() => {
     const legacy = resolveSettingsSection(null, window.location.hash);
-    if (!legacy) return;
-    // A hash only exists in the browser, so it is read after hydration.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setHashSection(legacy);
-  }, []);
+    if (legacy && !searchParams.get("section")) router.replace(`/app/settings?section=${legacy}`, { scroll: false });
+  }, [router, searchParams]);
 
   useEffect(() => {
     if (initialUnits) setUnits(initialUnits);
@@ -590,6 +589,7 @@ export function SettingsClient({
         macros: macroTargets,
       });
       mergePreferences({ allergies: allergyList });
+      setShownCalories(macroTargets.calories);
       return;
     }
 
@@ -621,6 +621,7 @@ export function SettingsClient({
       confirmation?.token ?? undefined
     );
     mergePreferences({ allergies: allergyList });
+    setShownCalories(macroTargets.calories);
   }
 
   async function persistIntakePreferences() {
@@ -806,7 +807,7 @@ export function SettingsClient({
   const checkInLabel = formatOptionLabel(CHECK_IN_OPTIONS, intakePrefs.checkInPreference);
   const rowValues: Partial<Record<SettingsSectionId, React.ReactNode>> = {
     account: displayNameValue || undefined,
-    targets: calorieTarget ? `${calorieTarget.toLocaleString("en-US")} kcal` : undefined,
+    targets: shownCalories ? `${shownCalories.toLocaleString("en-US")} kcal` : undefined,
     units: units === "metric" ? "Metric" : "Imperial",
     "coach-preferences": goalTimelineLabel,
     "check-ins": checkInLabel,
