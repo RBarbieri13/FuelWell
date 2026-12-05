@@ -93,6 +93,9 @@ export function BudgetMeters({
                     over {verbose ? "today's target" : "target"}
                   </>
                 )}
+                {" · "}
+                {Math.round(eaten[row.key] + adding[row.key]).toLocaleString()} / {Math.round(targets[row.key]).toLocaleString()}
+                {row.unit}
               </span>
             </p>
             <div

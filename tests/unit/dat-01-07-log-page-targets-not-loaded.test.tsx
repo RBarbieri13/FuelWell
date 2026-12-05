@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { renderToStaticMarkup } from "react-dom/server";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -62,6 +63,22 @@ describe("DAT-01.07 log page before the member's targets have loaded", () => {
     expect(waiting).toContain("Restaurant picks are ranked against your targets, which did not load. Refresh to retry.");
     expect(waiting).not.toContain("Best fit for");
     loadPlan();
-    expect(await page("mode=restaurant")).toMatch(/Best fit for [\d,]+ kcal left/);
+    expect(await page("mode=restaurant")).toMatch(/Best fit for a [\d,]+ kcal \w+/);
+  });
+
+  it("server-renders nothing that is left or ranked before any plan is known", () => {
+    for (const setup of [
+      () => goal.configureGoalContextPersistence("user-1", {} as never),
+      () => goal.configureGoalContextNotLoaded(NOTICE),
+    ]) {
+      setup();
+      for (const search of ["", "mode=restaurant"]) {
+        mode.value = search;
+        const html = renderToStaticMarkup(<LogPage />);
+        expect(html).toContain("Log a meal");
+        expect(html).not.toMatch(LEFT);
+        expect(html).not.toContain("Best fit for");
+      }
+    }
   });
 });

@@ -40,6 +40,7 @@ async function openIngredientDrawer(page: Page): Promise<{
   await expect(dialog).toBeVisible();
   // The Foundation sheet is modal by hiding the app behind it rather than with aria-modal.
   await expect(page.locator("body > div:has(main)")).toHaveAttribute("aria-hidden", "true");
+  await expect(closeButton).toBeFocused();
 
   return { dialog, trigger, closeButton };
 }
@@ -60,6 +61,13 @@ test.describe("meal log ingredient drawer accessibility", () => {
       await expect(dialog.locator(":focus")).toHaveCount(1);
     }
     await expect(closeButton).toBeVisible();
+    // Faster than any focus redirect: every press is checked with no wait between them.
+    for (const key of ["Tab", "Shift+Tab"]) {
+      for (let i = 0; i < 20; i += 1) {
+        await page.keyboard.press(key);
+        expect(await page.evaluate(() => Boolean(document.activeElement?.closest("[role=dialog]")))).toBe(true);
+      }
+    }
 
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);

@@ -82,6 +82,7 @@ function TrayRows({ items, stepper }: { items: TrayItem[]; stepper: boolean }) {
                 max={10}
                 step={0.5}
                 valueText={`${formatServings(item.servings)} servings`}
+                tabbableButtons
               />
             )}
             <button
@@ -133,13 +134,13 @@ export const MealTrayBar = forwardRef<HTMLButtonElement, TrayProps & { onOpen: (
           <span className="ml-1 text-sm text-ink-muted">kcal</span>
         </p>
       </div>
-      <ul className="mt-2 flex gap-1.5 overflow-hidden" aria-label="Foods in this meal">
+      <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Foods in this meal">
         {items.slice(0, 3).map((item) => (
           <li
             key={item.id}
-            className="inline-flex min-w-0 shrink items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-[13px] font-semibold text-ink ring-1 ring-inset ring-hairline"
+            className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-[13px] font-semibold text-ink ring-1 ring-inset ring-hairline"
           >
-            <span className="truncate">{item.name.split(",")[0]}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{item.name}</span>
             <span className="shrink-0 text-ink-muted">{trayItemTotals(item).calories}</span>
           </li>
         ))}

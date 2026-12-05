@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useMemo, useState } from "react";
+import { forwardRef, useMemo, useRef, useState } from "react";
 import { Check, CheckCircle2, Plus, Search, SearchX, X, Zap } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FacetBar, FacetChoices, type Facet } from "@/components/patterns/facet-bar";
@@ -190,10 +190,9 @@ export function FoodSearch({
       <FacetBar
         facets={facets}
         resultCount={tooShort ? 0 : results.length}
-        resultNoun={{ one: "food match", other: "foods match" }}
+        resultNoun={{ one: "food", other: "foods" }}
         sort={{ value: sort, options: SORTS, onChange: setSort, title: "Sort foods" }}
         onClearAll={activeFilterCount(filters) > 0 ? () => setFilters(EMPTY_FILTERS) : undefined}
-        clearPlacement="facets"
       />
 
       {tooShort ? (
@@ -256,6 +255,8 @@ export function FoodRow({
   const serving = standardServing(food);
   const totals = portionTotals(food, serving.amount);
   const estimate = food.category === "expanded_ingredients";
+  // A fast double tap on + must not add and then remove: the second tap lands on the check while the first settles.
+  const addedAt = useRef(0);
   return (
     <li className={cn("border-b border-hairline-soft last:border-b-0", inTray ? "bg-mint-block" : "hover:bg-page")}>
       <div className="flex min-w-0 items-center gap-1.5 py-2 pl-4 pr-2 md:gap-3">
@@ -268,15 +269,14 @@ export function FoodRow({
           <span className="line-clamp-2 text-[15px] font-semibold leading-snug text-ink">{food.name}</span>
           <span className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-ink-muted">
             {inTray ? `Added to ${mealWord}` : meta ?? `${estimate ? "Estimate · " : ""}${cleanServingLabel(serving.label)}`}
-            <span className="md:hidden"> · {totals.calories} kcal</span>
             {" · "}
             <span aria-hidden="true" className="mr-1 inline-block size-1.5 rounded-full bg-sky-500 align-middle" />
             {totals.protein}g protein
           </span>
         </button>
-        <span className="hidden shrink-0 whitespace-nowrap text-right md:block">
-          <span className="type-figure text-[22px] text-ink">{totals.calories}</span>
-          <span className="ml-1 text-xs text-ink-muted">kcal</span>
+        <span className="shrink-0 whitespace-nowrap text-right leading-none">
+          <span className="type-figure text-[19px] text-ink md:text-[22px]">{totals.calories}</span>
+          <span className="ml-0.5 text-[11px] text-ink-muted md:ml-1 md:text-xs">kcal</span>
         </span>
         <button
           type="button"
@@ -290,7 +290,10 @@ export function FoodRow({
         {inTray ? (
           <button
             type="button"
-            onClick={() => onRemove(food)}
+            onClick={() => {
+              if (Date.now() - addedAt.current < 700) return;
+              onRemove(food);
+            }}
             aria-label={`Remove ${food.name} from ${mealWord}`}
             className="fw-press inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-primary-700 text-white transition-colors hover:bg-primary-800"
           >
@@ -299,7 +302,10 @@ export function FoodRow({
         ) : (
           <button
             type="button"
-            onClick={() => onAdd(food)}
+            onClick={() => {
+              addedAt.current = Date.now();
+              onAdd(food);
+            }}
             aria-label={`Add ${food.name} to ${mealWord}`}
             className="fw-press inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-surface text-primary-700 ring-1 ring-inset ring-hairline-strong transition-colors hover:bg-primary-50"
           >

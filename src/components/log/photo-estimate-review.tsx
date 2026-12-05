@@ -92,6 +92,8 @@ export function PhotoEstimateReview({
     setImageDataUrl(await readFileAsDataUrl(file));
   }
 
+  const ready = Boolean(imageDataUrl) || description.trim().length >= 2;
+
   async function estimate() {
     const text = description.trim();
     setLoading(true);
@@ -169,10 +171,24 @@ export function PhotoEstimateReview({
           className="min-h-24 w-full min-w-0 rounded-inner bg-surface px-4 py-3 text-base leading-normal text-ink ring-1 ring-inset ring-hairline-strong transition-shadow placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none! focus:ring-2 focus:ring-primary-500"
         />
 
-        <Button onClick={estimate} loading={loading} disabled={!imageDataUrl && description.trim().length < 2} size="lg" className="w-full sm:w-auto">
+        <Button
+          onClick={estimate}
+          loading={loading}
+          disabled={!ready}
+          aria-describedby={ready ? undefined : "photo-estimate-hint"}
+          size="lg"
+          className="w-full sm:w-auto"
+        >
           <Search className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
           Estimate draft
         </Button>
+        {!ready && (
+          <p id="photo-estimate-hint" className="text-[13px] leading-5 text-ink-muted">
+            {description.trim()
+              ? "Add a few more letters, or a photo, to estimate."
+              : "Add a photo or describe the food to estimate."}
+          </p>
+        )}
 
         {loading && (
           <div className="space-y-2" role="status" aria-label="Building estimate candidates">

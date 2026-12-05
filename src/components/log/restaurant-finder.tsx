@@ -10,6 +10,8 @@ import {
   menuItemTotals,
   restaurantBrand,
   restaurantStats,
+  bestFitWithin,
+  mealSlotBudget,
   searchRestaurantMenus,
   type MapCenter,
   type NearbyPlace,
@@ -117,6 +119,7 @@ const TAG = "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px]
 export function RestaurantFinder({
   totals,
   targets,
+  mealType,
   mealWord,
   quiet,
   onAddItem,
@@ -124,6 +127,7 @@ export function RestaurantFinder({
   /** Eaten today plus the current meal. */
   totals: MacroTotals;
   targets: MacroTotals;
+  mealType: string;
   mealWord: string;
   /** A second mint block would compete with the tray, so the best pick goes white while the tray shows. */
   quiet: boolean;
@@ -152,6 +156,7 @@ export function RestaurantFinder({
     carbs: Math.max(0, Math.round(targets.carbs - totals.carbs)),
     fat: Math.max(0, Math.round(targets.fat - totals.fat)),
   };
+  const budget = mealSlotBudget(mealType, targets, left);
 
   const selectedPlace = places.find((place) => place.id === selectedPlaceId) ?? null;
   const chain = restaurantById(chainId);
@@ -165,10 +170,10 @@ export function RestaurantFinder({
     query,
     restaurantId: chainId,
     preference: goal,
-    remaining: left,
+    remaining: budget,
     limit: 100_000,
   }).filter((result) => !nearActive || nearbyIds.has(result.restaurant.id));
-  const best = matches[0] ?? null;
+  const best = bestFitWithin(matches, budget.calories);
   const ordered =
     sort === "protein"
       ? [...matches].sort((a, b) => b.item.protein - a.item.protein)
@@ -269,6 +274,8 @@ export function RestaurantFinder({
       onUseLocation={useLocation}
       onLookupZip={lookupZip}
       onPickChain={pickChain}
+      matchCount={matches.length}
+      chainCount={chainCount}
     />
   );
 
@@ -304,14 +311,13 @@ export function RestaurantFinder({
           },
         ]}
         resultCount={matches.length}
-        resultNoun={{ one: `item from ${chainCount} ${chainCount === 1 ? "chain" : "chains"}`, other: `items from ${chainCount} ${chainCount === 1 ? "chain" : "chains"}` }}
+        resultNoun={{ one: "item", other: "items" }}
         sort={{ value: sort, options: SORTS, onChange: (value) => setSort(value as Sort), title: "Sort" }}
         onClearAll={() => {
           setGoal(null);
           clearNear();
           pickChain(null);
         }}
-        clearPlacement="facets"
       />
 
       {selectedPlace && !selectedPlace.matchedRestaurantId && (
@@ -337,7 +343,7 @@ export function RestaurantFinder({
         </div>
       ) : (
         <>
-          <BestPick result={best} left={left} quiet={quiet} mealWord={mealWord} onAdd={add} />
+          <BestPick result={best} budget={budget} quiet={quiet} mealWord={mealWord} onAdd={add} />
           {rows.length > 0 && (
             <ul aria-label="Menu items" className="overflow-hidden rounded-card border border-hairline bg-surface shadow-e2">
               {rows.map((result) => (
@@ -380,20 +386,20 @@ function MacroTags({ totals }: { totals: MacroTotals }) {
 
 function BestPick({
   result,
-  left,
+  budget,
   quiet,
   mealWord,
   onAdd,
 }: {
   result: RestaurantMenuSearchResult;
-  left: MacroTotals;
+  budget: MacroTotals;
   quiet: boolean;
   mealWord: string;
   onAdd: (result: RestaurantMenuSearchResult) => void;
 }) {
   const { item, restaurant } = result;
   const fit = clamp(Math.round(result.score * 100), 0, 100);
-  const covers = left.protein > 0 ? Math.min(100, Math.round((item.protein / left.protein) * 100)) : null;
+  const covers = budget.protein > 0 ? Math.min(100, Math.round((item.protein / budget.protein) * 100)) : null;
   return (
     <section
       aria-label="Best fit"
@@ -401,8 +407,8 @@ function BestPick({
       className={cn("space-y-2.5 rounded-card border px-4 py-3.5", quiet ? "border-hairline bg-surface shadow-e2" : "border-mint-line bg-mint-block")}
     >
       <div className="flex items-center justify-between gap-3">
-        <p className="type-eyebrow text-primary-700">Best fit for {left.calories.toLocaleString()} kcal left</p>
-        <span className={cn(TAG, "bg-surface text-primary-800 ring-1 ring-inset ring-hairline")} aria-label={`Fit score ${fit} out of 100`}>
+        <p className="type-eyebrow min-w-0 text-primary-700">Best fit for a {budget.calories.toLocaleString()} kcal {mealWord}</p>
+        <span className={cn(TAG, "shrink-0 whitespace-nowrap bg-surface text-primary-800 ring-1 ring-inset ring-hairline")} aria-label={`Fit score ${fit} out of 100`}>
           {fit} fit
         </span>
       </div>
@@ -423,7 +429,7 @@ function BestPick({
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <span className={cn(TAG, "bg-surface text-ink ring-1 ring-inset ring-hairline")}>
           <Check className="size-3" strokeWidth={3} aria-hidden="true" />
-          {covers !== null ? `Covers ${covers}% of protein left` : result.insight.headline}
+          {covers !== null ? `Covers ${covers}% of the ${mealWord} protein` : result.insight.headline}
         </span>
         <Button size="sm" onClick={() => onAdd(result)} aria-label={`Add ${item.name} to ${mealWord}`}>
           <Plus className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
@@ -512,9 +518,11 @@ function NearMePanel(props: {
   onUseLocation: () => void;
   onLookupZip: (event: FormEvent<HTMLFormElement>) => void;
   onPickChain: (id: string | null, placeId?: string | null) => void;
+  /** The same filtered counts the result line shows, so the sheet and page never disagree. */
+  matchCount: number;
+  chainCount: number;
 }) {
   const { places, fallbackRestaurantIds, mapCenter, zoom, setZoom, locationStatus, chainId, selectedPlaceId, onPickChain } = props;
-  const stats = restaurantStats();
   const matchedCount = places.filter((place) => place.matchedRestaurantId).length;
   const fallbackRestaurants = fallbackRestaurantIds.map(restaurantById).filter((restaurant): restaurant is Restaurant => Boolean(restaurant));
   const mapButton = "fw-press flex size-11 items-center justify-center text-ink-muted hover:bg-primary-50 hover:text-primary-700";
@@ -613,7 +621,7 @@ function NearMePanel(props: {
             <p className="mt-1 text-sm font-bold text-ink">
               {matchedCount > 0
                 ? `${matchedCount} nearby ${matchedCount === 1 ? "place has" : "places have"} menu nutrition`
-                : `${stats.restaurantCount} chains · ${stats.itemCount} menu items`}
+                : `${props.matchCount.toLocaleString()} menu ${props.matchCount === 1 ? "item" : "items"} from ${props.chainCount} ${props.chainCount === 1 ? "chain" : "chains"}`}
             </p>
           </div>
           <Compass className="size-5 shrink-0 text-primary-700" strokeWidth={2} aria-hidden="true" />

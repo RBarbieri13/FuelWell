@@ -6,7 +6,7 @@ import { ArrowRight, Pencil, Plus, Repeat2, Trash2 } from "lucide-react";
 import { Sheet } from "@/components/ui/sheet";
 import { Timeline, TimelineItem, TimelineNow } from "@/components/ui/timeline";
 import { Stepper } from "@/components/patterns/stepper";
-import { MacroSplit, MEAL_ICONS, MEAL_TYPES, mealWord } from "@/components/log/log-parts";
+import { MacroSplit, MEAL_TYPES, mealWord } from "@/components/log/log-parts";
 import { cn } from "@/lib/utils/cn";
 import {
   formatMealType,
@@ -54,13 +54,11 @@ export type LoggedMealsActions = {
 export function LoggedMeals({
   meals,
   left,
-  compact = false,
   ...actions
 }: {
   meals: MealRecord[];
   /** Calories and protein left today, or null before targets load. */
   left: Pick<MacroTotals, "calories" | "protein"> | null;
-  compact?: boolean;
 } & LoggedMealsActions) {
   const [editing, setEditing] = useState<{ mealId: string; itemId: string } | null>(null);
   const editingMeal = editing ? meals.find((meal) => meal.id === editing.mealId) ?? null : null;
@@ -77,47 +75,6 @@ export function LoggedMeals({
       {...actions}
     />
   );
-
-  if (compact) {
-    return (
-      <section aria-labelledby="logged-today-compact" className="rounded-card border border-hairline bg-surface shadow-e2">
-        <div className="flex items-baseline justify-between gap-3 px-5 pb-2 pt-4">
-          <h2 id="logged-today-compact" className="type-card-title text-[20px] text-ink">
-            Logged today
-          </h2>
-          <span className="text-sm text-ink-muted">{totals.calories.toLocaleString()} kcal</span>
-        </div>
-        {meals.length === 0 ? (
-          <p className="px-5 pb-5 text-sm text-ink-muted">Nothing logged yet. Your meals land here as you log them.</p>
-        ) : (
-          <ul>
-            {meals.map((meal) => {
-              const Icon = MEAL_ICONS[meal.mealType];
-              const mealTotals = sumMealItems(meal.items);
-              return (
-                <li key={meal.id} className="border-t border-hairline-soft first:border-t-0">
-                  <button
-                    type="button"
-                    onClick={() => openEdit(meal)}
-                    aria-label={`Edit ${meal.name}, ${formatMealType(meal.mealType)}, ${mealTotals.calories} kcal`}
-                    className="flex w-full min-w-0 items-center gap-3 px-5 py-3 text-left hover:bg-page"
-                  >
-                    <Icon className="size-[18px] shrink-0 text-primary-700" strokeWidth={2} aria-hidden="true" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px] font-semibold text-ink">{meal.name}</span>
-                      <MacroSplit totals={mealTotals} className="mt-1.5 w-28" />
-                    </span>
-                    <span className="type-figure text-[20px] text-ink">{mealTotals.calories.toLocaleString()}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {sheet}
-      </section>
-    );
-  }
 
   const openSlot = MEAL_TYPES.slice(0, 3).find((type) => !meals.some((meal) => meal.mealType === type));
   type Slot = { kind: "meal"; type: MealType; meal: MealRecord } | { kind: "open"; type: MealType };
@@ -183,7 +140,7 @@ function MealCard({ meal, onEdit }: { meal: MealRecord; onEdit: (itemId?: string
               {formatMealType(meal.mealType)}
               {time && ` · ${time}`}
             </p>
-            <h3 className="mt-1 break-words type-card-title text-[20px] text-ink">{meal.name}</h3>
+            <h3 className="mt-1 hyphens-auto break-words type-card-title text-[20px] text-ink">{meal.name}</h3>
             <MacroSplit totals={totals} className="mt-2.5 w-40 max-w-full" />
           </div>
           <p className="shrink-0 text-center">
@@ -201,12 +158,11 @@ function MealCard({ meal, onEdit }: { meal: MealRecord; onEdit: (itemId?: string
         </div>
         <ul className="mt-3 flex flex-wrap gap-x-1 border-t border-hairline-soft pt-2 text-[14px] text-ink-muted">
           {meal.items.map((item, index) => (
-            <li key={item.id} className="inline-flex items-center">
-              {index > 0 && <span aria-hidden="true">·&nbsp;</span>}
+            <li key={item.id} className="inline-flex min-w-0 max-w-full items-center">
               <button
                 type="button"
                 onClick={() => onEdit(item.id)}
-                className="min-h-8 rounded-full text-left hover:text-ink hover:underline"
+                className="min-h-8 min-w-0 rounded-full text-left hyphens-auto [overflow-wrap:break-word] hover:text-ink hover:underline"
                 aria-label={`Edit ${item.name}`}
               >
                 {meal.items.length === 1 && item.name === meal.name
@@ -214,6 +170,7 @@ function MealCard({ meal, onEdit }: { meal: MealRecord; onEdit: (itemId?: string
                   : itemLine(item)}
               </button>
               {item.nutritionSource && <span className="sr-only">, {nutritionSourceLabel[item.nutritionSource]}</span>}
+              {index < meal.items.length - 1 && <span aria-hidden="true">&nbsp;·</span>}
             </li>
           ))}
         </ul>

@@ -55,6 +55,7 @@ export function Sheet({
         <DialogPrimitive.Popup
           data-slot="sheet-content"
           initialFocus={initialFocus}
+          onKeyDown={wrapTab}
           className={cn(
             "fw-anim-sheet fixed inset-x-0 bottom-0 z-50 max-h-[82dvh] overflow-y-auto overscroll-contain rounded-t-sheet bg-page px-5 pt-2.5 pb-[calc(40px+env(safe-area-inset-bottom))] text-ink shadow-sheet outline-none",
             "md:inset-x-auto md:top-1/2 md:bottom-auto md:left-1/2 md:w-[calc(100%-4rem)] md:max-w-lg md:-translate-x-1/2 md:-translate-y-1/2 md:origin-center md:animate-[fw-pop-in_260ms_var(--ease-out-soft)_both] md:rounded-popover md:border md:border-hairline md:bg-surface md:px-6 md:pt-6 md:pb-6 md:shadow-e4",
@@ -109,6 +110,32 @@ export function Sheet({
       </DialogPortal>
     </Dialog>
   );
+}
+
+const TABBABLE =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * base-ui's trap redirects focus from its guard elements after the focus lands, so Tab pressed
+ * faster than that redirect walks out of the sheet onto the hidden page. Wrapping at the edges
+ * here keeps focus inside without ever reaching the guards.
+ */
+function wrapTab(event: React.KeyboardEvent<HTMLDivElement>) {
+  if (event.key !== "Tab" || event.defaultPrevented) return;
+  const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(TABBABLE)).filter(
+    (el) => el.tabIndex >= 0 && el.getClientRects().length > 0,
+  );
+  if (items.length === 0) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  const active = document.activeElement;
+  if (event.shiftKey && (active === first || active === event.currentTarget)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && active === last) {
+    event.preventDefault();
+    first.focus();
+  }
 }
 
 interface SheetFootActionsProps {

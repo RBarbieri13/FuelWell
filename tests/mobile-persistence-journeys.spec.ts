@@ -207,6 +207,8 @@ async function logMeal(page: Page, mealType: string, name: string, offset: numbe
   const payload = (await response.json()) as { meals?: Array<{ name?: string }> };
   expect(payload.meals?.some((meal) => meal.name?.startsWith(name))).toBe(true);
   await expect(page.getByText(name).first()).toBeVisible();
+  // The tray empties once its meal is saved.
+  await expect(drawerTrigger).toHaveCount(0);
 }
 
 async function runJourney(page: Page, journey: Journey, testInfo: TestInfo) {

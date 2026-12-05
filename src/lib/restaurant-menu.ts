@@ -503,6 +503,34 @@ export function searchRestaurantMenus(input: {
     .slice(0, input.limit ?? 24);
 }
 
+/** Share of the day's calorie target one meal slot should take before what is left caps it. */
+export const MEAL_SLOT_SHARE: Record<string, number> = { breakfast: 0.25, lunch: 0.35, dinner: 0.35, snack: 0.15 };
+
+/**
+ * What one meal should spend: its share of the day, never more than is left. Protein, carbs and fat
+ * scale with the same share so a snack is not asked to cover the whole day's protein.
+ */
+export function mealSlotBudget(
+  mealType: string,
+  targets: Pick<MacroTotals, "calories" | "protein" | "carbs" | "fat">,
+  left: Pick<MacroTotals, "calories" | "protein" | "carbs" | "fat">,
+): MacroTotals {
+  const share = MEAL_SLOT_SHARE[mealType] ?? 0.35;
+  const slot = (key: keyof MacroTotals) => Math.max(0, Math.min(Math.round(targets[key] * share), Math.round(left[key])));
+  return { calories: slot("calories"), protein: slot("protein"), carbs: slot("carbs"), fat: slot("fat") };
+}
+
+/** The best scored item that fits the calorie budget; the lightest item when nothing fits. */
+export function bestFitWithin<T extends { item: Pick<RestaurantMenuItem, "calories">; score: number }>(
+  results: T[],
+  calorieBudget: number,
+): T | null {
+  const within = results.filter((result) => result.item.calories <= calorieBudget);
+  if (within.length > 0) return within.reduce((a, b) => (b.score > a.score ? b : a));
+  if (results.length === 0) return null;
+  return results.reduce((a, b) => (b.item.calories < a.item.calories ? b : a));
+}
+
 export function restaurantStats() {
   const restaurantCount = ALL_RESTAURANTS.length;
   const itemCount = ALL_RESTAURANTS.reduce((sum, restaurant) => sum + restaurant.items.length, 0);

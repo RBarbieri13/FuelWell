@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { AlertCircle, Barcode, Camera, Flashlight, Keyboard, PackageSearch } from "lucide-react";
+import Link from "next/link";
+import { AlertCircle, Barcode, Camera, Flashlight, Keyboard, PackageSearch, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -113,7 +114,18 @@ export function BarcodeLookup({
         </p>
       )}
 
-      {result?.found === false && <EmptyState size="inline" icon={PackageSearch} title="No catalog match." description={result.message} />}
+      {result?.found === false && (
+        <div role="status" className="space-y-3">
+          <EmptyState size="inline" icon={PackageSearch} title={`No match for ${result.barcode}`} description={result.message} />
+          <Link
+            href="/app/log?mode=search"
+            className="fw-press inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full bg-surface px-4 text-[14px] font-bold text-primary-800 ring-1 ring-inset ring-hairline-strong hover:bg-primary-50"
+          >
+            <Search className="size-4" strokeWidth={2.4} aria-hidden="true" />
+            Search foods instead
+          </Link>
+        </div>
+      )}
 
       {result?.found === true && (
         <MatchCard key={result.food.id} food={result.food} sourceNote={result.sourceNote} mealWord={mealWord} onAddToTray={onAddToTray} onLogNow={onLogNow} />

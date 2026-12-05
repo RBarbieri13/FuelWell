@@ -88,10 +88,10 @@ test("Log: barcode lookup saves through reviewed portion and shows goal impact",
   await page.getByRole("button", { name: /^Log on its own now/ }).click();
   await expect(page.getByText(/Chicken breast, grilled logged to \w+ · \d+ kcal/i)).toBeVisible();
   await expect(page.getByText("Goal impact · Database estimate")).toBeVisible();
-  // LOG-11: the logged item's source is read out with the item, not printed as a tag.
-  await expect(page.getByText("Sample barcode · database nutrition").first()).toBeAttached();
+  // LOG-11: the source is read out with each item and shown once under the meal.
+  await expect(page.getByText("Sample barcode · database nutrition").filter({ visible: true }).first()).toBeVisible();
   await page.reload();
-  await expect(page.getByText("Sample barcode · database nutrition").first()).toBeAttached();
+  await expect(page.getByText("Sample barcode · database nutrition").filter({ visible: true }).first()).toBeVisible();
 });
 
 test("Log: restaurant menu search logs a goal-aware menu item", async ({ page }) => {
@@ -143,7 +143,7 @@ test("Log: restaurant menu search logs a goal-aware menu item", async ({ page })
   await expect(page.getByRole("button", { name: /^Chain.*CAVA|^CAVA/ }).first()).toBeVisible();
   await page.getByLabel("Search restaurant menu items").fill("chicken");
   await expect(page.getByText(/^CAVA ·/).first()).toBeVisible();
-  await expect(page.getByText(/Covers \d+% of protein left/i).first()).toBeVisible();
+  await expect(page.getByText(/Covers \d+% of the \w+ protein/i).first()).toBeVisible();
   await page.getByRole("button", { name: /^Add .* to \w+$/ }).first().click();
   await logTray(page);
   await expect(page.getByText(/CAVA ·/i).first()).toBeVisible();
@@ -152,19 +152,25 @@ test("Log: restaurant menu search logs a goal-aware menu item", async ({ page })
 
 test("Log: photo draft requires review before saving an estimate", async ({ page }) => {
   await openLog(page);
+  const loggedMeals = page.locator('section[aria-labelledby="logged-today"] article');
+  const before = await loggedMeals.count();
   await page.getByRole("button", { name: "Photo" }).click();
   await page.getByLabel("Describe visible foods").fill("chicken, rice, kimchi stew");
   await page.getByRole("button", { name: /Estimate draft/i }).click();
+  await expect(loggedMeals).toHaveCount(before);
   // LOG-06: found foods are checked rows to review; words with no sure match get a Search button.
   await expect(page.getByText(/\d of \d+/).first()).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /^Include / }).first()).toBeChecked();
   await expect(page.getByRole("button", { name: "Search for kimchi stew" })).toBeVisible();
   await page.getByRole("button", { name: /^Add to/ }).click();
+  // Nothing saves before review: the reviewed foods wait in the tray until Log.
+  await expect(loggedMeals).toHaveCount(before);
   await logTray(page);
+  await expect(loggedMeals).toHaveCount(before + 1);
   await expect(page.getByText("Goal impact · Estimate")).toBeVisible();
-  await expect(page.getByText("Description estimate · assumed portion").first()).toBeAttached();
+  await expect(page.getByText("Description estimate · assumed portion").filter({ visible: true }).first()).toBeVisible();
   await page.reload();
-  await expect(page.getByText("Description estimate · assumed portion").first()).toBeAttached();
+  await expect(page.getByText("Description estimate · assumed portion").filter({ visible: true }).first()).toBeVisible();
 });
 
 test("Coach: agentic chat surface renders", async ({ page }) => {

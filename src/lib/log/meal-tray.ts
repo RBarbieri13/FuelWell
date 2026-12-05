@@ -151,14 +151,51 @@ let items: TrayItem[] = [];
 let name = "";
 const listeners = new Set<() => void>();
 let snapshot = { items, name };
+// Device storage key for the current owner, day and meal; null until the page binds one.
+let storageKey: string | null = null;
+
+export const MEAL_TRAY_STORAGE_PREFIX = "fuelwell.mealTray.v1";
+
+export function mealTrayKey(owner: string, day: string, mealType: string) {
+  return `${MEAL_TRAY_STORAGE_PREFIX}:${owner}:${day}:${mealType}`;
+}
+
+function readStored(key: string): { items: TrayItem[]; name: string } {
+  try {
+    const raw = window.localStorage.getItem(key);
+    const parsed = raw ? (JSON.parse(raw) as { items?: unknown; name?: unknown }) : null;
+    if (parsed && Array.isArray(parsed.items)) {
+      return { items: parsed.items as TrayItem[], name: typeof parsed.name === "string" ? parsed.name : "" };
+    }
+  } catch {
+    // Unreadable or blocked storage starts an empty tray.
+  }
+  return { items: [], name: "" };
+}
 
 function emit() {
   snapshot = { items, name };
+  if (storageKey && typeof window !== "undefined") {
+    try {
+      if (items.length === 0) window.localStorage.removeItem(storageKey);
+      else window.localStorage.setItem(storageKey, JSON.stringify({ items, name }));
+    } catch {
+      // Full or blocked storage: the tray still works for this visit.
+    }
+  }
   listeners.forEach((listener) => listener());
 }
 
 export const mealTray = {
   get: () => snapshot,
+  /** Switches to the tray saved on this device for one owner, day and meal. */
+  bind(key: string) {
+    if (key === storageKey) return;
+    storageKey = key;
+    ({ items, name } = readStored(key));
+    snapshot = { items, name };
+    listeners.forEach((listener) => listener());
+  },
   add(item: TrayItem) {
     const same = items.find((existing) => existing.foodId && existing.foodId === item.foodId && existing.amount === item.amount);
     items = same

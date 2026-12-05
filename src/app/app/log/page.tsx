@@ -1,9 +1,9 @@
 "use client";
 
-import { Suspense, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { ArrowLeft, Barcode, Camera, MapPin, MessageSquare, X, type LucideIcon } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft, Barcode, Camera, MapPin, MessageSquare, type LucideIcon } from "lucide-react";
 import { useUndoToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils/cn";
 import LogLoading from "./loading";
@@ -18,10 +18,11 @@ import {
 import { buildMealGoalImpact, type DataSource, type MealConfidence, type MealGoalImpact } from "@/lib/goal-context";
 import { getDayLogSnapshot, useDayBudget, useDayLog, useMealHistory } from "@/lib/use-day-log";
 import { FOOD_DATABASE, type FoodItem } from "@/lib/food-database";
-import { isMealType } from "@/lib/next-open-meal";
+import { isMealType, nextOpenMeal } from "@/lib/next-open-meal";
 import {
   addTotals,
   mealTray,
+  mealTrayKey,
   trayItemFromFood,
   trayMealItems,
   trayMealName,
@@ -33,6 +34,7 @@ import { FoodSearch, FoodSearchField } from "@/components/log/food-search";
 import { PortionPicker } from "@/components/log/portion-picker";
 import { CustomMealForm, type CustomMealDraft } from "@/components/log/custom-meal-form";
 import { LoggedMeals } from "@/components/log/logged-meals";
+import { useMediaQuery } from "@/components/patterns/use-media-query";
 import { GoalImpactCard } from "@/components/log/goal-impact-card";
 import { BarcodeLookup } from "@/components/log/barcode-lookup";
 import { PhotoEstimateReview } from "@/components/log/photo-estimate-review";
@@ -62,25 +64,15 @@ const CONFIDENCE: Record<NutritionSource, { confidence: MealConfidence; dataSour
   description_estimate: { confidence: "estimate", dataSource: "estimate" },
 };
 
-// The slot people are most likely logging now; a starting point they can switch.
-function defaultMealTypeForNow(now = new Date()): MealType {
-  const hour = now.getHours();
-  if (hour < 11) return "breakfast";
-  if (hour < 15) return "lunch";
-  if (hour < 17) return "snack";
-  return "dinner";
-}
-
 const noopSubscribe = () => () => {};
 
-/** Device time decides the default slot, so the server render and hydration use a fixed one. */
+/** False on the server and during hydration, so device-time defaults never differ from the server render. */
 function useHydrated() {
   return useSyncExternalStore(noopSubscribe, () => true, () => false);
 }
 
-function useDefaultMealType(): MealType {
-  return useSyncExternalStore(noopSubscribe, () => defaultMealTypeForNow(), () => "lunch");
-}
+// Set when a tile pushed a mode, so "Search foods" can go back instead of stacking another Log entry.
+const PUSHED_MODE_KEY = "fuelwell.log.pushedMode";
 
 function weakestConfidence(items: TrayItem[]) {
   const order: MealConfidence[] = ["estimate", "manual", "database", "exact"];
@@ -93,20 +85,22 @@ function LogContent() {
   const requestedMode = searchParams.get("mode");
   const requestedMeal = searchParams.get("meal");
   const { meals, totals, context, loaded, notice } = useDayBudget();
-  const { addMeal, addMealRecord, removeMeal, updateMealItem, moveMeal, removeMealItem } = useDayLog();
+  const { addMeal, addMealRecord, removeMeal, updateMealItem, moveMeal, removeMealItem, persistence } = useDayLog();
   const history = useMealHistory(7);
   const tray = useMealTray();
   const { showUndo, undoToast } = useUndoToast();
-  const autoMeal = useDefaultMealType();
+  const router = useRouter();
   const hydrated = useHydrated();
+  const wide = useMediaQuery("(min-width: 64rem)");
+  // Same rule as Quick log, so both offer the same meal at the same moment.
+  const autoMeal: MealType = hydrated ? nextOpenMeal(meals.map((record) => record.mealType), new Date()) : "lunch";
 
-  const [mode, setMode] = useState<LogMode>(() =>
-    LOG_MODES.includes(requestedMode as LogMode) ? (requestedMode as LogMode) : "search",
-  );
+  // The mode lives in the URL, so Back from Scan, Photo or Eat out returns to search.
+  const mode: LogMode = LOG_MODES.includes(requestedMode as LogMode) ? (requestedMode as LogMode) : "search";
   const [chosenMeal, setChosenMeal] = useState<MealType | null>(() => (isMealType(requestedMeal) ? requestedMeal : null));
   const mealType = chosenMeal ?? autoMeal;
   const meal = mealWord(mealType);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
   const [picked, setPicked] = useState<{ food: FoodItem; source: NutritionSource } | null>(() => {
     const food = FOOD_DATABASE.find((candidate) => candidate.id === searchParams.get("food"));
     return food ? { food, source: "food_database" } : null;
@@ -118,6 +112,32 @@ function LogContent() {
   const searchRef = useRef<HTMLInputElement>(null);
   const quickPicksRef = useRef<HTMLDivElement>(null);
   const trayBarRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (requestedMode === "search") searchRef.current?.focus();
+  }, [requestedMode]);
+
+  const trayOwner = persistence.userId ?? persistence.mode;
+  useEffect(() => {
+    if (!hydrated || persistence.mode === "unknown") return;
+    mealTray.bind(mealTrayKey(trayOwner, persistence.date, mealType));
+  }, [hydrated, trayOwner, persistence.mode, persistence.date, mealType]);
+
+  function goMode(next: LogMode, extra: Record<string, string> = {}) {
+    const params = new URLSearchParams({ ...(next === "search" ? {} : { mode: next }), ...extra });
+    if (chosenMeal && !params.has("meal")) params.set("meal", chosenMeal);
+    window.sessionStorage.setItem(PUSHED_MODE_KEY, "1");
+    router.push(`/app/log${params.size ? `?${params.toString()}` : ""}`, { scroll: false });
+  }
+
+  function backToSearch() {
+    if (window.sessionStorage.getItem(PUSHED_MODE_KEY) === "1") {
+      window.sessionStorage.removeItem(PUSHED_MODE_KEY);
+      router.back();
+      return;
+    }
+    router.replace(`/app/log${chosenMeal ? `?meal=${chosenMeal}` : ""}`, { scroll: false });
+  }
 
   const targets = loaded ? context.targets : null;
   const left = loaded ? { calories: context.remaining.calories, protein: context.remaining.protein } : null;
@@ -150,6 +170,8 @@ function LogContent() {
 
   async function saveMeal(name: string, payload: Array<Omit<MealItem, "id">>, confidence: { confidence: MealConfidence; dataSource: DataSource }) {
     setSaveError("");
+    // Keep the slot put once something is logged; the open-meal default would otherwise move on.
+    if (!chosenMeal) setChosenMeal(mealType);
     const result = await addMeal({ mealType, name, items: payload });
     if (!result.ok) {
       setSaveError(result.error);
@@ -234,7 +256,10 @@ function LogContent() {
 
   function addToSlot(type: MealType, how: "search" | "repeat") {
     setChosenMeal(type);
-    setMode("search");
+    if (mode !== "search") {
+      goMode("search", { mode: "search", meal: type });
+      return;
+    }
     setQuery("");
     const target = how === "repeat" ? quickPicksRef.current : searchRef.current;
     target?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -263,12 +288,24 @@ function LogContent() {
 
   const coachPrompt = query.trim() ? `Log ${query.trim()} for ${meal}` : `Log my ${meal}: `;
   const tiles: { key: string; label: string; icon: LucideIcon; onClick?: () => void; href?: string }[] = [
-    { key: "scan", label: "Scan", icon: Barcode, onClick: () => setMode("scan") },
-    { key: "photo", label: "Photo", icon: Camera, onClick: () => setMode("photo") },
+    { key: "scan", label: "Scan", icon: Barcode, onClick: () => goMode("scan") },
+    { key: "photo", label: "Photo", icon: Camera, onClick: () => goMode("photo") },
     { key: "coach", label: "Tell Coach", icon: MessageSquare, href: `/app/coach?prompt=${encodeURIComponent(coachPrompt)}` },
-    { key: "restaurant", label: "Eat out", icon: MapPin, onClick: () => setMode("restaurant") },
+    { key: "restaurant", label: "Eat out", icon: MapPin, onClick: () => goMode("restaurant") },
   ];
   const ModeIcon = mode === "search" ? null : MODE_TITLE[mode].icon;
+
+  // One timeline at a time: below 1024 it follows the search column, from 1024 it sits under the tray.
+  const loggedMeals = (
+    <LoggedMeals
+      meals={meals}
+      left={left}
+      onSaveItem={(record, itemId, patch, type) => void saveItem(record, itemId, patch, type)}
+      onRemoveItem={(record, item) => void removeItem(record, item)}
+      onRemoveMeal={(record) => void removeWholeMeal(record)}
+      onAddToSlot={addToSlot}
+    />
+  );
 
   return (
     // data-log-ready appears once React has hydrated, so tests click handlers that exist.
@@ -284,7 +321,7 @@ function LogContent() {
                 </p>
                 <button
                   type="button"
-                  onClick={() => setMode("search")}
+                  onClick={backToSearch}
                   className="fw-press -my-2 inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-[13px] font-bold text-primary-800 hover:bg-primary-50"
                 >
                   <ArrowLeft className="size-4" strokeWidth={2.4} aria-hidden="true" />
@@ -319,11 +356,11 @@ function LogContent() {
                 <nav aria-label="Other ways to log" className={cn("grid grid-cols-4 gap-2 lg:flex lg:shrink-0", query && "max-lg:hidden")}>
                   {tiles.map((tile) => {
                     const className =
-                      "fw-press flex min-h-[72px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-card bg-surface px-1 text-[14px] font-bold text-ink ring-1 ring-inset ring-hairline transition-colors hover:bg-primary-50 lg:min-h-12 lg:flex-row lg:rounded-full lg:px-3.5 lg:text-primary-800";
+                      "fw-press flex min-h-[72px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-card bg-surface px-1 text-[13px] font-bold text-ink ring-1 min-[360px]:text-[14px] ring-inset ring-hairline transition-colors hover:bg-primary-50 lg:min-h-12 lg:flex-row lg:rounded-full lg:px-3.5 lg:text-primary-800";
                     const inner = (
                       <>
                         <tile.icon className="size-[22px] shrink-0 text-primary-700 lg:size-[18px]" strokeWidth={2} aria-hidden="true" />
-                        <span className="max-w-full truncate">{tile.label}</span>
+                        <span className="max-w-full text-center leading-tight [overflow-wrap:anywhere]">{tile.label}</span>
                       </>
                     );
                     return tile.href ? (
@@ -348,26 +385,7 @@ function LogContent() {
                   Meal could not be saved. {saveError}
                 </p>
               )}
-              {receipt && (
-                <div className="relative">
-                  {receipt.impact ? (
-                    <GoalImpactCard impact={receipt.impact} />
-                  ) : (
-                    <p className="rounded-inner bg-surface p-4 text-sm font-semibold text-ink ring-1 ring-inset ring-hairline">{receipt.text}</p>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setReceipt(null)}
-                    aria-label="Dismiss"
-                    className="fw-press absolute right-1 top-1 inline-flex size-11 items-center justify-center rounded-full text-ink-muted hover:bg-page"
-                  >
-                    <X className="size-4" strokeWidth={2.4} aria-hidden="true" />
-                  </button>
-                  <span className="sr-only" role="status">
-                    {receipt.text}
-                  </span>
-                </div>
-              )}
+              {receipt && <GoalImpactCard impact={receipt.impact} text={receipt.text} onDismiss={() => setReceipt(null)} />}
             </div>
           )}
 
@@ -376,19 +394,20 @@ function LogContent() {
               <FoodSearch query={query} recentFoodIds={recentFoodIds} leftAfterTray={leftAfterTray} {...pickHandlers} />
             ) : (
               <div ref={quickPicksRef} className="space-y-4">
-                {repeat && <RepeatCard pick={repeat} onLog={(record) => void repeatMeal(record)} quiet={tray.items.length > 0} />}
+                {repeat && <RepeatCard pick={repeat} onLog={(record) => void repeatMeal(record)} quiet={wide || tray.items.length > 0} />}
                 <QuickPicks today={meals} history={history} onRepeatMeal={(record) => void repeatMeal(record)} {...pickHandlers} />
               </div>
             ))}
 
-          {mode === "photo" && <PhotoEstimateReview mealWord={meal} leftBefore={leftAfterTray} onAddItems={addPhotoItems} onSearch={(text) => { setMode("search"); setQuery(text); }} />}
+          {mode === "photo" && <PhotoEstimateReview mealWord={meal} leftBefore={leftAfterTray} onAddItems={addPhotoItems} onSearch={(text) => goMode("search", { mode: "search", q: text })} />}
 
           {mode === "restaurant" && loaded && (
             <RestaurantFinder
               totals={eatenWithTray}
               targets={context.targets}
+              mealType={mealType}
               mealWord={meal}
-              quiet={tray.items.length > 0}
+              quiet={wide || tray.items.length > 0}
               onAddItem={(item) => mealTray.add(item)}
             />
           )}
@@ -410,32 +429,13 @@ function LogContent() {
 
           <CustomMealForm mealTypeLabel={formatMealType(mealType)} onSubmit={addCustomMeal} />
 
-          <div className="lg:hidden">
-            <LoggedMeals
-              meals={meals}
-              left={left}
-              onSaveItem={(record, itemId, patch, type) => void saveItem(record, itemId, patch, type)}
-              onRemoveItem={(record, item) => void removeItem(record, item)}
-              onRemoveMeal={(record) => void removeWholeMeal(record)}
-              onAddToSlot={addToSlot}
-            />
-          </div>
+          {!wide && loggedMeals}
           {tray.items.length > 0 && <div aria-hidden="true" className="h-48 lg:hidden" />}
         </div>
 
         <aside aria-label="Current meal and today" className="hidden min-w-0 space-y-5 lg:block">
-          <div className="sticky top-6 space-y-5">
-            <MealTrayPanel {...trayProps} />
-            <LoggedMeals
-              compact
-              meals={meals}
-              left={left}
-              onSaveItem={(record, itemId, patch, type) => void saveItem(record, itemId, patch, type)}
-              onRemoveItem={(record, item) => void removeItem(record, item)}
-              onRemoveMeal={(record) => void removeWholeMeal(record)}
-              onAddToSlot={addToSlot}
-            />
-          </div>
+          <MealTrayPanel {...trayProps} />
+          {wide && loggedMeals}
         </aside>
       </div>
 

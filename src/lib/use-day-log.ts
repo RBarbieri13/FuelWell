@@ -69,7 +69,62 @@ const idAliases = new Map<string, string>();
 let date = todayIsoDate();
 let zone = deviceTimeZone();
 let savedRevision: string | undefined;
-let pendingSeed: MealRecord[] = SAMPLE_MEALS;
+// Sample meals carry sensible fixed times on the day they are seeded, not the moment the page loaded.
+const SAMPLE_TIMES: Partial<Record<MealType, string>> = { breakfast: "08:00", lunch: "12:30", snack: "15:30", dinner: "18:30" };
+
+function atLocalTime(day: string, time: string) {
+  return new Date(`${day}T${time}:00`).toISOString();
+}
+
+export function sampleMealsFor(day: string): MealRecord[] {
+  return SAMPLE_MEALS.map((meal) => ({ ...meal, loggedAt: atLocalTime(day, SAMPLE_TIMES[meal.mealType] ?? "12:00") }));
+}
+
+const SAMPLE_YESTERDAY: Array<Omit<MealRecord, "loggedAt">> = [
+  {
+    id: "sample-yesterday-breakfast",
+    mealType: "breakfast",
+    name: "Oatmeal with banana",
+    items: [
+      { id: "sample-y-oats", name: "Oatmeal, cooked", servings: 1, calories: 166, protein: 6, carbs: 28, fat: 4 },
+      { id: "sample-y-banana", name: "Banana", servings: 1, calories: 134, protein: 2, carbs: 35, fat: 0 },
+    ],
+  },
+  {
+    id: "sample-yesterday-lunch",
+    mealType: "lunch",
+    name: "Chicken breast, brown rice and broccoli",
+    items: [
+      { id: "sample-y-chicken", name: "Chicken breast, grilled", servings: 140, calories: 231, protein: 43, carbs: 0, fat: 5 },
+      { id: "sample-y-rice", name: "Brown rice, cooked", servings: 160, calories: 179, protein: 5, carbs: 38, fat: 2 },
+      { id: "sample-y-broccoli", name: "Broccoli, steamed", servings: 130, calories: 46, protein: 3, carbs: 9, fat: 0 },
+    ],
+  },
+  {
+    id: "sample-yesterday-snack",
+    mealType: "snack",
+    name: "Greek yogurt and almonds",
+    items: [
+      { id: "sample-y-yogurt", name: "Greek yogurt, plain nonfat", servings: 170, calories: 100, protein: 17, carbs: 6, fat: 1 },
+      { id: "sample-y-almonds", name: "Almonds", servings: 28, calories: 164, protein: 6, carbs: 6, fat: 14 },
+    ],
+  },
+  {
+    id: "sample-yesterday-dinner",
+    mealType: "dinner",
+    name: "Salmon with roasted potatoes",
+    items: [
+      { id: "sample-y-salmon", name: "Salmon, baked", servings: 140, calories: 290, protein: 35, carbs: 0, fat: 16 },
+      { id: "sample-y-potato", name: "Potatoes, roasted", servings: 150, calories: 200, protein: 4, carbs: 32, fat: 7 },
+    ],
+  },
+];
+
+export function sampleYesterday(day: string): MealRecord[] {
+  return SAMPLE_YESTERDAY.map((meal) => ({ ...meal, loggedAt: atLocalTime(day, SAMPLE_TIMES[meal.mealType] ?? "12:00") }));
+}
+
+let pendingSeed: MealRecord[] = sampleMealsFor(date);
 let activeIdentity: IdentityScope | null = null;
 let identityGeneration = 0;
 let initializedIdentityKey: string | null = null;
@@ -131,7 +186,7 @@ export function resetDayLogForIdentity(identity: IdentityScope | null, force = f
   if (!force && identityKey(activeIdentity) === identityKey(identity)) return;
   activeIdentity = identity;
   savedRevision = undefined;
-  pendingSeed = SAMPLE_MEALS;
+  pendingSeed = sampleMealsFor(date);
   identityGeneration += 1;
   initializedIdentityKey = null;
   initializePromise = null;
@@ -481,8 +536,9 @@ export async function resetDayLog(): Promise<MutationResult<void>> {
     setMeals(snapshot.meals, { status: "error", error: message });
     return { ok: false, error: message };
   }
-  writeCache(previewCacheKey(date), SAMPLE_MEALS);
-  setMeals(SAMPLE_MEALS, { status: "saved", error: null });
+  const seeded = sampleMealsFor(date);
+  writeCache(previewCacheKey(date), seeded);
+  setMeals(seeded, { status: "saved", error: null });
   return { ok: true, value: undefined };
 }
 
@@ -525,7 +581,8 @@ export async function readPastDayMeals(day: string): Promise<MealRecord[]> {
   return snapshot.persistence.mode === "preview" ? readCache(previewCacheKey(day)) ?? [] : [];
 }
 
-export type PastDay = { date: string; meals: MealRecord[] };
+/** `sample` marks the preview's made-up yesterday, shown so the repeat shortcut can be tried. */
+export type PastDay = { date: string; meals: MealRecord[]; sample?: boolean };
 
 /** The last `days` days before today, newest first. Empty until loaded or when unavailable. */
 export function useMealHistory(days = 7) {
@@ -540,12 +597,21 @@ export function useMealHistory(days = 7) {
     const today = current.persistence.date;
     const dates = Array.from({ length: days }, (_, index) => shiftIsoDate(today, -(index + 1)));
     void Promise.all(dates.map((day) => readPastDayMeals(day).catch(() => [] as MealRecord[]))).then((all) => {
-      if (!cancelled) setHistory({ key, days: dates.map((day, index) => ({ date: day, meals: all[index] })) });
+      if (cancelled) return;
+      const preview = current.persistence.mode === "preview";
+      setHistory({
+        key,
+        days: dates.map((day, index) =>
+          preview && index === 0 && all[index].length === 0
+            ? { date: day, meals: sampleYesterday(day), sample: true }
+            : { date: day, meals: all[index] },
+        ),
+      });
     });
     return () => {
       cancelled = true;
     };
-  }, [ready, key, days, current.persistence.date]);
+  }, [ready, key, days, current.persistence.date, current.persistence.mode]);
 
   return history.key === key ? history.days : [];
 }

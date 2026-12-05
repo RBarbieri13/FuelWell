@@ -25,14 +25,15 @@ type RepeatPick = { meal: MealRecord; label: string };
 
 const WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" });
 
-/** Yesterday's meal in this slot, else the latest one in the last week. Nothing from sample data. */
+/** Yesterday's meal in this slot, else the latest one in the last week. The preview's sample yesterday is labelled. */
 export function repeatPick(mealType: MealType, today: MealRecord[], history: PastDay[]): RepeatPick | null {
   for (const [index, day] of history.entries()) {
     const meal = [...day.meals].reverse().find((candidate) => candidate.mealType === mealType && candidate.items.length > 0);
     if (!meal) continue;
     if (today.some((logged) => logged.mealType === mealType && logged.name === meal.name)) return null;
     const when = index === 0 ? "yesterday" : WEEKDAY.format(new Date(`${day.date}T00:00:00Z`));
-    return { meal, label: `Same as ${when}'s ${mealType === "snack" ? "snack" : formatMealType(mealType).toLowerCase()}` };
+    const label = `Same as ${when}'s ${mealType === "snack" ? "snack" : formatMealType(mealType).toLowerCase()}`;
+    return { meal, label: day.sample ? `Sample · ${label}` : label };
   }
   return null;
 }
@@ -85,7 +86,7 @@ export function RepeatCard({
 }: {
   pick: RepeatPick;
   onLog: (meal: MealRecord) => void;
-  /** A second mint block would compete with the tray, so the card goes white while the tray shows. */
+  /** A second mint block would compete with the tray, so the card goes white while the tray shows (always from 1024). */
   quiet: boolean;
 }) {
   const totals = sumMealItems(pick.meal.items);
