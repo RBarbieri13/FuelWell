@@ -41,6 +41,7 @@ export default function SignupPage() {
   const passwordRef = useRef<HTMLInputElement>(null);
 
   const emailLooksRight = email.length > 0 && !emailProblem(email);
+  const readyToSubmit = emailLooksRight && validatePassword(password) === null;
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -189,7 +190,7 @@ export default function SignupPage() {
                 <PasswordChecklist id="password-rules" password={password} />
               </div>
 
-              <Button type="submit" size="lg" className="w-full" loading={loading}>
+              <Button type="submit" size="lg" className="w-full" loading={loading} disabled={!readyToSubmit}>
                 {!loading && (
                   <UserPlus className="h-4 w-4 shrink-0" strokeWidth={2.25} />
                 )}
