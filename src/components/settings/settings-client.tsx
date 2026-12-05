@@ -52,6 +52,7 @@ import { foodRulesUpdate, type FoodRulesChange } from "@/components/settings/foo
 import { useGoalContextStore } from "@/lib/use-goal-context";
 import {
   readPreviewOnboardingOverride,
+  usePreviewOnboardingOverride,
   writePreviewOnboardingOverride,
 } from "@/lib/preview-onboarding";
 import {
@@ -451,6 +452,10 @@ export function SettingsClient({
   const section = resolveSettingsSection(searchParams.get("section"), "");
   const [query, setQuery] = useState("");
   const [shownCalories, setShownCalories] = useState(calorieTarget);
+  // Preview keeps its saved targets in the browser, where Profile and Today
+  // read them, so the row reads the same copy on a fresh load.
+  const previewOverride = usePreviewOnboardingOverride();
+  const savedCalories = (isPreview ? Number(previewOverride?.macros?.calories) : 0) || shownCalories;
   const { requestSignOut, signOutSheet } = useSignOut({ preview: isPreview });
 
   // Old links point at #anchors. Move them onto ?section= so the back link to
@@ -878,7 +883,7 @@ export function SettingsClient({
   const checkInLabel = formatOptionLabel(CHECK_IN_OPTIONS, intakePrefs.checkInPreference);
   const rowValues: Partial<Record<SettingsSectionId, React.ReactNode>> = {
     account: displayNameValue || undefined,
-    targets: shownCalories ? `${shownCalories.toLocaleString("en-US")} kcal` : undefined,
+    targets: savedCalories ? `${savedCalories.toLocaleString("en-US")} kcal` : undefined,
     units: units === "metric" ? "Metric" : "Imperial",
     "coach-preferences": goalTimelineLabel,
     "check-ins": checkInLabel,
