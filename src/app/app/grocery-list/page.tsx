@@ -1,7 +1,7 @@
 "use client";
 
 import { usePreviewIdentity } from "@/components/auth/preview-identity";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { CheckCheck, History, House, ListPlus, RotateCcw, Share, ShoppingBasket, Sun } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,9 +14,9 @@ import { FacetBar, FacetChoices, facetPillClass } from "@/components/patterns/fa
 import { AddItemField } from "@/components/groceries/add-item-field";
 import { GroceryDetailPane, GroceryEditSheet, type GroceryPatch } from "@/components/groceries/grocery-editor";
 import { GroceryRow } from "@/components/groceries/grocery-row";
+import { RecipeCheckList } from "@/components/groceries/recipe-check-list";
 import { ShareSheet } from "@/components/groceries/share-sheet";
 import { PlanGrocerySheet } from "@/components/meal-plan/plan-grocery-sheet";
-import { cn } from "@/lib/utils/cn";
 import { RECIPES } from "@/lib/recipes-data";
 import { documentSaveTarget, usePreferences, type StoredDocumentMode } from "@/lib/use-preferences";
 import { useMealPlan } from "@/lib/use-meal-plan";
@@ -74,7 +74,20 @@ function loadGroceryHistory(): GroceryHistoryEntry[] {
 
 /** Where the editor opens: a pane beside the list on wide screens, a sheet otherwise. */
 const PANE_QUERY = "(min-width: 64rem)";
-const wideScreen = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(PANE_QUERY).matches;
+
+/** Wide layout from lg; false where matchMedia is missing, so tests and the first paint get the phone layout. */
+function useWideScreen() {
+  return useSyncExternalStore(
+    (onChange) => {
+      if (typeof window.matchMedia !== "function") return () => {};
+      const list = window.matchMedia(PANE_QUERY);
+      list.addEventListener("change", onChange);
+      return () => list.removeEventListener("change", onChange);
+    },
+    () => typeof window.matchMedia === "function" && window.matchMedia(PANE_QUERY).matches,
+    () => false,
+  );
+}
 
 /** Holds the screen on in the store while Store mode is on; browsers without the API simply ignore it. */
 function useWakeLock(enabled: boolean) {
@@ -138,6 +151,7 @@ export default function GroceryListPage() {
   const recentKey = recentAddsKey(persistence.userId);
   const { days: planDays } = useMealPlan();
   const { showUndo, undoToast } = useUndoToast();
+  const wide = useWideScreen();
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setRecent(loadRecentAdds(recentKey)));
@@ -455,7 +469,7 @@ export default function GroceryListPage() {
   }
 
   function openEditor(item: RichGroceryItem) {
-    setEditing((current) => (current?.id === item.id ? null : { id: item.id, name: item.name, where: wideScreen() ? "pane" : "sheet" }));
+    setEditing((current) => (current?.id === item.id ? null : { id: item.id, name: item.name, where: wide ? "pane" : "sheet" }));
   }
 
   function clearFilters() {
@@ -562,6 +576,33 @@ export default function GroceryListPage() {
     </Card>
   );
 
+  // Mounted once: in the trip card on phones, in the header from lg (PLN-10).
+  const bulkActions = (
+    <>
+      <Button
+        type="button"
+        variant="secondary"
+        onClick={markAllShopped}
+        disabled={!listLoaded || counts.left === 0}
+        className="min-w-0 whitespace-nowrap px-3 max-[359px]:text-[13px] lg:px-4"
+      >
+        <CheckCheck aria-hidden="true" className="hidden size-4 shrink-0 min-[400px]:block" strokeWidth={2.4} />
+        Mark all shopped
+      </Button>
+      <Button
+        type="button"
+        variant="secondary"
+        onClick={() => { void clearList(); }}
+        disabled={!listLoaded || items.length === 0}
+        className="min-w-0 whitespace-nowrap px-3 text-accent-700 hover:bg-accent-50 max-[359px]:text-[13px] lg:px-4"
+      >
+        <History aria-hidden="true" className="hidden size-4 shrink-0 min-[400px]:block" strokeWidth={2.4} />
+        Clear list
+      </Button>
+    </>
+  );
+  const deskBulk = wide && listLoaded && items.length > 0;
+
   const tripCard = (
     <Card padding="none" className="min-w-0 p-[18px]">
       <div className="flex min-w-0 items-start justify-between gap-3">
@@ -639,28 +680,7 @@ export default function GroceryListPage() {
         </>
       )}
 
-      <div className="mt-4 grid min-w-0 grid-cols-2 gap-2">
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={markAllShopped}
-          disabled={!listLoaded || counts.left === 0}
-          className="min-w-0 whitespace-nowrap px-3 max-[359px]:text-[13px]"
-        >
-          <CheckCheck aria-hidden="true" className="hidden size-4 shrink-0 min-[400px]:block" strokeWidth={2.4} />
-          Mark all shopped
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={() => { void clearList(); }}
-          disabled={!listLoaded || items.length === 0}
-          className="min-w-0 whitespace-nowrap px-3 text-accent-700 hover:bg-accent-50 max-[359px]:text-[13px]"
-        >
-          <History aria-hidden="true" className="hidden size-4 shrink-0 min-[400px]:block" strokeWidth={2.4} />
-          Clear list
-        </Button>
-      </div>
+      <div className="mt-4 grid min-w-0 grid-cols-2 gap-2">{bulkActions}</div>
     </Card>
   );
 
@@ -722,12 +742,13 @@ export default function GroceryListPage() {
             <History aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.2} />
             <span className="max-[359px]:sr-only">Past lists</span>
           </a>
+          {deskBulk && bulkActions}
         </div>
       </header>
 
       <div className="mt-4 grid min-w-0 gap-4 md:mt-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-x-8">
         <div className="min-w-0 space-y-4">
-          {listEmpty ? emptyBlock : tripCard}
+          {listEmpty ? emptyBlock : deskBulk ? null : tripCard}
 
           {note && (
             <p role="alert" className="rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-3 text-sm leading-normal text-accent-700">
@@ -762,13 +783,7 @@ export default function GroceryListPage() {
                   count: selectedSources.length,
                   onClear: () => setSelectedSources([]),
                   content: (
-                    <FacetChoices
-                      label="Recipe"
-                      mode="multi"
-                      selected={selectedSources}
-                      onChange={setSelectedSources}
-                      choices={recipeOptions.map((option) => ({ value: option.source, label: option.source, count: option.count }))}
-                    />
+                    <RecipeCheckList options={recipeOptions} selected={selectedSources} onChange={setSelectedSources} />
                   ),
                 },
                 {
@@ -798,21 +813,26 @@ export default function GroceryListPage() {
                   <button type="button" aria-pressed={hideChecked} onClick={() => setHideChecked((value) => !value)} className={facetPillClass(hideChecked)}>
                     Hide checked
                   </button>
-                  <button
-                    type="button"
-                    aria-pressed={keepAwake}
-                    onClick={() => setKeepAwake((value) => !value)}
-                    className={cn(facetPillClass(keepAwake), "hidden lg:inline-flex")}
-                  >
-                    <Sun aria-hidden="true" className="size-3.5" strokeWidth={2.4} />
-                    Keep screen awake
-                  </button>
+                  {wide && (
+                    <button
+                      type="button"
+                      aria-pressed={keepAwake}
+                      onClick={() => setKeepAwake((value) => !value)}
+                      className={facetPillClass(keepAwake)}
+                    >
+                      <Sun aria-hidden="true" className="size-3.5" strokeWidth={2.4} />
+                      Keep screen awake
+                    </button>
+                  )}
                 </>
               }
               resultCount={filteredItems.length}
               resultNoun={{ one: `of ${items.length} items`, other: `of ${items.length} items` }}
               onClearAll={filtersOn ? clearFilters : undefined}
             />
+          )}
+          {wide && keepAwake && !wakeLockSupported && (
+            <p className="text-[13px] text-ink-muted">This browser cannot keep the screen awake.</p>
           )}
 
           {listLoaded && items.length > 0 && (

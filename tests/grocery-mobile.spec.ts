@@ -119,7 +119,7 @@ test.describe("grocery iPhone responsive gate", () => {
       await capture(page, testInfo, width, "quantity-edited");
 
       await page.getByRole("button", { name: "Recipe", exact: true }).click();
-      await page.getByRole("dialog").getByRole("button", { name: /Salmon rice plate/ }).click();
+      await page.getByRole("dialog").getByRole("checkbox", { name: /Salmon rice plate/ }).click();
       await page.getByRole("dialog").getByRole("button", { name: /^Show / }).click();
       await expect(page.getByRole("button", { name: "Recipe: 1 selected" })).toBeVisible();
       await capture(page, testInfo, width, "recipe-filtered");
