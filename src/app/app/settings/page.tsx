@@ -20,6 +20,7 @@ export default async function SettingsPage() {
         displayName={sample.user.displayName}
         isPreview
         appVersion={APP_VERSION}
+        calorieTarget={sample.targets.calories}
         initialIntakePreferences={undefined}
         initialProfileInputs={{
           dateOfBirth: "1988-05-01",
@@ -42,7 +43,7 @@ export default async function SettingsPage() {
   const { data: profile, error } = user
     ? await supabase
         .from("profiles")
-        .select("display_name, preferences_jsonb, date_of_birth, gender, height_cm, weight_kg, activity_level, goal, dietary_preference, allergies, meals_per_day, experience_level")
+        .select("display_name, calorie_target, preferences_jsonb, date_of_birth, gender, height_cm, weight_kg, activity_level, goal, dietary_preference, allergies, meals_per_day, experience_level")
         .eq("id", user.id)
         .single()
     : { data: null, error: null };
@@ -69,6 +70,7 @@ export default async function SettingsPage() {
       displayName={profile?.display_name ?? ""}
       isPreview={false}
       appVersion={APP_VERSION}
+      calorieTarget={profile?.calorie_target ?? undefined}
       initialIntakePreferences={preferences.onboarding}
       initialProfileInputs={{
         dateOfBirth: profile?.date_of_birth ?? undefined,
