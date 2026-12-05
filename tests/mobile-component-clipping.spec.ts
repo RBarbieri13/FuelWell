@@ -271,6 +271,8 @@ test.describe("FuelWell phone component clipping", () => {
 test.describe("dashboard decision metrics", () => {
   for (const width of WIDTHS) {
     test(`${width}px contains the daily decision state`, async ({ page }, testInfo) => {
+      // A candidate run signs in first, and that alone can outlast the default budget.
+      test.setTimeout(120_000);
       const routePage = await openRoute(page, "/app/dashboard", width);
       await routePage.screenshot({
         path: testInfo.outputPath(`${width}-dashboard-metrics.png`),
@@ -403,6 +405,7 @@ test.describe("keyboard-open states", () => {
   for (const width of [320, 390] as const) {
     for (const { route, focus } of INPUT_ROUTES) {
       test(`${width}px keeps the focused input usable on ${route}`, async ({ page }, testInfo) => {
+        test.setTimeout(120_000);
         const routePage = await openRoute(page, route, width);
         const input = routePage.locator(focus).first();
         // A tap re-resolves the locator if hydration replaces the server input.
