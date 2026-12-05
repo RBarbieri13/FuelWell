@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { parseNativeAuthCallback } from "@/components/auth/native-oauth-bridge";
+import { buttonBaseStyles, buttonSizeStyles, buttonVariantStyles } from "@/components/ui/button";
+import { cn } from "@/lib/utils/cn";
 
 export default function NativeAuthCallbackPage() {
   const [message, setMessage] = useState("Finishing secure sign in…");
@@ -38,14 +40,17 @@ export default function NativeAuthCallbackPage() {
   }, []);
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-primary-50 p-6">
-      <section className="w-full max-w-md rounded-3xl border border-primary-100 bg-white p-6 text-center shadow-card">
-        <h1 className="font-heading text-2xl font-black text-ink-900">FuelWell sign in</h1>
-        <p className="mt-3 text-sm font-semibold leading-6 text-ink-600" role="status">
+    <main className="flex min-h-dvh items-center justify-center bg-page p-6">
+      <section className="w-full max-w-md rounded-card border border-hairline bg-surface p-6 text-center shadow-e2">
+        <h1 className="type-sheet-title text-ink">FuelWell sign in</h1>
+        <p className="mt-2 text-sm leading-normal text-ink-muted" role="status">
           {message}
         </p>
         {message !== "Finishing secure sign in…" && (
-          <Link className="mt-5 inline-flex min-h-11 items-center font-bold text-primary-700" href="/login">
+          <Link
+            className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.md, "mt-5")}
+            href="/login"
+          >
             Return to sign in
           </Link>
         )}

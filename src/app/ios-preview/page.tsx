@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils/cn";
 // 44px targets, one focus treatment, and one press response shared by all
 // three CTAs. fw-press supplies the transition, so no separate duration here.
 const previewCta =
-  "fw-press inline-flex min-h-11 items-center gap-2 rounded-2xl px-5 text-sm font-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950";
+  "fw-press inline-flex min-h-11 items-center gap-2 rounded-2xl px-5 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950";
 
 export default function IOSPreviewPage() {
   return (
@@ -18,12 +18,12 @@ export default function IOSPreviewPage() {
           <span className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-400/15 text-primary-300 ring-1 ring-inset ring-primary-400/25">
             <Smartphone className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
           </span>
-          <p className="text-xs font-black uppercase tracking-[0.18em] text-primary-300">
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary-300">
             FuelWell iOS preview
           </p>
           {/* 6xl is display scale for a marketing hero; this is an internal
               review tool sharing the page with a device frame. */}
-          <h1 className="mt-4 max-w-xl text-4xl font-black tracking-tight md:text-5xl">
+          <h1 className="mt-4 max-w-xl text-4xl font-medium leading-tight md:text-5xl">
             Review the app like it is on a phone.
           </h1>
           <p className="mt-5 max-w-xl text-base font-medium leading-7 text-neutral-300">
@@ -55,18 +55,14 @@ export default function IOSPreviewPage() {
 
         <section className="flex items-center justify-center">
           <div className="relative max-w-full">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -inset-8 rounded-[4rem] bg-primary-400/20 blur-3xl"
-            />
-            <div className="relative max-w-full rounded-[3.25rem] bg-neutral-900 p-3 shadow-2xl shadow-black/60 ring-1 ring-inset ring-white/15">
+            <div className="relative max-w-full rounded-4xl bg-neutral-900 p-3 shadow-2xl shadow-black/60 ring-1 ring-inset ring-white/15">
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute left-1/2 top-5 z-10 h-6 w-28 -translate-x-1/2 rounded-full bg-neutral-950"
               />
               {/* bg-background matches the app's own canvas, so the frame no
                   longer flashes a mismatched grey while the iframe boots. */}
-              <div className="max-w-full overflow-hidden rounded-[2.65rem] bg-background ring-1 ring-inset ring-neutral-800">
+              <div className="max-w-full overflow-hidden rounded-3xl bg-background ring-1 ring-inset ring-neutral-800">
                 <iframe
                   title="FuelWell iOS app preview"
                   src="/app/dashboard"

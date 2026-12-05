@@ -14,7 +14,7 @@ import {
   authFieldClass,
 } from "@/components/auth/auth-shell";
 import { cn } from "@/lib/utils/cn";
-import { Brain, Leaf, ShieldCheck, Target, UserPlus } from "lucide-react";
+import { ShieldCheck, UserPlus } from "lucide-react";
 
 const ONBOARDING_STORAGE_KEY = "fuelwell:onboarding:v1";
 const PREVIEW_KIND_STORAGE_KEY = "fuelwell:preview-user-kind";
@@ -117,12 +117,6 @@ export default function SignupPage() {
       title={confirmationPending ? "Check your email" : "Create your account"}
       subtitle={confirmationPending ? "Open the confirmation link to finish creating your account." : "Get a personalized nutrition plan in a few minutes."}
       panelTitle="Start with a plan that already knows the job."
-      panelCopy="FuelWell sets targets, preferences, and coaching context before your first logged meal."
-      features={[
-        { icon: Target, text: "Personalized macro targets in setup" },
-        { icon: Brain, text: "Coach responses adapt to your goals" },
-        { icon: Leaf, text: "Diet and allergy rules stay respected" },
-      ]}
       footer={
         <>
           Already have an account?{" "}
@@ -131,16 +125,16 @@ export default function SignupPage() {
       }
     >
       {confirmationPending ? (
-        <p role="status">Check {email} for your confirmation link.</p>
+        <p role="status" className="text-[15px] leading-normal text-ink [overflow-wrap:anywhere]">
+          Check {email} for your confirmation link.
+        </p>
       ) : (
         <div className="space-y-6">
             {isNewUserPreview ? (
-              <div className="flex items-start gap-3 rounded-[1.25rem] bg-lemon-50 px-4 py-3 ring-1 ring-inset ring-lemon-100">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface text-lemon-700 ring-1 ring-inset ring-lemon-100">
-                  <ShieldCheck className="h-4 w-4" strokeWidth={2.25} />
-                </span>
-                <p className="min-w-0 text-xs font-semibold leading-5 text-ink-muted">
-                  <span className="font-black text-ink">
+              <div className="flex items-start gap-2.5 rounded-inner bg-lemon-50 px-3.5 py-3">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-lemon-700" strokeWidth={2.25} aria-hidden="true" />
+                <p className="min-w-0 text-xs leading-5 text-ink-muted">
+                  <span className="font-bold text-ink">
                     New-user preview account.
                   </span>{" "}
                   Local review only — no auth email, no production record.
@@ -203,14 +197,10 @@ export default function SignupPage() {
                         <span
                           key={level}
                           className={cn(
-                            // Unfilled segments sit in the sunken well with a
-                            // hairline of their own, so the meter still reads
-                            // as a 4-step scale at level 1 instead of as one
-                            // short bar floating on the card.
                             "h-1.5 flex-1 rounded-full transition-colors duration-300 ease-out-soft",
                             level <= passwordStrength.level
                               ? passwordStrength.color
-                              : "bg-surface-sunken ring-1 ring-inset ring-hairline"
+                              : "bg-track"
                           )}
                         />
                       ))}
@@ -223,7 +213,7 @@ export default function SignupPage() {
                       className={cn(
                         "flex items-center justify-between gap-2 text-xs font-bold",
                         passwordStrength.level <= 1
-                          ? "text-red-600"
+                          ? "text-accent-700"
                           : passwordStrength.level <= 2
                             ? "text-lemon-700"
                             : "text-primary-700"
@@ -240,7 +230,7 @@ export default function SignupPage() {
                         />
                         <span className="truncate">{passwordStrength.label}</span>
                       </span>
-                      <span className="shrink-0 font-semibold tabular-nums text-ink-subtle">
+                      <span className="shrink-0 font-semibold text-ink-muted">
                         {passwordStrength.level}/4
                       </span>
                     </p>
@@ -274,7 +264,7 @@ function getPasswordStrength(password: string): {
   if (/\d/.test(password)) score++;
   if (/[^A-Za-z0-9]/.test(password)) score++;
 
-  if (score <= 1) return { level: 1, label: "Weak", color: "bg-red-500" };
+  if (score <= 1) return { level: 1, label: "Weak", color: "bg-accent-400" };
   if (score <= 2) return { level: 2, label: "Fair", color: "bg-lemon-500" };
   if (score <= 3) return { level: 3, label: "Good", color: "bg-primary-400" };
   return { level: 4, label: "Strong", color: "bg-primary-600" };
