@@ -8,13 +8,13 @@ import {
   ChevronDown,
   Droplet,
   Flame,
-  Gauge,
   Wheat,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { ProgressMeter } from "@/components/ui/progress-meter";
 import { SectionHeader } from "@/components/ui/section-header";
+import { toneFor, toneStyles } from "@/lib/design/tones";
 import { cn } from "@/lib/utils/cn";
 import {
   percentOf,
@@ -30,7 +30,6 @@ const MACROS: {
   label: string;
   unit: string;
   color: string;
-  iconPlate: string;
   icon: typeof Flame;
 }[] = [
   {
@@ -38,7 +37,6 @@ const MACROS: {
     label: "Calories",
     unit: " kcal",
     color: "var(--color-macro-calories)",
-    iconPlate: "bg-primary-50 text-primary-700 ring-primary-100",
     icon: Flame,
   },
   {
@@ -46,7 +44,6 @@ const MACROS: {
     label: "Protein",
     unit: "g",
     color: "var(--color-macro-protein)",
-    iconPlate: "bg-sky-50 text-sky-700 ring-sky-100",
     icon: Beef,
   },
   {
@@ -54,7 +51,6 @@ const MACROS: {
     label: "Carbs",
     unit: "g",
     color: "var(--color-macro-carbs)",
-    iconPlate: "bg-lemon-50 text-lemon-700 ring-lemon-200",
     icon: Wheat,
   },
   {
@@ -62,7 +58,6 @@ const MACROS: {
     label: "Fat",
     unit: "g",
     color: "var(--color-macro-fat)",
-    iconPlate: "bg-accent-50 text-accent-700 ring-accent-100",
     icon: Droplet,
   },
 ];
@@ -103,28 +98,27 @@ export function TotalsSummary({
 
   if (!targetsLoaded) {
     return (
-      <Card className="space-y-5">
+      <Card className="space-y-4">
         <SectionHeader
-          icon={Gauge}
           title="Today's totals"
           description="What is logged for the selected day."
           action={<Badge variant="neutral" dot>Targets not loaded</Badge>}
         />
         <p
           role="status"
-          className="rounded-[1.15rem] bg-surface-muted px-4 py-3 text-sm font-semibold leading-6 text-ink-muted ring-1 ring-inset ring-hairline"
+          className="rounded-inner bg-page px-4 py-3 text-sm leading-normal text-ink-muted"
         >
           {targetsNotice
             ? "Your targets did not load, so totals are shown without them. Refresh to retry."
             : "Loading your targets…"}
         </p>
-        <dl className="grid grid-cols-2 gap-3">
+        <dl className="grid grid-cols-2 gap-2">
           {MACROS.map((macro) => (
-            <div key={macro.key} className="min-w-0 rounded-[1.15rem] bg-surface-muted px-4 py-3 ring-1 ring-inset ring-hairline">
-              <dt className="text-[0.625rem] font-black uppercase tracking-[0.08em] text-ink-muted">{macro.label}</dt>
-              <dd className="mt-0.5 text-base font-black tabular-nums text-ink">
+            <div key={macro.key} className="min-w-0 rounded-inner border border-hairline bg-surface px-3 py-3">
+              <dt className="text-xs font-semibold text-ink-muted">{macro.label}</dt>
+              <dd className="mt-1 type-figure text-[21px] text-ink">
                 {Math.round(totals[macro.key]).toLocaleString()}
-                {macro.unit}
+                <span className="ml-0.5 font-sans text-xs text-ink-muted">{macro.unit}</span>
               </dd>
             </div>
           ))}
@@ -134,9 +128,8 @@ export function TotalsSummary({
   }
 
   return (
-    <Card className="space-y-5">
+    <Card className="space-y-4">
       <SectionHeader
-        icon={Gauge}
         title="Today's totals"
         description="Live macro math for the selected day. Tap a macro for the meal breakdown."
         action={
@@ -146,7 +139,7 @@ export function TotalsSummary({
             </Badge>
           ) : overCount > 0 ? (
             <Badge variant="warning" dot>
-              <span className="tabular-nums">{overCount}</span> over target
+              {overCount} over target
             </Badge>
           ) : (
             <Badge variant="success" dot>
@@ -156,10 +149,10 @@ export function TotalsSummary({
         }
       />
 
-      {/* Four-dot status rail: the whole day's over/under read in one glance,
+      {/* Four-tile status rail: the whole day's over/under read in one glance,
           before the eye has to parse any individual number. */}
       <div
-        className="flex items-center gap-2 rounded-[1.15rem] bg-surface-muted px-3 py-2.5 ring-1 ring-inset ring-hairline"
+        className="grid grid-cols-2 gap-1.5 min-[420px]:grid-cols-4 lg:grid-cols-2"
         role="img"
         aria-label={MACROS.map((macro) => {
           const current = totals[macro.key];
@@ -174,13 +167,19 @@ export function TotalsSummary({
           const target = targets[macro.key];
           const isOver = current > target;
           return (
-            <div key={macro.key} className="min-w-0 flex-1">
+            <div
+              key={macro.key}
+              className={cn(
+                "min-w-0 rounded-inner px-2.5 py-2",
+                isOver ? "bg-accent-50" : "bg-page"
+              )}
+            >
               <span
                 aria-hidden="true"
-                className="flex items-center gap-1.5 text-[0.625rem] font-black uppercase tracking-[0.08em] text-ink-muted"
+                className="flex items-center gap-1.5 text-xs font-semibold text-ink-muted"
               >
                 <span
-                  className="h-1.5 w-1.5 shrink-0 rounded-full"
+                  className="size-1.5 shrink-0 rounded-full"
                   style={{
                     backgroundColor: isOver
                       ? "var(--color-accent-500)"
@@ -192,7 +191,7 @@ export function TotalsSummary({
               <span
                 aria-hidden="true"
                 className={cn(
-                  "mt-0.5 block text-sm font-black tabular-nums",
+                  "mt-1 block type-figure text-[19px]",
                   isOver ? "text-accent-700" : "text-ink"
                 )}
               >
@@ -204,12 +203,12 @@ export function TotalsSummary({
       </div>
 
       {nothingLogged && (
-        <p className="rounded-[1.15rem] bg-surface-muted px-4 py-3 text-sm font-semibold leading-6 text-ink-muted ring-1 ring-inset ring-hairline">
+        <p className="text-sm leading-normal text-ink-muted">
           Nothing logged yet — the bars below show today&apos;s targets for scale.
         </p>
       )}
 
-      <div className="space-y-3">
+      <div className="space-y-2">
         {MACROS.map((macro) => {
           const current = totals[macro.key];
           const target = targets[macro.key];
@@ -233,10 +232,10 @@ export function TotalsSummary({
             <div
               key={macro.key}
               className={cn(
-                "overflow-hidden rounded-[1.2rem] p-3 ring-1 ring-inset transition-colors duration-200 ease-out-soft",
+                "overflow-hidden rounded-inner p-3 transition-colors duration-200 ease-out-soft",
                 over > 0
-                  ? "bg-accent-50/60 ring-accent-200"
-                  : "bg-surface-muted ring-hairline"
+                  ? "bg-accent-50 ring-1 ring-inset ring-accent-200"
+                  : "bg-page"
               )}
             >
               <button
@@ -245,54 +244,53 @@ export function TotalsSummary({
                 aria-expanded={isExpanded}
                 aria-controls={`${panelId}-${macro.key}`}
                 aria-label={`${macro.label} breakdown`}
-                className="fw-press flex min-h-11 w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-[0.9rem] text-left focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2 md:min-h-0"
+                className="fw-press flex min-h-11 w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-inner text-left md:min-h-0"
               >
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <span
-                    className={cn(
-                      "flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.9rem] ring-1 ring-inset",
-                      macro.iconPlate
-                    )}
-                  >
-                    <Icon className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
-                  </span>
-                  <span className="min-w-0 truncate text-sm font-black text-ink">
+                <span className="flex min-w-0 items-center gap-2">
+                  <Icon
+                    aria-hidden="true"
+                    className={cn("size-[18px] shrink-0", toneStyles[toneFor(macro.key)].text)}
+                    strokeWidth={2}
+                  />
+                  <span className="min-w-0 truncate text-[15px] font-semibold text-ink">
                     {macro.label}
                   </span>
                   <ChevronDown
                     aria-hidden="true"
                     className={cn(
-                      "h-4 w-4 shrink-0 text-ink-subtle transition-transform duration-200 ease-out-soft",
+                      "size-4 shrink-0 text-ink-muted transition-transform duration-200 ease-out-soft",
                       isExpanded && "rotate-180"
                     )}
                     strokeWidth={2}
                   />
                 </span>
                 <span className="min-w-0 text-right">
-                  <span className="block text-xl font-black tabular-nums text-ink">
-                    {current.toLocaleString()}
-                    {macro.unit}
-                    <span className="mx-1 font-bold text-ink-faint">/</span>
-                    <span className="text-base font-bold text-ink-muted">
+                  <span className="block whitespace-nowrap">
+                    <span className="type-figure text-[19px] text-ink">
+                      {current.toLocaleString()}
+                      {macro.unit}
+                    </span>
+                    <span className="mx-1 text-ink-muted">/</span>
+                    <span className="text-sm text-ink-muted">
                       {target.toLocaleString()}
                       {macro.unit}
                     </span>
                   </span>
                   {over > 0 ? (
-                    <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-accent-100/70 px-2 py-0.5 text-xs font-black tabular-nums text-accent-700 ring-1 ring-inset ring-accent-200">
+                    <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-bold text-accent-700">
                       <ArrowUp
                         aria-hidden="true"
-                        className="h-3 w-3 shrink-0"
+                        className="size-3 shrink-0"
                         strokeWidth={3}
                       />
                       {over.toLocaleString()}
                       {macro.unit} over · {percent}%
                     </span>
                   ) : (
-                    <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-black tabular-nums text-ink-muted ring-1 ring-inset ring-hairline">
+                    <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-bold text-ink-muted">
                       <ArrowDown
                         aria-hidden="true"
-                        className="h-3 w-3 shrink-0"
+                        className="size-3 shrink-0"
                         strokeWidth={3}
                       />
                       {left.toLocaleString()}
@@ -327,13 +325,13 @@ export function TotalsSummary({
                 </div>
                 <div
                   aria-hidden="true"
-                  className="mt-0.5 flex items-baseline justify-between gap-2 text-[0.625rem] font-black uppercase tracking-[0.1em] text-ink-muted"
+                  className="mt-0.5 flex items-baseline justify-between gap-2 text-xs text-ink-muted"
                 >
                   <span>0</span>
-                  <span className="tabular-nums">
+                  <span>
                     {Math.round(target / 2).toLocaleString()}
                   </span>
-                  <span className="min-w-0 truncate tabular-nums">
+                  <span className="min-w-0 truncate">
                     {target.toLocaleString()}
                     {macro.unit} target
                   </span>
@@ -347,7 +345,7 @@ export function TotalsSummary({
                 >
                   {contributions.length > 0 ? (
                     <>
-                      <p className="px-0.5 text-[0.625rem] font-black uppercase tracking-[0.12em] text-ink-subtle">
+                      <p className="px-0.5 text-xs font-semibold text-ink-muted">
                         Share of today&apos;s {macro.label.toLowerCase()} · largest
                         first
                       </p>
@@ -359,16 +357,16 @@ export function TotalsSummary({
                         return (
                           <div
                             key={entry.id}
-                            className="rounded-[0.85rem] bg-surface px-3 py-2 ring-1 ring-inset ring-hairline"
+                            className="rounded-inner bg-surface px-3 py-2"
                           >
                             <div className="flex items-baseline justify-between gap-3">
-                              <p className="min-w-0 truncate text-sm font-bold text-ink-muted">
+                              <p className="min-w-0 truncate text-sm font-semibold text-ink">
                                 {entry.name}
                               </p>
-                              <p className="shrink-0 text-sm font-black tabular-nums text-ink">
+                              <p className="shrink-0 text-sm font-bold text-ink">
                                 {entry.amount.toLocaleString()}
                                 {macro.unit}
-                                <span className="ml-1.5 text-xs font-bold text-ink-subtle">
+                                <span className="ml-1.5 text-xs font-normal text-ink-muted">
                                   {sharePercent}%
                                 </span>
                               </p>
@@ -376,14 +374,13 @@ export function TotalsSummary({
                             <div
                               role="img"
                               aria-label={`${entry.name}: ${sharePercent}% of today's ${macro.label.toLowerCase()}`}
-                              className="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-sunken"
+                              className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-track"
                             >
                               <div
-                                className="h-full rounded-full transition-[width] duration-500 ease-out-soft"
+                                className="h-full rounded-full transition-[width] duration-600 ease-out-soft"
                                 style={{
                                   width: `${sharePercent}%`,
                                   backgroundColor: macro.color,
-                                  opacity: 0.78,
                                 }}
                               />
                             </div>
@@ -392,7 +389,7 @@ export function TotalsSummary({
                       })}
                     </>
                   ) : (
-                    <p className="px-1 text-sm font-semibold text-ink-muted">
+                    <p className="px-1 text-sm text-ink-muted">
                       Nothing logged toward {macro.label.toLowerCase()} yet.
                     </p>
                   )}
