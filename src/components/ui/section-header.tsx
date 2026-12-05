@@ -4,7 +4,7 @@ import { type LucideIcon } from "lucide-react";
 interface SectionHeaderProps {
   title: string;
   description?: string;
-  /** Small tinted glyph plate to the left of the title. */
+  /** Bare 20px glyph to the left of the title (no plate, README 7). */
   icon?: LucideIcon;
   /** Uppercase kicker above the title, for grouping related sections. */
   eyebrow?: string;
@@ -37,27 +37,32 @@ export function SectionHeader({
     >
       <div className="flex min-w-0 items-start gap-3">
         {Icon && (
-          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.9rem] bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100">
-            <Icon className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
-          </span>
+          <Icon
+            aria-hidden="true"
+            className="mt-0.5 size-5 shrink-0 text-primary-700"
+            strokeWidth={2}
+          />
         )}
         <div className="min-w-0">
           {eyebrow && (
-            <p className="text-[0.6875rem] font-black uppercase tracking-[0.14em] text-primary-700">
+            <p className="type-eyebrow text-primary-700">
               {eyebrow}
             </p>
           )}
           <Heading
             className={cn(
-              "font-black text-ink",
-              Heading === "h2" ? "text-xl" : "text-base",
-              eyebrow && "mt-0.5"
+              "text-ink",
+              // h3 sits under 18px, so it stays in the sans (README 6.3).
+              Heading === "h2"
+                ? "type-card-title text-[20px]"
+                : "font-sans text-[15px] font-bold leading-snug",
+              eyebrow && "mt-1"
             )}
           >
             {title}
           </Heading>
           {description && (
-            <p className="mt-1 text-sm font-semibold leading-6 text-ink-muted">
+            <p className="mt-1 text-sm leading-normal text-ink-muted">
               {description}
             </p>
           )}

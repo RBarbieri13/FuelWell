@@ -228,6 +228,10 @@ html {
 :focus-visible {
   outline: 3px solid var(--color-primary-600);
   outline-offset: 2px;
+}
+
+/* Marketing keeps its original focus shape; in the product a forced radius squares off pills. */
+:is(.fw-legacy-marketing, .v2) :focus-visible {
   border-radius: 12px;
 }
 
