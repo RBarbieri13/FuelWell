@@ -26,7 +26,7 @@ export default function AppNotFound() {
           className="divide-y divide-hairline-soft overflow-hidden rounded-card border border-hairline bg-surface shadow-e2"
         >
           <LogMealRow />
-          <NavRow icon={MessageSquare} tone="coach" label="Message Coach" meta="Ask about your day" href="/app/coach" />
+          <NavRow icon={MessageSquare} label="Message Coach" meta="Ask about your day" href="/app/coach" />
           <NavRow icon={BookOpen} label="Recipes" meta="Ideas that fit what is left" href="/app/recipes" />
           <NavRow icon={Settings} label="Settings" meta="Account, units and data" href="/app/settings" />
         </nav>

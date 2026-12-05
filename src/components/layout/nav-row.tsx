@@ -29,14 +29,13 @@ export function InitialsAvatar({
 }
 
 /** Kit `.ico`: 32px rounded tile behind a row's icon. */
-export function RowIcon({ icon: Icon, tone = "primary" }: { icon: LucideIcon; tone?: "primary" | "danger" | "coach" }) {
+export function RowIcon({ icon: Icon, tone = "primary" }: { icon: LucideIcon; tone?: "primary" | "danger" }) {
   return (
     <span
       aria-hidden="true"
       className={cn(
         "flex size-8 shrink-0 items-center justify-center rounded-[10px]",
         tone === "danger" ? "bg-accent-50 text-accent-700" : "bg-primary-50 text-primary-700",
-        tone === "coach" && "text-accent-500",
       )}
     >
       <Icon className="size-[17px]" strokeWidth={2} />
@@ -64,7 +63,7 @@ interface NavRowProps {
   href?: string;
   onClick?: () => void;
   selected?: boolean;
-  tone?: "primary" | "danger" | "coach";
+  tone?: "primary" | "danger";
   /** No chevron, for an action rather than a place. */
   action?: boolean;
   className?: string;

@@ -30,7 +30,6 @@ type Action = {
   sheetLabel?: string;
   href: string;
   icon: ComponentType<{ className?: string; strokeWidth?: number }>;
-  coral?: boolean;
 };
 
 // The meal itself leads (SHL-03). "Log single item" opened the same search
@@ -43,7 +42,7 @@ const logActions: Action[] = [
 
 // Groceries and Review left the phone tab bar for here (SHL-02).
 const goToActions: Action[] = [
-  { label: "Ask coach", href: "/app/coach", icon: MessageSquare, coral: true },
+  { label: "Ask coach", href: "/app/coach", icon: MessageSquare },
   { label: "Add groceries", href: "/app/grocery-list", icon: ShoppingBasket },
   { label: "Daily review", href: "/app/daily-review", icon: ClipboardList },
   { label: "Recipes", href: "/app/recipes", icon: BookOpen },
@@ -90,7 +89,7 @@ function ActionIcon({ action, size }: { action: Action; size: "sheet" | "menu" }
       className={cn(
         "flex size-8 shrink-0 items-center justify-center bg-primary-50",
         size === "sheet" ? "rounded-full" : "rounded-[10px]",
-        action.coral ? "text-accent-600" : "text-primary-700"
+        "text-primary-700"
       )}
     >
       <action.icon className={size === "sheet" ? "size-[18px]" : "size-[17px]"} strokeWidth={2} />
