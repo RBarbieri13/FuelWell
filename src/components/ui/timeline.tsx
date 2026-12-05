@@ -8,11 +8,13 @@ import { Check } from "lucide-react";
  */
 export function Timeline({ className, children, ...props }: React.HTMLAttributes<HTMLOListElement>) {
   return (
-    <ol className={cn("relative pl-[34px] md:pl-10", className)} {...props}>
-      <span
-        aria-hidden="true"
-        className="absolute top-2 bottom-2 left-2.5 w-0.5 rounded-full bg-hairline-strong"
-      />
+    <ol
+      className={cn(
+        "relative pl-[34px] before:absolute before:top-2 before:bottom-2 before:left-2.5 before:w-0.5 before:rounded-full before:bg-hairline-strong md:pl-10",
+        className
+      )}
+      {...props}
+    >
       {children}
     </ol>
   );

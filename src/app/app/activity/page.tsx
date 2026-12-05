@@ -2,25 +2,25 @@
 
 import { usePreviewIdentity, useSessionOwner } from "@/components/auth/preview-identity";
 import Link from "next/link";
-import { useMemo } from "react";
+import { Fragment, useMemo } from "react";
 import {
-  Activity,
   ArrowRight,
-  BarChart3,
   Bike,
-  CalendarClock,
   Clock3,
-  Flame,
   Info,
-  Moon,
   ShieldCheck,
-  Sparkles,
   UtensilsCrossed,
   type LucideIcon,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { buttonBaseStyles, buttonSizeStyles, buttonVariantStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { ListCard } from "@/components/ui/list-card";
 import { SectionHeader } from "@/components/ui/section-header";
+import { StatTile } from "@/components/ui/stat-tile";
+import { Timeline, TimelineItem, TimelineNow } from "@/components/ui/timeline";
+import { toneFor, toneStyles } from "@/lib/design/tones";
+import { cn } from "@/lib/utils/cn";
 import { useWorkoutLog } from "@/lib/use-workout-log";
 import type { WorkoutEntry } from "@/lib/coach/types";
 import { useGoalContextStore } from "@/lib/use-goal-context";
@@ -37,10 +37,10 @@ const activitySummary = {
 };
 
 const metrics = [
-  { label: "Steps", value: "6,420", detail: "Estimated from baseline activity", source: "Estimated", icon: Activity, tone: "primary" },
-  { label: "Active calories", value: "380", detail: "Projected from steps + planned ride", source: "Estimated", icon: Flame, tone: "accent" },
-  { label: "Sleep", value: "7h 10m", detail: "User-entered last night", source: "User-entered", icon: Moon, tone: "sky" },
-  { label: "Last meal", value: "2h ago", detail: "Greek yogurt, berries, granola", source: "User-entered", icon: UtensilsCrossed, tone: "lemon" },
+  { label: "Steps", value: "6,420", detail: "Estimated from baseline activity", source: "Estimated" },
+  { label: "Active calories", value: "380", detail: "Projected from steps + planned ride", source: "Estimated" },
+  { label: "Sleep", value: "7h 10m", detail: "User-entered last night", source: "User-entered" },
+  { label: "Last meal", value: "2h ago", detail: "Greek yogurt, berries, granola", source: "User-entered" },
 ] as const;
 
 type TimelineEntry = {
@@ -88,9 +88,9 @@ const decisions = [
 ] as const;
 
 const movementLoad = [
-  { label: "Walking", value: 58, detail: "6.4k steps", color: "var(--color-primary-500)" },
-  { label: "Planned ride", value: 42, detail: "Zone 2", color: "var(--color-sky-500)" },
-  { label: "Strength strain", value: 18, detail: "Low", color: "var(--color-lemon-500)" },
+  { label: "Walking", value: 58, detail: "6.4k steps", color: toneStyles[toneFor("steps")].meter },
+  { label: "Planned ride", value: 42, detail: "Zone 2", color: toneStyles[toneFor("workout")].meter },
+  { label: "Strength strain", value: 18, detail: "Low", color: toneStyles[toneFor("workout")].meter },
 ];
 
 const fuelWindows = [
@@ -99,23 +99,18 @@ const fuelWindows = [
   { label: "Post-workout", time: "Tonight", macro: "Protein due", state: "next", fill: 74 },
 ] as const;
 
-const toneMap = {
-  primary: "bg-primary-50 text-primary-700 ring-primary-100",
-  accent: "bg-accent-100 text-accent-700 ring-accent-200",
-  sky: "bg-sky-50 text-sky-700 ring-sky-100",
-  lemon: "bg-lemon-50 text-lemon-700 ring-lemon-100",
-};
-
 const fuelStateVariant = {
   complete: "success",
   watch: "warning",
   next: "info",
 } as const;
 
-const statusDot = {
-  done: "bg-primary-500",
-  watch: "bg-lemon-500",
-  next: "bg-accent-500",
+// Watch rows already happened but carry a gap, so they keep the open ring in
+// the warning hue; Next rows are the upcoming open step (README 8.8).
+const timelineNode = {
+  done: { state: "done", className: undefined },
+  watch: { state: "open", className: "border-lemon-500" },
+  next: { state: "open", className: undefined },
 } as const;
 
 const originVariant = { logged: "success", manual: "info", estimated: "warning" } as const;
@@ -123,14 +118,70 @@ const originVariant = { logged: "success", manual: "info", estimated: "warning" 
 function SourceBadge({ children, origin }: { children: string; origin?: ActivitySourceOrigin }) {
   const variant = origin
     ? originVariant[origin]
-    : children === "Estimated" ? "warning" : children === "Sample" ? "neutral" : children === "Manual" ? "info" : "success";
+    : children === "Estimated" ? "warning" : children === "Sample" ? "warning" : children === "Manual" ? "info" : "success";
 
   return (
-    <Badge variant={variant} size="sm">
+    <Badge variant={variant} size="sm" className="whitespace-nowrap">
       {children}
     </Badge>
   );
 }
+
+const cardLinkClassName =
+  "fw-press block rounded-card border border-hairline bg-surface p-4 shadow-e2 transition-colors hover:border-primary-200";
+
+function TimelineEntryContent({ entry }: { entry: TimelineEntry }) {
+  return (
+    <>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <time className="text-xs font-semibold text-ink-muted">{entry.time}</time>
+        <SourceBadge origin={entry.origin}>{entry.source}</SourceBadge>
+      </div>
+      <p className="mt-1.5 type-card-title text-ink">{entry.title}</p>
+      <p className="mt-1 text-sm leading-normal text-ink-muted">{entry.detail}</p>
+    </>
+  );
+}
+
+function ActivityTimeline({ entries, nowStatus }: { entries: TimelineEntry[]; nowStatus?: string }) {
+  const firstNext = entries.findIndex((entry) => entry.status === "next");
+  return (
+    <Timeline>
+      {entries.map((entry, index) => {
+        const node = timelineNode[entry.status];
+        const asCard = entry.status !== "next";
+        const content = <TimelineEntryContent entry={entry} />;
+        return (
+          <Fragment key={entry.id}>
+            {index === firstNext && <TimelineNow status={nowStatus} />}
+            <TimelineItem
+              state={node.state}
+              nodeClassName={cn(node.className, !asCard && "top-0.5")}
+            >
+              {asCard ? (
+                entry.href ? (
+                  <Link href={entry.href} className={cardLinkClassName}>
+                    {content}
+                  </Link>
+                ) : (
+                  <div className="rounded-card border border-hairline bg-surface p-4 shadow-e2">{content}</div>
+                )
+              ) : entry.href ? (
+                <Link href={entry.href} className="block rounded-inner pb-2 hover:bg-surface/60">
+                  {content}
+                </Link>
+              ) : (
+                <div className="pb-2">{content}</div>
+              )}
+            </TimelineItem>
+          </Fragment>
+        );
+      })}
+    </Timeline>
+  );
+}
+
+const secondaryLinkClassName = cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.sm);
 
 export default function ActivityPage() {
   const { workouts, persistence } = useWorkoutLog();
@@ -140,10 +191,10 @@ export default function ActivityPage() {
   // Until the goal context has loaded, the store holds a placeholder summary.
   const signal = activitySignalNotice(goalContext.integrationSummary, goalContext.integrationLoaded);
   const signalNotice = signal ? (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-[1rem] bg-surface-muted px-3 py-2.5 ring-1 ring-inset ring-hairline">
-      <span className="text-sm font-black text-ink">{signal.title}</span>
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-inner border border-hairline bg-surface px-3.5 py-3">
+      <span className="text-sm font-bold text-ink">{signal.title}</span>
       <Badge variant="neutral" size="sm" dot>{signal.label}</Badge>
-      <p className="w-full text-sm font-semibold leading-6 text-ink-muted">{signal.detail}</p>
+      <p className="w-full text-sm leading-normal text-ink-muted">{signal.detail}</p>
     </div>
   ) : null;
   const timeline = useMemo(
@@ -158,144 +209,119 @@ export default function ActivityPage() {
   if (!preview) {
     const ready = owner && owner === persistence.userId && persistence.mode === "authenticated";
     return (
-      <div className="fw-app-surface">
-        <header className="fw-page-header"><div className="fw-page-inner py-5 md:py-7">
-          <h1 className="fw-heading text-2xl md:text-4xl">Activity</h1>
-          <p className="fw-muted mt-1">Today’s logged workouts and activities</p>
-        </div></header>
-        <section className="fw-page-inner py-5">
-          <Card className="space-y-3">
-            <h2 className="fw-heading text-xl">Today’s timeline</h2>
-            {signalNotice}
-            {persistence.status === "error" ? <p role="alert">Activity is unavailable. Refresh to try again.</p>
-              : !ready ? <p role="status">Loading activity…</p>
-              : timeline.length ? <ol className="divide-y divide-hairline">
-                {timeline.map((entry) => <li key={entry.id} className="py-3">
-                  <time className="text-sm text-ink-muted">{entry.time}</time>
-                  <p className="font-bold">{entry.title} <SourceBadge origin={entry.origin}>{entry.source}</SourceBadge></p>
-                  <p>{entry.detail}</p>
-                </li>)}
-              </ol> : <p>Your timeline will show the workouts and activities you log today.</p>}
-            <Link className="inline-block py-3 font-bold text-primary-700 underline" href="/app/fitness">Log an activity</Link>
-          </Card>
+      <div className="flex flex-col gap-4 px-4 pt-2 md:mx-auto md:max-w-[760px] md:gap-5 md:px-9 md:py-8">
+        <header>
+          <h1 className="type-display text-ink">Activity</h1>
+          <p className="mt-1.5 text-sm leading-normal text-ink-muted">Today’s logged workouts and activities</p>
+        </header>
+        <section className="space-y-3">
+          <h2 className="type-card-title text-[20px] text-ink">Today’s timeline</h2>
+          {signalNotice}
+          {persistence.status === "error" ? <p role="alert" className="rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-3 text-sm text-accent-700">Activity is unavailable. Refresh to try again.</p>
+            : !ready ? <p role="status" className="text-sm text-ink-muted">Loading activity…</p>
+            : timeline.length ? <ActivityTimeline entries={timeline} />
+            : <p className="rounded-card border-[1.5px] border-dashed border-primary-200 p-[18px] text-center text-sm text-ink-muted">Your timeline will show the workouts and activities you log today.</p>}
+          <Link className={secondaryLinkClassName} href="/app/fitness">Log an activity</Link>
         </section>
       </div>
     );
   }
 
   return (
-    <div className="fw-app-surface">
-      <header className="fw-page-header">
-        <div className="fw-page-inner flex flex-col gap-4 py-5 md:py-7 md:flex-row md:items-center md:justify-between">
-          <div className="min-w-0">
-            <h1 className="fw-heading text-2xl md:text-4xl">Activity</h1>
-            <p className="fw-muted mt-1 text-sm md:text-base">{activitySummary.dateLabel} · movement and fuel timing</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <Link
-              href="/app/log"
-              className="fw-press inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-b from-primary-500 to-teal-600 px-5 py-3 text-sm font-black text-white shadow-glow hover:from-primary-400 hover:to-teal-500 hover:shadow-e3 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2 md:w-auto"
-            >
-              {activitySummary.nextAction}
-              <ArrowRight className="h-4 w-4 shrink-0" strokeWidth={2.25} />
-            </Link>
-          </div>
-        </div>
+    <div className="flex flex-col gap-4 px-4 pt-2 md:gap-6 md:px-9 md:py-8">
+      <header className="min-w-0">
+        <h1 className="type-display text-ink">Activity</h1>
+        <p className="mt-1.5 text-sm leading-normal text-ink-muted">{activitySummary.dateLabel} · movement and fuel timing</p>
+        <p className="mt-2 type-verdict text-primary-700">
+          <span className="sr-only">Today&apos;s activity verdict: </span>
+          {activitySummary.verdict}
+        </p>
+        <p className="mt-1 max-w-[680px] text-sm leading-normal text-ink-muted">{activitySummary.verdictDetail}</p>
       </header>
 
-      <div className="fw-page-inner space-y-4 md:space-y-6">
-        <section className="grid items-start gap-5 lg:grid-cols-[1.08fr_0.92fr]">
-          <Card className="fw-dark-panel overflow-hidden p-0">
-            <div className="relative p-6 md:p-7">
-              <div className="relative z-10">
-                <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-black uppercase tracking-[0.14em] text-primary-100 ring-1 ring-inset ring-white/15">
-                  <ShieldCheck className="h-4 w-4 shrink-0" strokeWidth={2.25} />
-                  Today&apos;s activity verdict
-                </p>
-                <h2 className="mt-4 max-w-3xl font-heading text-2xl font-black leading-tight tracking-tight text-white md:text-4xl">
-                  {activitySummary.verdict}
-                </h2>
-                <p className="mt-4 max-w-3xl text-base font-semibold leading-7 text-white/74">
-                  {activitySummary.verdictDetail}
-                </p>
-                <div className="mt-6 grid grid-cols-2 gap-2 min-[390px]:grid-cols-3 md:gap-3">
-                  {metrics.slice(0, 3).map((metric, index) => (
-                    <div
-                      key={metric.label}
-                      className={`min-w-0 rounded-[1.05rem] bg-white/10 px-3 py-3 ring-1 ring-inset ring-white/12 backdrop-blur md:rounded-[1.25rem] md:px-5 md:py-4 ${
-                        index === 2 ? "col-span-2 min-[390px]:col-span-1" : ""
-                      }`}
-                    >
-                      <p className="font-heading text-xl font-black tabular-nums leading-tight text-white md:text-2xl">{metric.value}</p>
-                      <p className="mt-1 text-[10px] font-black uppercase leading-tight tracking-[0.08em] text-white/58 md:text-xs md:tracking-[0.12em]">{metric.label}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </Card>
-
-          <Card variant="elevated" className="space-y-5">
-            <SectionHeader
-              icon={Sparkles}
-              title="Next decisions"
-              description="What changes the plan from here."
-            />
-            <div className="grid gap-3">
+      <div className="grid min-w-0 gap-4 md:gap-6 lg:grid-cols-[minmax(0,1fr)_352px] lg:items-start lg:gap-10">
+        <div className="flex min-w-0 flex-col gap-4 md:gap-6">
+          <section aria-labelledby="activity-next-decisions" className="rounded-card border border-mint-line bg-mint-block p-4 md:p-[18px]">
+            <h2 id="activity-next-decisions" className="type-eyebrow text-primary-700">Next decisions</h2>
+            <p className="mt-2 type-statement text-ink">What changes the plan from here.</p>
+            <ul className="mt-3 space-y-2">
               {decisions.map((decision) => (
                 <DecisionRow key={decision.label} {...decision} />
               ))}
-            </div>
-            <div className="rounded-[1.25rem] bg-primary-50/70 p-4 ring-1 ring-inset ring-primary-100">
-              <div className="mb-2 flex items-center justify-between gap-3 text-[0.6875rem] font-black uppercase tracking-[0.12em] text-primary-800">
+            </ul>
+            <div className="mt-3 rounded-inner bg-surface px-3.5 py-3">
+              <div className="mb-2 flex items-center justify-between gap-3 text-[13px] font-bold text-ink">
                 <span>Current confidence</span>
-                <span>Medium</span>
+                <span className="text-primary-700">Medium</span>
               </div>
               {/* Qualitative only. Confidence is a judgement here, not a
                   computed score, so the bar is decoration and is announced
                   as the word beside it, never as a figure. */}
               <div
                 aria-hidden="true"
-                className="h-2.5 overflow-hidden rounded-full bg-surface"
+                className="h-[9px] overflow-hidden rounded-full bg-track"
               >
-                <div className="h-full w-2/3 rounded-full bg-primary-500 transition-[width] duration-700 ease-out-soft" />
+                <div className="h-full w-2/3 rounded-full bg-primary-500 transition-[width] duration-600 ease-out-soft" />
               </div>
-              <p className="mt-2 text-xs font-semibold leading-5 text-ink-muted">
+              <p className="mt-2 text-xs leading-normal text-ink-muted">
                 Add a wearable sync or recovery check-in to make this recommendation more precise.
               </p>
             </div>
-            <Link
-              href="/app/workouts"
-              className="fw-press inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-[1.15rem] bg-primary-50 px-4 py-3 text-sm font-black text-primary-800 hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2"
-            >
-              Choose a workout for this verdict
-              <Bike className="h-4 w-4 shrink-0" strokeWidth={2.25} />
-            </Link>
-          </Card>
-        </section>
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              <Link href="/app/log" className={cn(buttonBaseStyles, buttonVariantStyles.primary, buttonSizeStyles.md)}>
+                {activitySummary.nextAction}
+                <ArrowRight className="size-3.5 shrink-0" strokeWidth={2.4} aria-hidden="true" />
+              </Link>
+              <Link href="/app/workouts" className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.md)}>
+                Choose a workout for this verdict
+                <Bike className="size-3.5 shrink-0" strokeWidth={2.4} aria-hidden="true" />
+              </Link>
+            </div>
+          </section>
 
-        <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {metrics.map((metric) => (
-            <Card key={metric.label} className="space-y-4 px-5 py-5">
-              <div className="flex items-start justify-between gap-3">
-                <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[1.05rem] ring-1 ring-inset ${toneMap[metric.tone]}`}>
-                  <metric.icon className="h-5 w-5" strokeWidth={2} />
-                </div>
-                <SourceBadge>{metric.source}</SourceBadge>
+          <section aria-labelledby="activity-daily-log" className="min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+              <h2 id="activity-daily-log" className="type-card-title text-[20px] text-ink">Daily activity log</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="default">
+                  <span>{timeline.length}</span>
+                  <span>signal{timeline.length === 1 ? "" : "s"}</span>
+                </Badge>
+                <Link href="/app/fitness" className={secondaryLinkClassName}>
+                  Open activity detail
+                  <ArrowRight className="size-3.5 shrink-0" strokeWidth={2.4} aria-hidden="true" />
+                </Link>
               </div>
-              <div className="min-w-0">
-                <p className="truncate text-2xl font-black tabular-nums text-ink md:text-3xl">{metric.value}</p>
-                <p className="mt-1 text-sm font-black text-ink md:text-base">{metric.label}</p>
-                <p className="mt-1 text-sm font-semibold leading-6 text-ink-muted">{metric.detail}</p>
-              </div>
-            </Card>
-          ))}
-        </section>
+            </div>
+            <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-ink-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className="size-3 rounded-full bg-primary-700" />
+                Done
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className="size-3 rounded-full border-2 border-lemon-500 bg-surface" />
+                Watch
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className="size-3 rounded-full border-2 border-primary-500 bg-surface" />
+                Next
+              </span>
+            </p>
+            {signalNotice && <div className="mt-3">{signalNotice}</div>}
+            <div className="mt-4">
+              <ActivityTimeline
+                entries={timeline}
+                nowStatus={
+                  loggedCount === 0
+                    ? "No workouts logged today yet."
+                    : `${loggedCount} logged workout${loggedCount === 1 ? "" : "s"} mixed in.`
+                }
+              />
+            </div>
+          </section>
 
-        <section className="grid gap-4 xl:grid-cols-[0.95fr_1.05fr]">
-          <Card className="space-y-5 px-6 py-6">
+          <Card className="space-y-4">
             <SectionHeader
-              icon={BarChart3}
               title="Movement load"
               description="Aisle-style scan of where today's effort comes from."
               action={<Badge variant="success" dot>Light day</Badge>}
@@ -304,26 +330,26 @@ export default function ActivityPage() {
                 measured capacity behind them, so they carry no axis, no
                 readout, and no numeric announcement. The words carry the
                 meaning; the bar is a visual rank. */}
-            <div className="space-y-4">
+            <div className="space-y-3.5">
               {movementLoad.map((load) => (
                 <div key={load.label}>
-                  <div className="mb-2 flex items-center justify-between gap-3 text-sm font-black">
+                  <div className="mb-1.5 flex items-center justify-between gap-3 text-[13px]">
                     <span className="flex min-w-0 items-center gap-2">
                       <span
                         aria-hidden="true"
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        className="size-2.5 shrink-0 rounded-full"
                         style={{ backgroundColor: load.color }}
                       />
-                      <span className="min-w-0 truncate text-ink">{load.label}</span>
+                      <span className="min-w-0 truncate font-bold text-ink">{load.label}</span>
                     </span>
                     <span className="shrink-0 text-ink-muted">{load.detail}</span>
                   </div>
                   <div
                     aria-hidden="true"
-                    className="h-4 overflow-hidden rounded-full bg-surface-sunken"
+                    className="h-[9px] overflow-hidden rounded-full bg-track"
                   >
                     <div
-                      className="h-full rounded-full transition-[width] duration-700 ease-out-soft"
+                      className="h-full rounded-full transition-[width] duration-600 ease-out-soft"
                       style={{ width: `${load.value}%`, backgroundColor: load.color }}
                     />
                   </div>
@@ -331,25 +357,36 @@ export default function ActivityPage() {
               ))}
             </div>
           </Card>
+        </div>
 
-          <Card className="space-y-5 px-6 py-6">
-            <SectionHeader
-              icon={CalendarClock}
-              title="Fuel timing"
-              description="When today's logged food supports your planned movement."
-              action={<Badge variant="warning" dot>1 gap</Badge>}
-            />
-            <div className="grid gap-3">
+        <div className="flex min-w-0 flex-col gap-4 md:gap-6">
+          <div className="grid grid-cols-2 gap-2">
+            {metrics.map((metric) => (
+              <StatTile key={metric.label} label={metric.label} value={metric.value}>
+                <p className="mt-1 text-xs leading-snug text-ink-muted">{metric.detail}</p>
+                <div className="mt-2">
+                  <SourceBadge>{metric.source}</SourceBadge>
+                </div>
+              </StatTile>
+            ))}
+          </div>
+
+          <section aria-labelledby="activity-fuel-timing" className="min-w-0 space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+              <div className="min-w-0">
+                <h2 id="activity-fuel-timing" className="type-card-title text-[20px] text-ink">Fuel timing</h2>
+                <p className="mt-1 text-sm leading-normal text-ink-muted">When today&apos;s logged food supports your planned movement.</p>
+              </div>
+              <Badge variant="warning" dot>1 gap</Badge>
+            </div>
+            <ListCard>
               {fuelWindows.map((window) => (
-                <div
-                  key={window.label}
-                  className="rounded-[1.25rem] bg-surface-subtle p-4 ring-1 ring-inset ring-hairline"
-                >
+                <div key={window.label} className="px-4 py-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="truncate text-base font-black text-ink">{window.label}</p>
-                      <p className="mt-0.5 truncate text-xs font-semibold text-ink-muted">
-                        <span className="tabular-nums">{window.time}</span> · {window.macro}
+                      <p className="truncate text-[15px] font-semibold leading-snug text-ink">{window.label}</p>
+                      <p className="mt-0.5 truncate text-xs text-ink-muted">
+                        {window.time} · {window.macro}
                       </p>
                     </div>
                     <Badge variant={fuelStateVariant[window.state]} size="sm" className="capitalize" dot>
@@ -360,119 +397,26 @@ export default function ActivityPage() {
                       behind this width, so it stays a decorative rank. */}
                   <div
                     aria-hidden="true"
-                    className="mt-3 h-2.5 overflow-hidden rounded-full bg-surface"
+                    className="mt-2.5 h-[9px] overflow-hidden rounded-full bg-track"
                   >
                     <div
-                      className="h-full rounded-full bg-primary-500 transition-[width] duration-700 ease-out-soft"
+                      className="h-full rounded-full bg-primary-500 transition-[width] duration-600 ease-out-soft"
                       style={{ width: `${window.fill}%` }}
                     />
                   </div>
                 </div>
               ))}
-            </div>
-          </Card>
-        </section>
+            </ListCard>
+          </section>
 
-        <section className="grid gap-4 xl:grid-cols-[1.35fr_0.85fr]">
-          <Card className="px-6 py-6">
-            <SectionHeader
-              title="Daily activity log"
-              action={
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="default">
-                    <span className="tabular-nums">{timeline.length}</span>
-                    <span className="ml-1">signal{timeline.length === 1 ? "" : "s"}</span>
-                  </Badge>
-                  <Link
-                    href="/app/fitness"
-                    className="fw-press inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface-muted px-3 py-1 text-xs font-black text-ink-muted ring-1 ring-inset ring-hairline hover:bg-primary-50 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-500 md:min-h-0"
-                  >
-                    Open activity detail
-                    <ArrowRight className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} />
-                  </Link>
-                </div>
-              }
-            />
-            <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.6875rem] font-black uppercase tracking-[0.1em] text-ink-faint">
-              <span className="inline-flex items-center gap-1.5">
-                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-primary-500" />
-                Done
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-lemon-500" />
-                Watch
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-accent-500" />
-                Next
-              </span>
-              <span className="normal-case tracking-normal text-ink-subtle">
-                {loggedCount === 0
-                  ? "No workouts logged today yet."
-                  : `${loggedCount} logged workout${loggedCount === 1 ? "" : "s"} mixed in.`}
-              </span>
-            </p>
-            {signalNotice && <div className="mt-3">{signalNotice}</div>}
-            {/* A continuous rail turns a stack of rows into a day: the dots
-                sit on one axis, so "morning" and "tonight" read as distance. */}
-            <div className="mt-2">
-              {timeline.map((item, index) => {
-                const isLast = index === timeline.length - 1;
-                const row = (
-                  <div className="grid grid-cols-[1.5rem_minmax(0,1fr)] items-start gap-x-3 py-3 md:grid-cols-[5rem_1.5rem_minmax(0,1fr)]">
-                    <div className="hidden pt-0.5 text-sm font-black tabular-nums text-ink-subtle md:block">
-                      {item.time}
-                    </div>
-                    <div aria-hidden="true" className="relative flex h-full justify-center">
-                      <span
-                        className={`absolute top-1.5 h-3 w-3 rounded-full ring-4 ring-surface ${statusDot[item.status]}`}
-                      />
-                      {!isLast && (
-                        <span className="absolute bottom-[-0.75rem] top-5 w-px bg-hairline-strong" />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-black tabular-nums text-ink-subtle md:hidden">
-                        {item.time}
-                      </p>
-                      <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-2 md:mt-0">
-                        <p className="min-w-0 text-base font-black text-ink md:text-lg">{item.title}</p>
-                        <SourceBadge origin={item.origin}>{item.source}</SourceBadge>
-                      </div>
-                      <p className="mt-1 text-sm font-semibold leading-6 text-ink-muted">{item.detail}</p>
-                    </div>
-                  </div>
-                );
-
-                return item.href ? (
-                  <Link
-                    key={item.id}
-                    href={item.href}
-                    className="block rounded-[1rem] px-2 transition-colors duration-200 ease-out-soft hover:bg-primary-50/50 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-500"
-                  >
-                    {row}
-                  </Link>
-                ) : (
-                  <div key={item.id} className="px-2">
-                    {row}
-                  </div>
-                );
-              })}
+          <Card className="space-y-2">
+            <div className="flex items-center gap-2">
+              <Info aria-hidden="true" className="size-5 shrink-0 text-lemon-700" strokeWidth={2} />
+              <h2 className="type-card-title text-ink">Data honesty</h2>
             </div>
+            <p className="text-sm leading-normal text-ink-muted">{activitySummary.sourceNote}</p>
           </Card>
-
-          <Card variant="tinted" className="space-y-3 border-lemon-200 bg-lemon-50/80 shadow-none">
-            <div className="flex gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[0.9rem] bg-surface text-lemon-700 ring-1 ring-inset ring-lemon-200">
-                <Info className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
-              </span>
-              <div className="min-w-0">
-                <h2 className="text-lg font-black text-lemon-800 md:text-xl">Data honesty</h2>
-                <p className="mt-2 text-sm font-semibold leading-6 text-lemon-800/78">{activitySummary.sourceNote}</p>
-              </div>
-            </div>
-          </Card>
-        </section>
+        </div>
       </div>
     </div>
   );
@@ -488,14 +432,12 @@ function DecisionRow({
   icon: LucideIcon;
 }) {
   return (
-    <div className="fw-soft-row flex gap-3 p-4">
-      <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.9rem] bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100">
-        <Icon className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
-      </span>
+    <li className="flex gap-3 rounded-inner bg-surface px-3.5 py-3">
+      <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary-700" strokeWidth={2} />
       <div className="min-w-0">
-        <p className="text-sm font-black text-ink">{label}</p>
-        <p className="mt-1 text-sm font-semibold leading-6 text-ink-muted">{detail}</p>
+        <p className="text-sm font-bold text-ink">{label}</p>
+        <p className="mt-0.5 text-[13px] leading-normal text-neutral-600">{detail}</p>
       </div>
-    </div>
+    </li>
   );
 }

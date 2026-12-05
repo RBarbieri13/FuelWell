@@ -1,107 +1,51 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
- * Mirrors the Recovery route: mint readiness panel with its score dial, the
- * next-actions panel, a four-up signal strip, then the two analysis cards.
+ * Mirrors the Recovery route: verdict header, then the mint next-actions
+ * block, the readiness card with its ring, the checklist list card and the
+ * soreness tiles on the left; signal tiles and the note in the 352px column.
  */
 export default function RecoveryLoading() {
   return (
-    <div className="fw-app-surface min-h-full" aria-busy="true">
-      <div className="fw-page-header">
-        <div className="fw-page-inner flex flex-col gap-4 py-5 md:flex-row md:items-center md:justify-between md:py-7">
-          <div>
-            <Skeleton className="h-8 w-36 rounded-2xl bg-primary-100/80 md:h-10 md:w-48" />
-            <Skeleton className="mt-2 h-4 w-72 max-w-full rounded-full bg-primary-50" />
-          </div>
-          <Skeleton className="h-12 w-full rounded-full bg-primary-100/80 md:w-64" />
-        </div>
+    <div className="flex flex-col gap-4 px-4 pt-2 md:gap-6 md:px-9 md:py-8" aria-busy="true">
+      <div>
+        <Skeleton className="h-9 w-44 rounded-full md:h-11 md:w-56" />
+        <Skeleton className="mt-2 h-4 w-72 max-w-full rounded-full" />
+        <Skeleton className="mt-3 h-5 w-56 max-w-full rounded-full" />
+        <Skeleton className="mt-2 h-4 w-full max-w-[680px] rounded-full" />
       </div>
 
-      <div className="fw-page-inner space-y-4 pb-28 md:space-y-6 md:pb-8">
-        <div className="grid items-start gap-5 lg:grid-cols-[1.08fr_0.92fr]">
-          <div className="fw-mint-panel rounded-[24px] border p-5 shadow-e3 md:p-6">
-            <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between md:gap-6">
-              <div className="min-w-0 flex-1 space-y-3">
-                <Skeleton className="h-4 w-40 max-w-full rounded-full bg-primary-100/80" />
-                <Skeleton className="h-8 w-full rounded-2xl bg-primary-100/70 md:h-10" />
-                <Skeleton className="h-3.5 w-5/6 rounded-full bg-surface/70" />
-              </div>
-              {/* The readiness dial is a circle with a labelled 0-100 baseline
-                  under it; a rounded square here would pop when it resolves. */}
-              <div className="flex shrink-0 flex-col items-center gap-1">
-                <Skeleton className="h-28 w-28 rounded-full bg-surface/80 md:h-32 md:w-32" />
-                <div className="flex w-28 items-center justify-between md:w-32">
-                  <Skeleton className="h-2.5 w-3 rounded-full bg-surface/70" />
-                  <Skeleton className="h-2.5 w-5 rounded-full bg-surface/70" />
-                </div>
+      <div className="grid min-w-0 grid-cols-1 gap-4 md:gap-6 lg:grid-cols-[minmax(0,1fr)_352px] lg:items-start lg:gap-10">
+        <div className="flex min-w-0 flex-col gap-4 md:gap-6">
+          <Skeleton className="h-96 rounded-card" />
+          <div className="rounded-card border border-hairline bg-surface p-4 shadow-e2 md:p-[18px]">
+            <Skeleton className="h-5 w-48 rounded-full" />
+            <Skeleton className="mt-2 h-4 w-64 max-w-full rounded-full" />
+            <div className="mt-4 flex flex-col items-center gap-5 sm:flex-row">
+              <Skeleton className="size-28 shrink-0 rounded-full md:size-33" />
+              <div className="w-full min-w-0 flex-1 space-y-4">
+                {[0, 1, 2, 3].map((row) => (
+                  <div key={row} className="space-y-1.5">
+                    <Skeleton className="h-4 w-32 rounded-full" />
+                    <Skeleton className="h-[9px] w-full rounded-full" />
+                  </div>
+                ))}
               </div>
             </div>
           </div>
-
-          <div className="space-y-4 rounded-[24px] border border-hairline bg-surface p-5 shadow-e2 md:p-6">
-            <div className="flex items-center gap-3">
-              <Skeleton className="h-10 w-10 shrink-0 rounded-[0.8125rem] bg-primary-100/80" />
-              <div className="min-w-0 flex-1 space-y-2">
-                <Skeleton className="h-5 w-36 max-w-full rounded-full bg-surface-sunken" />
-                <Skeleton className="h-3.5 w-52 max-w-full rounded-full bg-surface-muted" />
-              </div>
-            </div>
-            {[0, 1, 2].map((index) => (
-              <Skeleton key={index} className="h-20 rounded-[1.25rem] bg-surface-subtle" />
+          <div>
+            <Skeleton className="h-6 w-48 rounded-full" />
+            <Skeleton className="mt-3 h-64 rounded-card" />
+          </div>
+          <Skeleton className="h-72 rounded-card" />
+        </div>
+        <div className="flex min-w-0 flex-col gap-4 md:gap-6">
+          <div className="grid grid-cols-2 gap-2">
+            {[0, 1, 2, 3].map((tile) => (
+              <Skeleton key={tile} className="h-32 rounded-inner" />
             ))}
           </div>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {[0, 1, 2, 3].map((index) => (
-            <div key={index} className="space-y-3 rounded-[24px] border border-hairline bg-surface p-4 shadow-e2 md:p-5">
-              <div className="flex items-start justify-between gap-3">
-                <Skeleton className="h-12 w-12 shrink-0 rounded-[1.15rem] bg-surface-sunken" />
-                <Skeleton className="h-6 w-24 rounded-full bg-surface-muted" />
-              </div>
-              <Skeleton className="h-8 w-20 rounded-xl bg-surface-sunken" />
-              <Skeleton className="h-3.5 w-full rounded-full bg-surface-muted" />
-            </div>
-          ))}
-        </div>
-
-        {/* Readiness makeup (stacked bars) beside the soreness map (2x2 tiles). */}
-        <div className="grid gap-4 xl:grid-cols-[0.98fr_1.02fr]">
-          <div className="space-y-4 rounded-[24px] border border-hairline bg-surface p-6 shadow-e2">
-            <div className="flex items-center gap-3">
-              <Skeleton className="h-9 w-9 shrink-0 rounded-[0.9rem] bg-primary-100/80" />
-              <div className="min-w-0 flex-1 space-y-2">
-                <Skeleton className="h-5 w-44 max-w-full rounded-full bg-surface-sunken" />
-                <Skeleton className="h-3.5 w-60 max-w-full rounded-full bg-surface-muted" />
-              </div>
-            </div>
-            <Skeleton className="h-3 w-full rounded-full bg-surface-muted" />
-            {[0, 1, 2, 3].map((row) => (
-              <div key={row} className="space-y-2">
-                <Skeleton className="h-3.5 w-28 rounded-full bg-surface-muted" />
-                <Skeleton className="h-4 w-full rounded-full bg-surface-sunken" />
-              </div>
-            ))}
-          </div>
-
-          <div className="space-y-4 rounded-[24px] border border-hairline bg-surface p-6 shadow-e2">
-            <div className="flex items-center gap-3">
-              <Skeleton className="h-9 w-9 shrink-0 rounded-[0.9rem] bg-primary-100/80" />
-              <div className="min-w-0 flex-1 space-y-2">
-                <Skeleton className="h-5 w-40 max-w-full rounded-full bg-surface-sunken" />
-                <Skeleton className="h-3.5 w-56 max-w-full rounded-full bg-surface-muted" />
-              </div>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {[0, 1, 2, 3].map((tile) => (
-                <div key={tile} className="space-y-2 rounded-[1.25rem] bg-surface-subtle p-4">
-                  <Skeleton className="h-3.5 w-16 rounded-full bg-surface-muted" />
-                  <Skeleton className="h-8 w-20 rounded-xl bg-surface-sunken" />
-                  <Skeleton className="h-1.5 w-full rounded-full bg-surface-sunken" />
-                </div>
-              ))}
-            </div>
-          </div>
+          <Skeleton className="h-36 rounded-card" />
         </div>
       </div>
     </div>
