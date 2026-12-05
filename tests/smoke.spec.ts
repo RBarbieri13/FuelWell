@@ -194,7 +194,7 @@ test("Settings: page loads with sign out", async ({ page }) => {
 test("Settings: Garmin integration preview state is honest and source-labeled", async ({
   page,
 }) => {
-  await page.goto("/app/settings");
+  await page.goto("/app/settings?section=garmin");
   await expect(page.getByText("Garmin Connect")).toBeVisible();
   await page.getByRole("button", { name: "Use preview sample" }).click();
   await expect(page.getByText("Preview sample", { exact: true })).toBeVisible();

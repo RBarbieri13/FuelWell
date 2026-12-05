@@ -343,9 +343,10 @@ test("320px uses compact, readable controls instead of clipped desktop patterns"
   await recipesPage.close();
 
   const settingsPage = await openRoute(page, "/app/settings", 320);
-  await expect(settingsPage.getByRole("combobox", { name: "Settings sections" })).toBeVisible();
+  await expect(settingsPage.getByRole("searchbox", { name: "Search settings" })).toBeVisible();
+  await expect(settingsPage.getByRole("link", { name: /Targets and goal/ })).toBeVisible();
   await settingsPage.screenshot({
-    path: testInfo.outputPath("320-settings-native-section-picker.png"),
+    path: testInfo.outputPath("320-settings-section-hub.png"),
     fullPage: false,
   });
   await settingsPage.close();

@@ -4,7 +4,7 @@ import { useSessionOwner } from "@/components/auth/preview-identity";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { confirmSessionOwner, IDENTITY_UNAVAILABLE_MESSAGE } from "@/lib/client-identity";
 import { createClient } from "@/lib/supabase/client";
 import { Card } from "@/components/ui/card";
@@ -27,7 +27,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { SectionHeader } from "@/components/ui/section-header";
 import { cn } from "@/lib/utils/cn";
 import {
   DIET_FILTERS,
@@ -38,6 +37,18 @@ import {
 } from "@/lib/use-preferences";
 import { useUnits, type UnitSystem } from "./use-units";
 import { CoachActivity } from "./coach-activity";
+import {
+  DEFAULT_SETTINGS_SECTION,
+  resolveSettingsSection,
+  SETTINGS_SECTIONS,
+  searchSettings,
+  settingsSection,
+  type SettingsSectionId,
+} from "./settings-sections";
+import { InitialsAvatar, NavRow, SoonTag } from "@/components/layout/nav-row";
+import { dangerFillClass, useSignOut } from "@/components/layout/sign-out-sheet";
+import { Sheet } from "@/components/ui/sheet";
+import { initialsFor } from "@/lib/initials";
 import { useGoalContextStore } from "@/lib/use-goal-context";
 import {
   readPreviewOnboardingOverride,
@@ -78,7 +89,12 @@ import {
   Watch,
   Dumbbell,
   Activity,
-  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  LifeBuoy,
+  Search,
+  Sparkles,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -103,6 +119,8 @@ interface SettingsClientProps {
   initialIntakePreferences?: Record<string, unknown>;
   initialProfileInputs?: Partial<ProfileInputs>;
   initialUnits?: UnitSystem;
+  /** Shown on the Targets and goal row. */
+  calorieTarget?: number;
 }
 
 type IntakePreferences = {
@@ -269,6 +287,35 @@ const INTAKE_GROUPS = [
   options: Array<{ value: string; label: string }>;
 }>;
 
+const SECTION_ICONS: Record<SettingsSectionId, LucideIcon> = {
+  account: User,
+  targets: Target,
+  units: Ruler,
+  "coach-preferences": Sparkles,
+  "check-ins": Bell,
+  "coach-activity": Activity,
+  garmin: Watch,
+  data: Shield,
+  help: LifeBuoy,
+};
+
+const SECTION_SUBTITLES: Partial<Record<SettingsSectionId, string>> = {
+  targets: "These drive your calorie and macro targets, workout estimates and coach advice. Save when you are done.",
+  units: "How FuelWell measures and what it cooks for you.",
+  "coach-preferences": "Your setup answers. Coach uses them for meals, groceries and workouts.",
+  "check-ins": "How often Coach checks in with you.",
+  "coach-activity": "What Coach did for you and what it remembers.",
+  garmin: "Bring activity, sleep and recovery into your plan.",
+  data: "Your data, what Coach can use, and your plan.",
+  help: "Get help and see which version you are on.",
+};
+
+const DELETE_LOSSES = [
+  "Every meal, workout and weigh-in",
+  "Your plan, targets and preferences",
+  "Coach history and attachments",
+];
+
 function normalizeIntakePreferences(raw?: Record<string, unknown>): IntakePreferences {
   const normalized = {
     ...DEFAULT_INTAKE,
@@ -343,6 +390,7 @@ export function SettingsClient({
   initialIntakePreferences,
   initialProfileInputs,
   initialUnits,
+  calorieTarget,
 }: SettingsClientProps) {
   const router = useRouter();
   const expectedOwner = useSessionOwner();
@@ -353,7 +401,6 @@ export function SettingsClient({
     enablePreviewGarminSummary,
     disconnectIntegrationSummary,
   } = useGoalContextStore();
-  const [signingOut, setSigningOut] = useState(false);
   const [displayNameValue, setDisplayNameValue] = useState(displayName);
   const [intakePrefs, setIntakePrefs] = useState<IntakePreferences>(() =>
     normalizeIntakePreferences(initialIntakePreferences)
@@ -388,6 +435,19 @@ export function SettingsClient({
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [deleteSubmitting, setDeleteSubmitting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const searchParams = useSearchParams();
+  const [hashSection, setHashSection] = useState<SettingsSectionId | null>(null);
+  const section = resolveSettingsSection(searchParams.get("section"), "") ?? hashSection;
+  const [query, setQuery] = useState("");
+  const { requestSignOut, signOutSheet } = useSignOut({ preview: isPreview });
+
+  useEffect(() => {
+    const legacy = resolveSettingsSection(null, window.location.hash);
+    if (!legacy) return;
+    // A hash only exists in the browser, so it is read after hydration.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setHashSection(legacy);
+  }, []);
 
   useEffect(() => {
     if (initialUnits) setUnits(initialUnits);
@@ -459,25 +519,6 @@ export function SettingsClient({
   const dietLabels = diets.map(
     (d) => DIET_FILTERS.find((f) => f.id === d)?.label ?? d
   );
-
-  async function handleSignOut() {
-    if (isPreview) {
-      router.push("/app/dashboard");
-      return;
-    }
-
-    setSigningOut(true);
-    const supabase = createClient();
-    // The account the server resolved for this page, so the clear cannot be
-    // skipped by a lookup that fails.
-    if (expectedOwner) {
-      clearUserScopedIdentityCaches(expectedOwner);
-      clearPreferencesForUser(expectedOwner);
-    }
-    await supabase.auth.signOut();
-    router.push("/login");
-    router.refresh();
-  }
 
   function updateIntakePreference(key: keyof IntakePreferences, value: string) {
     setIntakePrefs((current) => ({ ...current, [key]: value }));
@@ -758,233 +799,186 @@ export function SettingsClient({
     deleteChallenge !== null &&
     deleteConfirmation.trim().toLowerCase() ===
       deleteChallenge.confirmationPhrase.trim().toLowerCase();
-  const deleteExpiresLabel = deleteChallenge
-    ? new Date(deleteChallenge.expiresAt).toLocaleString([], {
-        dateStyle: "medium",
-        timeStyle: "short",
-      })
-    : null;
+
+  const shownSection = section ?? DEFAULT_SETTINGS_SECTION;
+  const searchHits = searchSettings(query);
+  const goalTimelineLabel = formatOptionLabel(INTAKE_GROUPS[0].options, intakePrefs.goalTimeline);
+  const checkInLabel = formatOptionLabel(CHECK_IN_OPTIONS, intakePrefs.checkInPreference);
+  const rowValues: Partial<Record<SettingsSectionId, React.ReactNode>> = {
+    account: displayNameValue || undefined,
+    targets: calorieTarget ? `${calorieTarget.toLocaleString("en-US")} kcal` : undefined,
+    units: units === "metric" ? "Metric" : "Imperial",
+    "coach-preferences": goalTimelineLabel,
+    "check-ins": checkInLabel,
+    help: `v${appVersion}`,
+  };
+  const groups = ["You", "Coach", "Data and help"] as const;
+
+  function sectionHref(id: SettingsSectionId) {
+    return `/app/settings?section=${id}`;
+  }
 
   return (
     // relative: sr-only labels are absolutely positioned; without a positioned
-    // ancestor inside the scrolling main they grew the document and the section
-    // picker's scrollIntoView then scrolled the whole page, hiding the header.
-    <div className="relative space-y-4 px-4 pt-2 md:space-y-6 md:px-9 md:pt-8">
-      <div>
-        <PageHeader
-          title="Settings"
-          description="Account, preferences, integrations, and data controls"
-          actions={<Badge className="whitespace-nowrap">v{appVersion}</Badge>}
-        />
-        <label className="relative mt-3 block md:hidden">
-          <span className="sr-only">Jump to a settings section</span>
-          <select
-            defaultValue=""
-            aria-label="Settings sections"
-            onChange={(event) => {
-              const target = document.querySelector(event.currentTarget.value);
-              target?.scrollIntoView({
-                behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-                  ? "auto"
-                  : "smooth",
-                block: "start",
-              });
-            }}
-            className="h-12 w-full appearance-none rounded-full bg-surface px-4 pr-11 text-base font-semibold text-ink ring-1 ring-inset ring-hairline-strong focus-visible:ring-2 focus-visible:ring-primary-500"
-          >
-            <option value="" disabled>Jump to a section</option>
-            <option value="#account">Account</option>
-            <option value="#preferences">Preferences</option>
-            <option value="#health-profile">Health profile</option>
-            <option value="#coach-preferences">Coach intake</option>
-            <option value="#data">Data and privacy</option>
-            <option value="#session">Session</option>
-          </select>
-          <ChevronDown
-            aria-hidden="true"
-            className="pointer-events-none absolute right-4 top-1/2 size-[18px] -translate-y-1/2 text-primary-700"
-            strokeWidth={2}
-          />
-        </label>
-      </div>
+    // ancestor inside the scrolling main they grew the document.
+    <div className="relative px-4 pt-2 md:px-9 md:pt-8">
+      {/* SHL-07: phones get a hub of grouped rows that each open their own
+          section; from lg the list stays beside the open section. One client
+          owns all state, so moving between sections never drops an edit. */}
+      <div className="grid min-w-0 gap-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start lg:gap-10">
+        <div className={cn("min-w-0 space-y-5", section && "hidden lg:block")}>
+          <PageHeader title="Settings" />
+          <label className="relative block">
+            <span className="sr-only">Search settings</span>
+            <Search aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-ink-muted" strokeWidth={2} />
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search settings"
+              className="h-12 w-full appearance-none rounded-full border border-hairline-strong bg-surface pl-11 pr-4 [&::-webkit-search-cancel-button]:appearance-none text-base text-ink placeholder:text-ink-subtle focus:border-transparent focus:outline-none focus:ring-2 focus:ring-primary-500"
+            />
+          </label>
 
-      {isPreview && (
-        <div className="flex gap-3 rounded-inner bg-lemon-50 px-4 py-3">
-          <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-lemon-700" strokeWidth={2} />
-          <p className="min-w-0 text-sm leading-normal text-lemon-700">
-            Preview mode is using a sample account. Account details below are placeholder values, not a real signed-in user.
-          </p>
+          {query.trim() ? (
+            <section aria-label="Search results" className="min-w-0">
+              {searchHits.length > 0 ? (
+                <div className="divide-y divide-hairline-soft overflow-hidden rounded-card border border-hairline bg-surface shadow-e2">
+                  {searchHits.map((hit) => (
+                    <NavRow
+                      key={hit.label}
+                      icon={SECTION_ICONS[hit.section]}
+                      label={hit.label}
+                      meta={settingsSection(hit.section).label}
+                      href={sectionHref(hit.section)}
+                      onClick={() => setQuery("")}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <p role="status" className="px-1.5 text-sm text-ink-muted">
+                  No setting matches that. Try a word like weight, units or export.
+                </p>
+              )}
+            </section>
+          ) : (
+            <>
+              <Link
+                href={sectionHref("account")}
+                className="flex min-w-0 items-center gap-3.5 rounded-card border border-hairline bg-surface p-4 shadow-e2 transition-colors hover:bg-page lg:hidden"
+              >
+                <InitialsAvatar initials={initialsFor(displayNameValue, email)} size="lg" />
+                <span className="min-w-0 flex-1">
+                  <span className="block break-words font-heading text-[20px] leading-tight text-ink">
+                    {displayNameValue || "Your account"}
+                  </span>
+                  <span className="mt-0.5 block text-sm text-ink-muted [overflow-wrap:anywhere]">{email || "No email set"}</span>
+                </span>
+                <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-ink" strokeWidth={2} />
+              </Link>
+              {groups.map((group) => (
+                <nav key={group} aria-label={group} className="min-w-0">
+                  <h2 className="type-eyebrow mb-2 px-1.5 text-ink-muted">{group}</h2>
+                  <div className="divide-y divide-hairline-soft overflow-hidden rounded-card border border-hairline bg-surface shadow-e2">
+                    {SETTINGS_SECTIONS.filter((item) => item.group === group).map((item) => (
+                      <NavRow
+                        key={item.id}
+                        icon={SECTION_ICONS[item.id]}
+                        label={item.label}
+                        value={rowValues[item.id]}
+                        tag={item.id === "garmin" ? <SoonTag /> : undefined}
+                        href={sectionHref(item.id)}
+                        selected={item.id === shownSection}
+                        aria-current={item.id === shownSection ? "page" : undefined}
+                        className={item.id === "account" ? "hidden lg:flex" : undefined}
+                      />
+                    ))}
+                    {group === "Data and help" && (
+                      <NavRow icon={LogOut} label="Sign out" tone="danger" action onClick={requestSignOut} />
+                    )}
+                  </div>
+                </nav>
+              ))}
+            </>
+          )}
         </div>
-      )}
 
-      <section className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_352px] lg:items-start lg:gap-6">
-        <Card className="min-w-0">
-          <p className="type-eyebrow text-primary-700">Account control center</p>
-          <h2 className="type-sheet-title mt-2 break-words text-ink">
-            {displayNameValue || "FuelWell preview account"}
-          </h2>
-          <p className="mt-1 truncate text-sm text-ink-muted">{email || "No email set"}</p>
-          <div className="mt-4 grid grid-cols-3 gap-2">
-            <HeroStat label="Units" value={units} />
-            <HeroStat label="Diets" value={dietLabels.length > 0 ? `${dietLabels.length}` : "None"} />
-            <HeroStat label="Garmin" value={formatIntegrationShort(integrationSummary.status)} />
-          </div>
-        </Card>
-
-        <Card className="min-w-0 space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-            <div className="flex min-w-0 items-start gap-3">
-              <Watch aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary-700" strokeWidth={2} />
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="type-card-title text-ink">Garmin Connect</h2>
-                  <Badge size="sm" variant="neutral">
-                    Coming soon
-                  </Badge>
-                </div>
-                <p className="mt-1 text-sm leading-normal text-ink-muted">
-                  Top priority for active calories, steps, sleep, recovery, and planned workouts.
-                </p>
-              </div>
-            </div>
-            <Badge
-              dot
-              variant={
-                integrationSummary.status === "connected" ||
-                integrationSummary.status === "preview_sample"
-                  ? "success"
-                  : "neutral"
-              }
-            >
-              {integrationSummary.status === "preview_sample"
-                ? "Preview sample"
-                : integrationSummary.status === "connected"
-                  ? "Connected"
-                  : "Disconnected"}
-            </Badge>
-          </div>
-          <div className="rounded-inner bg-page p-4">
-            <p className="text-sm leading-normal text-ink-muted">
-              {integrationSummary.note ??
-                "Connect Garmin to bring goal context into meal guidance. Nutrition remains saved in FuelWell."}
-            </p>
-            {/* Three grouped readings instead of one dot-separated sentence:
-                each keeps its unit noun beside the figure ("430 active calories")
-                so the value is never a bare number stranded from what it measures. */}
-            {integrationSummary.activeCalories !== undefined && (
-              <dl className="mt-3 grid gap-2 sm:grid-cols-3 lg:grid-cols-1">
-                <IntegrationStat
-                  label="Energy"
-                  value={integrationSummary.activeCalories?.toLocaleString() ?? "—"}
-                  unit="active calories"
-                />
-                <IntegrationStat
-                  label="Movement"
-                  value={integrationSummary.steps?.toLocaleString() ?? "—"}
-                  unit="steps"
-                />
-                <IntegrationStat label="Recovery" value={integrationSummary.recoveryLabel ?? "—"} />
-              </dl>
+        <div className={cn("min-w-0 pb-8", !section && "hidden lg:block")}>
+          <Link
+            href="/app/settings"
+            className="-ml-2 mb-2 inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-[15px] font-bold text-primary-700 hover:text-primary-800 lg:hidden"
+          >
+            <ChevronLeft aria-hidden="true" className="size-4" strokeWidth={2.4} />
+            Settings
+          </Link>
+          <p className="type-eyebrow text-primary-700">{settingsSection(shownSection).group}</p>
+          <h2 className="type-display mt-1 text-ink">{settingsSection(shownSection).label}</h2>
+          {SECTION_SUBTITLES[shownSection] && (
+            <p className="mt-1.5 text-[15px] leading-normal text-ink-muted">{SECTION_SUBTITLES[shownSection]}</p>
+          )}
+          <div className="mt-5 min-w-0 space-y-4">
+            {shownSection === "account" && (
+              <>
+        <ListCard>
+          <Row icon={User} label="Display name">
+            {displayNameValue ? (
+              <span className="text-[15px] font-semibold text-ink">{displayNameValue}</span>
+            ) : (
+              <span className="text-sm text-ink-muted">Not set</span>
             )}
-          </div>
-          {(isPreview || integrationSummary.status === "preview_sample") && (
-            <div className="flex flex-wrap gap-2">
-              {isPreview && integrationSummary.status !== "preview_sample" && (
-                <Button variant="secondary" size="sm" onClick={enablePreviewGarminSummary}>
-                  Use preview sample
-                </Button>
-              )}
-              {integrationSummary.status === "preview_sample" && (
-                <Button variant="secondary" size="sm" onClick={disconnectIntegrationSummary}>
-                  Clear preview sample
-                </Button>
-              )}
-            </div>
-          )}
-        </Card>
-      </section>
+          </Row>
+          <Row icon={Mail} label="Email">
+            {email ? (
+              <span className="block min-w-0 truncate text-[15px] font-semibold text-ink">{email}</span>
+            ) : (
+              <span className="text-sm text-ink-muted">Not set</span>
+            )}
+          </Row>
+        </ListCard>
+        {isPreview && (
+          <p className="mt-2 px-1 text-xs text-ink-muted">
+            Sign in to manage your real account details.
+          </p>
+        )}
+                <Card className="border-accent-200">
+                  <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-3">
+                    <div className="flex min-w-0 items-start gap-3">
+                      <Trash2 aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-accent-700" strokeWidth={2} />
+                      <div className="min-w-0">
+                        <p className="text-base font-bold text-accent-700">Delete account</p>
+                        <p className="mt-1 text-sm leading-normal text-ink-muted">
+                          Permanently removes your account, logs, preferences, coach history,
+                          connected integrations, and private coach attachments.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex max-w-56 flex-col items-end gap-2 text-right">
+                      {isPreview && <Badge variant="neutral">Sign in required</Badge>}
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        onClick={openDeleteDialog}
+                        disabled={isPreview}
+                        className="ring-1 ring-inset ring-accent-200"
+                      >
+                        <Trash2 className="size-3.5" strokeWidth={2.4} />
+                        Delete account
+                      </Button>
+                      {deleteError && !deleteDialogOpen && (
+                        <p className="text-xs font-semibold leading-5 text-accent-700">{deleteError}</p>
+                      )}
+                    </div>
+                  </div>
+                </Card>
+              </>
+            )}
 
-      <section className="grid min-w-0 gap-4 lg:grid-cols-2 lg:gap-6">
-        <Section id="account" title="Account">
-          <ListCard>
-            <Row icon={User} label="Display name">
-              {displayNameValue ? (
-                <span className="text-[15px] font-semibold text-ink">{displayNameValue}</span>
-              ) : (
-                <span className="text-sm text-ink-muted">Not set</span>
-              )}
-            </Row>
-            <Row icon={Mail} label="Email">
-              {email ? (
-                <span className="block min-w-0 truncate text-[15px] font-semibold text-ink">{email}</span>
-              ) : (
-                <span className="text-sm text-ink-muted">Not set</span>
-              )}
-            </Row>
-          </ListCard>
-          {isPreview && (
-            <p className="mt-2 px-1 text-xs text-ink-muted">
-              Sign in to manage your real account details.
-            </p>
-          )}
-        </Section>
-
-        <Section id="preferences" title="Preferences">
-          <ListCard>
-            <PreferenceBlock icon={Ruler} title="Units">
-              <SegmentedField
-                label="Units"
-                value={units}
-                onChange={(value) => updateUnits(value as UnitSystem)}
-                options={[
-                  ["imperial", "Imperial"],
-                  ["metric", "Metric"],
-                ]}
-              />
-            </PreferenceBlock>
-
-            <PreferenceBlock icon={Salad} title="Dietary preferences">
-              {dietLabels.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {dietLabels.map((label) => (
-                    <Badge key={label} variant="success">
-                      {label}
-                    </Badge>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm leading-normal text-ink-muted">
-                  No dietary filters selected. Choose some in Log or Recipes.
-                </p>
-              )}
-            </PreferenceBlock>
-
-            <PreferenceBlock icon={ShieldAlert} title="Allergies">
-              {allergies.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {allergies.map((a) => (
-                    <Badge key={a} variant="warning">
-                      {a}
-                    </Badge>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm leading-normal text-ink-muted">No allergies recorded.</p>
-              )}
-            </PreferenceBlock>
-          </ListCard>
-        </Section>
-      </section>
-
-      <Section id="health-profile" title="Health profile">
+            {shownSection === "targets" && (
         <Card className="space-y-4">
-          <SectionHeader
-            title="Edit your health profile"
-            description="These rows drive calorie targets, macro targets, workout estimates, and coach recommendations."
-            action={
-              // Confirmation moved off the button: a control labelled "Saved"
-              // misstates what pressing it does, and the badge is announced
-              // by its live region on both breakpoints.
+          {/* Confirmation moved off the button: a control labelled "Saved"
+              misstates what pressing it does, and the badge is announced by
+              its live region on both breakpoints. */}
+          <div className="flex items-center justify-end md:min-h-11">
               <div className="flex items-center gap-2">
                 <span aria-live="polite">
                   {savedHealth && (
@@ -1002,8 +996,7 @@ export function SettingsClient({
                   Save health profile
                 </Button>
               </div>
-            }
-          />
+          </div>
           {healthError && <InlineError message={healthError} />}
 
           <div className="divide-y divide-hairline-soft overflow-hidden rounded-inner border border-hairline">
@@ -1245,14 +1238,76 @@ export function SettingsClient({
             Save health profile
           </Button>
         </Card>
-      </Section>
+            )}
 
-      <Section id="coach-preferences" title="Intake preferences">
+            {shownSection === "units" && (
+              <>
+                <Card className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <p className="text-[17px] font-bold text-ink">Units</p>
+                    <p className="mt-0.5 text-sm text-ink-muted">Weight, height and portions. Saved as you change them.</p>
+                  </div>
+                  <div className="w-full sm:w-64">
+                    <SegmentedField
+                      label="Units"
+                      value={units}
+                      onChange={(value) => updateUnits(value as UnitSystem)}
+                      options={[
+                        ["metric", "Metric"],
+                        ["imperial", "Imperial"],
+                      ]}
+                    />
+                  </div>
+                </Card>
+                <Card>
+                  <p className="text-[17px] font-bold text-ink">Food style</p>
+                  <p className="mt-0.5 text-sm text-ink-muted">Recipes and coach ideas respect this.</p>
+                  <div className="mt-3">
+                    {dietLabels.length > 0 ? (
+                      <div className="flex flex-wrap gap-2">
+                        {dietLabels.map((label) => (
+                          <Badge key={label} variant="success">
+                            {label}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-sm leading-normal text-ink-muted">
+                        No dietary filters selected. Choose some in Log or Recipes.
+                      </p>
+                    )}
+                  </div>
+                </Card>
+                <Card>
+                  <p className="text-[17px] font-bold text-ink">Allergies</p>
+                  <p className="mt-0.5 text-sm text-ink-muted">Treated as a hard rule in every suggestion.</p>
+                  <div className="mt-3">
+                    {allergies.length > 0 ? (
+                      <div className="flex flex-wrap gap-2">
+                        {allergies.map((a) => (
+                          <Badge key={a} variant="warning">
+                            {a}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-sm leading-normal text-ink-muted">No allergies recorded.</p>
+                    )}
+                  </div>
+                  <Link
+                    href={sectionHref("targets")}
+                    className="-ml-2 mt-2 inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-sm font-bold text-primary-700 hover:text-primary-800"
+                  >
+                    Change allergies in Targets and goal
+                    <ChevronRight aria-hidden="true" className="size-4" strokeWidth={2.4} />
+                  </Link>
+                </Card>
+              </>
+            )}
+
+            {shownSection === "coach-preferences" && (
         <Card className="space-y-4">
-          <SectionHeader
-            title="Edit your signup answers"
-            description="These preferences guide coaching, meal flexibility, grocery suggestions, and workout recommendations."
-            action={
+          <div className="flex items-center justify-end md:min-h-11">
               <div className="flex items-center gap-2">
                 <span aria-live="polite">
                   {savedIntake && (
@@ -1270,8 +1325,7 @@ export function SettingsClient({
                   Save changes
                 </Button>
               </div>
-            }
-          />
+          </div>
           {intakeError && <InlineError message={intakeError} />}
           <MintBlock className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="min-w-0 text-sm leading-normal text-neutral-600">
@@ -1310,9 +1364,9 @@ export function SettingsClient({
             Save changes
           </Button>
         </Card>
-      </Section>
+            )}
 
-      <Section title="Notifications">
+            {shownSection === "check-ins" && (
         <ActionCard
           icon={Bell}
           title="Coach nudge preference"
@@ -1322,10 +1376,86 @@ export function SettingsClient({
             {savedIntake ? "Saved" : "Editable"}
           </Badge>
         </ActionCard>
-      </Section>
+            )}
 
-      <Section title="Coming with public release">
-        <div className="grid gap-4 lg:grid-cols-2">
+            {shownSection === "coach-activity" && <CoachActivity />}
+
+            {shownSection === "garmin" && (
+        <Card className="min-w-0 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+            <div className="flex min-w-0 items-start gap-3">
+              <Watch aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary-700" strokeWidth={2} />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="type-card-title text-ink">Garmin Connect</h2>
+                  <Badge size="sm" variant="neutral">
+                    Coming soon
+                  </Badge>
+                </div>
+                <p className="mt-1 text-sm leading-normal text-ink-muted">
+                  Top priority for active calories, steps, sleep, recovery, and planned workouts.
+                </p>
+              </div>
+            </div>
+            <Badge
+              dot
+              variant={
+                integrationSummary.status === "connected" ||
+                integrationSummary.status === "preview_sample"
+                  ? "success"
+                  : "neutral"
+              }
+            >
+              {integrationSummary.status === "preview_sample"
+                ? "Preview sample"
+                : integrationSummary.status === "connected"
+                  ? "Connected"
+                  : "Disconnected"}
+            </Badge>
+          </div>
+          <div className="rounded-inner bg-page p-4">
+            <p className="text-sm leading-normal text-ink-muted">
+              {integrationSummary.note ??
+                "Connect Garmin to bring goal context into meal guidance. Nutrition remains saved in FuelWell."}
+            </p>
+            {/* Three grouped readings instead of one dot-separated sentence:
+                each keeps its unit noun beside the figure ("430 active calories")
+                so the value is never a bare number stranded from what it measures. */}
+            {integrationSummary.activeCalories !== undefined && (
+              <dl className="mt-3 grid gap-2 sm:grid-cols-3 lg:grid-cols-1">
+                <IntegrationStat
+                  label="Energy"
+                  value={integrationSummary.activeCalories?.toLocaleString() ?? "—"}
+                  unit="active calories"
+                />
+                <IntegrationStat
+                  label="Movement"
+                  value={integrationSummary.steps?.toLocaleString() ?? "—"}
+                  unit="steps"
+                />
+                <IntegrationStat label="Recovery" value={integrationSummary.recoveryLabel ?? "—"} />
+              </dl>
+            )}
+          </div>
+          {(isPreview || integrationSummary.status === "preview_sample") && (
+            <div className="flex flex-wrap gap-2">
+              {isPreview && integrationSummary.status !== "preview_sample" && (
+                <Button variant="secondary" size="sm" onClick={enablePreviewGarminSummary}>
+                  Use preview sample
+                </Button>
+              )}
+              {integrationSummary.status === "preview_sample" && (
+                <Button variant="secondary" size="sm" onClick={disconnectIntegrationSummary}>
+                  Clear preview sample
+                </Button>
+              )}
+            </div>
+          )}
+        </Card>
+            )}
+
+            {shownSection === "data" && (
+              <div className="grid gap-4">
           <div id="data" className="min-w-0 scroll-mt-24">
             <ActionCard icon={Download} title="Export your data" detail="Download your logs and preferences as a file.">
               <div className="flex max-w-56 flex-col items-end gap-2 text-right">
@@ -1360,88 +1490,41 @@ export function SettingsClient({
               <Badge variant="neutral">Coming soon</Badge>
             </ActionCard>
           </div>
-          <div id="support" className="min-w-0 scroll-mt-24">
-            <ActionCard icon={HelpCircle} title="Get help" detail="Troubleshoot account, Coach, logging, privacy, or access problems and prepare a useful issue report.">
-              <Link
-                href="/support"
-                className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.md)}
-              >
-                Open support
-              </Link>
-            </ActionCard>
+              </div>
+            )}
+
+            {shownSection === "help" && (
+              <>
+        <ActionCard icon={HelpCircle} title="Get help" detail="Troubleshoot account, Coach, logging, privacy, or access problems and prepare a useful issue report.">
+          <Link
+            href="/support"
+            className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.md)}
+          >
+            Open support
+          </Link>
+        </ActionCard>
+        <ListCard>
+          <Row icon={Info} label="App">
+            <span className="text-[15px] font-semibold text-ink">
+              FuelWell — AI Nutrition Coach
+            </span>
+          </Row>
+          <Row icon={Info} label="Version">
+            <span className="type-figure text-[19px] text-ink">{appVersion}</span>
+          </Row>
+        </ListCard>
+              </>
+            )}
           </div>
         </div>
-      </Section>
+      </div>
 
-      <Section title="Coach activity">
-        <CoachActivity />
-      </Section>
+      {signOutSheet}
 
-      <section className="grid gap-4 lg:grid-cols-2 lg:gap-6">
-        <Section id="session" title="Session">
-          <Card padding="sm" className="flex flex-wrap items-center justify-between gap-3">
-            <p className="min-w-0 text-sm leading-normal text-ink-muted">
-              Ends this session on this device.
-            </p>
-            <Button variant="danger" onClick={handleSignOut} loading={signingOut}>
-              <LogOut className="size-3.5" strokeWidth={2.4} />
-              Sign out
-            </Button>
-          </Card>
-        </Section>
-
-        <Section title="About">
-          <ListCard>
-            <Row icon={Info} label="App">
-              <span className="text-[15px] font-semibold text-ink">
-                FuelWell — AI Nutrition Coach
-              </span>
-            </Row>
-            <Row icon={Info} label="Version">
-              <span className="type-figure text-[19px] text-ink">{appVersion}</span>
-            </Row>
-          </ListCard>
-        </Section>
-      </section>
-
-      <Section id="delete-account" title="Danger zone" danger>
-        <Card className="border-accent-200">
-          <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-3">
-            <div className="flex min-w-0 items-start gap-3">
-              <Trash2 aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-accent-700" strokeWidth={2} />
-              <div className="min-w-0">
-                <p className="text-base font-bold text-accent-700">Delete account</p>
-                <p className="mt-1 text-sm leading-normal text-ink-muted">
-                  Permanently removes your account, logs, preferences, coach history,
-                  connected integrations, and private coach attachments.
-                </p>
-              </div>
-            </div>
-            <div className="flex max-w-56 flex-col items-end gap-2 text-right">
-              <Badge variant={isPreview ? "neutral" : "error"}>
-                {isPreview ? "Sign in required" : "Destructive"}
-              </Badge>
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={openDeleteDialog}
-                disabled={isPreview}
-                className="ring-1 ring-inset ring-accent-200"
-              >
-                <Trash2 className="size-3.5" strokeWidth={2.4} />
-                Delete account
-              </Button>
-              {deleteError && !deleteDialogOpen && (
-                <p className="text-xs font-semibold leading-5 text-accent-700">{deleteError}</p>
-              )}
-            </div>
-          </div>
-        </Card>
-      </Section>
-
-      <Dialog
+      <Sheet
         open={deleteDialogOpen}
         onOpenChange={(open) => {
+          if (deleteSubmitting) return;
           setDeleteDialogOpen(open);
           if (!open) {
             setDeleteConfirmation("");
@@ -1451,59 +1534,57 @@ export function SettingsClient({
             setDeleteError(null);
           }
         }}
-      >
-        <DialogContent aria-label="Delete FuelWell account" className="sm:max-w-lg">
-          <DialogHeader className="pr-12">
-            <p className="type-eyebrow text-accent-700">Cannot be undone</p>
-            <DialogTitle className="text-accent-700">Delete account</DialogTitle>
-            <DialogDescription>
-              This permanently removes your FuelWell account, stored logs, goals,
-              coach history, and private coach attachments.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4">
-            <div className="rounded-inner border border-accent-200 bg-accent-50 px-4 py-3">
-              <p className="text-sm leading-normal text-accent-700">
-                Type the exact phrase below to confirm deletion. This confirmation expires
-                at {deleteExpiresLabel ?? " shortly"}.
-              </p>
-              <p className="mt-2 rounded-inner bg-surface px-3 py-2 text-sm font-bold break-words text-accent-700">
-                {deleteChallenge?.confirmationPhrase ?? "Preparing confirmation…"}
-              </p>
-            </div>
-
-            <TextField
-              label="Delete confirmation phrase"
-              value={deleteConfirmation}
-              onChange={setDeleteConfirmation}
-              placeholder="Type the phrase exactly"
-              disabled={deletePreparing || deleteSubmitting || !deleteChallenge}
-            />
-
-            {deleteError && <InlineError message={deleteError} />}
-          </div>
-
-          <DialogFooter>
+        eyebrow={<span className="text-accent-700">Cannot be undone</span>}
+        title="Delete your account?"
+        closeLabel="Close delete account"
+        actions={
+          <>
             <Button
+              size="lg"
               onClick={confirmDeleteAccount}
               loading={deleteSubmitting}
               disabled={deletePreparing || !deletePhraseMatches}
-              className="bg-accent-700 text-white hover:bg-accent-700/90 active:bg-accent-700/90"
+              className={dangerFillClass}
             >
-              <Trash2 className="size-3.5" strokeWidth={2.4} />
+              {!deleteSubmitting && <Trash2 className="size-4" strokeWidth={2.4} aria-hidden="true" />}
               Permanently delete
             </Button>
-            <Button
-              variant="secondary"
-              onClick={() => setDeleteDialogOpen(false)}
-              disabled={deleteSubmitting}
-            >
-              Cancel
+            <Button size="lg" variant="secondary" onClick={() => setDeleteDialogOpen(false)} disabled={deleteSubmitting}>
+              Keep my account
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </>
+        }
+      >
+        {/* SHL-14: what is lost, the phrase to type and how long it works.
+            The server challenge lasts 10 minutes (DELETE_CONFIRM_TTL_MS). */}
+        <ul className="space-y-2" aria-label="What is deleted">
+          {DELETE_LOSSES.map((loss) => (
+            <li key={loss} className="flex items-start gap-2.5 text-[15px] leading-snug text-ink">
+              <X aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent-700" strokeWidth={2.6} />
+              {loss}
+            </li>
+          ))}
+        </ul>
+        <div className="mt-5 space-y-2.5">
+          <p id="delete-phrase-label" className="text-[13px] font-semibold text-ink">Type this to confirm</p>
+          <p
+            aria-labelledby="delete-phrase-label"
+            className="rounded-[14px] border border-accent-200 bg-surface px-4 py-3 text-[15px] font-bold break-words text-accent-700"
+          >
+            {deleteChallenge?.confirmationPhrase ?? "Preparing the phrase…"}
+          </p>
+          <TextField
+            label="Delete confirmation phrase"
+            hideLabel
+            value={deleteConfirmation}
+            onChange={setDeleteConfirmation}
+            placeholder="Type the phrase exactly"
+            disabled={deletePreparing || deleteSubmitting || !deleteChallenge}
+          />
+          <p className="text-[13px] text-ink-muted">This phrase works for 10 minutes.</p>
+          {deleteError && <InlineError message={deleteError} />}
+        </div>
+      </Sheet>
 
       <Dialog
         open={goalConfirmation !== null}
@@ -1555,15 +1636,6 @@ export function SettingsClient({
   );
 }
 
-function HeroStat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0 rounded-inner bg-page px-3 py-3">
-      <p className="type-figure break-words text-[19px] capitalize text-ink">{value}</p>
-      <p className="mt-1 text-xs font-semibold text-ink-muted">{label}</p>
-    </div>
-  );
-}
-
 function IntegrationStat({
   label,
   value,
@@ -1602,34 +1674,8 @@ function InlineError({ message }: { message: string }) {
   );
 }
 
-function formatIntegrationShort(status: string) {
-  if (status === "preview_sample") return "Preview";
-  if (status === "connected") return "On";
-  return "None";
-}
-
 function formatOptionLabel(options: Array<{ value: string; label: string }>, value: string) {
   return options.find((option) => option.value === value)?.label ?? value;
-}
-
-function PreferenceBlock({
-  icon: Icon,
-  title,
-  children,
-}: {
-  icon: LucideIcon;
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="px-4 py-3.5">
-      <div className="mb-2.5 flex items-center gap-2.5">
-        <Icon aria-hidden="true" className="size-5 shrink-0 text-primary-700" strokeWidth={2} />
-        <span className="min-w-0 text-[15px] font-semibold text-ink">{title}</span>
-      </div>
-      {children}
-    </div>
-  );
 }
 
 function HealthProfileRow({
@@ -1887,27 +1933,6 @@ function ActionCard({
         <div className="shrink-0">{children}</div>
       </div>
     </Card>
-  );
-}
-
-function Section({
-  id,
-  title,
-  danger = false,
-  children,
-}: {
-  id?: string;
-  title: string;
-  danger?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <div id={id} className="min-w-0 scroll-mt-24">
-      <h2 className={cn("type-eyebrow mb-2.5 px-1", danger ? "text-accent-700" : "text-primary-700")}>
-        {title}
-      </h2>
-      {children}
-    </div>
   );
 }
 
