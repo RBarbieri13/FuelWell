@@ -44,7 +44,7 @@ export function CoachCard({
       aria-label={label}
       data-own-edge
       className={cn(
-        "max-w-full overflow-hidden rounded-card border bg-surface shadow-e2",
+        "relative max-w-full overflow-hidden rounded-card border bg-surface shadow-e2",
         confirm ? "border-accent-200" : "border-hairline",
         className,
       )}
@@ -189,7 +189,7 @@ export function CoachReceipt({
       aria-label={label}
       data-own-edge
       className={cn(
-        "flex max-w-full items-center gap-3 rounded-card border border-hairline py-2.5 pr-3 pl-3.5",
+        "relative flex max-w-full items-center gap-3 rounded-card border border-hairline py-2.5 pr-3 pl-3.5",
         done ? "bg-surface shadow-e2" : "bg-page",
       )}
     >

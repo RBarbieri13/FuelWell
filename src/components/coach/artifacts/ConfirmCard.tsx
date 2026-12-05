@@ -163,7 +163,7 @@ export function ConfirmCard({ toolName, input, prompt, token, onAction, subject,
       // The card keeps to the room it is given and scrolls what it says, so Yes and Cancel
       // always stay on screen.
       className={cn(
-        "flex max-h-[max(12rem,min(calc(72vh-18rem),calc(100vh-31rem)))] max-w-full flex-col overflow-hidden rounded-card border border-accent-200 bg-surface shadow-e2",
+        "relative flex max-h-[max(12rem,min(calc(72vh-18rem),calc(100vh-31rem)))] max-w-full flex-col overflow-hidden rounded-card border border-accent-200 bg-surface shadow-e2",
         className,
       )}
     >

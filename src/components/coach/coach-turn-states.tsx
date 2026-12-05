@@ -15,7 +15,7 @@ export function WorkingSteps({ tools, writing }: { tools: string[]; writing: boo
   );
   return (
     <div className="space-y-2" aria-live="polite">
-      <ol className="w-fit max-w-[88%] space-y-2 rounded-card rounded-bl-tail border border-hairline bg-surface px-3.5 py-3">
+      <ol className="relative w-fit max-w-[88%] space-y-2 rounded-card rounded-bl-tail border border-hairline bg-surface px-3.5 py-3">
         {steps.map((step) => (
           <li key={step.key} className="flex items-center gap-2.5 text-[15px] leading-snug text-ink">
             {step.done ? (

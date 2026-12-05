@@ -309,12 +309,12 @@ export default function CoachPage() {
   return (
     <div
       className={cn(
-        "fw-coach-page flex h-full min-h-0",
+        "fw-coach-page relative flex h-full min-h-0",
         columnAtLg && "lg:grid lg:grid-cols-[minmax(0,1fr)_22rem]",
         "xl:grid xl:grid-cols-[16rem_minmax(0,1fr)_21rem]",
       )}
     >
-      <aside className="hidden min-h-0 border-r border-hairline px-4 pt-8 pb-6 xl:block">
+      <aside className="relative hidden min-h-0 border-r border-hairline px-4 pt-8 pb-6 xl:block">
         <HistoryPane
           signedIn={!preview}
           currentTitle={firstUserText}
@@ -358,7 +358,7 @@ export default function CoachPage() {
           </header>
         </div>
 
-        <main aria-label="Conversation" className="fw-chat-bottom-fade min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain px-4 pt-2 pb-10 md:px-9">
+        <section aria-label="Conversation" className="fw-chat-bottom-fade relative min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain px-4 pt-2 pb-10 md:px-9">
           <div className="mx-auto w-full max-w-3xl min-w-0">
             {past ? (
               <PastChat past={past} onBack={() => setPast(null)} />
@@ -433,7 +433,7 @@ export default function CoachPage() {
               </div>
             )}
           </div>
-        </main>
+        </section>
 
         {!past && (
           <div className="px-3 pt-1 pb-3 md:px-9 md:pb-6">
@@ -465,12 +465,12 @@ export default function CoachPage() {
       </div>
 
       {columnAtLg && pending && (
-        <aside className="hidden min-h-0 overflow-y-auto border-l border-hairline px-5 pt-8 pb-6 lg:block xl:hidden">
+        <aside className="relative hidden min-h-0 overflow-y-auto border-l border-hairline px-5 pt-8 pb-6 lg:block xl:hidden">
           <PendingColumn pending={pending} day={confirmDay} onAction={handleCardAction} onHide={() => setHiddenPendingId(pending.id)} />
         </aside>
       )}
 
-      <aside className="hidden min-h-0 space-y-5 overflow-y-auto px-5 pt-8 pb-6 xl:block">
+      <aside className="relative hidden min-h-0 space-y-5 overflow-y-auto px-5 pt-8 pb-6 xl:block">
         {pending && !pendingHidden && (
           <PendingColumn pending={pending} day={confirmDay} onAction={handleCardAction} onHide={() => setHiddenPendingId(pending.id)} />
         )}

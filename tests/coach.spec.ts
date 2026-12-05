@@ -193,7 +193,7 @@ test("failed turn shows a readable provider state and Try again recovers", async
   await retry.click();
   await expect(page.getByText("Recovered fine.")).toBeVisible();
   // The failed pair is replaced, not duplicated, and the retry affordance clears.
-  await expect(page.getByRole("main", { name: "Conversation" }).getByText("Log a banana")).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Conversation" }).getByText("Log a banana")).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
 });
 
@@ -210,6 +210,56 @@ test("cost cap blocks the turn and preserves the composer", async ({ page }) => 
   await expect(page.locator('[data-testid^="artifact-"]')).toHaveCount(0);
   await expect(page.getByLabel("Message Coach")).toBeEnabled();
 });
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+  test(`${viewport.width}px a workout plan arriving below the fold keeps the page in place`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.addInitScript(() => {
+      sessionStorage.setItem(
+        "fuelwell-coach-chat-v1:preview",
+        JSON.stringify({
+          date: new Date().toISOString().split("T")[0],
+          items: Array.from({ length: 8 }, (_, index) => ({
+            id: `earlier-${index}`,
+            role: index % 2 ? "assistant" : "user",
+            text: `Earlier message ${index} with enough words to take a full line in the conversation column.`,
+            artifacts: [],
+          })),
+        })
+      );
+    });
+    const plan = {
+      id: "below-fold-plan", type: "workout_plan", planId: "p-fold", focus: "upper push", durationMin: 35,
+      exercises: [
+        { name: "Dumbbell press", sets: 4, reps: 8, restSec: 90 },
+        { name: "Landmine press", sets: 3, reps: 10, restSec: 75 },
+        { name: "Cable fly", sets: 3, reps: 12, restSec: 60 },
+        { name: "Triceps pressdown", sets: 3, reps: 12, restSec: 60 },
+      ],
+    };
+    await page.route("**/api/coach/turn", (route) => route.fulfill({
+      status: 200,
+      contentType: "text/event-stream",
+      body: [
+        { type: "text_delta", text: "Here is a 35 minute push session." },
+        { type: "artifact", toolName: "plan_workout", artifact: plan },
+        { type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "playwright-deterministic-fixture" } },
+      ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
+    }));
+    await page.goto("/app/coach");
+    await send(page, "Plan a 35 min push workout");
+    await expect(page.getByTestId("artifact-workout_plan")).toBeVisible();
+    await page.waitForTimeout(600);
+    const shell = await page.evaluate(() => {
+      const main = document.getElementById("fw-main-content");
+      return { scrollTop: main?.scrollTop ?? -1, overflow: (main?.scrollHeight ?? 0) - (main?.clientHeight ?? 0) };
+    });
+    expect(shell.scrollTop, JSON.stringify(shell)).toBe(0);
+    await expect(page.getByRole("heading", { name: "Coach", level: 1 })).toBeInViewport();
+    await expect(page.getByTestId("artifact-workout_plan")).toBeInViewport({ ratio: 0.2 });
+    await expect(page.getByLabel("Message Coach")).toBeInViewport();
+  });
+}
 
 test.describe("agentic Coach", { tag: "@live" }, () => {
   test.describe.configure({ mode: "serial" });
