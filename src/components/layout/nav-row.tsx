@@ -89,22 +89,26 @@ export function NavRow({
   ...aria
 }: NavRowProps) {
   const classes = cn(
-    "flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-page focus-visible:-outline-offset-3",
+    "@container flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-page focus-visible:-outline-offset-3",
     meta ? "min-h-16" : "min-h-14",
     selected && "bg-mint-block hover:bg-mint-block",
     className,
   );
+  const hasValue = value !== undefined && value !== null && value !== "";
   const content = (
     <>
       <RowIcon icon={icon} tone={tone} />
-      <span className="min-w-0 flex-1">
-        <span className={cn("block text-[15px] font-semibold leading-snug", tone === "danger" ? "text-accent-700" : "text-ink")}>
+      {/* A label never breaks mid-word (SHL fix 10): in a row narrower than
+          20rem the value moves under it instead of squeezing it. */}
+      <span className="min-w-0 flex-auto">
+        <span className={cn("block truncate text-[15px] font-semibold leading-snug", tone === "danger" ? "text-accent-700" : "text-ink")}>
           {label}
         </span>
         {meta && <span className="mt-0.5 block text-[13px] leading-snug text-ink-muted">{meta}</span>}
+        {hasValue && <span className="mt-0.5 hidden text-[13px] leading-snug text-ink-muted @max-xs:block">{value}</span>}
       </span>
-      {value !== undefined && value !== null && value !== "" && (
-        <span className="max-w-[45%] shrink truncate text-[13px] text-ink-muted">{value}</span>
+      {hasValue && (
+        <span className="min-w-0 shrink-[100] truncate text-right text-[13px] text-ink-muted @max-xs:hidden">{value}</span>
       )}
       {tag}
       {!action && <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-ink-faint" strokeWidth={2} />}
