@@ -51,7 +51,7 @@ export function TopBar({ session = "anonymous" }: { session?: UserMenuSession })
         <SessionModeTag
           session={session}
           testId="session-mode-label-sidebar-compact"
-          className="hidden lg:inline-flex xl:hidden"
+          className="hidden md:inline-flex xl:hidden"
         />
         <SessionModeTag
           session={session}

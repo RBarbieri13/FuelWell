@@ -257,7 +257,7 @@ export function QuickLogMenuButton() {
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpenOn(open ? null : pathname)}
         className={cn(
-          "fw-press inline-flex min-h-11 items-center gap-1.5 rounded-full px-[18px] text-sm font-bold text-white transition-colors",
+          "fw-press inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full text-sm font-bold text-white transition-colors lg:px-[18px]",
           open ? "bg-primary-800" : "bg-primary-700 hover:bg-primary-800"
         )}
       >
@@ -266,7 +266,7 @@ export function QuickLogMenuButton() {
         ) : (
           <Plus aria-hidden="true" className="size-4" strokeWidth={2.6} />
         )}
-        Quick log
+        <span className="max-lg:sr-only">Quick log</span>
       </button>
       {open && (
         <div
