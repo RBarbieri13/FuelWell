@@ -4,7 +4,7 @@ import {
   Waves,
   type LucideIcon,
 } from "lucide-react";
-import { isConfidentMatch, normalizeSearchText } from "@/lib/search-utils";
+import { normalizeSearchText } from "@/lib/search-utils";
 
 export type WorkoutCategory =
   | "upper"
@@ -1206,20 +1206,128 @@ export function getSimilarWorkouts(id: string, limit = 3) {
 }
 
 /**
- * Resolve a free-text workout reference to exactly one library workout the
- * way resolveFood/resolveRecipe do: exact id first, then the top ranked
- * search hit gated by isConfidentMatch so weak last-resort hits are refused.
+ * Strict resolution for Coach actions (start_workout, log_workout). A match
+ * needs every word the user said: either all of them in the workout's title,
+ * focus, goal or equipment, or exactly one of its exercises
+ * ("split squat", "face pulls"). Version and setting words ("time-crunch",
+ * "gym") never decide a match alone and nothing falls back to a partial
+ * match and typos only count against titles, so "crunch", "tempo run" or
+ * "stuff" resolve to nothing and the caller offers
+ * `workoutCandidates` instead.
  */
 export function resolveWorkout(ref: string): WorkoutLibraryItem | undefined {
   const trimmed = ref.trim();
   if (!trimmed) return undefined;
   const byId = getWorkoutById(trimmed);
   if (byId) return byId;
-  const top = searchWorkouts(trimmed, 1)[0];
-  if (!top) return undefined;
-  return isConfidentMatch(trimmed, [top.title, top.categoryLabel, top.focus, top.workoutType])
-    ? top
-    : undefined;
+  return strictMatches(trimmed)[0];
+}
+
+/** Closest browse results to offer when `resolveWorkout` finds no confident match. */
+export function workoutCandidates(ref: string, limit = 3): WorkoutLibraryItem[] {
+  return searchWorkouts(ref, limit);
+}
+
+type StrictEntry = {
+  workout: WorkoutLibraryItem;
+  fields: Array<{ weight: number; words: string[]; core: boolean }>;
+  phrases: string[][];
+};
+
+let strictIndex: { entries: StrictEntry[]; vocabulary: string[] } | null = null;
+
+function buildStrictIndex() {
+  const vocabulary = new Set<string>();
+  const templateTitle = new Map(workoutTemplates.map((template) => [template.id, template.title]));
+  const entries = workouts.map((workout) => {
+    const base = words(workout.templateId ? (templateTitle.get(workout.templateId) ?? workout.title) : workout.title);
+    const version = workout.templateId ? words(workout.title).filter((word) => !base.includes(word)) : [];
+    const meta = words(
+      [
+        workout.focus,
+        workout.goal,
+        workout.categoryLabel,
+        workout.workoutType,
+        workout.equipment,
+        FAMILY_LABEL[workout.family],
+        ...(workout.targetMuscles ?? []),
+        ...(workout.templateId ? [] : [...(workout.tags ?? []), ...workout.bestFor]),
+      ].join(" "),
+    ).filter((word) => !version.includes(word));
+    const phrases = [
+      ...getWorkoutExercisePlan(workout).map((exercise) => exercise.name),
+      ...workout.blocks.flatMap((block) => block.detail.split(/,| and | or /)),
+    ]
+      .map(words)
+      .filter((phrase) => phrase.length > 0);
+    const fields = [
+      { weight: 3, words: base, core: true },
+      { weight: 2, words: meta, core: true },
+      { weight: 1, words: version, core: false },
+    ];
+    for (const field of fields) for (const word of field.words) vocabulary.add(word);
+    return { workout, fields, phrases };
+  });
+  return { entries, vocabulary: [...vocabulary] };
+}
+
+function phraseWordMatches(term: string, word: string) {
+  return word.startsWith(term) || term === `${word}s` || term === `${word}es`;
+}
+
+function matchesExercise(terms: string[], phrases: string[][]) {
+  return phrases.some(
+    (phrase) => phrase.length === terms.length && terms.every((term, index) => phraseWordMatches(term, phrase[index])),
+  );
+}
+
+function strictMatches(query: string): WorkoutLibraryItem[] {
+  const terms = words(query);
+  if (terms.length === 0) return [];
+  strictIndex ??= buildStrictIndex();
+  const { entries, vocabulary } = strictIndex;
+  const termWords = terms.map((term) => {
+    const allowTypo = !vocabulary.some((word) => word.startsWith(term));
+    const qualities = new Map<string, number>();
+    for (const word of vocabulary) {
+      const quality = termQuality(term, word, allowTypo);
+      if (quality) qualities.set(word, quality);
+    }
+    return qualities;
+  });
+  const phrase = terms.join(" ");
+  const rows: Array<{ workout: WorkoutLibraryItem; score: number; order: number }> = [];
+  entries.forEach(({ workout, fields, phrases }, order) => {
+    let score = 0;
+    let matched = 0;
+    let core = false;
+    for (const qualities of termWords) {
+      let best = 0;
+      let bestCore = false;
+      for (const field of fields) {
+        for (const word of field.words) {
+          const raw = qualities.get(word) ?? 0;
+          const quality = raw === 1 && field.weight < 3 ? 0 : raw * field.weight;
+          if (quality > best || (quality === best && quality > 0 && field.core)) {
+            best = quality;
+            bestCore = field.core;
+          }
+        }
+      }
+      if (best > 0) matched += 1;
+      score += best;
+      core ||= bestCore;
+    }
+    const byFields = matched === terms.length && core;
+    const byExercise = matchesExercise(terms, phrases);
+    if (!byFields && !byExercise) return;
+    if (byExercise) score += 4 * terms.length;
+    const title = normalizeSearchText(workout.title);
+    if (title === phrase) score += 40;
+    else if (title.startsWith(phrase)) score += 20;
+    rows.push({ workout, score, order });
+  });
+  return rows.sort((a, b) => b.score - a.score || a.order - b.order).map((row) => row.workout);
 }
 
 type SearchIndexEntry = { workout: WorkoutLibraryItem; fields: Array<{ weight: number; words: string[] }> };

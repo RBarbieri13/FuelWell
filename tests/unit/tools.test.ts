@@ -479,6 +479,14 @@ describe("edge cases", () => {
     expect((result.modelResult as { error: string }).error).toMatch(/no such thing xyz/i);
   });
 
+  it("start_workout_session does not start a guess and offers candidates instead", async () => {
+    const result = await runTool("start_workout_session", { workout: "tempo run" });
+    expect(result.persisted).toBe(false);
+    const model = result.modelResult as { error: string; candidates?: Array<{ title: string }> };
+    expect(model.error).toMatch(/tempo run/);
+    expect(model.candidates?.map((candidate) => candidate.title)).toContain("Walk-run intervals");
+  });
+
   it("log_workout canonicalizes a typo'd library title and links catalog metadata", async () => {
     const result = await runTool("log_workout", {
       name: "zone 2 rdie",
