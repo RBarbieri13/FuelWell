@@ -4,6 +4,7 @@ import {
   Waves,
   type LucideIcon,
 } from "lucide-react";
+import { getExerciseDiagram, TOP_EXERCISE_DIAGRAM_NAMES } from "@/lib/exercise-diagrams";
 import { normalizeSearchText } from "@/lib/search-utils";
 
 export type WorkoutCategory =
@@ -1460,4 +1461,67 @@ export function searchWorkouts(query: string, limit = workouts.length): WorkoutL
   if (strict.length > 0) return rank(strict);
   const needed = Math.max(1, Math.ceil(terms.length / 2));
   return rank(scored.filter((row) => row.matched >= needed));
+}
+
+export type WorkoutPlanBlock = WorkoutBlock & { main: boolean };
+
+/**
+ * Blocks as the detail page shows them (WKT-11). For strength sessions the
+ * longest block holds the moves, so its text is rebuilt from the plan and
+ * can no longer name a move the plan does not have. Cardio and mobility
+ * plans already walk the whole session, so their blocks stay as written.
+ * `workout.blocks` itself is untouched; search and Coach matching read it.
+ */
+export function getWorkoutPlanBlocks(workout: WorkoutLibraryItem): WorkoutPlanBlock[] {
+  if (workout.category === "cardio" || workout.category === "mobility") {
+    return workout.blocks.map((block) => ({ ...block, main: false }));
+  }
+  const minutes = workout.blocks.map((block) => Number.parseInt(block.time, 10) || 0);
+  const mainIndex = minutes.indexOf(Math.max(...minutes));
+  const names = getWorkoutExercisePlan(workout).map((exercise, index) =>
+    index === 0 ? exercise.name : exercise.name.toLowerCase(),
+  );
+  return workout.blocks.map((block, index) =>
+    index === mainIndex ? { ...block, detail: names.join(", "), main: true } : { ...block, main: false },
+  );
+}
+
+/** A move's own muscles from its diagram, so a press no longer says it works the back. */
+export function exerciseMuscles(name: string) {
+  const muscles = getExerciseDiagram(name).primaryMuscles;
+  return muscles.map((muscle, index) => (index === 0 ? muscle : muscle.toLowerCase())).join(", ");
+}
+
+/**
+ * Moves that can stand in for one in the plan: library moves whose first
+ * muscle matches, minus anything already in the plan.
+ */
+export function swapOptions(name: string, exclude: readonly string[], limit = 4) {
+  const muscles = getExerciseDiagram(name).primaryMuscles.map((muscle) => muscle.toLowerCase());
+  const skip = new Set([name, ...exclude].map((item) => getExerciseDiagram(item).displayName.toLowerCase()));
+  const pool = TOP_EXERCISE_DIAGRAM_NAMES.map((candidate) => ({ candidate, diagram: getExerciseDiagram(candidate) })).filter(
+    ({ diagram }, index, all) =>
+      !skip.has(diagram.displayName.toLowerCase()) &&
+      all.findIndex((other) => other.diagram.displayName === diagram.displayName) === index,
+  );
+  const lead = pool.filter(({ diagram }) => diagram.primaryMuscles[0]?.toLowerCase() === muscles[0]);
+  const shared = lead.length
+    ? lead
+    : pool.filter(({ diagram }) => diagram.primaryMuscles.some((muscle) => muscles.includes(muscle.toLowerCase())));
+  return shared.slice(0, limit).map(({ candidate }) => candidate);
+}
+
+/** "Dumbbells, bench" becomes two kit items; "Dumbbells or machines" stays one choice. */
+export function workoutKit(equipment: string) {
+  return equipment
+    .split(/,|\+| and /)
+    .map((item) => item.trim())
+    .filter((item) => item && !/^(none|bodyweight)$/i.test(item))
+    .map((item) => item.charAt(0).toUpperCase() + item.slice(1));
+}
+
+/** Moves whose own kit mentions an item, so an unticked bench can point at the moves that need it. */
+export function movesNeeding(kitItem: string, plan: readonly WorkoutExercise[]) {
+  const stem = kitItem.toLowerCase().replace(/s$/, "").split(/\s+or\s+/)[0];
+  return plan.filter((exercise) => (getExerciseDiagram(exercise.name).equipment ?? "").toLowerCase().includes(stem));
 }
