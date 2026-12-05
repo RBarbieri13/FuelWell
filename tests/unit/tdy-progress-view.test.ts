@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import { buildSampleHistory, chartDayLabel, localIsoDate } from "@/components/progress/sample-history";
 import { sampleHistoryTotals } from "@/components/daily-detail/sample-history";
 import {
+  accountDaysFrom,
   buildRangeDays,
   calendarLevel,
   daysLogged,
   leadingBlanks,
+  metricReadout,
   milestones,
+  sampleBody,
   sampleWeights,
   weightSummary,
   weightVerdict,
@@ -120,5 +123,29 @@ describe("TDY-05 calendar and weight", () => {
     expect(result.firstWeight).toEqual({ date: "2026-11-06", lb: 182.6 });
     expect(result.meals?.count).toBeGreaterThanOrEqual(50);
     expect(result.protein.of).toBe(30);
+  });
+});
+
+describe("TDY-11 readout and account rows", () => {
+  it("states the gap to the chosen metric's target", () => {
+    expect(metricReadout(850, 2250, "calories").text).toBe("1,400 kcal under target");
+    expect(metricReadout(190, 175, "protein").text).toBe("15g over target");
+    expect(metricReadout(75, 75, "fat").text).toBe("On target");
+  });
+
+  it("turns one range read into day rows", () => {
+    const meal = (id: string, calories: number) => ({
+      id, name: id, mealType: "lunch" as const, loggedAt: "2026-12-03T12:00:00Z",
+      items: [{ id: `${id}-i`, name: id, calories, protein: 10, carbs: 10, fat: 5, servings: 1 }],
+    });
+    const rows = accountDaysFrom(new Map([["2026-12-03", [meal("a", 400), meal("b", 600)]]]) as never);
+    expect(rows).toEqual([expect.objectContaining({ date: "2026-12-03", mealCount: 2, calories: 1000 })]);
+  });
+
+  it("keeps sample water and mood inside the range", () => {
+    const body = sampleBody("2026-12-05");
+    expect(body.water).toHaveLength(6);
+    expect(body.water.at(-1)).toEqual({ date: "2026-12-05", value: 2 });
+    expect(body.mood).toEqual([{ date: "2026-12-05", value: 4 }]);
   });
 });

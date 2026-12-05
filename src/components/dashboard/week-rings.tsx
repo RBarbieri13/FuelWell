@@ -45,7 +45,7 @@ function DayRing({ day }: { day: WeekRingDay }) {
  * TDY-07: this week with a calorie ring per day. Choosing a past day shows its
  * total and opens it in Daily review; today is the page itself.
  */
-export function WeekRings({ days, today, className }: { days: WeekRingDay[]; today: string; className?: string }) {
+export function WeekRings({ days, today, unavailable = false, className }: { days: WeekRingDay[]; today: string; unavailable?: boolean; className?: string }) {
   const [selected, setSelected] = useState(today);
   const chosen = days.find((day) => day.date === selected && !day.isToday && !day.isFuture) ?? null;
 
@@ -86,6 +86,11 @@ export function WeekRings({ days, today, className }: { days: WeekRingDay[]; tod
           })}
         </ol>
       </nav>
+      {unavailable && (
+        <p role="status" className="px-1 text-[13px] text-accent-700">
+          Earlier days this week could not be loaded just now.
+        </p>
+      )}
       {chosen && (
         <div
           aria-live="polite"

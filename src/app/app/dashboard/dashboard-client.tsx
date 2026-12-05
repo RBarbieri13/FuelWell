@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, useSyncExternalStore, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, MessageSquare } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -19,8 +19,9 @@ import type { MacroTargets, MacroTotals, MealRecord } from "@/lib/fuelwell-data"
 import { buildCoachVerdict, formatMealType } from "@/lib/fuelwell-data";
 import { usePreviewOnboardingOverride } from "@/lib/preview-onboarding";
 import { useTodayScore } from "@/lib/today-score";
-import { computeDayBudget, startEmptyPreviewDay } from "@/lib/use-day-log";
-import { useGoalContextStore } from "@/lib/use-goal-context";
+import { startEmptyPreviewDay } from "@/lib/use-day-log";
+import { useTodayBudget } from "@/lib/use-today-budget";
+import { useDeviceClock } from "@/lib/use-device-clock";
 import { useBodyLog } from "@/lib/use-body-log";
 import { useWorkoutLog } from "@/lib/use-workout-log";
 import { nextOpenMeal } from "@/lib/next-open-meal";
@@ -32,24 +33,6 @@ import { daysBetween, weekdayShort } from "@/lib/nutrition-week";
 
 const PREVIEW_KIND_STORAGE_KEY = "fuelwell:preview-user-kind";
 const NO_MEALS: MealRecord[] = [];
-
-// The day and hour come from the device clock, which the server cannot know.
-// The server snapshot renders the server's day at midday; the client snapshot
-// replaces it straight after hydration instead of mismatching.
-function subscribeClock(onChange: () => void) {
-  const timer = setInterval(onChange, 60_000);
-  return () => clearInterval(timer);
-}
-
-function useDeviceClock(serverToday: string) {
-  const value = useSyncExternalStore(
-    subscribeClock,
-    () => `${localIsoDate()}|${new Date().getHours()}`,
-    () => `${serverToday}|12`
-  );
-  const [today, hour] = value.split("|");
-  return { today, hour: Number(hour) };
-}
 
 function readPreviewKind() {
   try {
@@ -162,19 +145,7 @@ export function DashboardClient({
     targets,
   });
 
-  // LOG's single source for targets and what is left (computeDayBudget), fed
-  // with the totals Today shows so the ring and Log never disagree.
-  const { goalPlan, integrationSummary, goalPlanLoaded } = useGoalContextStore();
-  const budget = computeDayBudget({
-    date: today,
-    meals: todaysMeals,
-    totals,
-    targets,
-    profile: { goal },
-    goalPlan: goalPlanLoaded ? goalPlan ?? undefined : undefined,
-    integration: integrationSummary ?? undefined,
-    overrideMacros: previewOverride?.macros ?? null,
-  });
+  const { context: budget } = useTodayBudget({ date: today, meals: todaysMeals, totals, targets, goal });
   const dayTargets = budget.targets;
   const left = budget.remaining;
 
@@ -254,7 +225,7 @@ export function DashboardClient({
       )}
     >
       {!showFirstDay && (
-        <WeekRings days={weekDays} today={today} className="lg:self-start lg:[grid-area:week]" />
+        <WeekRings days={weekDays} today={today} unavailable={history.kind === "unavailable"} className="lg:self-start lg:[grid-area:week]" />
       )}
 
       <div className="flex min-w-0 flex-col gap-3 lg:[grid-area:head]">

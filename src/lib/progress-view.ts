@@ -191,3 +191,31 @@ export function sampleWeights(today: string, days: number, endLb = 180.8): Weigh
   if (points.length > 0) points[points.length - 1] = { date: today, lb: endLb };
   return points;
 }
+
+export type BodyPoint = { date: string; value: number };
+
+/**
+ * Illustrative water and mood for sample mode only, shown with the same
+ * "Sample history" tag as the sample weigh-ins: six water days near 2 L and a
+ * single mood check-in today.
+ */
+export function sampleBody(today: string) {
+  const litres = [1.8, 2.1, 1.9, 2.2, 1.9, 2.0];
+  const water = litres.map((value, index) => ({ date: addDays(today, -(litres.length - 1 - index) * 2), value }));
+  return { water, mood: [{ date: today, value: 4 }] as BodyPoint[] };
+}
+
+export type ChartMetric = "calories" | "protein" | "carbs" | "fat";
+
+/** The day's value for one chart metric, and how it reads against that metric's target. */
+export function metricReadout(value: number, target: number, metric: ChartMetric) {
+  const unit = metric === "calories" ? " kcal" : "g";
+  const gap = Math.round(target - value);
+  const text =
+    gap > 0
+      ? `${gap.toLocaleString("en-US")}${unit} under target`
+      : gap < 0
+        ? `${Math.abs(gap).toLocaleString("en-US")}${unit} over target`
+        : "On target";
+  return { gap, text };
+}
