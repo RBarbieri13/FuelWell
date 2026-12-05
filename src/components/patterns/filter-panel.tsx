@@ -49,7 +49,7 @@ export function FilterPanel({
     <aside
       aria-labelledby={headingId}
       className={cn(
-        "flex min-w-0 flex-col gap-5 rounded-card border border-hairline bg-surface p-4 shadow-e2",
+        "flex min-w-0 flex-col gap-5 rounded-card border border-hairline bg-surface p-4 shadow-e2 [&>*]:shrink-0",
         sticky && "md:sticky md:top-6 md:max-h-[calc(100dvh-48px)] md:overflow-y-auto md:overscroll-contain",
         className,
       )}
