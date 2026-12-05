@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils/cn";
 
 interface BadgeProps {
   children: React.ReactNode;
-  variant?: "default" | "success" | "warning" | "error" | "info" | "neutral";
+  variant?: "default" | "success" | "warning" | "error" | "info" | "neutral" | "recovery" | "alert";
   /** "lg" is the remaining-macro tag (README 8.3). */
   size?: "sm" | "md" | "lg";
   /** Leading status dot. Carries the state when the label is ambiguous. */
@@ -17,6 +17,8 @@ const variantStyles = {
   error: "bg-accent-50 text-accent-700",
   info: "bg-sky-50 text-sky-700",
   neutral: "bg-page text-ink-muted",
+  recovery: "bg-violet-50 text-violet-700",
+  alert: "bg-rose-50 text-rose-700",
 };
 
 const dotStyles = {
@@ -26,6 +28,8 @@ const dotStyles = {
   error: "bg-accent-500",
   info: "bg-sky-500",
   neutral: "bg-ink-subtle",
+  recovery: "bg-violet-500",
+  alert: "bg-rose-500",
 };
 
 const sizeStyles = {
