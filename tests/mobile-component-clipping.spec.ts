@@ -276,18 +276,19 @@ test.describe("dashboard decision metrics", () => {
         path: testInfo.outputPath(`${width}-dashboard-metrics.png`),
         fullPage: false,
       });
-      const panel = routePage.locator(".fw-dark-panel").first();
-      const empty = panel.getByRole("heading", { name: /Start with one real input/i });
+      const fuelCard = routePage.getByTestId("dashboard-fuel-card");
+      await expect(fuelCard).toBeVisible();
+      const empty = routePage.getByRole("heading", { name: /Start with one real input/i });
       if (candidate && await empty.isVisible()) {
         const log = await candidateLog<{ meals: MealRecord[] }>(routePage, "day-log");
         expect(sumMeals(log.meals).calories).toBe(0);
-        await expect(panel.getByText(/No meals, workouts, or recovery inputs are logged yet/)).toBeVisible();
-        await expect(panel.getByText("Calories left", { exact: true })).toHaveCount(0);
-        await expect(panel.getByText("Protein left", { exact: true })).toHaveCount(0);
+        await expect(routePage.getByText(/No meals, workouts, or recovery inputs are logged yet/)).toBeVisible();
+        await expect(fuelCard.getByText("Calories left", { exact: true })).toHaveCount(0);
+        await expect(fuelCard.getByText("Protein left", { exact: true })).toHaveCount(0);
       } else {
         // Populated days can also be backed by historical daily calorie totals.
         for (const label of ["Calories left", "Protein left"]) {
-          await expect(panel.getByText(label, { exact: true })).toBeVisible();
+          await expect(fuelCard.getByText(label, { exact: true })).toBeVisible();
         }
       }
       const report = await clippedComponents(routePage);
