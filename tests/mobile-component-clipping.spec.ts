@@ -398,7 +398,9 @@ test.describe("keyboard-open states", () => {
   // to stay contained.
   const KEYBOARD_HEIGHT = 500;
   const INPUT_ROUTES: Array<{ route: string; focus: string }> = [
-    { route: "/app/log", focus: "input[type='search'], input[placeholder*='Search']" },
+    // Scoped to main: the desktop top bar's search field (SHL-11) is also a
+    // search input, earlier in the DOM and hidden on phones.
+    { route: "/app/log", focus: "main input[type='search'], main input[placeholder*='Search']" },
     { route: "/app/coach", focus: "textarea, input[placeholder*='photo']" },
     { route: signupRoute, focus: "input[type='email']" },
   ];
