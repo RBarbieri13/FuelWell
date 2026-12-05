@@ -10,7 +10,7 @@ import { coachImageTypes, coachTextTypes, MAX_COACH_ATTACHMENT_BYTES } from "@/l
 
 import Link from "next/link";
 import { usePreviewIdentity } from "@/components/auth/preview-identity";
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   AlertCircle,
   ArrowRight,
@@ -196,6 +196,27 @@ export default function CoachPage() {
   const [collapsedDrawerId, setCollapsedDrawerId] = useState<string | null>(null);
   const [showTour, setShowTour] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLFormElement>(null);
+  // Distance from the composer's top to the bottom of the screen. The composer
+  // grows upward (attachment tray, upload error) and the quick log pill rides
+  // on top of it, so the phone action panel ends above the measured pill rather
+  // than at a fixed line.
+  const [composerClearance, setComposerClearance] = useState<number | null>(null);
+
+  useEffect(() => {
+    const composer = composerRef.current;
+    if (!composer) return;
+    const measure = () =>
+      setComposerClearance(Math.round(window.innerHeight - composer.getBoundingClientRect().top));
+    const resize = new ResizeObserver(measure);
+    resize.observe(composer);
+    window.addEventListener("resize", measure);
+    measure();
+    return () => {
+      resize.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
 
   useEffect(() => {
     async function loadProfile() {
@@ -305,7 +326,15 @@ export default function CoachPage() {
   }
 
   return (
-    <div className="fw-coach-page flex h-full flex-col">
+    <div
+      className={cn(
+        "fw-coach-page flex h-full flex-col",
+        // From xl the open action panel takes its own column (416px wide, 16px
+        // from the edge) instead of covering the header links and the transcript.
+        // Below xl the column left for the header would be too narrow for its links.
+        showActionDrawer && !isActionDrawerCollapsed && "xl:pr-[28rem]"
+      )}
+    >
       <div className="px-4 pt-2 pb-3 md:px-9 md:pt-8 md:pb-4">
         <header className="mx-auto flex max-w-3xl items-end justify-between gap-3">
           <div className="min-w-0">
@@ -555,7 +584,11 @@ export default function CoachPage() {
                 >
                   {(item.text || item.streaming) && (
                     <div className="max-w-[88%] min-w-0">
-                      <StreamingTextBubble text={item.text} streaming={!!item.streaming} />
+                      <StreamingTextBubble
+                        text={item.text}
+                        streaming={!!item.streaming}
+                        error={!!item.error && !item.streaming}
+                      />
                     </div>
                   )}
                   {visibleArtifacts.map((artifact) => (
@@ -613,6 +646,7 @@ export default function CoachPage() {
         <CoachActionDrawer
           drawer={actionDrawer}
           collapsed={isActionDrawerCollapsed}
+          composerClearance={composerClearance}
           onAction={handleCardAction}
           onCollapse={() => setCollapsedDrawerId(actionDrawer.id)}
           onExpand={() => setCollapsedDrawerId(null)}
@@ -624,7 +658,7 @@ export default function CoachPage() {
       )}
 
       <div className="px-3 pt-1 pb-3 md:px-9 md:pb-6">
-        <form onSubmit={handleSubmit} className="mx-auto max-w-3xl space-y-2">
+        <form ref={composerRef} onSubmit={handleSubmit} className="mx-auto max-w-3xl space-y-2">
           {attachments.length > 0 && (
             <AttachmentTray
               attachments={attachments}
@@ -641,7 +675,9 @@ export default function CoachPage() {
             </p>
           )}
           {/* Attach and Send keep 48px hit boxes with the 40px discs drawn
-              inside, so the pill is 52px tall with 6px around each disc. */}
+              inside, so the pill is 52px tall with 6px around each disc. The
+              pill's focus-within ring is the input's focus indicator; the global
+              :focus-visible outline would draw a square box inside the pill. */}
           <div className="flex min-w-0 items-center rounded-full bg-surface p-0.5 shadow-composer ring-1 ring-inset ring-hairline-strong transition-shadow duration-200 ease-out-soft focus-within:ring-2 focus-within:ring-primary-500">
             <label
               className={cn(
@@ -681,7 +717,7 @@ export default function CoachPage() {
                 if (actionDrawer) setCollapsedDrawerId(actionDrawer.id);
               }}
               placeholder="Ask, or attach a photo…"
-              className="h-10 min-w-0 flex-1 bg-transparent px-2 text-base text-ink placeholder:text-ink-subtle focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+              className="h-10 min-w-0 flex-1 bg-transparent px-2 text-base text-ink placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none! disabled:cursor-not-allowed disabled:opacity-60"
               disabled={busy}
               autoComplete="off"
               // Mobile keyboards otherwise offer a newline key on a form that
@@ -717,6 +753,7 @@ export default function CoachPage() {
 function CoachActionDrawer({
   drawer,
   collapsed,
+  composerClearance,
   onAction,
   onCollapse,
   onExpand,
@@ -733,6 +770,7 @@ function CoachActionDrawer({
     };
   };
   collapsed: boolean;
+  composerClearance: number | null;
   onAction: (action: CoachCardAction) => void;
   onCollapse: () => void;
   onExpand: () => void;
@@ -767,10 +805,17 @@ function CoachActionDrawer({
   }
 
   // Phone: a floating panel whose bottom edge clears the composer and the quick
-  // log pill resting above it, so neither covers the panel's actions.
-  // md and up: a right-hand white panel below the top bar, clear of the pill.
+  // log pill resting 10px above it (52px tall, plus a 6px gap), so neither
+  // covers the panel's actions. md and up: a right-hand white panel below the
+  // top bar, clear of the pill.
   return (
-    <aside className="pointer-events-none fixed inset-x-3 top-[calc(env(safe-area-inset-top)+4.5rem)] bottom-[calc(max(env(safe-area-inset-bottom),0.5rem)+13.75rem)] z-40 flex flex-col justify-end md:inset-x-auto md:justify-start md:top-[5.5rem] md:right-4 md:bottom-[10.5rem] md:w-[min(26rem,calc(100vw-92px-2rem))]">
+    <aside
+      style={
+        composerClearance === null
+          ? undefined
+          : ({ "--fw-drawer-bottom": `${composerClearance + 68}px` } as CSSProperties)
+      }
+      className="pointer-events-none fixed inset-x-3 top-[calc(env(safe-area-inset-top)+4.5rem)] bottom-[var(--fw-drawer-bottom,calc(max(env(safe-area-inset-bottom),0.5rem)+13.75rem))] z-40 flex flex-col justify-end md:inset-x-auto md:justify-start md:top-[5.5rem] md:right-4 md:bottom-[10.5rem] md:w-[min(26rem,calc(100vw-92px-2rem))]">
       <div className="fw-anim-pop pointer-events-auto flex max-h-full min-h-0 flex-col rounded-card border border-hairline bg-surface p-4 shadow-e4 [--fw-pop-origin:bottom_center] md:[--fw-pop-origin:top_right]">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -810,23 +855,27 @@ function CoachActionDrawer({
 
         {/* Content and actions scroll together so on a short phone the
             artifact's own confirm buttons come before the panel's links; from
-            md the actions stick to the bottom once the artifact overflows. */}
-        <div className="mt-3 min-h-0 flex-1 overflow-y-auto">
+            md the actions stick to the bottom once the artifact overflows.
+            A confirm card is capped at the panel's room (its prompt scrolls
+            inside it) so Yes and Cancel never fall below the panel. */}
+        <div className="mt-3 flex min-h-0 flex-1 flex-col overflow-y-auto">
           {drawer.artifact ? (
-            <div className="fw-artifact-scope">
+            <div className="fw-artifact-scope shrink-0">
               <ArtifactRenderer artifact={drawer.artifact} onAction={onAction} />
             </div>
           ) : drawer.confirm ? (
-            <ConfirmCard
-              toolName={drawer.confirm.toolName}
-              input={drawer.confirm.input}
-              prompt={drawer.confirm.prompt}
-              token={drawer.confirm.token}
-              onAction={onAction}
-            />
+            <div className="flex max-h-full shrink-0 flex-col">
+              <ConfirmCard
+                toolName={drawer.confirm.toolName}
+                input={drawer.confirm.input}
+                prompt={drawer.confirm.prompt}
+                token={drawer.confirm.token}
+                onAction={onAction}
+              />
+            </div>
           ) : null}
 
-          <div className="grid gap-2 bg-surface pt-3 min-[400px]:grid-cols-2 md:sticky md:bottom-0 md:grid-cols-1">
+          <div className="grid shrink-0 gap-2 bg-surface pt-3 min-[400px]:grid-cols-2 md:sticky md:bottom-0 md:grid-cols-1">
             <Link
               href={meta.route}
               className={cn(buttonBaseStyles, buttonVariantStyles.primary, buttonSizeStyles.md)}

@@ -255,28 +255,35 @@ export function MacroHistoryChart({ artifact, onAction }: ArtifactCardProps<Macr
 
       {/* Legend doubles as the per-macro average readout, so the colours are
           tied to a number instead of only to a name. */}
-      <dl className="mt-3 grid grid-cols-3 gap-2">
-        {MACROS.map((m) => (
-          <div key={m} className="min-w-0 rounded-inner bg-page px-2.5 py-2">
-            <dt className="flex min-w-0 items-center gap-1.5 text-xs font-semibold capitalize text-ink-muted">
-              <span
-                aria-hidden="true"
-                className="inline-block size-2.5 shrink-0 rounded-full"
-                style={{ backgroundColor: COLORS[m] }}
-              />
-              <span className="truncate">{m}</span>
-            </dt>
-            <dd className="mt-1">
-              <span className="type-figure block truncate text-[19px] text-ink">
-                {hasAvg ? `${avgByMacro[m]}g` : "—"}
-              </span>
-              <span className="mt-0.5 block truncate text-xs text-ink-muted">
-                {hasAvg ? avgWord : "no logged days"}
-              </span>
-            </dd>
-          </div>
-        ))}
-      </dl>
+      {/* Three tiles need about 17rem; narrower (320px phones) they become rows
+          so "Protein" and "logged avg" are not cut. */}
+      <div className="@container mt-3">
+        <dl className="grid grid-cols-1 gap-2 @min-[17rem]:grid-cols-3">
+          {MACROS.map((m) => (
+            <div
+              key={m}
+              className="flex min-w-0 items-center justify-between gap-3 rounded-inner bg-page px-2.5 py-2 @min-[17rem]:block"
+            >
+              <dt className="flex min-w-0 items-center gap-1.5 text-xs font-semibold capitalize text-ink-muted">
+                <span
+                  aria-hidden="true"
+                  className="inline-block size-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: COLORS[m] }}
+                />
+                <span className="truncate">{m}</span>
+              </dt>
+              <dd className="text-right @min-[17rem]:mt-1 @min-[17rem]:text-left">
+                <span className="type-figure block truncate text-[19px] text-ink">
+                  {hasAvg ? `${avgByMacro[m]}g` : "—"}
+                </span>
+                <span className="mt-0.5 block truncate text-xs text-ink-muted">
+                  {hasAvg ? avgWord : "no logged days"}
+                </span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
 
       {hasSample && (
         <p className="mt-2.5 flex items-center gap-2 text-xs text-ink-muted">

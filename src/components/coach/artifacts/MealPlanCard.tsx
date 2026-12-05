@@ -137,13 +137,17 @@ export function MealPlanCard({
                           input: { recipe_id: meal.recipeId },
                         })
                       }
-                      className="fw-press group grid min-h-11 w-full grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-2 rounded-inner px-2 py-2 text-left transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-600 sm:grid-cols-[4.25rem_minmax(0,1fr)_auto]"
+                      className="fw-press group grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-inner px-2 py-2 text-left transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-600 sm:grid-cols-[4.25rem_minmax(0,1fr)_auto]"
                     >
-                      <span className="truncate text-xs font-semibold capitalize text-ink-muted">
-                        {meal.slot}
-                      </span>
-                      <span className="truncate text-sm font-semibold text-ink">
-                        {meal.title}
+                      {/* Phone: slot over title, so the recipe name gets the row's width
+                          instead of a sliver beside a fixed slot column. */}
+                      <span className="flex min-w-0 flex-col gap-0.5 sm:contents">
+                        <span className="truncate text-xs font-semibold capitalize text-ink-muted">
+                          {meal.slot}
+                        </span>
+                        <span className="min-w-0 break-words text-sm font-semibold leading-snug text-ink">
+                          {meal.title}
+                        </span>
                       </span>
                       <span className="flex shrink-0 items-center gap-1">
                         {/* Units live on the figure, not only in the footnote —

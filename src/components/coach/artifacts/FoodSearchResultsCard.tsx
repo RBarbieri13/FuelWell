@@ -86,7 +86,7 @@ export function FoodSearchResultsCard({
                 >
                   <span className="min-w-0 flex-1">
                     <span className="flex min-w-0 items-center gap-2">
-                      <span className="min-w-0 flex-1 truncate text-[15px] font-semibold leading-snug text-ink">
+                      <span className="min-w-0 flex-1 break-words text-[15px] font-semibold leading-snug text-ink">
                         {food.name}
                       </span>
                       <Badge variant="neutral" size="sm" className="shrink-0">

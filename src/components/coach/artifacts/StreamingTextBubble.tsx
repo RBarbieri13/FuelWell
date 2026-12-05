@@ -9,17 +9,23 @@ import { cn } from "@/lib/utils/cn";
 export type StreamingTextBubbleProps = {
   text: string;
   streaming: boolean;
+  /** A failed turn: the inline error recipe's coral tint (README 8.12). */
+  error?: boolean;
 };
 
-export function StreamingTextBubble({ text, streaming }: StreamingTextBubbleProps) {
+export function StreamingTextBubble({ text, streaming, error = false }: StreamingTextBubbleProps) {
   return (
     <div
       aria-busy={streaming || undefined}
       className={cn(
-        "w-fit max-w-full min-w-0 overflow-hidden rounded-card rounded-bl-tail border bg-surface px-3.5 py-[11px] text-[15px] leading-normal text-ink",
+        "w-fit max-w-full min-w-0 overflow-hidden rounded-card rounded-bl-tail border px-3.5 py-[11px] text-[15px] leading-normal",
         // A live reply carries a faint primary edge, so an in-flight answer is
         // distinguishable from a settled one without moving anything.
-        streaming ? "border-primary-200" : "border-hairline",
+        error
+          ? "border-accent-200 bg-accent-50 text-accent-700"
+          : streaming
+            ? "border-primary-200 bg-surface text-ink"
+            : "border-hairline bg-surface text-ink",
         "duration-300 ease-out-soft animate-in fade-in slide-in-from-bottom-1"
       )}
     >

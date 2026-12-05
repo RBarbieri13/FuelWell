@@ -388,10 +388,13 @@ export default function MealPlanPage() {
                         )}
                       />
                     )}
-                    <span className={cn("text-[11px] font-semibold leading-none", isSelected ? "text-white/78" : "text-ink-muted")}>
-                      {day.label}<span className="sr-only">,</span>
+                    {/* One text run keeps the name "Mon, Nov 30"; a hidden comma between the two
+                        stacked labels read as "Mon , Nov 30". */}
+                    <span className="sr-only">{day.label}, {day.date}</span>
+                    <span aria-hidden="true" className={cn("text-[11px] font-semibold leading-none", isSelected ? "text-white/78" : "text-ink-muted")}>
+                      {day.label}
                     </span>
-                    <span className="whitespace-nowrap text-sm font-bold leading-tight">{day.date}</span>
+                    <span aria-hidden="true" className="whitespace-nowrap text-sm font-bold leading-tight">{day.date}</span>
                     {isToday && <span className="sr-only">Today</span>}
                     <span className="sr-only">
                       {day.focus} {totals.protein}g protein

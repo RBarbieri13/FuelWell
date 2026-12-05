@@ -628,9 +628,12 @@ export default function GroceryListPage() {
                   : "Loading your grocery list…"}
               </p>
             ) : (
+            // The pill's focus-within ring marks focus and a mint fill marks which
+            // field has it; the global :focus-visible outline would draw square
+            // boxes inside the pill.
             <form
               onSubmit={addItem}
-              className="flex min-w-0 items-center rounded-full bg-surface py-[5px] pl-4 pr-[5px] ring-1 ring-inset ring-hairline-strong focus-within:ring-2 focus-within:ring-primary-500"
+              className="flex min-w-0 items-center rounded-full bg-surface py-[5px] pl-[5px] pr-[5px] ring-1 ring-inset ring-hairline-strong focus-within:ring-2 focus-within:ring-primary-500"
             >
               <label htmlFor="item-name" className="sr-only">
                 Item
@@ -640,17 +643,18 @@ export default function GroceryListPage() {
                 value={newItemName}
                 onChange={(event) => setNewItemName(event.target.value)}
                 placeholder="Add an item"
-                className="h-[38px] min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-subtle"
+                className="h-[38px] min-w-0 flex-1 rounded-full bg-transparent px-[11px] text-base text-ink outline-none transition-colors focus:bg-mint-block focus-visible:outline-none! placeholder:text-ink-subtle"
               />
               <label htmlFor="item-amount" className="sr-only">
                 Amount
               </label>
+              <span aria-hidden="true" className="mx-0.5 h-6 w-px shrink-0 bg-hairline-strong" />
               <input
                 id="item-amount"
                 value={newItemAmount}
                 onChange={(event) => setNewItemAmount(event.target.value)}
                 placeholder="1 pack"
-                className="h-[38px] w-[4.75rem] shrink-0 border-l border-hairline-strong bg-transparent px-3 text-base text-ink outline-none placeholder:text-ink-subtle sm:w-28"
+                className="mr-[5px] h-[38px] w-[4.75rem] shrink-0 rounded-full bg-transparent px-3 text-base text-ink outline-none transition-colors focus:bg-mint-block focus-visible:outline-none! placeholder:text-ink-subtle sm:w-28"
               />
               <Button
                 type="submit"
@@ -692,21 +696,29 @@ export default function GroceryListPage() {
               <label htmlFor="mobile-recipe-filter" className="sr-only">
                 Add a recipe filter
               </label>
-              <select
-                id="mobile-recipe-filter"
-                value=""
-                onChange={(event) => {
-                  if (event.target.value) toggleSource(event.target.value);
-                }}
-                className={cn(fieldClass, "font-semibold")}
-              >
-                <option value="">Filter by recipe</option>
-                {recipeOptions.map((option) => (
-                  <option key={option.source} value={option.source}>
-                    {option.source} ({option.count})
-                  </option>
-                ))}
-              </select>
+              {/* Same drawn chevron as the Recipes meal-type select, not the native arrow. */}
+              <div className="relative">
+                <select
+                  id="mobile-recipe-filter"
+                  value=""
+                  onChange={(event) => {
+                    if (event.target.value) toggleSource(event.target.value);
+                  }}
+                  className={cn(fieldClass, "appearance-none pr-10 font-semibold")}
+                >
+                  <option value="">Filter by recipe</option>
+                  {recipeOptions.map((option) => (
+                    <option key={option.source} value={option.source}>
+                      {option.source} ({option.count})
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-4 top-1/2 size-4 -translate-y-1/2 text-primary-700"
+                  strokeWidth={2.4}
+                />
+              </div>
               {selectedSources.length > 0 && (
                 <div className="mt-2 flex min-w-0 flex-wrap gap-2" aria-label="Active recipe filters">
                   {selectedSources.map((source) => (

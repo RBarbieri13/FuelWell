@@ -59,9 +59,11 @@ export function DailyRecapCard({ artifact, onAction }: ArtifactCardProps<DailyRe
             const pct = target > 0 ? Math.round((value / target) * 100) : null;
             return (
               <div key={key}>
-                <div className="flex items-baseline justify-between gap-2 text-[13px]">
-                  <span className="min-w-0 truncate font-bold text-ink">{label}</span>
-                  <span className="flex shrink-0 items-baseline gap-2">
+                {/* Wraps the figures under the label when the row is too narrow (320px)
+                    rather than cutting the label to "Calor…". */}
+                <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-[13px]">
+                  <span className="min-w-0 font-bold text-ink">{label}</span>
+                  <span className="ml-auto flex shrink-0 items-baseline gap-2">
                     <span className={over ? "font-bold text-accent-700" : "text-ink-muted"}>
                       {`${formatValue(value, unit)}/${formatValue(target, unit)} ${unit}`}
                     </span>

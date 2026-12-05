@@ -48,10 +48,11 @@ export function RecipeCard({
 
   return (
     <Card padding="none" interactive className="relative flex min-h-full min-w-0 flex-col p-4">
+      {/* Drawn as a 32px tag; ::before stretches the tap area to 44px. */}
       {planStatus && (
         <Link
           href={planStatus.href}
-          className="relative z-[1] mb-3 inline-flex min-h-8 items-center gap-1.5 self-start rounded-full bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-700 transition-colors hover:bg-sky-100"
+          className="relative z-[1] mb-3 inline-flex min-h-8 items-center gap-1.5 self-start rounded-full bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-700 transition-colors before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[''] hover:bg-sky-100"
         >
           <CheckCircle2 aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2.25} />
           <span className="min-w-0 break-words">{planStatus.label}</span>
@@ -74,7 +75,7 @@ export function RecipeCard({
         type="button"
         onClick={() => onOpen(recipe)}
         aria-label={`Per serving: ${recipe.perServing.calories} calories, ${recipe.perServing.protein} grams protein, ${recipe.perServing.carbs} grams carbs, ${recipe.perServing.fat} grams fat`}
-        className="relative z-[1] mt-2.5 block w-full min-w-0 rounded-inner text-left"
+        className="relative z-[1] mt-2.5 block min-h-11 w-full min-w-0 rounded-inner text-left"
       >
         {energy && (
           <SplitBar
