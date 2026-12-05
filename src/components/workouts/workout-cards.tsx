@@ -66,7 +66,7 @@ export function WorkoutTags({ workout, max = 2 }: { workout: WorkoutLibraryItem;
       {SETTING_LABEL[workout.setting]}
     </Tag>,
     isLowRecovery(workout) ? (
-      <Tag key="recovery" variant="recovery">
+      <Tag key="recovery" variant="recovery" className="whitespace-nowrap">
         Low recovery cost
       </Tag>
     ) : (
@@ -89,7 +89,7 @@ export function WorkoutRow({ workout }: { workout: WorkoutLibraryItem }) {
       href={workoutHref(workout.id)}
       className="fw-press group flex min-w-0 items-center gap-3.5 rounded-card border border-hairline bg-surface p-2.5 pr-3 shadow-e2 transition-colors hover:border-primary-200"
     >
-      <span className="relative aspect-[16/10] w-[38%] max-w-[150px] shrink-0 overflow-hidden rounded-inner bg-mint-block">
+      <span className="relative aspect-[16/10] w-[38%] max-w-[150px] shrink-0 max-[359px]:w-[32%] overflow-hidden rounded-inner bg-mint-block">
         <WorkoutPlate workout={workout} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-1.5">

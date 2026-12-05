@@ -153,7 +153,10 @@ export function WorkoutLibraryPanel({
         const family = REGION_FAMILY[group];
         if (family) onChange({ families: toggle(filters.families, family) });
       }}
-      selectable={FILTER_REGIONS}
+      selectable={FILTER_REGIONS.filter((group) => {
+        const family = REGION_FAMILY[group];
+        return family && (counts.families[family] > 0 || filters.families.includes(family));
+      })}
       names={Object.fromEntries(
         Object.entries(REGION_FAMILY).map(([group, family]) => {
           const count = counts.families[family];

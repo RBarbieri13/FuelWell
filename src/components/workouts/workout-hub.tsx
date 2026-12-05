@@ -487,8 +487,9 @@ export function QuickPicks({
             <li key={pick.id} className="min-w-0">
               <button
                 type="button"
+                disabled={counts[pick.id] === 0}
                 onClick={() => onPick(pick.id)}
-                className="fw-press flex h-full w-full min-w-0 flex-col items-start gap-2.5 rounded-card border border-hairline bg-surface p-3.5 text-left transition-colors hover:border-primary-200"
+                className="fw-press flex h-full w-full min-w-0 flex-col items-start gap-2.5 rounded-card border border-hairline bg-surface p-3.5 text-left transition-colors hover:border-primary-200 disabled:cursor-not-allowed disabled:bg-page disabled:hover:border-hairline"
               >
                 <span
                   className={cn(
