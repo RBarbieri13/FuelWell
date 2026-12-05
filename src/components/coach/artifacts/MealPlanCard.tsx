@@ -137,7 +137,7 @@ export function MealPlanCard({
                           input: { recipe_id: meal.recipeId },
                         })
                       }
-                      className="fw-press group grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-inner px-2 py-2 text-left transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-600 sm:grid-cols-[4.25rem_minmax(0,1fr)_auto]"
+                      className="fw-press group grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-inner px-2 py-2 text-left transition-colors hover:bg-surface focus-visible:outline-none! focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-600 sm:grid-cols-[4.25rem_minmax(0,1fr)_auto]"
                     >
                       {/* Phone: slot over title, so the recipe name gets the row's width
                           instead of a sliver beside a fixed slot column. */}

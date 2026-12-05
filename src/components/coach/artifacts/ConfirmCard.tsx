@@ -52,7 +52,7 @@ export function ConfirmCard({ toolName, input, prompt, token, onAction }: Confir
         role="region"
         aria-label={`What ${actionLabel} will change`}
         tabIndex={0}
-        className="min-h-0 overflow-y-auto px-3.5 pt-3.5 pb-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-600"
+        className="min-h-0 overflow-y-auto px-3.5 pt-3.5 pb-3 focus-visible:outline-none! focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-600"
       >
         <p className="type-eyebrow text-accent-700">Needs your confirmation</p>
         <p className="type-card-title mt-1.5 text-[19px] text-ink [overflow-wrap:anywhere]">

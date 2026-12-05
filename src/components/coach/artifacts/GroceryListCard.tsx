@@ -177,7 +177,7 @@ export function GroceryListCard({ artifact, onAction }: ArtifactCardProps<Grocer
           }}
           placeholder="Add an item"
           aria-label="New grocery item"
-          className="h-12 min-w-0 flex-1 rounded-full bg-surface px-4 text-base text-ink ring-1 ring-inset ring-hairline-strong placeholder:text-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+          className="h-12 min-w-0 flex-1 rounded-full bg-surface px-4 text-base text-ink ring-1 ring-inset ring-hairline-strong placeholder:text-ink-subtle focus-visible:outline-none! focus-visible:ring-2 focus-visible:ring-primary-500"
         />
         <Button
           type="button"

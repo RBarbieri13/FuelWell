@@ -25,7 +25,7 @@ const MACRO_FIELDS: { key: FieldKey; label: string; max: number; accent: string 
 
 /** Shared input chrome so every field in the form has the same focus ring. */
 const FIELD_BASE =
-  "h-12 w-full min-w-0 rounded-full bg-surface px-4 text-base text-ink ring-1 ring-inset transition-shadow placeholder:text-ink-subtle focus:outline-none focus:ring-2";
+  "h-12 w-full min-w-0 rounded-full bg-surface px-4 text-base text-ink ring-1 ring-inset transition-shadow placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none! focus:ring-2";
 const FIELD_OK = "ring-hairline-strong focus:ring-primary-500";
 const FIELD_INVALID = "ring-accent-400 focus:ring-accent-400";
 

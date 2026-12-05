@@ -1640,7 +1640,7 @@ function BirthdaySelector({
 
   const selectClassName =
     cn(
-      "h-12 w-full min-w-0 rounded-full border border-hairline-strong bg-surface px-4 text-base text-ink transition-colors duration-150 hover:border-primary-200 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-primary-500",
+      "h-12 w-full min-w-0 rounded-full border border-hairline-strong bg-surface px-4 text-base text-ink transition-colors duration-150 hover:border-primary-200 focus:border-transparent focus:outline-none focus-visible:outline-none! focus:ring-2 focus:ring-primary-500",
       FIELD_CLEARANCE
     );
 

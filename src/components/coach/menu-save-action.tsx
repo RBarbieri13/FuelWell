@@ -10,7 +10,7 @@ import { useDayLog } from "@/lib/use-day-log";
 const mealTypes: MealType[] = ["breakfast", "lunch", "dinner", "snack"];
 
 const fieldClass =
-  "mt-1 h-12 w-full rounded-full bg-surface px-4 text-base text-ink ring-1 ring-inset ring-hairline-strong transition-shadow duration-200 ease-out-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500";
+  "mt-1 h-12 w-full rounded-full bg-surface px-4 text-base text-ink ring-1 ring-inset ring-hairline-strong transition-shadow duration-200 ease-out-soft focus:outline-none focus-visible:outline-none! focus-visible:ring-2 focus-visible:ring-primary-500";
 
 const labelClass = "text-[13px] font-semibold text-ink";
 

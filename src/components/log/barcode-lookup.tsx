@@ -83,7 +83,7 @@ export function BarcodeLookup({ onSelect }: { onSelect: (food: FoodItem) => void
               placeholder="Try 000000000104"
               aria-label="Barcode number"
               aria-describedby={barcodeHintId}
-              className="h-12 w-full min-w-0 rounded-full bg-surface pl-11 pr-4 text-left text-base text-ink ring-1 ring-inset ring-hairline-strong transition-shadow placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-primary-500"
+              className="h-12 w-full min-w-0 rounded-full bg-surface pl-11 pr-4 text-left text-base text-ink ring-1 ring-inset ring-hairline-strong transition-shadow placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none! focus:ring-2 focus:ring-primary-500"
             />
           </div>
           <Button

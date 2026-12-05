@@ -535,7 +535,7 @@ function WeightTrendCard({ className }: { className?: string }) {
                 inputMode="decimal"
                 placeholder={latest ? latest.lb.toFixed(1) : "176.5"}
                 aria-invalid={weightError ? "true" : undefined}
-                className="w-full min-w-0 bg-transparent text-base text-ink placeholder:text-ink-subtle focus:outline-none"
+                className="w-full min-w-0 bg-transparent text-base text-ink placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none!"
               />
               <span className="shrink-0 text-sm font-semibold text-ink-muted">lb</span>
             </span>

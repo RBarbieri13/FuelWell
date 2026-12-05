@@ -207,7 +207,7 @@ export default function RecipesPage() {
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search recipes"
               aria-label="Search recipes"
-              className="h-[46px] w-full rounded-full bg-surface pl-11 pr-4 text-base text-ink ring-1 ring-inset ring-hairline-strong transition placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-primary-500"
+              className="h-[46px] w-full rounded-full bg-surface pl-11 pr-4 text-base text-ink ring-1 ring-inset ring-hairline-strong transition placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none! focus:ring-2 focus:ring-primary-500"
             />
           </div>
 
@@ -218,7 +218,7 @@ export default function RecipesPage() {
                 value={mealFilter}
                 onChange={(event) => setMealFilter(event.currentTarget.value as "All" | Recipe["meal"])}
                 aria-label="Recipe meal type"
-                className="h-11 w-full appearance-none rounded-full bg-surface px-4 pr-10 text-base font-semibold text-ink ring-1 ring-inset ring-hairline-strong focus:outline-none focus:ring-2 focus:ring-primary-500"
+                className="h-11 w-full appearance-none rounded-full bg-surface px-4 pr-10 text-base font-semibold text-ink ring-1 ring-inset ring-hairline-strong focus:outline-none focus-visible:outline-none! focus:ring-2 focus:ring-primary-500"
               >
                 {mealFilters.map((meal) => (
                   <option key={meal} value={meal}>

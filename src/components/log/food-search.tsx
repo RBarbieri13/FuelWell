@@ -104,7 +104,7 @@ export function FoodSearch({
           placeholder="Search 1,000+ foods by name"
           aria-label="Search 1,000+ foods by name"
           className={cn(
-            "h-12 w-full min-w-0 rounded-full bg-surface pl-11 text-base text-ink ring-1 ring-inset ring-hairline-strong transition-shadow placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-primary-500",
+            "h-12 w-full min-w-0 rounded-full bg-surface pl-11 text-base text-ink ring-1 ring-inset ring-hairline-strong transition-shadow placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none! focus:ring-2 focus:ring-primary-500",
             // Reserve the trailing gutter only when the clear control is there,
             // so short queries never sit under a floating button.
             query ? "pr-14" : "pr-4"

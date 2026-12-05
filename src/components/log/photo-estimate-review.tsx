@@ -123,7 +123,7 @@ export function PhotoEstimateReview({
         onChange={(event) => { requestKey.current = null; setDescription(event.target.value); }}
         placeholder="Optional: describe visible foods, e.g. chicken, rice, broccoli"
         aria-label="Describe visible foods"
-        className="min-h-24 w-full min-w-0 rounded-inner bg-surface px-4 py-3 text-base leading-normal text-ink ring-1 ring-inset ring-hairline-strong transition-shadow placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-primary-500"
+        className="min-h-24 w-full min-w-0 rounded-inner bg-surface px-4 py-3 text-base leading-normal text-ink ring-1 ring-inset ring-hairline-strong transition-shadow placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none! focus:ring-2 focus:ring-primary-500"
       />
 
       <Button

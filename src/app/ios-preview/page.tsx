@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils/cn";
 // 44px targets, one focus treatment, and one press response shared by all
 // three CTAs. fw-press supplies the transition, so no separate duration here.
 const previewCta =
-  "fw-press inline-flex min-h-11 items-center gap-2 rounded-2xl px-5 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950";
+  "fw-press inline-flex min-h-11 items-center gap-2 rounded-2xl px-5 text-sm font-bold focus-visible:outline-none! focus-visible:ring-2 focus-visible:ring-primary-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950";
 
 export default function IOSPreviewPage() {
   return (

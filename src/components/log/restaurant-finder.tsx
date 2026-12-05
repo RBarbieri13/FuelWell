@@ -374,7 +374,7 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
                 onChange={(event) => setZipQuery(event.target.value)}
                 placeholder="ZIP or city"
                 aria-label="Search restaurants by ZIP or city"
-                className="h-12 w-full min-w-0 rounded-full bg-surface pl-10 pr-4 text-base text-ink ring-1 ring-inset ring-hairline-strong transition-shadow placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-primary-500"
+                className="h-12 w-full min-w-0 rounded-full bg-surface pl-10 pr-4 text-base text-ink ring-1 ring-inset ring-hairline-strong transition-shadow placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none! focus:ring-2 focus:ring-primary-500"
               />
             </div>
             <Button type="submit" variant="secondary" loading={locationStatus === "loading"} className="shrink-0 sm:min-w-28">
@@ -770,7 +770,7 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search menu items or restaurants"
                 aria-label="Search restaurant menu items"
-                className="h-12 w-full min-w-0 rounded-full bg-surface pl-10 pr-4 text-base text-ink ring-1 ring-inset ring-hairline-strong transition-shadow placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-primary-500"
+                className="h-12 w-full min-w-0 rounded-full bg-surface pl-10 pr-4 text-base text-ink ring-1 ring-inset ring-hairline-strong transition-shadow placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none! focus:ring-2 focus:ring-primary-500"
               />
             </div>
 
