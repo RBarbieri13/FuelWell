@@ -511,7 +511,7 @@ function DayPicture({
 
   return (
     <section
-      aria-label="Today at a glance"
+      aria-label={past ? "Day at a glance" : "Today at a glance"}
       className="min-w-0 rounded-card border border-hairline bg-surface p-4 shadow-e2 md:p-[22px]"
     >
       <div className="flex min-w-0 items-center gap-4 md:gap-6">
@@ -1036,6 +1036,7 @@ function PageLinks({
           label="Daily review"
         />
         <LinkRow icon={Activity} href="/app/fitness" label="Activity detail" />
+        {withQuickAdd && <LinkRow icon={Search} href="/app/log" label="Full logger" />}
         {withQuickAdd && (
           <button
             type="button"

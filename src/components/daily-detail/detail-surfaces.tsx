@@ -408,7 +408,9 @@ export function DailyReviewSurface({
 }) {
   const activitySource = useActivitySource();
   const { persistence: workoutPersistence, logState } = activitySource;
-  const { meals, hydrateDayLog } = useDayLog();
+  const { meals: live, hydrateDayLog, persistence } = useDayLog();
+  // Until the day log answers, the meals the server read stand in.
+  const meals = persistence?.mode === "unknown" ? initialMeals : live;
   const hour = useLocalHour();
   const [retrying, setRetrying] = useState(false);
   const retry = () => {
@@ -535,7 +537,14 @@ export function DailyReviewSurface({
                 meta="Intake and burn, last 7 days"
                 expanded={open.ledger}
                 controls="energy-ledger-panel"
-                onToggle={() => toggle("ledger")}
+                onToggle={() => {
+                  if (!open.ledger) {
+                    requestAnimationFrame(() =>
+                      document.getElementById("energy-ledger-panel")?.scrollIntoView({ behavior: "smooth", block: "start" })
+                    );
+                  }
+                  toggle("ledger");
+                }}
               />
             </div>
             <div>
@@ -698,7 +707,7 @@ function PastReviewDay({ targets, view }: { targets: MacroTargets; view: DayView
           Back to today
         </Link>
       </div>
-      <p className="text-xs leading-normal text-ink-muted">Activity history is not kept per day yet, so a past day shows food only.</p>
+      <p className="text-xs leading-normal text-ink-muted">Past days show food only for now.</p>
     </div>
   );
 }
