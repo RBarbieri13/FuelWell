@@ -280,6 +280,8 @@ interface FacetChoicesProps<V extends string> {
   mode?: "single" | "multi";
   /** Accessible name, e.g. "Meal". */
   label: string;
+  /** Disables unpicked choices whose count is 0, so a tap cannot lead to an empty list. */
+  disableEmpty?: boolean;
   className?: string;
 }
 
@@ -293,6 +295,7 @@ export function FacetChoices<V extends string>({
   onChange,
   mode = "multi",
   label,
+  disableEmpty = false,
   className,
 }: FacetChoicesProps<V>) {
   return (
@@ -305,6 +308,7 @@ export function FacetChoices<V extends string>({
             key={choice.value}
             type="button"
             aria-pressed={on}
+            disabled={disableEmpty && empty}
             onClick={() => {
               if (mode === "single") onChange(on ? [] : [choice.value]);
               else onChange(on ? selected.filter((v) => v !== choice.value) : [...selected, choice.value]);
@@ -314,6 +318,7 @@ export function FacetChoices<V extends string>({
               "gap-2",
               on ? "bg-primary-700 text-white hover:bg-primary-800" : "bg-surface text-primary-800 ring-1 ring-inset ring-hairline-strong hover:bg-primary-50",
               empty && "text-ink-subtle",
+              disableEmpty && empty && "cursor-not-allowed bg-page ring-hairline hover:bg-page",
             )}
           >
             {choice.label}

@@ -135,6 +135,7 @@ export function WorkoutLibraryPanel({
 
   const sessionChoices = (
     <FacetChoices
+      disableEmpty
       label="Whole sessions"
       choices={SESSION_FAMILIES.map((family) => ({ value: family, label: FAMILY_LABEL[family], count: counts.families[family] }))}
       selected={filters.families.filter((family) => SESSION_FAMILIES.includes(family))}
@@ -170,6 +171,7 @@ export function WorkoutLibraryPanel({
   );
   const choices = <K extends FacetKey>(key: K, label: string, values: readonly string[], name: (value: string) => string) => (
     <FacetChoices
+      disableEmpty
       label={label}
       choices={values.map((value) => ({ value, label: name(value), count: (counts[key] as Record<string, number>)[value] }))}
       selected={filters[key] as string[]}
@@ -195,6 +197,7 @@ export function WorkoutLibraryPanel({
       <div className="flex flex-col gap-3">
         {bodyMap(false)}
         <FacetChoices
+          disableEmpty
           label="Focus"
           choices={[...BODY_FAMILIES, ...SESSION_FAMILIES].map((family) => ({
             value: family,
@@ -493,17 +496,34 @@ function EmptyResults({
   onChange: (patch: Partial<WorkoutFilterState>) => void;
   onClearAll: () => void;
 }) {
-  const options = dropOneOptions(filters, context);
+  const options = dropOneOptions(filters, context).filter((option) => option.count > 0);
+  const withoutSearch = filters.query.trim() ? filterWorkouts({ ...filters, query: "" }, context).length : 0;
+  const chip =
+    "fw-press relative inline-flex h-10 items-center gap-2 rounded-full bg-surface px-3.5 text-[13px] font-bold text-primary-800 ring-1 ring-inset ring-hairline-strong after:absolute after:inset-x-0 after:-inset-y-0.5 after:content-[''] hover:bg-primary-50";
   return (
     <div role="status" className="flex flex-col items-center gap-3 rounded-card border-[1.5px] border-dashed border-primary-200 bg-mint-block px-4 py-6 text-center">
       <span className="flex size-12 items-center justify-center rounded-full bg-surface text-primary-700">
         <SearchX aria-hidden="true" className="size-5" strokeWidth={2.2} />
       </span>
       <p className="type-card-title text-[20px] text-ink">{describeClash(filters)}</p>
-      {options.length > 0 ? (
+      {options.length > 0 || withoutSearch > 0 ? (
         <>
-          <p className="text-sm text-ink-muted">Drop one filter to see these.</p>
+          <p className="text-sm text-ink-muted">
+            {options.length > 0 ? "Drop one filter to see these." : "Clear the search to see these."}
+          </p>
           <div className="flex flex-wrap justify-center gap-2">
+            {withoutSearch > 0 && (
+              <button
+                type="button"
+                aria-label={`Clear search, ${withoutSearch} ${withoutSearch === 1 ? "workout" : "workouts"}`}
+                onClick={() => onChange({ query: "" })}
+                className={chip}
+              >
+                <X aria-hidden="true" className="size-3.5" strokeWidth={2.4} />
+                Clear search
+                <span className="font-semibold text-ink-subtle">{withoutSearch}</span>
+              </button>
+            )}
             {options.map((option) => (
               <button
                 key={`${option.key}-${option.value}`}
@@ -512,7 +532,7 @@ function EmptyResults({
                 onClick={() =>
                   onChange({ [option.key]: (filters[option.key] as string[]).filter((value) => value !== option.value) })
                 }
-                className="fw-press relative inline-flex h-10 items-center gap-2 rounded-full bg-surface px-3.5 text-[13px] font-bold text-primary-800 ring-1 ring-inset ring-hairline-strong after:absolute after:inset-x-0 after:-inset-y-0.5 after:content-[''] hover:bg-primary-50"
+                className={chip}
               >
                 <X aria-hidden="true" className="size-3.5" strokeWidth={2.4} />
                 {option.label}

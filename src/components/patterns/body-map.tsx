@@ -158,6 +158,23 @@ function Figure({
         <g aria-hidden="true" className="fill-surface">
           {parts.map((d, i) => <path key={i} d={d} />)}
         </g>
+        {onSelect && (
+          // Wider invisible strokes so small regions still take a finger. They
+          // sit under every region's own shape, so a neighbour's stroke never
+          // covers a region (chest over shoulders).
+          <g aria-hidden="true">
+            {regions.filter((region) => isButton(region.group)).map((region) => (
+              <path
+                key={`hit-${region.group}`}
+                d={region.d}
+                data-hit={region.group}
+                className="cursor-pointer fill-none stroke-transparent"
+                strokeWidth={10}
+                onClick={() => onSelect(region.group)}
+              />
+            ))}
+          </g>
+        )}
         {regions.map((region) => {
           const isSelected = selected.includes(region.group);
           const fill = fillFor(highlight[region.group], isSelected, tone);
@@ -179,28 +196,10 @@ function Figure({
               }}
               className="cursor-pointer outline-none [&:focus-visible>path]:stroke-primary-950 [&:focus-visible>path]:[stroke-width:2.5]"
             >
-              {/* Wider invisible stroke so small regions still take a finger. */}
-              <path d={region.d} className="fill-none stroke-transparent" strokeWidth={10} />
               <path d={region.d} className={cn("transition-[fill] duration-300", fill)} />
             </g>
           );
         })}
-        {onSelect && (
-          // A neighbour's wide finger stroke sits over a small region drawn
-          // before it (chest over shoulders), so each region's own shape is
-          // laid on top again to win taps inside it.
-          <g aria-hidden="true">
-            {regions.filter((region) => isButton(region.group)).map((region) => (
-              <path
-                key={`hit-${region.group}`}
-                d={region.d}
-                data-hit={region.group}
-                className="cursor-pointer fill-transparent"
-                onClick={() => onSelect(region.group)}
-              />
-            ))}
-          </g>
-        )}
         {sideLabels.map((region) => {
           const [x, y] = region.anchor;
           const text = labels?.[region.group] ?? "";
