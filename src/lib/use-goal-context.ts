@@ -7,7 +7,7 @@ import {
   type GoalPlan,
   type IntegrationDailySummary,
 } from "@/lib/goal-context";
-import { todayIsoDate } from "@/lib/fuelwell-data";
+import { SAMPLE_TARGETS, todayIsoDate } from "@/lib/fuelwell-data";
 
 type GoalStored = { plan: GoalPlan };
 type IntegrationStored = { summary: IntegrationDailySummary };
@@ -49,7 +49,7 @@ function disconnectedIntegrationSummary(): IntegrationDailySummary {
 
 function previewGoal(): GoalPlan {
   return readJson<GoalStored>(goalPlanStorageKey(GOAL_CONTEXT_PREVIEW_SCOPE))?.plan ??
-    buildDefaultGoalPlan({ goal: "lose" });
+    buildDefaultGoalPlan({ goal: "lose", targets: SAMPLE_TARGETS });
 }
 
 function previewIntegration(): IntegrationDailySummary {
@@ -101,6 +101,9 @@ let storeSnapshot: {
   goalPlanLoaded,
   pending: false,
 };
+// Hydration must render what the server rendered: the not-yet-loaded placeholder, whatever the
+// client store already holds from an earlier page.
+const serverStoreSnapshot = storeSnapshot;
 const listeners = new Set<() => void>();
 
 function notify() {
@@ -407,7 +410,7 @@ export function clearGoalContextForUser(userId: string) {
 }
 
 export function useGoalContextStore() {
-  const current = useSyncExternalStore(subscribe, () => storeSnapshot, () => storeSnapshot);
+  const current = useSyncExternalStore(subscribe, () => storeSnapshot, () => serverStoreSnapshot);
   return {
     ...current,
     setGoalPlan,

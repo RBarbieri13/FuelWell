@@ -32,6 +32,8 @@ export type MealItem = MacroTotals & {
   id: string;
   name: string;
   servings: number;
+  /** Serving shown under the name, e.g. "Medium piece 150 g". Device storage only; see portionLabelFor. */
+  portionLabel?: string;
 };
 
 export type MealRecord = {

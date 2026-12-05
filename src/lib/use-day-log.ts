@@ -4,10 +4,14 @@ import { deviceTimeZone, observeCalendarDay, TIME_ZONE_HEADER } from "@/lib/cale
 
 import { EXPECTED_OWNER_HEADER } from "@/lib/request-owner";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { buildDailyGoalContext, type DailyGoalContext } from "@/lib/goal-context";
+import { useGoalContextStore } from "@/lib/use-goal-context";
+import { usePreviewOnboardingOverride } from "@/lib/preview-onboarding";
 import {
   SAMPLE_MEALS,
   SAMPLE_TARGETS,
+  remaining,
   sumMeals,
   todayIsoDate,
   type MacroTargets,
@@ -482,6 +486,117 @@ export async function resetDayLog(): Promise<MutationResult<void>> {
   return { ok: true, value: undefined };
 }
 
+export function moveMeal(mealId: string, mealType: MealType) {
+  const source = snapshot.meals.find((candidate) => candidate.id === resolveMealId(mealId));
+  if (!source) return Promise.resolve<MutationResult<MealRecord | null>>({ ok: true, value: null });
+  return replaceMeal(mealId, { ...source, mealType });
+}
+
+/** Removes one item; the last item takes its meal with it. */
+export function removeMealItem(mealId: string, itemId: string) {
+  const source = snapshot.meals.find((candidate) => candidate.id === resolveMealId(mealId));
+  if (!source) return Promise.resolve<MutationResult<MealRecord | null>>({ ok: true, value: null });
+  const items = source.items.filter((item) => item.id !== itemId);
+  if (items.length === 0) {
+    return removeMeal(mealId).then((result) => (result.ok ? { ok: true as const, value: null } : result));
+  }
+  return replaceMeal(mealId, { ...source, items });
+}
+
+function shiftIsoDate(day: string, offset: number) {
+  const [year, month, dayOfMonth] = day.split("-").map(Number);
+  const shifted = new Date(Date.UTC(year, month - 1, dayOfMonth + offset));
+  return shifted.toISOString().slice(0, 10);
+}
+
+/**
+ * Read-only meals for an earlier day. Never touches the live day's store. Preview reads the
+ * device copy of that day, which only exists if the sample session was used on that day.
+ */
+export async function readPastDayMeals(day: string): Promise<MealRecord[]> {
+  const response = await fetch(`/api/day-log?date=${encodeURIComponent(day)}`, {
+    cache: "no-store", headers: { [TIME_ZONE_HEADER]: zone },
+  });
+  const body = await readResponse(response);
+  if (body.signedIn) {
+    if (snapshot.persistence.mode !== "authenticated" || body.userId !== snapshot.persistence.userId) return [];
+    return body.meals;
+  }
+  return snapshot.persistence.mode === "preview" ? readCache(previewCacheKey(day)) ?? [] : [];
+}
+
+export type PastDay = { date: string; meals: MealRecord[] };
+
+/** The last `days` days before today, newest first. Empty until loaded or when unavailable. */
+export function useMealHistory(days = 7) {
+  const current = useSyncExternalStore(subscribe, getDayLogSnapshot, () => serverSnapshot);
+  const ready = current.persistence.mode === "authenticated" || current.persistence.mode === "preview";
+  const key = `${current.persistence.mode}:${current.persistence.userId ?? ""}:${current.persistence.date}`;
+  const [history, setHistory] = useState<{ key: string; days: PastDay[] }>({ key: "", days: [] });
+
+  useEffect(() => {
+    if (!ready) return;
+    let cancelled = false;
+    const today = current.persistence.date;
+    const dates = Array.from({ length: days }, (_, index) => shiftIsoDate(today, -(index + 1)));
+    void Promise.all(dates.map((day) => readPastDayMeals(day).catch(() => [] as MealRecord[]))).then((all) => {
+      if (!cancelled) setHistory({ key, days: dates.map((day, index) => ({ date: day, meals: all[index] })) });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, key, days, current.persistence.date]);
+
+  return history.key === key ? history.days : [];
+}
+
+export type DayBudget = {
+  context: DailyGoalContext;
+  /** False until the member's goal plan has loaded; nothing should show a target before then. */
+  loaded: boolean;
+  notice: string | null;
+};
+
+/**
+ * The one source for today's targets and what is left. Preview applies the macros a new sample
+ * user chose in setup, the same override Today applies.
+ */
+export function computeDayBudget(input: Parameters<typeof buildDailyGoalContext>[0] & {
+  overrideMacros?: Partial<MacroTargets> | null;
+}): DailyGoalContext {
+  const base = buildDailyGoalContext(input);
+  const override = input.overrideMacros;
+  if (!override) return base;
+  const targets: MacroTargets = {
+    calories: Number(override.calories) || base.targets.calories,
+    protein: Number(override.protein) || base.targets.protein,
+    carbs: Number(override.carbs) || base.targets.carbs,
+    fat: Number(override.fat) || base.targets.fat,
+  };
+  const left = (key: keyof MacroTargets) => remaining(input.totals[key], targets[key]);
+  return {
+    ...base,
+    targets,
+    remaining: { calories: left("calories"), protein: left("protein"), carbs: left("carbs"), fat: left("fat") },
+  };
+}
+
+export function useDayBudget(): DayBudget & { meals: MealRecord[]; totals: MacroTotals } {
+  const { meals, totals, targets } = useDayLog();
+  const { goalPlan, integrationSummary, goalPlanLoaded, persistenceError } = useGoalContextStore();
+  const override = usePreviewOnboardingOverride();
+  const context = computeDayBudget({
+    date: todayIsoDate(),
+    meals,
+    totals,
+    targets,
+    goalPlan,
+    integration: integrationSummary,
+    overrideMacros: override?.macros ?? null,
+  });
+  return { context, loaded: goalPlanLoaded, notice: persistenceError, meals, totals };
+}
+
 export function getDayLogSnapshot() {
   return snapshot;
 }
@@ -507,5 +622,9 @@ export function useDayLog() {
     updateMealItem,
     removeMeal,
     resetDayLog,
+    replaceMeal,
+    addMealRecord,
+    moveMeal,
+    removeMealItem,
   };
 }
