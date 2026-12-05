@@ -4,6 +4,23 @@ import { dayCompleteness } from "@/lib/nutrition-day";
 import { chartDayLabel, sampleDayTotals } from "@/components/progress/sample-history";
 
 export const LB_PER_KG = 2.20462;
+export const CM_PER_IN = 2.54;
+
+/** Weight and waist follow the units chosen in Settings (lead decision H). */
+export type WeightUnit = "lb" | "kg";
+export function weightUnitFor(system: "metric" | "imperial"): WeightUnit {
+  return system === "metric" ? "kg" : "lb";
+}
+export function lbIn(unit: WeightUnit, lb: number) {
+  return unit === "kg" ? lb / LB_PER_KG : lb;
+}
+/** "180.8 lb" or "82.0 kg". */
+export function formatWeight(lb: number, unit: WeightUnit) {
+  return `${lbIn(unit, lb).toFixed(1)} ${unit}`;
+}
+export function waistIn(system: "metric" | "imperial", cm: number) {
+  return system === "metric" ? { value: cm, unit: "cm" as const } : { value: cm / CM_PER_IN, unit: "in" as const };
+}
 
 export type RangeDays = 7 | 30 | 90;
 
@@ -11,7 +28,7 @@ export type RangeDays = 7 | 30 | 90;
 export type DaySummary = MacroTotals & {
   date: string;
   label: string;
-  /** Meals that day; null for a sample day, which keeps totals only. */
+  /** Meals that day; a sample day carries its sample meal count. Null when unknown. */
   mealCount: number | null;
   source: "logged" | "sample" | "none";
 };
@@ -20,6 +37,22 @@ export type DaySummary = MacroTotals & {
 export type AccountDay = MacroTotals & { date: string; mealCount: number };
 
 export type HistorySource = { kind: "account"; days: AccountDay[] } | { kind: "sample" } | { kind: "unavailable" };
+
+/**
+ * The sample user's past days carry 3 or 4 sample meals, so the calendar's
+ * meal-count rule reads them as the full days Daily review shows.
+ */
+export function sampleMealCount(daysAgo: number) {
+  return daysAgo % 3 === 0 ? 4 : 3;
+}
+
+/**
+ * Lead decision A: in preview only the default sample user gets sample
+ * history. A new preview user's past days are what this device logged.
+ */
+export function previewHistorySource(newUser: boolean, deviceDays: AccountDay[]): HistorySource {
+  return newUser ? { kind: "account", days: deviceDays } : { kind: "sample" };
+}
 
 /** One range read of meals, grouped by day, as the plain rows the client needs. */
 export function accountDaysFrom(byDay: Map<string, MealRecord[]>): AccountDay[] {
@@ -55,7 +88,7 @@ export function buildRangeDays(input: {
       continue;
     }
     if (input.history.kind === "sample") {
-      result.push({ date, label, ...sampleDayTotals(back), mealCount: null, source: "sample" });
+      result.push({ date, label, ...sampleDayTotals(back), mealCount: sampleMealCount(back), source: "sample" });
       continue;
     }
     const day = accountByDate?.get(date);
@@ -71,9 +104,9 @@ export function buildRangeDays(input: {
 export type CalendarLevel = "full" | "some" | "none";
 
 /**
- * The logging calendar's three steps: 3 or more meals, 1 or 2, none. A sample
- * day has no meal count, so it takes its step from how complete the day was,
- * the same rule as the Nutrition week strip's dots.
+ * The logging calendar's three steps: 3 or more meals, 1 or 2, none, the same
+ * rule its legend states. A day without a meal count falls back to how
+ * complete the day was, the Nutrition week strip's rule.
  */
 export function calendarLevel(day: DaySummary, targetCalories: number): CalendarLevel {
   if (day.mealCount !== null) {
@@ -117,16 +150,26 @@ export function weightSummary(all: WeightPoint[], today: string, days: number): 
   return { points, latest, first, change, perWeek: span >= 7 ? (change / span) * 7 : null };
 }
 
-/** The mint verdict on weight. */
-export function weightVerdict(summary: WeightSummary) {
+/** The mint verdict on weight, in the Settings unit. */
+export function weightVerdict(summary: WeightSummary, unit: WeightUnit = "lb") {
   const { latest, change, perWeek, points } = summary;
   if (!latest) return "No weigh-ins in this range yet.";
-  if (points.length === 1) return `One weigh-in so far, at ${latest.lb.toFixed(1)} lb.`;
-  const amount = Math.abs(change);
-  if (amount < 0.3) return `Holding steady at ${latest.lb.toFixed(1)} lb.`;
+  if (points.length === 1) return `One weigh-in so far, at ${formatWeight(latest.lb, unit)}.`;
+  const amount = Math.abs(lbIn(unit, change));
+  if (Math.abs(change) < 0.3) return `Holding steady at ${formatWeight(latest.lb, unit)}.`;
   const direction = change < 0 ? "Down" : "Up";
-  const rate = perWeek !== null && Math.abs(perWeek) >= 0.05 ? `, about ${Math.abs(perWeek).toFixed(1)} lb a week` : "";
-  return `${direction} ${amount.toFixed(1)} lb${rate}.`;
+  const rate =
+    perWeek !== null && Math.abs(perWeek) >= 0.05 ? `, about ${Math.abs(lbIn(unit, perWeek)).toFixed(1)} ${unit} a week` : "";
+  return `${direction} ${amount.toFixed(1)} ${unit}${rate}.`;
+}
+
+/**
+ * Lead decision G: in sample mode a weigh-in the user adds joins the sample
+ * history instead of replacing it. Their own entry wins on its day.
+ */
+export function withSampleWeights(sample: WeightPoint[], real: WeightPoint[]): WeightPoint[] {
+  const own = new Map(real.map((point) => [point.date, point]));
+  return [...sample.filter((point) => !own.has(point.date)), ...real].sort((a, b) => a.date.localeCompare(b.date));
 }
 
 export function formatSigned(value: number, digits = 1) {

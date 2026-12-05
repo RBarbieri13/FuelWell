@@ -75,5 +75,19 @@ export function useWaistLog(scope: string | null) {
     },
     [scope]
   );
-  return { entries, save };
+  /** Puts back an earlier list, for Undo. */
+  const restore = useCallback(
+    (previous: WaistEntry[]) => {
+      if (!scope) return false;
+      try {
+        window.localStorage.setItem(waistKey(scope), JSON.stringify(previous));
+      } catch {
+        return false;
+      }
+      window.dispatchEvent(new Event(CHANGE_EVENT));
+      return true;
+    },
+    [scope]
+  );
+  return { entries, save, restore };
 }

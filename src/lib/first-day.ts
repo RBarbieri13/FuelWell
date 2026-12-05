@@ -4,13 +4,14 @@ import { useCallback, useSyncExternalStore } from "react";
 
 /**
  * The guided first day (TDY-04). One small record per account on this device:
- * the day setup finished, which setup run started it, and whether the Coach
- * step was opened. Meal and weight steps are read from the real logs.
+ * the day setup finished and which setup run started it. The meal, weight and
+ * Coach steps are read from the real logs (a Coach message sent that day).
  */
 export type FirstDayRecord = {
   date: string;
   /** The setup completion that started this first day, so a second setup run starts a new one. */
   startedBy: string;
+  /** Legacy: set by a tap on Ask coach. The Coach step now counts a sent message instead. */
   coachAsked: boolean;
 };
 
@@ -49,6 +50,12 @@ export function firstDaySteps(input: { mealCount: number; weighedToday: boolean;
     { id: "weight", done: input.weighedToday },
     { id: "coach", done: input.coachAsked },
   ];
+}
+
+/** The first step not done yet and its place in the list, so the counter names the step it asks for. */
+export function nextFirstDayStep(steps: FirstDayStep[]): { step: FirstDayStep; number: number } | null {
+  const index = steps.findIndex((step) => !step.done);
+  return index === -1 ? null : { step: steps[index], number: index + 1 };
 }
 
 /** The guide shows on the day setup finished until all three steps are done. */

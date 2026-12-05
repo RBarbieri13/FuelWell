@@ -8,6 +8,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { buildDailyGoalContext, type DailyGoalContext } from "@/lib/goal-context";
 import { useGoalContextStore } from "@/lib/use-goal-context";
 import { usePreviewOnboardingOverride } from "@/lib/preview-onboarding";
+import { isNewPreviewUser } from "@/lib/preview-user-kind";
 import {
   SAMPLE_MEALS,
   SAMPLE_TARGETS,
@@ -124,7 +125,12 @@ export function sampleYesterday(day: string): MealRecord[] {
   return SAMPLE_YESTERDAY.map((meal) => ({ ...meal, loggedAt: atLocalTime(day, SAMPLE_TIMES[meal.mealType] ?? "12:00") }));
 }
 
-let pendingSeed: MealRecord[] = sampleMealsFor(date);
+/** The preview seed for a day with no device copy: sample meals for the sample user, nothing for a new user. */
+export function previewSeedFor(day: string): MealRecord[] {
+  return isNewPreviewUser() ? [] : sampleMealsFor(day);
+}
+
+let pendingSeed: MealRecord[] = previewSeedFor(date);
 let activeIdentity: IdentityScope | null = null;
 let identityGeneration = 0;
 let initializedIdentityKey: string | null = null;
@@ -186,7 +192,7 @@ export function resetDayLogForIdentity(identity: IdentityScope | null, force = f
   if (!force && identityKey(activeIdentity) === identityKey(identity)) return;
   activeIdentity = identity;
   savedRevision = undefined;
-  pendingSeed = sampleMealsFor(date);
+  pendingSeed = previewSeedFor(date);
   identityGeneration += 1;
   initializedIdentityKey = null;
   initializePromise = null;
@@ -286,7 +292,7 @@ export async function initializeDayLog(refresh = false): Promise<boolean> {
 
       const isPreview = activeIdentity?.mode !== "anonymous";
       const signedOutMeals = isPreview
-        ? readCache(previewCacheKey(date)) ?? pendingSeed
+        ? readCache(previewCacheKey(date)) ?? (isNewPreviewUser() ? [] : pendingSeed)
         : [];
       if (isPreview) writeCache(previewCacheKey(date), signedOutMeals);
       setMeals(signedOutMeals, {
@@ -452,6 +458,7 @@ export function addMeal(input: NewMealInput): Promise<MutationResult<MealRecord>
 }
 
 export function hydrateDayLog(seedMeals: MealRecord[]) {
+  if (isNewPreviewUser() && activeIdentity?.mode !== "authenticated") seedMeals = [];
   pendingSeed = seedMeals;
   if (
     !initializedIdentityKey
@@ -549,7 +556,7 @@ export async function resetDayLog(): Promise<MutationResult<void>> {
     setMeals(snapshot.meals, { status: "error", error: message });
     return { ok: false, error: message };
   }
-  const seeded = sampleMealsFor(date);
+  const seeded = previewSeedFor(date);
   writeCache(previewCacheKey(date), seeded);
   setMeals(seeded, { status: "saved", error: null });
   return { ok: true, value: undefined };
@@ -615,7 +622,7 @@ export function useMealHistory(days = 7) {
       setHistory({
         key,
         days: dates.map((day, index) =>
-          preview && index === 0 && all[index].length === 0
+          preview && index === 0 && all[index].length === 0 && !isNewPreviewUser()
             ? { date: day, meals: sampleYesterday(day), sample: true }
             : { date: day, meals: all[index] },
         ),

@@ -339,6 +339,56 @@ export function addBodyLogEntry(entry: BodyLogEntry): Promise<MutationResult<Bod
   });
 }
 
+/**
+ * Takes the weight off one day, leaving any mood or water on it. Used by Undo
+ * after a weigh-in on a day that had no weight before.
+ */
+export function clearBodyLogWeight(day: string): Promise<MutationResult<void>> {
+  const queuedGeneration = identityGeneration;
+  return enqueue(async () => {
+    if (queuedGeneration !== identityGeneration || !(await initializeBodyLog())) {
+      return { ok: false, error: snapshot.persistence.error || "Body log did not initialize." };
+    }
+    const before = snapshot.entries;
+    const optimistic = before.flatMap((entry) => {
+      if (entry.date !== day) return [entry];
+      const rest = { ...entry };
+      delete rest.weightKg;
+      return rest.mood === undefined && rest.waterMl === undefined ? [] : [rest];
+    });
+    if (snapshot.persistence.mode === "preview") {
+      writeCache(previewCacheKey(date), optimistic);
+      setEntries(optimistic, { status: "saved", error: null });
+      return { ok: true, value: undefined };
+    }
+    if (snapshot.persistence.mode !== "authenticated" || !snapshot.persistence.userId) {
+      return { ok: false, error: "Authentication state is unknown; body log was not changed." };
+    }
+    const operationUserId = snapshot.persistence.userId;
+    setEntries(optimistic, { status: "saving", error: null });
+    try {
+      const body = await readResponse(await fetch("/api/body-log", {
+        method: "DELETE",
+        headers: { "content-type": "application/json", [EXPECTED_OWNER_HEADER]: operationUserId },
+        body: JSON.stringify({ date: day, field: "weightKg" }),
+      }));
+      if (queuedGeneration !== identityGeneration) {
+        return { ok: false, error: "The active account changed before the body log was saved." };
+      }
+      if (!body.signedIn || body.userId !== operationUserId) {
+        throw new Error("Authenticated body log response did not match the current user.");
+      }
+      writeCache(userCacheKey(body.userId, date), body.entries);
+      setEntries(body.entries, { status: "saved", error: null });
+      return { ok: true, value: undefined };
+    } catch (error) {
+      const message = errorText(error);
+      setEntries(before, { status: "error", error: message });
+      return { ok: false, error: message };
+    }
+  });
+}
+
 export function getBodyLogSnapshot() {
   return snapshot;
 }

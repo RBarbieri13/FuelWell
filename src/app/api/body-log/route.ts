@@ -2,7 +2,7 @@ import { readBoundedJson } from "@/lib/bounded-json";
 import { rejectChangedOwner } from "@/lib/request-owner";
 import { z } from "zod";
 import { identityUnavailable, readApiIdentity } from "@/lib/api-identity";
-import { loadBodyLog, saveBodyLogEntry } from "@/lib/body-log-repository";
+import { clearBodyLogWeight, loadBodyLog, saveBodyLogEntry } from "@/lib/body-log-repository";
 
 const bodyLogEntrySchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -63,6 +63,31 @@ export async function POST(request: Request) {
         parsed.data.idempotencyKey,
         parsed.data.entry,
       ),
+    });
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/** Undo of a weigh-in on a day that had none: clears that day's weight only. */
+export async function DELETE(request: Request) {
+  const auth = await authenticatedClient();
+  if (auth === "unavailable") return identityUnavailable();
+  if (auth === "signed-out") return Response.json({ error: "Authentication required." }, { status: 401 });
+  const conflict = rejectChangedOwner(request, auth.userId);
+  if (conflict) return conflict;
+  const parsed = z.object({
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    field: z.literal("weightKg"),
+  }).safeParse(await readBoundedJson(request, 1024).catch(() => null));
+  if (!parsed.success) {
+    return Response.json({ error: "Invalid body log payload." }, { status: 400 });
+  }
+  try {
+    return Response.json({
+      signedIn: true,
+      userId: auth.userId,
+      entries: await clearBodyLogWeight(auth.supabase, auth.userId, parsed.data.date),
     });
   } catch (error) {
     return failure(error);
