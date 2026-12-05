@@ -6,6 +6,7 @@ import type { CoachToolDef, ToolContext, WorkoutEntry } from "../types";
 import {
   getWorkoutExercisePlan,
   resolveWorkout,
+  workoutCandidates,
   type WorkoutLibraryItem,
 } from "@/lib/workout-library";
 import { isConfidentMatch, rankedSearch } from "@/lib/search-utils";
@@ -377,12 +378,18 @@ registerTools([
         }
       }
       if (!plan) {
+        const candidates = !input.plan_id && input.workout ? workoutCandidates(input.workout) : [];
         return {
           persisted: false,
           modelResult: {
             error: input.plan_id
               ? `Unknown plan id: ${input.plan_id}. Call plan_workout first.`
-              : `No library workout matching "${input.workout}". Call plan_workout or pick a workout from the library.`,
+              : candidates.length > 0
+                ? `No library workout clearly matches "${input.workout}". Ask the user which one they mean, or call plan_workout.`
+                : `No library workout matching "${input.workout}". Call plan_workout or pick a workout from the library.`,
+            ...(candidates.length > 0
+              ? { candidates: candidates.map((workout) => ({ id: workout.id, title: workout.title })) }
+              : {}),
           },
         };
       }

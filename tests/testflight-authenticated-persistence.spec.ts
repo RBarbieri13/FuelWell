@@ -8,6 +8,7 @@ import {
 } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import { authenticateCandidate } from "./helpers/authenticate";
+import { fillActivity } from "./helpers/log-activity";
 
 const PERSISTENCE_TIMEOUT = 120_000;
 
@@ -125,14 +126,13 @@ async function addMealThroughUI(page: Page, mealType: string, name: string, offs
 async function addWorkoutThroughUI(page: Page, minutes: number) {
   await page.getByRole("button", { name: "Log activity" }).click();
   const planner = page.locator("#custom-activity-planner");
-  await planner.getByLabel("Activity type").selectOption({ label: "Walking" });
-  await planner.getByLabel("Minutes").fill(`${minutes}`);
+  const addButton = await fillActivity(planner, "Walking", minutes);
   const responsePromise = page.waitForResponse(
     (response) =>
       response.url().includes("/api/workout-log") && response.request().method() === "POST",
     { timeout: PERSISTENCE_TIMEOUT },
   );
-  await planner.getByRole("button", { name: "Add activity" }).click();
+  await addButton.click();
   const response = await responsePromise;
   expect(response.status(), `Adding the workout returned HTTP ${response.status()}`).toBe(200);
   const body = (await response.json()) as WorkoutLogResponse;

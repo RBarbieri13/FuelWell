@@ -1,6 +1,7 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import { authenticateCandidate } from "./helpers/authenticate";
+import { fillActivity } from "./helpers/log-activity";
 
 const SALMON_RICE_PLATE_INGREDIENTS = ["Salmon fillet", "Cooked jasmine rice", "Broccoli florets", "Soy-ginger glaze", "Sesame seeds"];
 
@@ -269,11 +270,15 @@ async function runJourney(page: Page, journey: Journey, testInfo: TestInfo) {
   await page.goto("/app/workouts");
   await page.getByRole("button", { name: "Log activity" }).click();
   const planner = page.locator("#custom-activity-planner");
-  await planner.getByLabel("Activity type").selectOption({ label: journey.activity });
   const activityMinutes = 24 + journey.round;
-  await planner.getByLabel("Minutes").fill(`${activityMinutes}`);
-  await planner.getByRole("button", { name: "Add activity" }).click();
-  await expect(planner.getByRole("button", { name: "Add activity" })).toBeEnabled({ timeout: 30_000 });
+  const addButton = await fillActivity(planner, journey.activity, activityMinutes);
+  const saved = page.waitForResponse(
+    (response) => response.url().includes("/api/workout-log") && response.request().method() === "POST",
+    { timeout: 30_000 },
+  );
+  await addButton.click();
+  expect((await saved).ok(), "workout-log save did not succeed").toBe(true);
+  await expect(planner).toHaveCount(0, { timeout: 30_000 });
   await expect
     .poll(
       async () => {
