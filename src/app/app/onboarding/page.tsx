@@ -581,7 +581,7 @@ export default function OnboardingPage() {
   }, [preview, totalSteps, draftLoadAttempt]);
 
   useEffect(() => {
-    if (draftMode === "loading" || urlSynced.current) return;
+    if (!documentSaveTarget(draftMode) || urlSynced.current) return;
     urlSynced.current = true;
     const id = STEP_META[step].id;
     if (urlStepId() === id) return;
