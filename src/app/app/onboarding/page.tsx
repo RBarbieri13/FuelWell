@@ -71,6 +71,8 @@ import { Ring } from "@/components/ui/ring";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useUnits, type UnitSystem } from "@/components/settings/use-units";
 import { BodyMeasures } from "@/components/onboarding/body-measures";
+import { TASTE_PLATE_SUBJECTS } from "@/components/onboarding/taste-plates";
+import { Plate } from "@/components/patterns/plate";
 import { Logo } from "@/components/ui/logo";
 import { SessionModeTag } from "@/components/layout/session-mode-tag";
 import { SETUP_CHAPTERS, chapterFill, chapterPosition } from "@/components/onboarding/setup-chapters";
@@ -284,8 +286,8 @@ const DIET_TASTE_OPTIONS = [
   { value: "middle_eastern", label: "Middle Eastern", icon: Leaf },
   { value: "american_comfort", label: "American comfort", icon: HeartPulse },
   { value: "high_protein_bowls", label: "High-protein bowls", icon: Dumbbell },
-  { value: "fresh_light", label: "Fresh & light", icon: Salad },
-  { value: "spicy", label: "Bold & spicy", icon: Flame },
+  { value: "fresh_light", label: "Fresh and light", icon: Salad },
+  { value: "spicy", label: "Bold and spicy", icon: Flame },
 ];
 
 const EXERCISE_METHOD_OPTIONS = [
@@ -1106,26 +1108,20 @@ export default function OnboardingPage() {
             )}
             {stepId === "tastes" && (
               <StepWrapper
-                title="What do you actually like eating?"
-                subtitle="Pick every style that sounds good. Meal and recipe suggestions lead with these."
+                title="What do you like eating?"
+                subtitle="Pick any. Recipes lead with these."
               >
-                <div className="flex flex-wrap gap-2">
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
                   {DIET_TASTE_OPTIONS.map((option) => (
-                    <Chip
+                    <TasteCard
                       key={option.value}
+                      label={option.label}
+                      subject={TASTE_PLATE_SUBJECTS[option.value]}
                       selected={data.dietTastes.includes(option.value)}
                       onClick={() => toggleListValue("dietTastes", option.value)}
-                      className="px-4"
-                    >
-                      {option.label}
-                    </Chip>
+                    />
                   ))}
                 </div>
-                <InsightRow
-                  icon={Salad}
-                  title="Optional but powerful"
-                  body="Tastes steer suggestions toward food you want, without restricting what you can log."
-                />
               </StepWrapper>
             )}
             {stepId === "food" && (
@@ -1362,6 +1358,15 @@ export default function OnboardingPage() {
           {proceedHint() ? (
             <p aria-live="polite" className="mb-2.5 text-[13px] leading-snug text-ink-muted md:text-right">
               {proceedHint()}
+            </p>
+          ) : stepId === "tastes" ? (
+            <p aria-live="polite" className="mb-2.5 flex items-baseline justify-between gap-3 text-sm text-ink-muted">
+              <span className="shrink-0 font-bold text-ink">
+                {data.dietTastes.length === 0 ? "None picked yet" : `${data.dietTastes.length} picked`}
+              </span>
+              <span className="min-w-0 truncate text-right">
+                {data.dietTastes.map((value) => formatOption(DIET_TASTE_OPTIONS, value)).join(", ")}
+              </span>
             </p>
           ) : (
             previewMacros && step > 0 && (
@@ -1716,6 +1721,54 @@ function SetupHeader({
         </button>
       </div>
     </header>
+  );
+}
+
+/**
+ * A taste as a picture card (SHL-06): the drawing, the name, and a check in
+ * the corner. Selection is the thick primary border plus the filled check.
+ */
+function TasteCard({
+  label,
+  subject,
+  selected,
+  onClick,
+}: {
+  label: string;
+  subject: string;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={cn(
+        "fw-press relative flex min-w-0 flex-col overflow-hidden rounded-card bg-surface text-left shadow-e2",
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute inset-0 z-1 rounded-card ring-inset transition-shadow",
+          selected ? "ring-[3px] ring-primary-700" : "ring-1 ring-hairline",
+        )}
+      />
+      <span aria-hidden="true" className="block aspect-[16/10] w-full border-b-2 border-mint-line bg-mint-block p-2">
+        <Plate kind="taste" subject={subject} />
+      </span>
+      <span className="block px-3.5 py-3 text-[15px] font-semibold leading-snug text-ink">{label}</span>
+      <span
+        aria-hidden="true"
+        className={cn(
+          "absolute right-2.5 top-2.5 flex size-[26px] items-center justify-center rounded-full",
+          selected ? "bg-primary-700 text-white" : "bg-surface ring-[1.5px] ring-inset ring-hairline-strong",
+        )}
+      >
+        {selected && <Check className="size-3.5" strokeWidth={3} />}
+      </span>
+    </button>
   );
 }
 
