@@ -156,15 +156,20 @@ describe("Daily review activity figures follow the activity log state", () => {
           expect(text, name).not.toMatch(claim);
         }
         expect(text).toContain(`Active burn ${pending}`);
-        expect(text).toContain(`Food after activity ${pending}`);
+        // NUT-08: with no food logged the page shows two figures, so the
+        // Food after activity tile is absent rather than pending.
+        if (withMeals) expect(text).toContain(`Food after activity ${pending}`);
+        else expect(text).not.toContain("Food after activity");
+        // The Activity row states the pending log, as the old Activity entries tile did.
         expect(text).toContain(
-          pending === "Loading" ? "Loading activity signals..." : "Activity signals unavailable"
+          `Activity ${pending === "Loading" ? "Loading activity signals..." : "Activity signals unavailable"}`
         );
         expect(text).toContain(
           pending === "Loading" ? "Loading your energy ledger..." : "Energy ledger unavailable"
         );
         expect(html).not.toContain('aria-label="Ledger window"');
-        expect(text).toMatch(/Food in [\d,]+ \/ [\d,]+ kcal/);
+        if (withMeals) expect(text).toMatch(/Food in [\d,]+ \/ [\d,]+ kcal/);
+        else expect(text).toContain("Food in — not logged");
         if (pending === "Unknown") expect(text).toContain("Try again");
       });
     }
@@ -174,12 +179,14 @@ describe("Daily review activity figures follow the activity log state", () => {
     state.persistence = loaded;
     const text = visibleText(render());
     for (const [name, claim] of zeroActivityClaims) {
-      if (name === "Active burn footnote" || name === "Food after activity burn clause") continue;
+      // NUT-08: no food logged, so the Food after activity tile is not drawn.
+      if (name === "Active burn footnote" || name.startsWith("Food after activity")) continue;
       expect(text, name).toMatch(claim);
     }
     expect(text).toContain("0 done · 0 planned");
     expect(text).toContain("0 activity signals counted today");
-    expect(text).toContain("minus 0 burned");
+    expect(text).toMatch(/Active burn 0 kcal done/);
+    expect(text).not.toContain("Food after activity");
     expect(text).not.toContain("Loading your energy ledger...");
     expect(text).not.toContain("Energy ledger unavailable");
   });
@@ -187,6 +194,8 @@ describe("Daily review activity figures follow the activity log state", () => {
   it("counts the account's own rows after a load that returned rows", () => {
     state.persistence = loaded;
     state.workouts = [saved];
+    // Meals logged, so the Food after activity tile is drawn (NUT-08).
+    state.meals = SAMPLE_MEALS;
     const html = render();
     const text = visibleText(html);
     expect(text).toContain("1 done · 0 planned");

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SAMPLE_MEALS, SAMPLE_TARGETS, sumMeals } from "@/lib/fuelwell-data";
-import { buildWeekView, dayHref, parseDayParam, weekOf } from "@/lib/nutrition-week";
+import { buildWeekView, dayHref, dayParamNeedsCleanUrl, parseDayParam, weekOf } from "@/lib/nutrition-week";
 import { previewDayView } from "@/lib/nutrition-day-view";
 import { scaleDraft } from "@/components/daily-detail/meal-edit-sheet";
 import { buildSampleHistory, sampleHistoryTotals } from "@/components/daily-detail/sample-history";
@@ -27,6 +27,15 @@ describe("nutrition week and day parameter", () => {
     expect(parseDayParam("2026-02-30", TODAY)).toBe(TODAY);
     expect(parseDayParam("2024-01-01", TODAY)).toBe(TODAY);
     expect(parseDayParam("tomorrow", TODAY)).toBe(TODAY);
+  });
+
+  it("sends any date that is not a past day in the window to today's clean URL", () => {
+    expect(dayParamNeedsCleanUrl(undefined, TODAY)).toBe(false);
+    expect(dayParamNeedsCleanUrl("2026-12-04", TODAY)).toBe(false);
+    expect(dayParamNeedsCleanUrl("2025-12-05", TODAY)).toBe(false);
+    for (const bad of ["", "abc", "2026-13-45", "2026-02-30", "2026-12-10", "2025-01-01", TODAY, ["", "2026-12-04"]]) {
+      expect(dayParamNeedsCleanUrl(bad, TODAY), String(bad)).toBe(true);
+    }
   });
 
   it("builds Monday to Sunday with future days unlinked and no next week from today", () => {

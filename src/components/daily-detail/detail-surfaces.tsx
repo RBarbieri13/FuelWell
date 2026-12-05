@@ -4,6 +4,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  type ReactNode,
 } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils/cn";
@@ -18,7 +19,7 @@ import {
   Bike,
   Check,
   ChevronDown,
-  Copy,
+  ChevronRight,
   Dumbbell,
   Footprints,
   HeartPulse,
@@ -29,7 +30,6 @@ import {
   Salad,
   ShieldCheck,
   Sun,
-  Trash2,
   UtensilsCrossed,
   type LucideIcon,
 } from "lucide-react";
@@ -42,7 +42,7 @@ import {
 } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { ListCard } from "@/components/ui/list-card";
+import { ListCard, listRowClassName } from "@/components/ui/list-card";
 import { MintBlock } from "@/components/ui/mint-block";
 import { PageHeader } from "@/components/ui/page-header";
 import { ProgressMeter } from "@/components/ui/progress-meter";
@@ -281,12 +281,6 @@ function toneTint(tone: Tone) {
 }
 
 const secondaryButtonSm = cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.sm);
-const dangerButtonSm = cn(
-  buttonBaseStyles,
-  buttonVariantStyles.danger,
-  buttonSizeStyles.sm,
-  "ring-1 ring-inset ring-hairline-strong"
-);
 const primaryButtonMd = cn(buttonBaseStyles, buttonVariantStyles.primary, buttonSizeStyles.md);
 const secondaryButtonMd = cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.md);
 
@@ -437,6 +431,7 @@ export function DailyReviewSurface({
   const done = activityLog.filter((activity) => activity.source !== "Planned");
   const planned = activityLog.filter((activity) => activity.source === "Planned");
   const sortedMeals = sortMealsBySlot(meals);
+  const noFood = meals.length === 0;
   const story = buildDailyStory({
     meals,
     targets,
@@ -472,7 +467,7 @@ export function DailyReviewSurface({
 
   return (
     <div className={PAGE_CLASS}>
-      <PageHeader title="Daily review" verdict={story.verdict} />
+      <ReviewHeader verdict={story.verdict} />
 
       <div className="flex min-w-0 flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,8fr)_minmax(0,7fr)] lg:items-start lg:gap-8">
         <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
@@ -512,7 +507,7 @@ export function DailyReviewSurface({
             </section>
           )}
 
-          <MintBlock as="section" aria-label="Next move" className="order-4 md:flex md:flex-wrap md:items-center md:justify-between md:gap-x-4">
+          <MintBlock as="section" aria-label="Next move" className={cn(noFood ? "order-2" : "order-4", "md:flex md:flex-wrap md:items-center md:justify-between md:gap-x-4")}>
             <div className="min-w-0 md:flex-1 md:basis-56">
               <p className="type-eyebrow text-primary-700">{story.next.eyebrow}</p>
               <p className="mt-2 type-statement text-ink">{story.next.statement}</p>
@@ -560,21 +555,30 @@ export function DailyReviewSurface({
                 controls="nutrition-log"
                 onToggle={() => toggle("meals")}
               />
-              <div id="nutrition-log" hidden={!open.meals} className="scroll-mt-24 space-y-3 px-4 pb-4">
-                {meals.length === 0 ? (
-                  <EmptyLedgerCard
-                    title="No meals logged"
-                    detail="Log a meal and this becomes the exact macro ledger."
-                    href="/app/log"
-                    action="Add food"
-                  />
-                ) : (
-                  sortedMeals.map((meal) => <MealLogCard key={meal.id} meal={meal} />)
-                )}
-                <Link href="/app/nutrition" className={secondaryButtonSm}>
-                  Open nutrition detail
-                  <ArrowRight className="size-3.5" strokeWidth={2.4} />
-                </Link>
+              <div id="nutrition-log" hidden={!open.meals} className="scroll-mt-24 border-t border-hairline-soft">
+                <ul className="divide-y divide-hairline-soft">
+                  {meals.length === 0 && (
+                    <li className="px-4 py-3.5 text-sm text-ink-muted">Nothing logged yet today.</li>
+                  )}
+                  {sortedMeals.map((meal) => (
+                    <li key={meal.id}>
+                      <MealRow meal={meal} />
+                    </li>
+                  ))}
+                  <li>
+                    <Link href={meals.length === 0 ? "/app/log" : "/app/nutrition"} className={cn(listRowClassName(false, true), "py-3.5")}>
+                      {meals.length === 0 ? (
+                        <Plus aria-hidden="true" className="size-5 shrink-0 text-primary-700" strokeWidth={2} />
+                      ) : (
+                        <Salad aria-hidden="true" className="size-5 shrink-0 text-primary-700" strokeWidth={2} />
+                      )}
+                      <span className="min-w-0 flex-1 text-[15px] font-semibold text-primary-700">
+                        {meals.length === 0 ? "Log a meal" : "Open nutrition detail"}
+                      </span>
+                      <ChevronRight aria-hidden="true" className="size-[18px] shrink-0 text-primary-700" strokeWidth={2} />
+                    </Link>
+                  </li>
+                </ul>
               </div>
             </div>
             <div>
@@ -590,14 +594,15 @@ export function DailyReviewSurface({
                 controls="fitness-log"
                 onToggle={() => toggle("activity")}
               />
-              <div id="fitness-log" hidden={!open.activity} className="scroll-mt-24 space-y-3 px-4 pb-4">
-                <p className="text-xs text-ink-muted">{activitySignalsDetail(logState, done.length)}</p>
+              <div id="fitness-log" hidden={!open.activity} className="scroll-mt-24 space-y-3 border-t border-hairline-soft pt-3 pb-4">
+                {/* Content is rebuilt by the activity owner; here it only loses the card-in-card nesting. */}
+                <p className="px-4 text-xs text-ink-muted">{activitySignalsDetail(logState, done.length)}</p>
                 {logState === "loading" ? (
                   <ActivityLogLoading detail="FuelWell is checking your saved workouts before showing today's review." />
                 ) : logState === "unavailable" ? (
                   <ActivityLogUnavailable error={workoutPersistence.error} retrying={retrying} onRetry={retry} />
                 ) : (
-                  <div data-testid="workout-log-ready" className="space-y-3">
+                  <div data-testid="workout-log-ready" className="divide-y divide-hairline-soft">
                     {activityLog.length === 0 ? (
                       <EmptyState
                         size="inline"
@@ -608,7 +613,7 @@ export function DailyReviewSurface({
                         className="bg-surface"
                       />
                     ) : (
-                      activityLog.map((activity) => <ActivityLogCard key={activity.id} activity={activity} />)
+                      activityLog.map((activity) => <ActivityLogCard key={activity.id} activity={activity} flat />)
                     )}
                   </div>
                 )}
@@ -618,21 +623,28 @@ export function DailyReviewSurface({
         </div>
 
         <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
-          <section aria-label="Today in figures" className="order-2 grid grid-cols-2 gap-3">
-            <FigureTile
-              label="Food in"
-              value={totals.calories.toLocaleString()}
-              unit={`/ ${targets.calories.toLocaleString()} kcal`}
-              meter={{ value: totals.calories, target: targets.calories, color: "var(--color-macro-calories)" }}
-              href="/app/nutrition"
-            />
-            <FigureTile
-              label="Protein"
-              value={Math.round(totals.protein).toLocaleString()}
-              unit={`/ ${targets.protein.toLocaleString()} g`}
-              meter={{ value: totals.protein, target: targets.protein, color: "var(--color-macro-protein)" }}
-              href="/app/nutrition"
-            />
+          {/* With no food logged the first move leads and only two figures show (NUT-08). */}
+          <section aria-label="Today in figures" className={cn("grid grid-cols-2 gap-3", noFood ? "order-3" : "order-2")}>
+            {noFood ? (
+              <FigureTile label="Food in" value="—" unit="not logged" href="/app/nutrition" />
+            ) : (
+              <>
+                <FigureTile
+                  label="Food in"
+                  value={totals.calories.toLocaleString()}
+                  unit={`/ ${targets.calories.toLocaleString()} kcal`}
+                  meter={{ value: totals.calories, target: targets.calories, color: "var(--color-macro-calories)" }}
+                  href="/app/nutrition"
+                />
+                <FigureTile
+                  label="Protein"
+                  value={Math.round(totals.protein).toLocaleString()}
+                  unit={`/ ${targets.protein.toLocaleString()} g`}
+                  meter={{ value: totals.protein, target: targets.protein, color: "var(--color-macro-protein)" }}
+                  href="/app/nutrition"
+                />
+              </>
+            )}
             <FigureTile
               label="Active burn"
               value={pendingActivity ?? fitnessTotals.calories.toLocaleString()}
@@ -648,16 +660,18 @@ export function DailyReviewSurface({
               }
               href="/app/fitness"
             />
-            <FigureTile
-              label="Food after activity"
-              value={pendingActivity ?? foodAfterActivity(energy).toLocaleString()}
-              unit={known ? "kcal" : undefined}
-              detail={
-                known
-                  ? `${totals.calories.toLocaleString()} eaten minus ${fitnessTotals.calories.toLocaleString()} burned`
-                  : "Waits for your activity log."
-              }
-            />
+            {!noFood && (
+              <FigureTile
+                label="Food after activity"
+                value={pendingActivity ?? foodAfterActivity(energy).toLocaleString()}
+                unit={known ? "kcal" : undefined}
+                detail={
+                  known
+                    ? `${totals.calories.toLocaleString()} eaten minus ${fitnessTotals.calories.toLocaleString()} burned`
+                    : "Waits for your activity log."
+                }
+              />
+            )}
           </section>
 
           <div id="energy-ledger-panel" className={cn("order-6 min-w-0", !open.ledger && "hidden lg:block")}>
@@ -675,10 +689,7 @@ function PastReviewDay({ targets, view }: { targets: MacroTargets; view: DayView
   const logged = past.totals.calories > 0;
   return (
     <div className={PAGE_CLASS}>
-      <PageHeader
-        title="Daily review"
-        verdict={view.failed ? `${weekday} could not load.` : pastDayVerdict(weekday, past.totals, targets, logged)}
-      />
+      <ReviewHeader verdict={view.failed ? `${weekday} could not load.` : pastDayVerdict(weekday, past.totals, targets, logged)} />
       <div className="grid min-w-0 gap-4 lg:grid-cols-2 lg:items-start lg:gap-8">
         <WeekStrip view={view.week} path="/app/daily-review" />
         {!view.failed && (
@@ -707,8 +718,20 @@ function PastReviewDay({ targets, view }: { targets: MacroTargets; view: DayView
           Back to today
         </Link>
       </div>
-      <p className="text-xs leading-normal text-ink-muted">Past days show food only for now.</p>
+      <p className="text-sm leading-normal text-ink-muted">
+        {weekday} is read-only and shows food only. Only today can be logged or changed for now.
+      </p>
     </div>
+  );
+}
+
+/** Daily review leads with its story: the verdict is a serif statement (mock NUT-03), not the sans verdict line. */
+function ReviewHeader({ verdict }: { verdict: string }) {
+  return (
+    <header className="min-w-0">
+      <h1 className="type-display text-ink">Daily review</h1>
+      <p className="mt-2.5 type-statement text-[22px] text-ink">{verdict}</p>
+    </header>
   );
 }
 
@@ -956,11 +979,13 @@ function TargetTile({
   );
 }
 
-function ActivityLogCard({ activity }: { activity: ActivityRecord }) {
+function ActivityLogCard({ activity, flat = false }: { activity: ActivityRecord; flat?: boolean }) {
   const Icon = activity.icon;
+  // Flat inside a rows card (Daily review), so cards do not nest.
+  const Frame = flat ? FlatSection : ListCard;
 
   return (
-    <ListCard as="section" className="min-w-0">
+    <Frame as="section" className="min-w-0">
       <div className="flex min-w-0 items-start gap-3 px-4 py-3.5">
         <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary-700" strokeWidth={2} />
         <div className="min-w-0 flex-1">
@@ -1006,85 +1031,39 @@ function ActivityLogCard({ activity }: { activity: ActivityRecord }) {
           <SmallStat key={`${activity.id}-${item.label}`} {...item} />
         ))}
       </div>
-    </ListCard>
+    </Frame>
   );
 }
 
-function MealLogCard({
-  meal,
-  onDelete,
-  onDuplicate,
-}: {
-  meal: MealRecord;
-  onDelete?: () => void;
-  onDuplicate?: () => void;
-}) {
+function FlatSection({ className, children }: { as?: "section"; className?: string; children: ReactNode }) {
+  return <section className={cn("divide-y divide-hairline-soft", className)}>{children}</section>;
+}
+
+/** One logged meal as a flat row; editing lives on Nutrition. */
+function MealRow({ meal }: { meal: MealRecord }) {
   const mealTotals = sumMealItems(meal.items);
+  const items = meal.items.map((item) => item.name).join(", ");
 
   return (
-    <ListCard as="section" className="min-w-0">
-      <div className="flex min-w-0 items-start gap-3 px-4 py-3.5">
-        <MealIcon mealType={meal.mealType} />
-        <div className="min-w-0 flex-1">
-          <h2 className="type-card-title text-ink">{formatMealType(meal.mealType)}</h2>
-          <p className="mt-0.5 break-words text-xs leading-normal text-ink-muted">
-            {meal.name} · {meal.items.length} item{meal.items.length === 1 ? "" : "s"}
-          </p>
-        </div>
-        <div className="shrink-0 text-right">
-          <p className="type-figure whitespace-nowrap text-[19px] text-ink">
-            {mealTotals.calories.toLocaleString()}
-            <span className="font-sans text-xs font-normal text-ink-muted"> kcal</span>
-          </p>
-          <p className={cn("mt-0.5 whitespace-nowrap text-xs font-semibold", toneStyles[toneFor("protein")].text)}>
-            {mealTotals.protein}g protein
-          </p>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap gap-2 px-4 py-3">
-        <Link href="/app/log" className={secondaryButtonSm}>
-          <Pencil className="size-3.5" strokeWidth={2.4} />
-          Edit meal
-        </Link>
-        <Link href="/app/log" className={secondaryButtonSm}>
-          Log another
-          <Plus className="size-3.5" strokeWidth={2.4} />
-        </Link>
-        {onDuplicate && (
-          <button type="button" onClick={onDuplicate} className={secondaryButtonSm}>
-            <Copy className="size-3.5" strokeWidth={2.4} />
-            Duplicate
-          </button>
-        )}
-        {onDelete && (
-          <button type="button" onClick={onDelete} className={dangerButtonSm}>
-            <Trash2 className="size-3.5" strokeWidth={2.4} />
-            Delete
-          </button>
-        )}
-      </div>
-
-      {meal.items.map((item) => (
-        <div
-          key={item.id}
-          className="grid min-w-0 gap-2.5 px-4 py-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-4"
-        >
-          <div className="min-w-0">
-            <p className="break-words text-[15px] font-semibold leading-snug text-ink">{item.name}</p>
-            <p className="mt-0.5 text-xs text-ink-muted">
-              {item.servings} serving{item.servings === 1 ? "" : "s"}
-            </p>
-          </div>
-          <div className="grid grid-cols-4 gap-1.5 text-center">
-            <SmallStat label="kcal" value={item.calories.toLocaleString()} tone={toneFor("calories")} />
-            <SmallStat label="Pro" value={`${item.protein}`} tone={toneFor("protein")} />
-            <SmallStat label="Carb" value={`${item.carbs}`} tone={toneFor("carbs")} />
-            <SmallStat label="Fat" value={`${item.fat}`} tone={toneFor("fat")} />
-          </div>
-        </div>
-      ))}
-    </ListCard>
+    <Link href="/app/nutrition" className={cn(listRowClassName(false, true), "items-start py-3.5")}>
+      <MealIcon mealType={meal.mealType} />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-semibold text-ink">{formatMealType(meal.mealType)}</span>
+        <span className="mt-0.5 block break-words text-xs leading-normal text-ink-muted">
+          {meal.name}
+          {items && items !== meal.name ? ` · ${items}` : ""}
+        </span>
+      </span>
+      <span className="shrink-0 text-right">
+        <span className="block whitespace-nowrap text-[15px] font-semibold text-ink">
+          {mealTotals.calories.toLocaleString()} <span className="text-xs font-normal text-ink-muted">kcal</span>
+        </span>
+        <span className={cn("mt-0.5 block whitespace-nowrap text-xs font-semibold", toneStyles[toneFor("protein")].text)}>
+          {mealTotals.protein}g protein
+        </span>
+      </span>
+      <ChevronRight aria-hidden="true" className="mt-0.5 size-[18px] shrink-0 text-primary-700" strokeWidth={2} />
+    </Link>
   );
 }
 
@@ -1126,29 +1105,5 @@ function SmallStat({
         {label}
       </p>
     </div>
-  );
-}
-
-function EmptyLedgerCard({
-  title,
-  detail,
-  href,
-  action,
-}: {
-  title: string;
-  detail: string;
-  href: string;
-  action: string;
-}) {
-  // White, not mint: the page's one mint block is its hero / next step.
-  return (
-    <EmptyState
-      size="inline"
-      icon={UtensilsCrossed}
-      title={title}
-      description={detail}
-      action={{ label: action, href }}
-      className="bg-surface"
-    />
   );
 }

@@ -45,6 +45,16 @@ export function parseDayParam(value: unknown, today: string): string {
   return raw;
 }
 
+/**
+ * True when the page was opened with a `?date=` that does not name a past day
+ * in the window (empty, malformed, future, too old, or today itself). The
+ * page then redirects to its clean URL for today, so a bad date never stays
+ * in the address bar.
+ */
+export function dayParamNeedsCleanUrl(value: unknown, today: string): boolean {
+  return value !== undefined && parseDayParam(value, today) === today;
+}
+
 /** Monday to Sunday around the given day. */
 export function weekOf(date: string): string[] {
   const offset = (new Date(toUtc(date)).getUTCDay() + 6) % 7;

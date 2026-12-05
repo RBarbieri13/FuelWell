@@ -3,6 +3,7 @@
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -206,14 +207,24 @@ function TodayNutrition({
     });
   };
 
+  // The block re-renders as the next slot's block under the finger, so a
+  // second tap would log the new block's first food. Taps are ignored while a
+  // log is in flight and for a beat after it lands.
+  const logBusy = useRef(false);
   const logCloser = async (closer: GapCloser, slot: MealType) => {
+    if (logBusy.current) return;
+    logBusy.current = true;
     setPending(closer.id);
     const result = await addMeal({
       mealType: slot,
       name: closer.title,
       items: [closer.item],
     });
-    setPending(null);
+    setPending(CLOSER_COOLDOWN);
+    window.setTimeout(() => {
+      logBusy.current = false;
+      setPending(null);
+    }, 700);
     if (!report(result) || !result.ok) return;
     const record = result.value;
     showUndo(
@@ -425,6 +436,9 @@ function PastNutritionDay({
       <div className="flex min-w-0 flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] lg:items-start lg:gap-8">
         <div className="flex min-w-0 flex-col gap-4">
           <WeekStrip view={view.week} path="/app/nutrition" />
+          <p className="text-sm leading-normal text-ink-muted">
+            {weekday} is read-only. Only today&apos;s meals can be logged or changed for now.
+          </p>
           {!view.failed && (
             <DayPicture
               totals={past.totals}
@@ -461,9 +475,6 @@ function PastNutritionDay({
                 </li>
               ))}
             </ul>
-            <p className="text-xs leading-normal text-ink-muted">
-              Past days are read-only here for now.
-            </p>
           </section>
         )}
         {!past.hasMeals && logged && (
@@ -880,6 +891,8 @@ function FirstMealBlock({
   );
 }
 
+const CLOSER_COOLDOWN = "cooldown";
+
 function GapCloserBlock({
   slot,
   meals,
@@ -922,6 +935,15 @@ function GapCloserBlock({
   );
   const name = formatMealType(slot);
   const word = name.toLowerCase();
+
+  // Arriving from "See dinner ideas", land on this block once its content is
+  // known; the browser's own hash scroll runs before the page settles.
+  const landed = useRef(false);
+  useEffect(() => {
+    if (landed.current || preferencesStatus !== "ready" || window.location.hash !== "#closes-the-gap") return;
+    landed.current = true;
+    requestAnimationFrame(() => document.getElementById("closes-the-gap")?.scrollIntoView({ block: "start" }));
+  }, [preferencesStatus]);
 
   let statement: string;
   if (left.calories <= 0)

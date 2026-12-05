@@ -5,7 +5,8 @@ import { DailyReviewSurface } from "@/components/daily-detail/detail-surfaces";
 import { resolveAppIdentity } from "@/lib/app-identity";
 import { sumMeals } from "@/lib/fuelwell-data";
 import { accountDayView, previewDayView } from "@/lib/nutrition-day-view";
-import { parseDayParam } from "@/lib/nutrition-week";
+import { redirect } from "next/navigation";
+import { dayParamNeedsCleanUrl, parseDayParam } from "@/lib/nutrition-week";
 import { getSampleDay } from "@/lib/preview-session";
 import { loadDashboardGoalContext, resolveDashboardInputs } from "../dashboard/dashboard-data";
 import { DashboardUnavailable } from "../dashboard/dashboard-unavailable";
@@ -26,6 +27,7 @@ export default async function DailyReviewPage({
   if (identity.mode === "preview") {
     const sample = getSampleDay();
     const { date: today } = await serverCalendarDay();
+    if (dayParamNeedsCleanUrl(params.date, today)) redirect("/app/daily-review");
     const view = previewDayView(parseDayParam(params.date, today), today, sample.meals, sample.targets);
     return <DailyReviewSurface meals={sample.meals} targets={sample.targets} view={view} />;
   }
@@ -33,6 +35,7 @@ export default async function DailyReviewPage({
   const { supabase, user } = identity;
 
   const { date: today, timeZone } = await serverCalendarDay();
+  if (dayParamNeedsCleanUrl(params.date, today)) redirect("/app/daily-review");
   const selected = parseDayParam(params.date, today);
 
   const [profileResult, meals] = await Promise.all([

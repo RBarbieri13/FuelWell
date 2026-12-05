@@ -226,17 +226,17 @@ export function CalorieBalanceChart({
         className="mt-4"
       />
 
-      <div role="group" aria-label="Show on the chart" data-testid="energy-ledger-controls" className="mt-3 flex flex-wrap gap-2">
-        <Chip kind="filter" selected={showIntake} onClick={() => setShowIntake((v) => !v)} data-testid="energy-ledger-intake-toggle">
+      <div role="group" aria-label="Show on the chart" data-testid="energy-ledger-controls" className="mt-3 flex gap-1.5 sm:gap-2">
+        <Chip kind="filter" selected={showIntake} onClick={() => setShowIntake((v) => !v)} data-testid="energy-ledger-intake-toggle" className={LEDGER_CHIP}>
           Intake
         </Chip>
-        <Chip kind="filter" selected={showOutput} onClick={() => setShowOutput((v) => !v)} data-testid="energy-ledger-output-toggle">
+        <Chip kind="filter" selected={showOutput} onClick={() => setShowOutput((v) => !v)} data-testid="energy-ledger-output-toggle" className={LEDGER_CHIP}>
           Output
         </Chip>
-        <Chip kind="filter" selected={showBmr} disabled={!showOutput} onClick={() => setShowBmr((v) => !v)}>
+        <Chip kind="filter" selected={showBmr} disabled={!showOutput} onClick={() => setShowBmr((v) => !v)} className={LEDGER_CHIP}>
           Base burn
         </Chip>
-        <Chip kind="filter" selected={showSessions} disabled={!showOutput} onClick={() => setShowSessions((v) => !v)}>
+        <Chip kind="filter" selected={showSessions} disabled={!showOutput} onClick={() => setShowSessions((v) => !v)} className={LEDGER_CHIP}>
           Sessions
         </Chip>
       </div>
@@ -393,7 +393,13 @@ function DayColumn({
     >
       <span aria-hidden="true" className={cn("flex w-full items-end justify-center gap-[3px]", !isToday && "opacity-60")} style={{ height: PLOT_HEIGHT }}>
         {/* Reversed so protein sits on top of the intake stack, as the legend reads. */}
-        {showIntake && <Bar segments={[...day.intake].reverse()} maxTotal={maxTotal} />}
+        {showIntake &&
+          (!logged && isToday ? (
+            // Not logged yet: an outline the height of the plot, not an empty gap (NUT-08 mock).
+            <span className="h-full w-[38%] max-w-4 rounded-[3px] border-[1.5px] border-dashed border-primary-300 bg-primary-50" />
+          ) : (
+            <Bar segments={[...day.intake].reverse()} maxTotal={maxTotal} />
+          ))}
         {showOutput && <Bar segments={output} maxTotal={maxTotal} />}
       </span>
       <span className={cn("mt-1.5 text-[12px] leading-none", isToday ? "font-bold text-ink" : "text-ink-muted")}>
@@ -521,6 +527,10 @@ function Average({ label, value }: { label: string; value: string }) {
     </div>
   );
 }
+
+// One row of four at 320: the chips share the width on a phone and take
+// their natural size from sm up.
+const LEDGER_CHIP = "min-w-0 flex-1 shrink px-1.5 text-[12px] sm:flex-none sm:px-3.5 sm:text-[13px]";
 
 function AggregateThirtyDayCharts({
   days,
