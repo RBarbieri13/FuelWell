@@ -335,7 +335,7 @@ function ActionBar({
       {/* PLN wave B adds its grocery action beside this one. */}
       <Button
         variant="secondary"
-        className={cn("h-11 shrink-0", missing > 0 ? "px-4" : "w-11 px-0")}
+        className={cn("h-11 shrink-0", missing > 0 ? "px-4 max-[359px]:w-11 max-[359px]:px-0" : "w-11 px-0")}
         disabled={state.pending !== null}
         loading={state.pending === "groceries"}
         onClick={async () => {
@@ -347,7 +347,7 @@ function ActionBar({
         {state.pending !== "groceries" && <ListPlus aria-hidden="true" className="size-[18px]" strokeWidth={2} />}
         {missing > 0 ? (
           <>
-            <span aria-hidden="true">Add {missing}</span>
+            <span aria-hidden="true" className="max-[359px]:hidden">Add {missing}</span>
             <span className="sr-only">Add ingredients, {missing} not on your list</span>
           </>
         ) : (
