@@ -13,6 +13,7 @@ const itemSchema = z.object({
   category: z.enum(["Protein", "Produce", "Pantry", "Dairy", "Frozen", "Other"]),
   source: z.string().trim().min(1).max(200),
   checked: z.boolean(),
+  have: z.boolean().optional(),
   servingSize: z.string().trim().max(100).optional(),
   classification: z.string().trim().max(200).optional(),
   vitaminBenefit: z.string().trim().max(300).optional(),

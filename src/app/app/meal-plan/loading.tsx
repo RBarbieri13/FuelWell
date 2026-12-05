@@ -1,49 +1,52 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
- * Mirrors the meal-plan layout (README 8.12): header with the Day/Week
- * control, the plan-quality block and stat tiles, the week strip and the day
- * card, with grocery readiness last on phones and in the right column from lg.
+ * Mirrors the meal plan: title with the Week/Day control, the seven-day strip
+ * and the day card with its four bars and meal rows on phones; the seven
+ * column board from xl.
  */
 export default function MealPlanLoading() {
   return (
-    <div className="space-y-4 px-4 pt-2 md:space-y-5 md:px-9 md:py-8">
-      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-        <div className="min-w-0">
-          <Skeleton className="h-9 w-44 rounded-full md:h-11" />
-          <Skeleton className="mt-3 h-4 w-80 max-w-full rounded-full" />
-        </div>
-        <Skeleton className="h-[46px] w-full rounded-full sm:w-56" />
+    <div className="min-w-0 px-4 pt-2 md:px-9 md:pt-8">
+      <div className="flex items-center justify-between gap-3">
+        <Skeleton className="h-9 w-44 rounded-full md:h-11 md:w-56" />
+        <Skeleton className="h-11 w-24 rounded-full xl:w-64" />
       </div>
 
-      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_352px] lg:grid-rows-[auto_1fr] lg:gap-x-10 lg:gap-y-4">
-        <div className="min-w-0 space-y-3 lg:col-start-2 lg:row-start-1">
-          <Skeleton className="h-64" />
-          <div className="grid grid-cols-3 gap-2">
-            {Array.from({ length: 3 }, (_, i) => (
-              <Skeleton key={i} className="h-[74px] rounded-inner" />
-            ))}
-          </div>
+      <div className="mt-4 space-y-4 xl:hidden">
+        <div className="grid grid-cols-7 gap-1.5">
+          {Array.from({ length: 7 }, (_, i) => (
+            <Skeleton key={i} className="h-[60px] rounded-inner" />
+          ))}
         </div>
-
-        <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-span-2 lg:row-start-1">
-          <Skeleton className="h-3 w-20 rounded-full" />
-          <div className="flex gap-1.5 overflow-hidden">
-            {Array.from({ length: 4 }, (_, i) => (
-              <Skeleton key={i} className="h-[76px] min-w-[68px] flex-1 rounded-inner" />
-            ))}
-          </div>
-          <div className="space-y-4 rounded-card border border-hairline bg-surface p-4 shadow-e2 md:p-[18px]">
-            <Skeleton className="h-3 w-24 rounded-full" />
-            <Skeleton className="h-7 w-48 rounded-full" />
-            <Skeleton className="h-[9px] rounded-full" />
-            {Array.from({ length: 4 }, (_, i) => (
-              <Skeleton key={i} className="h-24 rounded-inner" />
-            ))}
-          </div>
+        <div className="space-y-3 rounded-card border border-hairline bg-surface p-4 shadow-e1">
+          <Skeleton className="h-3 w-24 rounded-full" />
+          <Skeleton className="h-6 w-40 rounded-full" />
+          {Array.from({ length: 4 }, (_, i) => (
+            <Skeleton key={i} className="h-7 rounded-full" />
+          ))}
         </div>
+        <div className="divide-y divide-hairline-soft rounded-card border border-hairline bg-surface shadow-e1">
+          {Array.from({ length: 4 }, (_, i) => (
+            <div key={i} className="flex items-center gap-3 p-3">
+              <Skeleton className="size-[72px] shrink-0 rounded-inner" />
+              <div className="min-w-0 flex-1 space-y-2">
+                <Skeleton className="h-3 w-20 rounded-full" />
+                <Skeleton className="h-5 w-44 max-w-full rounded-full" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
 
-        <Skeleton className="h-72 lg:col-start-2 lg:row-start-2" />
+      <div className="mt-6 hidden grid-cols-7 gap-4 xl:grid">
+        {Array.from({ length: 7 }, (_, column) => (
+          <div key={column} className="space-y-3">
+            <Skeleton className="h-4 w-24 rounded-full" />
+            <Skeleton className="h-24 rounded-card" />
+            {column < 4 && Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-44 rounded-card" />)}
+          </div>
+        ))}
       </div>
     </div>
   );

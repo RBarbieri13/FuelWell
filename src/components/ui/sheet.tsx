@@ -163,7 +163,7 @@ export function SheetFootActions({
   return (
     <>
       {onClear && (
-        <Button variant="secondary" size="lg" onClick={onClear} disabled={clearDisabled} className="shrink-0 px-6">
+        <Button variant="secondary" size="lg" onClick={onClear} disabled={clearDisabled} className="shrink-0 px-6 max-[359px]:px-4">
           {clearLabel}
         </Button>
       )}

@@ -44,9 +44,13 @@ export interface FacetBarProps<T extends string = string> {
   facets: readonly Facet[];
   /** Element before the first facet, e.g. an "All filters" icon pill. */
   leading?: React.ReactNode;
+  /** Element after the last facet, e.g. a "Hide checked" toggle pill. */
+  trailing?: React.ReactNode;
   resultCount: number;
   /** Noun for the count, default "results": `{one: "workout", other: "workouts"}`. */
   resultNoun?: { one: string; other: string };
+  /** Words after the count on the result line only, e.g. "for Breakfast Wrap"; the sheet's Show button leaves them out. */
+  resultSuffix?: React.ReactNode;
   sort?: FacetSort<T>;
   /** Shows the "Clear" pill when any facet is active. */
   onClearAll?: () => void;
@@ -64,6 +68,11 @@ const pill =
 const pillOff = "bg-surface text-ink ring-1 ring-inset ring-hairline-strong hover:bg-primary-50";
 const pillOn = "bg-primary-950 text-white hover:bg-primary-900";
 
+/** The facet pill look, for toggle pills placed in `leading` or `trailing`. */
+export function facetPillClass(active: boolean) {
+  return cn(pill, active ? pillOn : pillOff);
+}
+
 const plural = (n: number, noun: { one: string; other: string }) => (n === 1 ? noun.one : noun.other);
 
 /**
@@ -76,8 +85,10 @@ export function FacetBar<T extends string = string>({
   search,
   facets,
   leading,
+  trailing,
   resultCount,
   resultNoun = { one: "result", other: "results" },
+  resultSuffix,
   sort,
   onClearAll,
   clearPlacement = "results",
@@ -132,7 +143,7 @@ export function FacetBar<T extends string = string>({
         </label>
       )}
 
-      {(facets.length > 0 || leading) && (
+      {(facets.length > 0 || leading || trailing) && (
         <div
           role="group"
           aria-label="Filters"
@@ -176,14 +187,16 @@ export function FacetBar<T extends string = string>({
               </button>
             );
           })}
+          {trailing}
           {clearPlacement === "facets" && clearPill}
         </div>
       )}
 
       <div className="flex min-h-9 min-w-0 items-center justify-between gap-3 text-[13px] text-ink-muted">
         <div className="flex min-w-0 items-center gap-2.5">
-          <p aria-live="polite" aria-atomic="true" className="min-w-0 truncate">
+          <p aria-live="polite" aria-atomic="true" className={cn("min-w-0", resultSuffix ? "break-words" : "truncate")}>
             <b className="font-bold text-ink">{resultCount.toLocaleString()}</b> {noun}
+            {resultSuffix}
           </p>
           {clearPlacement === "results" && clearPill}
         </div>
