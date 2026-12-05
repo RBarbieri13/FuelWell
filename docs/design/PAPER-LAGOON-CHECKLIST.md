@@ -1,4 +1,8 @@
-# Paper Lagoon migration checklist
+> Historical document, dated 2026-12-04. Not current instructions. Use the [current setup and release index](../../README.md) for setup, migration and release decisions.
+
+# Paper Lagoon redesign checklist
+
+A record of one completed run: what was converted, how it was checked and what is open.
 
 Branch `design/paper-lagoon`, stacked on `fix/ios-shell-hide-marketing-links`. Local commits only: nothing is pushed,
 no pull request is open, nothing is deployed and no TestFlight build was started.
