@@ -5,31 +5,29 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { OAuthButtons } from "@/components/auth/oauth-buttons";
 import {
   AuthDivider,
+  AuthField,
   AuthLink,
   AuthShell,
-  authFieldClass,
+  PasswordField,
 } from "@/components/auth/auth-shell";
 import { cn } from "@/lib/utils/cn";
-import { ShieldCheck, UserPlus } from "lucide-react";
+import {
+  emailProblem,
+  PASSWORD_MIN_LENGTH,
+  passwordRules,
+  passwordStrength as scorePassword,
+} from "@/lib/auth-validation";
+import { Check, CircleCheck, ShieldCheck, UserPlus } from "lucide-react";
 
 const ONBOARDING_STORAGE_KEY = "fuelwell:onboarding:v1";
 const PREVIEW_KIND_STORAGE_KEY = "fuelwell:preview-user-kind";
 
-function validateEmail(value: string) {
-  if (!value.trim()) return "Enter your email address.";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())) {
-    return "That doesn't look like an email address — check for typos.";
-  }
-  return null;
-}
-
 function validatePassword(value: string) {
   if (!value) return "Enter a password.";
-  if (value.length < 8) return "Passwords need at least 8 characters.";
+  if (value.length < PASSWORD_MIN_LENGTH) return `Passwords need at least ${PASSWORD_MIN_LENGTH} characters.`;
   return null;
 }
 
@@ -47,7 +45,9 @@ export default function SignupPage() {
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
 
-  const passwordStrength = getPasswordStrength(password);
+  const strength = scorePassword(password);
+  const rules = passwordRules(password);
+  const emailLooksRight = email.length > 0 && !emailProblem(email);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -64,7 +64,7 @@ export default function SignupPage() {
   async function handleEmailSignup(e: React.FormEvent) {
     e.preventDefault();
 
-    const nextEmailError = validateEmail(email);
+    const nextEmailError = emailProblem(email);
     const nextPasswordError = validatePassword(password);
     setEmailError(nextEmailError);
     setPasswordError(nextPasswordError);
@@ -115,7 +115,7 @@ export default function SignupPage() {
   return (
     <AuthShell
       title={confirmationPending ? "Check your email" : "Create your account"}
-      subtitle={confirmationPending ? "Open the confirmation link to finish creating your account." : "Get a personalized nutrition plan in a few minutes."}
+      subtitle={confirmationPending ? "Open the confirmation link to finish creating your account." : "Your plan is ready in a few minutes."}
       panelTitle="Start with a plan that already knows the job."
       footer={
         <>
@@ -147,16 +147,17 @@ export default function SignupPage() {
             <AuthDivider label="or email" hidden={isNewUserPreview} />
 
             <form onSubmit={handleEmailSignup} noValidate className="space-y-4">
-              <Input
+              <AuthField
                 ref={emailRef}
+                id="email"
                 label="Email"
                 type="email"
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value);
-                  if (emailError && !validateEmail(e.target.value)) setEmailError(null);
+                  if (emailError && !emailProblem(e.target.value)) setEmailError(null);
                 }}
-                onBlur={() => setEmailError(email ? validateEmail(email) : null)}
+                onBlur={() => setEmailError(email ? emailProblem(email) : null)}
                 required
                 placeholder="you@example.com"
                 autoComplete="email"
@@ -165,13 +166,20 @@ export default function SignupPage() {
                 autoCorrect="off"
                 spellCheck={false}
                 error={emailError || undefined}
-                className={authFieldClass}
+                trailing={
+                  emailLooksRight ? (
+                    <span className="flex size-11 items-center justify-center text-primary-700">
+                      <CircleCheck className="size-5" strokeWidth={2} aria-hidden="true" />
+                      <span className="sr-only">Email looks right</span>
+                    </span>
+                  ) : undefined
+                }
               />
               <div>
-                <Input
+                <PasswordField
                   ref={passwordRef}
+                  id="password"
                   label="Password"
-                  type="password"
                   value={password}
                   onChange={(e) => {
                     setPassword(e.target.value);
@@ -179,63 +187,57 @@ export default function SignupPage() {
                   }}
                   onBlur={() => setPasswordError(password ? validatePassword(password) : null)}
                   required
-                  minLength={8}
-                  placeholder="Min 8 characters"
+                  minLength={PASSWORD_MIN_LENGTH}
+                  placeholder={`Min ${PASSWORD_MIN_LENGTH} characters`}
                   autoComplete="new-password"
+                  aria-describedby={passwordError || error ? "password-error password-rules" : "password-rules"}
                   error={passwordError || error || undefined}
-                  className={authFieldClass}
                 />
-                {/* Password strength indicator */}
-                {password.length > 0 && (
-                  <div className="mt-2.5 space-y-1.5">
-                    <div
-                      className="flex gap-1"
-                      role="img"
-                      aria-label={`Password strength: ${passwordStrength.label}, ${passwordStrength.level} of 4`}
-                    >
-                      {[1, 2, 3, 4].map((level) => (
-                        <span
-                          key={level}
-                          className={cn(
-                            "h-1.5 flex-1 rounded-full transition-colors duration-300 ease-out-soft",
-                            level <= passwordStrength.level
-                              ? passwordStrength.color
-                              : "bg-track"
-                          )}
-                        />
-                      ))}
-                    </div>
-                    {/* Reading matches the meter: state on the left where the
-                        fill starts, the count on the right where the scale
-                        ends. The dot carries the state without relying on the
-                        red/amber/green distinction alone. */}
-                    <p
-                      className={cn(
-                        "flex items-center justify-between gap-2 text-xs font-bold",
-                        passwordStrength.level <= 1
-                          ? "text-accent-700"
-                          : passwordStrength.level <= 2
-                            ? "text-lemon-700"
-                            : "text-primary-700"
-                      )}
-                      aria-live="polite"
-                    >
-                      <span className="inline-flex min-w-0 items-center gap-1.5">
+                {/* Only the length rule gates Create account; number and case
+                    raise the meter so a stronger choice is visible, not forced. */}
+                <div className="mt-2.5 space-y-2">
+                  <div
+                    className="flex gap-1"
+                    role="img"
+                    aria-label={strength.level ? `Password strength: ${strength.label}, ${strength.level} of 4` : "Password strength: not set"}
+                  >
+                    {[1, 2, 3, 4].map((level) => (
+                      <span
+                        key={level}
+                        className={cn(
+                          "h-1.5 flex-1 rounded-full transition-colors duration-300 ease-out-soft",
+                          level <= strength.level ? "bg-primary-500" : "bg-track",
+                        )}
+                      />
+                    ))}
+                  </div>
+                  <ul id="password-rules" className="space-y-1" aria-live="polite">
+                    {rules.map((rule) => (
+                      <li
+                        key={rule.id}
+                        className={cn(
+                          "flex min-h-6 items-center gap-2 text-[13px]",
+                          rule.met ? "text-primary-700" : "text-ink-muted",
+                        )}
+                      >
                         <span
                           aria-hidden="true"
                           className={cn(
-                            "h-1.5 w-1.5 shrink-0 rounded-full",
-                            passwordStrength.color
+                            "flex size-5 shrink-0 items-center justify-center rounded-full",
+                            rule.met ? "bg-primary-700 text-white" : "border-[1.5px] border-hairline-strong",
                           )}
-                        />
-                        <span className="truncate">{passwordStrength.label}</span>
-                      </span>
-                      <span className="shrink-0 font-semibold text-ink-muted">
-                        {passwordStrength.level}/4
-                      </span>
-                    </p>
-                  </div>
-                )}
+                        >
+                          {rule.met && <Check className="size-3" strokeWidth={3} />}
+                        </span>
+                        <span className="min-w-0">
+                          {rule.label}
+                          {rule.progress && ` · ${rule.progress}`}
+                          <span className="sr-only">{rule.met ? ", done" : ", not yet"}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               </div>
 
               <Button type="submit" size="lg" className="w-full" loading={loading}>
@@ -249,23 +251,4 @@ export default function SignupPage() {
       )}
     </AuthShell>
   );
-}
-
-function getPasswordStrength(password: string): {
-  level: number;
-  label: string;
-  color: string;
-} {
-  if (password.length === 0) return { level: 0, label: "", color: "" };
-  let score = 0;
-  if (password.length >= 8) score++;
-  if (password.length >= 12) score++;
-  if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score++;
-  if (/\d/.test(password)) score++;
-  if (/[^A-Za-z0-9]/.test(password)) score++;
-
-  if (score <= 1) return { level: 1, label: "Weak", color: "bg-accent-400" };
-  if (score <= 2) return { level: 2, label: "Fair", color: "bg-lemon-500" };
-  if (score <= 3) return { level: 3, label: "Good", color: "bg-primary-400" };
-  return { level: 4, label: "Strong", color: "bg-primary-600" };
 }
