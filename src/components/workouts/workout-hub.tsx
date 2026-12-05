@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Check,
@@ -335,6 +335,22 @@ export function OtherOptions({
 }: {
   options: readonly WorkoutLibraryItem[];
 }) {
+  const rail = useRef<HTMLUListElement>(null);
+  const [pager, setPager] = useState({ pages: 1, page: 0 });
+  const measure = () => {
+    const el = rail.current;
+    const first = el?.firstElementChild as HTMLElement | null;
+    if (!el || !first) return;
+    const step = first.offsetWidth + Number.parseFloat(getComputedStyle(el).columnGap || "0");
+    const pages = Math.max(1, Math.round((el.scrollWidth - el.clientWidth) / step) + 1);
+    const page = Math.min(pages - 1, Math.round(el.scrollLeft / step));
+    setPager((current) => (current.pages === pages && current.page === page ? current : { pages, page }));
+  };
+  useEffect(() => {
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [options.length]);
   if (options.length === 0) return null;
   return (
     <section aria-labelledby="other-options-heading" className="min-w-0">
@@ -349,7 +365,10 @@ export function OtherOptions({
           Swipe for {options.length}
         </span>
       </div>
-      <ul className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 [&::-webkit-scrollbar]:hidden">
+      <ul
+        ref={rail}
+        onScroll={measure}
+        className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 [&::-webkit-scrollbar]:hidden">
         {options.map((option) => (
           <li
             key={option.id}
@@ -365,6 +384,16 @@ export function OtherOptions({
           </li>
         ))}
       </ul>
+      {pager.pages > 1 && (
+        <div aria-hidden="true" className="mt-2.5 flex justify-center gap-1.5 md:hidden">
+          {Array.from({ length: pager.pages }, (_, index) => (
+            <span
+              key={index}
+              className={cn("size-1.5 rounded-full", index === pager.page ? "bg-primary-700" : "bg-mint-line")}
+            />
+          ))}
+        </div>
+      )}
     </section>
   );
 }
