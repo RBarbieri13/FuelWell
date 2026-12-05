@@ -91,6 +91,39 @@ export function CardActions({ children, className }: { children: React.ReactNode
   );
 }
 
+/** The family header on its own, for cards that keep their own padded body (charts, long lists). */
+export function CardHead({
+  icon: Icon,
+  eyebrow,
+  title,
+  meta,
+  aside,
+  className,
+}: {
+  icon: LucideIcon;
+  eyebrow: React.ReactNode;
+  title?: React.ReactNode;
+  meta?: React.ReactNode;
+  aside?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex items-start gap-2.5", className)}>
+      <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-page text-primary-700">
+        <Icon className="size-4" strokeWidth={2} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="type-eyebrow min-w-0 text-primary-700">{eyebrow}</p>
+          {aside && <span className="shrink-0 text-xs font-bold text-ink-muted">{aside}</span>}
+        </div>
+        {title && <h3 className="type-card-title mt-1 text-[17px] text-ink [overflow-wrap:anywhere]">{title}</h3>}
+        {meta && <p className="type-meta mt-1 text-ink-muted">{meta}</p>}
+      </div>
+    </div>
+  );
+}
+
 /** The page link that sits at the right end of an action row. */
 export function CardPageLink({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) {
   return (

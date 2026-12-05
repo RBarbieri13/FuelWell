@@ -1,10 +1,10 @@
 "use client";
 
-import { ArrowRight, Check, X } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ArrowRight, Check, Target } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { MacroTargets } from "@/lib/fuelwell-data";
 import type { ArtifactCardProps } from "./contract";
+import { CoachCard, MACRO_COLOR } from "./card-family";
 
 type TargetChangeProposalArtifact = {
   id: string;
@@ -39,70 +39,81 @@ export function TargetChangeProposalCard({
   const maxShift = scalable
     ? Math.max(...rows.map((row) => Math.abs(row.delta) / row.current))
     : 0;
-  const axisLabel = Math.max(Math.round(maxShift * 100), 1);
 
-  // High-impact change waiting on the user's answer: the coral confirm-card
-  // edge (README 8.9), so data-own-edge keeps the artifact scope off it.
   return (
-    <div
-      data-own-edge
-      className="max-w-full rounded-card border border-accent-200 bg-surface p-3.5"
+    <CoachCard
+      icon={Target}
+      tone="confirm"
+      eyebrow="Needs your OK"
+      title={artifact.reason}
+      label="Target change proposal"
+      actions={
+        <div className="fw-artifact-actions grid w-full grid-cols-2 gap-2">
+          <Button
+            type="button"
+            size="md"
+            onClick={() =>
+              onAction({
+                kind: "invoke_tool",
+                name: "update_goal_plan",
+                input: {
+                  target_calories: artifact.proposedTargets.calories,
+                  target_protein: artifact.proposedTargets.protein,
+                  target_carbs: artifact.proposedTargets.carbs,
+                  target_fat: artifact.proposedTargets.fat,
+                  goal_reason: artifact.reason,
+                },
+              })
+            }
+          >
+            <Check className="size-3.5" strokeWidth={2.4} />
+            Accept
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="md"
+            onClick={() => onAction({ kind: "send_message", text: "Keep my current targets. Do not change them." })}
+          >
+            Keep current
+          </Button>
+        </div>
+      }
     >
-      <div className="type-eyebrow tracking-[0.14em] text-accent-700">Target change proposal</div>
-      <p className="type-card-title mt-1.5 text-[19px] text-ink [overflow-wrap:anywhere]">
-        {artifact.reason}
-      </p>
-
-      <ul className="mt-3 divide-y divide-hairline-soft overflow-hidden rounded-inner border border-hairline">
-        <li className="flex items-center justify-between gap-2 bg-page px-3.5 py-2 text-xs font-semibold text-ink-muted">
-          <div>Target</div>
-          <div>Current → Proposed</div>
-        </li>
+      <ul className="divide-y divide-hairline-soft rounded-inner bg-page">
         {rows.map((row) => {
           const shift = scalable ? Math.abs(row.delta) / row.current : 0;
-          // Half the track is the largest change in the set, so the four rows
-          // are comparable to each other rather than each self-scaled.
+          // Half the track is the largest change in the set, so the four rows compare to each other.
           const width = maxShift > 0 ? (shift / maxShift) * 50 : 0;
           const up = row.delta > 0;
-
           return (
             <li key={row.key} className="px-3.5 py-3">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                <div className="min-w-0 text-sm font-semibold text-ink">{row.label}</div>
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-ink">
+                  <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: MACRO_COLOR[row.key] }} />
+                  {row.label}
+                </span>
                 <span
-                  className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1"
+                  className="ml-auto flex items-baseline gap-x-1.5"
                   role="img"
                   aria-label={`${row.label}: ${row.current} ${row.unit} now, ${row.proposed} ${row.unit} proposed`}
                 >
-                  <span className="text-sm text-ink-muted">{row.current}</span>
+                  <span className="text-sm text-ink-muted">{row.current.toLocaleString()}</span>
                   <ArrowRight aria-hidden="true" className="size-3.5 shrink-0 self-center text-ink-muted" />
-                  <span className="type-figure text-[19px] text-ink">{row.proposed}</span>
+                  <span className="type-figure text-[19px] text-ink">{row.proposed.toLocaleString()}</span>
                   <span className="text-xs text-ink-muted">{row.unit}</span>
-                  {row.delta !== 0 && (
-                    <Badge variant={up ? "success" : "error"} size="sm">
-                      {up ? "+" : "−"}
-                      {Math.abs(row.delta)}
-                    </Badge>
-                  )}
+                  <span className="ml-1 min-w-12 self-center rounded-full bg-surface px-2 py-0.5 text-center text-xs font-bold text-ink ring-1 ring-inset ring-hairline-strong">
+                    {row.delta === 0 ? "Same" : `${up ? "+" : "−"}${Math.abs(row.delta).toLocaleString()}`}
+                  </span>
                 </span>
               </div>
-
               {scalable && (
-                <div
-                  aria-hidden="true"
-                  className="relative mt-2 h-2 w-full rounded-full bg-track"
-                >
-                  <span className="absolute -inset-y-0.5 left-1/2 w-px -translate-x-1/2 bg-ink-subtle" />
+                <div aria-hidden="true" className="relative mt-2 h-1.5 w-full rounded-full bg-track">
+                  <span className="absolute -inset-y-0.5 left-1/2 w-0.5 -translate-x-1/2 rounded-full bg-ink-subtle" />
                   {row.delta !== 0 && (
                     <span
-                      className="absolute inset-y-0 rounded-full transition-[width] duration-600 ease-out-soft"
-                      style={{
-                        width: `${width}%`,
-                        left: up ? "50%" : `${50 - width}%`,
-                        backgroundColor: up
-                          ? "var(--color-primary-500)"
-                          : "var(--color-accent-400)",
-                      }}
+                      className="absolute inset-y-0 rounded-full"
+                      style={{ width: `${width}%`, left: up ? "50%" : `${50 - width}%`, backgroundColor: MACRO_COLOR[row.key] }}
                     />
                   )}
                 </div>
@@ -111,67 +122,22 @@ export function TargetChangeProposalCard({
           );
         })}
         {scalable && (
-          <li className="flex items-center justify-between gap-2 bg-page px-3.5 py-2 text-xs font-semibold text-ink-muted">
-            <span>−{axisLabel}%</span>
+          <li className="flex items-center justify-between gap-2 px-3.5 py-2 text-xs text-ink-muted">
+            <span>Lower</span>
             <span>No change</span>
-            <span>+{axisLabel}%</span>
+            <span>Higher</span>
           </li>
         )}
       </ul>
-
       {artifact.evidence.length > 0 && (
-        <ul className="mt-3 space-y-1.5">
+        <ul className="mt-3 space-y-1 px-1">
           {artifact.evidence.map((item) => (
-            <li
-              key={item}
-              className="flex gap-2 text-[13px] leading-normal text-ink-muted"
-            >
-              <span
-                aria-hidden="true"
-                className="mt-2 size-1.5 shrink-0 rounded-full bg-ink-subtle"
-              />
-              <span className="min-w-0">{item}</span>
+            <li key={item} className="text-[13px] leading-normal text-ink-muted">
+              {item}
             </li>
           ))}
         </ul>
       )}
-
-      <div className="fw-artifact-actions mt-4 grid grid-cols-2 gap-2">
-        <Button
-          type="button"
-          size="md"
-          onClick={() =>
-            onAction({
-              kind: "invoke_tool",
-              name: "update_goal_plan",
-              input: {
-                target_calories: artifact.proposedTargets.calories,
-                target_protein: artifact.proposedTargets.protein,
-                target_carbs: artifact.proposedTargets.carbs,
-                target_fat: artifact.proposedTargets.fat,
-                goal_reason: artifact.reason,
-              },
-            })
-          }
-        >
-          <Check className="size-3.5" strokeWidth={2.4} />
-          Accept
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          size="md"
-          onClick={() =>
-            onAction({
-              kind: "send_message",
-              text: "Decline that target change proposal. Keep my current targets.",
-            })
-          }
-        >
-          <X className="size-3.5" strokeWidth={2.4} />
-          Decline
-        </Button>
-      </div>
-    </div>
+    </CoachCard>
   );
 }

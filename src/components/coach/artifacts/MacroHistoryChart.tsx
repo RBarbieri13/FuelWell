@@ -1,11 +1,12 @@
 "use client";
 
-import { BarChart3 } from "lucide-react";
+import { BarChart3, ChartColumn } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { ArtifactSpec } from "@/lib/coach/types";
 import type { ArtifactCardProps } from "./contract";
+import { CardHead } from "./card-family";
 
 type MacroHistoryDay = {
   date: string;
@@ -63,7 +64,7 @@ export function MacroHistoryChart({ artifact, onAction }: ArtifactCardProps<Macr
   if (series.length === 0) {
     return (
       <Card padding="sm">
-        <h3 className="type-card-title text-ink">Macro history</h3>
+        <CardHead icon={ChartColumn} eyebrow="Macro history" />
         <EmptyState
           size="inline"
           icon={BarChart3}
@@ -113,7 +114,7 @@ export function MacroHistoryChart({ artifact, onAction }: ArtifactCardProps<Macr
     <Card padding="sm">
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <div className="min-w-0">
-          <h3 className="type-card-title text-ink">Macro history</h3>
+          <CardHead icon={ChartColumn} eyebrow="Macro history" />
           <p className="mt-1 text-sm leading-normal text-ink-muted">
             {hasAvg
               ? `${hasSample ? "Logged-day avg" : "Avg"} ${Math.round(avgGrams)} g of macros · ${avgCalories} kcal per day`

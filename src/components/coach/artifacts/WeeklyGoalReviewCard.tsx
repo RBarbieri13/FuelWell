@@ -1,9 +1,10 @@
 "use client";
 
-import { Check, Lightbulb } from "lucide-react";
+import { Check, Lightbulb, CalendarCheck } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import type { MacroTargets } from "@/lib/fuelwell-data";
 import type { ArtifactCardProps } from "./contract";
+import { CardHead } from "./card-family";
 
 type WeeklyGoalReviewArtifact = {
   id: string;
@@ -28,8 +29,7 @@ export function WeeklyGoalReviewCard({ artifact }: ArtifactCardProps<WeeklyGoalR
 
   return (
     <Card padding="sm" className="max-w-full">
-      <div className="type-eyebrow tracking-[0.14em] text-primary-700">Weekly goal review</div>
-      <h3 className="type-card-title mt-1.5 text-ink">{artifact.summary}</h3>
+      <CardHead icon={CalendarCheck} eyebrow="Weekly goal review" title={artifact.summary} />
 
       <div className="mt-4">
         <p className="text-xs font-semibold text-ink-muted">Current target</p>
@@ -52,7 +52,7 @@ export function WeeklyGoalReviewCard({ artifact }: ArtifactCardProps<WeeklyGoalR
             <li key={item} className="flex gap-2.5 text-[13px] leading-normal text-ink-muted">
               <span
                 aria-hidden="true"
-                className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-mint-block text-primary-700"
+                className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-page text-primary-700"
               >
                 <Check className="size-2.5" strokeWidth={3} />
               </span>
