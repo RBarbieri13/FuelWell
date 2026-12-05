@@ -43,7 +43,7 @@ export function WeekStrip({ view, path, className }: { view: WeekView; path: str
             <>
               <span
                 className={cn(
-                  "text-[12px] font-semibold leading-none",
+                  "text-[11px] font-semibold leading-none min-[360px]:text-[12px]",
                   selected ? "text-white" : day.isToday ? "text-primary-700" : "text-ink-muted"
                 )}
               >

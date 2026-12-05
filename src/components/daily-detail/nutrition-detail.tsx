@@ -848,7 +848,11 @@ function FirstMealBlock({
     <MintBlock
       as="section"
       eyebrow={`Now · ${name}`}
-      statement="Start the day with one meal and this page fills in."
+      statement={
+        slot === "breakfast"
+          ? "Start the day with one meal and this page fills in."
+          : `Log ${name.toLowerCase()} and this page fills in.`
+      }
     >
       <Link
         href={`/app/log?meal=${slot}`}
@@ -987,13 +991,10 @@ function GapCloserBlock({
           ))}
         </ul>
       )}
-      <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:flex sm:flex-wrap">
-        <Link
-          href={`/app/log?meal=${slot}`}
-          className={cn(secondarySm, "min-w-0")}
-        >
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Link href={`/app/log?meal=${slot}`} className={secondarySm}>
           <Search className="size-3.5 shrink-0" strokeWidth={2.4} />
-          <span className="truncate">Log something else</span>
+          Log something else
         </Link>
         <Link href="/app/coach" className={secondarySm}>
           <MessageSquare className="size-3.5" strokeWidth={2.4} />
