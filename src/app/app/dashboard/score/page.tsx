@@ -1,18 +1,22 @@
 import Link from "next/link";
-import { Activity, ArrowLeft, ChevronRight, HeartPulse, Salad } from "lucide-react";
+import { Activity, ArrowLeft, ChevronRight, HeartPulse } from "lucide-react";
 import { resolveAppIdentity } from "@/lib/app-identity";
-import { Badge } from "@/components/ui/badge";
+import { ListCard, listRowClassName } from "@/components/ui/list-card";
+import { PageHeader } from "@/components/ui/page-header";
+import { ScoreLever } from "@/components/daily-detail/score-lever";
 import {
   buttonBaseStyles,
   buttonSizeStyles,
   buttonVariantStyles,
 } from "@/components/ui/button";
-import { ProgressMeter } from "@/components/ui/progress-meter";
 import { cn } from "@/lib/utils/cn";
 import {
   buildScoreContributors,
   calculateHealthScore,
+  nutritionScoreParts,
+  type MacroTargets,
   type MacroTotals,
+  type MealType,
 } from "@/lib/fuelwell-data";
 import { getSampleDay } from "@/lib/preview-session";
 import { serverCalendarDay } from "@/lib/server-calendar-day";
@@ -30,7 +34,16 @@ export default async function ScoreDetailPage() {
     );
     const healthScore = calculateHealthScore(contributors);
 
-    return <ScoreDetail contributors={contributors} healthScore={healthScore} />;
+    return (
+      <ScoreDetail
+        contributors={contributors}
+        healthScore={healthScore}
+        totals={sample.totals}
+        targets={sample.targets}
+        mealCount={sample.meals.length}
+        loggedTypes={sample.meals.map((meal) => meal.mealType)}
+      />
+    );
   }
 
   const { supabase, user } = identity;
@@ -68,161 +81,152 @@ export default async function ScoreDetailPage() {
   const contributors = buildScoreContributors(totals, goalContext.targets, mealCount);
   const healthScore = calculateHealthScore(contributors);
 
-  return <ScoreDetail contributors={contributors} healthScore={healthScore} />;
+  // The score reads day totals only, so the lever's meal slot follows the clock.
+  return (
+    <ScoreDetail
+      contributors={contributors}
+      healthScore={healthScore}
+      totals={totals}
+      targets={goalContext.targets}
+      mealCount={mealCount}
+      loggedTypes={[]}
+    />
+  );
 }
+
+const PART_COLORS: Record<string, string> = {
+  calories: "var(--color-macro-calories)",
+  protein: "var(--color-macro-protein)",
+  carbs: "var(--color-macro-carbs)",
+  fat: "var(--color-macro-fat)",
+};
 
 function ScoreDetail({
   contributors,
   healthScore,
+  totals,
+  targets,
+  mealCount,
+  loggedTypes,
 }: {
   contributors: ReturnType<typeof buildScoreContributors>;
   healthScore: number | null;
+  totals: MacroTotals;
+  targets: MacroTargets;
+  mealCount: number;
+  loggedTypes: MealType[];
 }) {
-  const scoredCount = contributors.filter(
-    (contributor) => contributor.score !== null
-  ).length;
+  const parts = (healthScore === null ? null : nutritionScoreParts(totals, targets)) ?? [];
+  const widest = Math.max(1, ...parts.map((part) => part.maxPoints));
+  const unscored = contributors.filter((contributor) => contributor.score === null && contributor.key !== "nutrition");
 
   return (
-    <div className="px-4 pt-2 md:px-9 md:pt-8">
-      <header className="min-w-0 max-w-[760px]">
-        <p className="type-eyebrow text-primary-700">Health score detail</p>
-        <h1 className="type-display mt-2.5 text-ink">FuelWell only scores what it can explain.</h1>
-      </header>
+    <div className="min-w-0 space-y-4 px-4 pt-2 md:space-y-5 md:px-9 md:py-8">
+      <PageHeader
+        title="Health score detail"
+        description={
+          healthScore === null
+            ? "Nothing has inputs today yet, so there is no score to explain."
+            : "Only nutrition has inputs today, so it sets the score."
+        }
+      />
 
-      <div className="mt-5 flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1fr)_352px] md:items-start md:gap-10">
+      <div className="flex min-w-0 flex-col gap-4 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-start md:gap-8">
         <section
           aria-label="Health score"
-          className="rounded-card border border-hairline bg-surface p-[18px] shadow-e2 md:col-start-2 md:row-start-1 md:p-[22px]"
+          className="min-w-0 rounded-card border border-hairline bg-surface p-[18px] shadow-e2 md:p-[22px]"
         >
-          <p className="type-hero-figure text-[34px] text-ink">
-            {healthScore ?? "--"}
-            {healthScore !== null && (
-              <span className="ml-1 font-sans text-[15px] font-semibold tracking-normal text-ink-muted">/100</span>
-            )}
-          </p>
-
-          {/* The headline number is meaningless without its scale, so the
-              bar carries the 0-100 axis it is measured against. */}
-          <div
-            className="mt-3"
-            role="img"
-            aria-label={
-              healthScore === null
-                ? "No health score yet. Zero of three contributors scored."
-                : `Health score ${healthScore} out of 100, from ${scoredCount} of ${contributors.length} contributors.`
-            }
-          >
-            <div className="relative h-[9px] overflow-hidden rounded-full bg-track">
-              {healthScore !== null && (
-                <div
-                  className="h-full rounded-full bg-primary-500"
-                  style={{ width: `${Math.min(Math.max(healthScore, 0), 100)}%` }}
-                />
-              )}
-              {/* Quartile gridlines — a bar without them has no reference. */}
-              {[25, 50, 75].map((mark) => (
-                <span
-                  key={mark}
-                  aria-hidden="true"
-                  className="absolute inset-y-0 w-0.5 bg-surface"
-                  style={{ left: `${mark}%` }}
-                />
-              ))}
-            </div>
-            <div className="mt-1.5 flex items-center justify-between text-xs text-ink-muted">
-              <span>0</span>
-              <span>50</span>
-              <span>100</span>
-            </div>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-hairline-soft pb-3.5">
+            <p className="type-hero-figure text-[40px] leading-none text-ink">
+              {healthScore ?? "--"}
+              <span className="ml-1.5 font-sans text-[15px] font-semibold tracking-normal text-ink-muted">/100</span>
+            </p>
+            <p className="text-[13px] text-ink-muted">
+              {healthScore === null ? "No scored inputs yet" : `Nutrition, from ${mealCount} meal${mealCount === 1 ? "" : "s"}`}
+            </p>
           </div>
 
-          <p className="mt-3 text-sm leading-normal text-ink-muted">
-            {healthScore === null
-              ? "No score yet because no scored inputs exist."
-              : "Average of the scored contributors below."}
-          </p>
-          <p className="mt-4 border-t border-hairline-soft pt-4 text-[15px] leading-normal text-ink">
-            Nutrition, activity, and recovery each need real inputs. Missing inputs are shown as missing instead of being filled with fake green progress.
-          </p>
-          <Badge variant="neutral" className="mt-3">
-            {scoredCount} of {contributors.length} contributors scored
-          </Badge>
+          {healthScore === null ? (
+            <p className="mt-3.5 text-sm leading-normal text-ink-muted">
+              FuelWell scores only what it can explain. Log a meal and the score splits into calories, protein, carbs and fat.
+            </p>
+          ) : (
+            <>
+              <h2 className="mt-3.5 font-sans text-[15px] font-bold text-ink">What makes the {healthScore}</h2>
+              <ul className="mt-3 space-y-3.5">
+                {parts.map((part) => (
+                  <li key={part.key}>
+                    <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-2 text-[14px]">
+                      <span className="font-bold text-ink">{part.label}</span>
+                      <span className="text-ink-muted">
+                        <b className="font-bold text-ink">{part.points}</b> of {part.maxPoints} points
+                      </span>
+                    </div>
+                    <div
+                      role="img"
+                      aria-label={`${part.label}: ${part.points} of ${part.maxPoints} points`}
+                      className="h-[9px] overflow-hidden rounded-full bg-track"
+                      style={{ width: `${(part.maxPoints / widest) * 100}%` }}
+                    >
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${part.maxPoints > 0 ? (part.points / part.maxPoints) * 100 : 0}%`,
+                          backgroundColor: PART_COLORS[part.key],
+                        }}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3.5 text-xs leading-normal text-ink-muted">Bar length is how much each input can add.</p>
+            </>
+          )}
         </section>
 
-        <ul className="min-w-0 overflow-hidden rounded-card border border-hairline bg-surface shadow-e2 divide-y divide-hairline-soft md:col-start-1 md:row-start-1">
-          {contributors.map((contributor) => (
-            <li key={contributor.key}>
-              <Link
-                href={contributor.href}
-                className="flex items-start gap-3 px-4 py-4 transition-colors hover:bg-page md:px-5"
-              >
-                <span aria-hidden="true" className="mt-0.5 shrink-0 text-primary-700">
-                  {contributor.key === "nutrition" && <Salad className="size-5" strokeWidth={2} />}
-                  {contributor.key === "activity" && <Activity className="size-5" strokeWidth={2} />}
-                  {contributor.key === "recovery" && <HeartPulse className="size-5" strokeWidth={2} />}
-                </span>
-                <div className="flex min-w-0 flex-1 flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
-                  <div className="min-w-0">
-                    <h2 className="type-card-title text-ink">{contributor.label}</h2>
-                    <p className="mt-0.5 text-sm font-semibold text-ink-muted">
-                      {contributor.status}
-                    </p>
-                    <p className="mt-2 max-w-2xl text-sm leading-normal text-ink-muted">
-                      {contributor.detail}
-                    </p>
-                    <p className="mt-2 text-sm font-semibold text-primary-700">
-                      Next: {contributor.nextAction}
-                    </p>
-                  </div>
-                  <div className="min-w-0 md:w-32 md:shrink-0 md:text-right">
-                    {contributor.score !== null ? (
-                      <p className="type-figure text-ink">
-                        {contributor.score}
-                        <span className="ml-0.5 font-sans text-[13px] font-semibold text-ink-muted">
-                          /100
-                        </span>
-                      </p>
-                    ) : (
-                      <Badge variant="neutral" dot>
-                        No inputs yet
-                      </Badge>
-                    )}
-                    <p className="mt-1 text-xs text-ink-muted">contributor score</p>
-                    {contributor.score !== null && (
-                      <div className="mt-2 w-32 max-w-full md:ml-auto">
-                        <ProgressMeter
-                          value={contributor.score}
-                          target={100}
-                          size="sm"
-                          color="var(--color-primary-500)"
-                          label={`${contributor.label} contributor score: ${contributor.score} out of 100`}
-                        />
-                        <div className="mt-1 flex items-center justify-between text-xs text-ink-muted">
-                          <span>0</span>
-                          <span>100</span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <ChevronRight
-                  aria-hidden="true"
-                  className="mt-1 size-5 shrink-0 text-primary-700"
-                  strokeWidth={2}
-                />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </div>
+        <div className="flex min-w-0 flex-col gap-4">
+          <ScoreLever
+            totals={totals}
+            targets={targets}
+            mealCount={mealCount}
+            score={healthScore}
+            loggedTypes={loggedTypes}
+          />
 
-      <Link
-        href="/app/dashboard"
-        className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.md, "mt-5")}
-      >
-        <ArrowLeft aria-hidden="true" className="size-3.5" strokeWidth={2.4} />
-        Back to dashboard
-      </Link>
+          {unscored.length > 0 && (
+            <ListCard as="ul">
+              {unscored.map((contributor) => (
+                <li key={contributor.key}>
+                  <Link href={contributor.href} className={cn(listRowClassName(false, true), "py-3.5")}>
+                    <span aria-hidden="true" className="shrink-0 text-primary-700">
+                      {contributor.key === "activity" ? (
+                        <Activity className="size-5" strokeWidth={2} />
+                      ) : (
+                        <HeartPulse className="size-5" strokeWidth={2} />
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block type-label text-ink">{contributor.label}</span>
+                      <span className="mt-0.5 block text-xs text-ink-muted">
+                        Not scored · {contributor.status.toLowerCase()}
+                      </span>
+                    </span>
+                    <ChevronRight aria-hidden="true" className="size-[18px] shrink-0 text-primary-700" strokeWidth={2} />
+                  </Link>
+                </li>
+              ))}
+            </ListCard>
+          )}
+
+          <Link
+            href="/app/dashboard"
+            className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.md, "self-start")}
+          >
+            <ArrowLeft aria-hidden="true" className="size-3.5" strokeWidth={2.4} />
+            Back to dashboard
+          </Link>
+        </div>
+      </div>
     </div>
   );
 }
