@@ -259,7 +259,7 @@ export function DietFacetContent({
           })}
         </div>
       ) : (
-        <div role="group" aria-label="Diet" className="-mx-5 flex gap-2 overflow-x-auto px-5 py-0.5 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0 [&::-webkit-scrollbar]:hidden">
+        <div role="group" aria-label="Diet" className="flex flex-wrap gap-2 py-0.5">
           {choices.map((choice) => {
             const on = selected.includes(choice.value);
             return (
