@@ -212,3 +212,14 @@ describe("cook view parsing", () => {
     ]);
   });
 });
+
+describe("best fit sort when little is left", () => {
+  it("puts recipes that fit first, then the ones least over", () => {
+    const left = { calories: 300, protein: 40, carbs: 60, fat: 20 };
+    const sorted = sortRecipes(RECIPES, "best", { left, loggedTypes: ["Breakfast", "Lunch"] });
+    const fits = sorted.filter((recipe) => recipeFit(recipe, left).fits).length;
+    expect(sorted.slice(0, fits).every((recipe) => recipeFit(recipe, left).fits)).toBe(true);
+    const over = sorted.slice(fits).map((recipe) => recipeFit(recipe, left).kcalOver);
+    expect(over).toEqual([...over].sort((a, b) => a - b));
+  });
+});

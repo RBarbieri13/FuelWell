@@ -298,8 +298,10 @@ export function sortRecipes(list: readonly Recipe[], sort: RecipeSort, ctx: Scor
         return -recipe.perServing.protein;
       case "kcal":
         return recipe.perServing.calories;
-      default:
-        return -scoreRecipe(recipe, ctx);
+      default: {
+        const score = scoreRecipe(recipe, ctx);
+        return score > 0 ? -score : recipeFit(recipe, ctx.left).kcalOver;
+      }
     }
   };
   return list
