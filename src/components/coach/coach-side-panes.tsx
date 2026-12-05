@@ -156,7 +156,7 @@ export function HistoryPane({
       </div>
       <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto">
         <li>
-          <ChatRow label="Today" title={currentTitle || "New chat"} current={openId === null} onClick={() => onOpen(null)} />
+          <ChatRow label="Today" title={currentTitle || "Nothing asked yet"} current={openId === null} onClick={() => onOpen(null)} />
         </li>
         {past.map((chat) => (
           <li key={chat.id}>

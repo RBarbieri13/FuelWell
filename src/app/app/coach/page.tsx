@@ -243,7 +243,7 @@ export default function CoachPage() {
     ? lastTools.length > 0
       ? `Working · ${coachToolLabel(lastTools[lastTools.length - 1]).short}`
       : "Working · Reading your day"
-    : "Plan, log and review. Changes wait for your OK.";
+    : "Plan, log, and review. Changes wait for your OK.";
   const firstUserText = items.find((item) => item.role === "user")?.text ?? "";
 
   function send(text: string, files?: CoachAttachment[]) {
@@ -457,7 +457,7 @@ export default function CoachPage() {
                 toolsOpen={toolsOpen}
                 onToolsOpen={setToolsOpen}
                 sees={sees}
-                placeholder="Ask, or attach a photo"
+                placeholder="Ask, or attach a photo…"
               />
             </div>
           </div>

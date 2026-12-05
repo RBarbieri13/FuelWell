@@ -123,7 +123,6 @@ export function GroceryListCard({ artifact, onAction }: ArtifactCardProps<Grocer
                   )}
                 >
                   {item.name}
-                  {changed && <span className="sr-only"> (just changed)</span>}
                 </span>
                 {changed && !item.checked && (
                   <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[11px] font-bold text-primary-700">New</span>

@@ -27,12 +27,12 @@ export function WorkoutPlanCard({ artifact, onAction }: ArtifactCardProps<Workou
       eyebrow="Workout plan"
       aside={`${Math.round(artifact.durationMin)} min`}
       title={<span className="capitalize">{focusLabel}</span>}
-      meta={preview ? "Sample mode. The session is not saved." : undefined}
+      meta={preview ? "Sign in to track this workout across messages." : undefined}
       label={`Workout plan: ${focusLabel}`}
       bodyClassName="pt-1"
       actions={
         <>
-          {exercises.length > 0 && (
+          {exercises.length > 0 && !preview && (
             <CardPill
               primary
               aria-label={`Start ${focusLabel} workout`}

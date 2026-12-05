@@ -142,11 +142,6 @@ async function runRichInlineTurn(page: Page, screenshotName: string) {
   // Target e2e: the chart component mounts in-transcript.
   await expect(page.getByTestId("artifact-weight_trend").first()).toBeVisible();
 
-  // The newest artifact is mirrored into the action drawer; close it so all
-  // six inline cards are visible in the transcript.
-  const closeDrawer = page.getByRole("button", { name: "Close coach action panel" });
-  if (await closeDrawer.isVisible().catch(() => false)) await closeDrawer.click();
-
   for (const artifact of ARTIFACTS) {
     await expect(page.getByTestId(`artifact-${artifact.type}`).first()).toBeVisible();
   }
@@ -157,8 +152,8 @@ async function runRichInlineTurn(page: Page, screenshotName: string) {
   await expect(page.getByTestId("artifact-recipe_detail").getByText("Chicken Grain Bowl")).toBeVisible();
   const workout = page.getByTestId("artifact-workout_plan");
   await expect(workout.getByText("Bench press", { exact: true })).toBeVisible();
-  await expect(workout.getByText("Sample mode. The session is not saved.")).toBeVisible();
-  await expect(workout.getByRole("button", { name: /start .*workout/i })).toHaveCount(1);
+  await expect(workout.getByText("Sign in to track this workout across messages.")).toBeVisible();
+  await expect(workout.getByRole("button", { name: /start .*workout/i })).toHaveCount(0);
   await expect(page.getByTestId("artifact-daily_recap").getByText("Daily recap")).toBeVisible();
 
   const overflow = await page.evaluate(() => ({
