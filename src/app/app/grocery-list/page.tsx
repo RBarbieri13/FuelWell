@@ -18,6 +18,7 @@ import { RecipeCheckList } from "@/components/groceries/recipe-check-list";
 import { ShareSheet } from "@/components/groceries/share-sheet";
 import { PlanGrocerySheet } from "@/components/meal-plan/plan-grocery-sheet";
 import { RECIPES } from "@/lib/recipes-data";
+import { todayIsoDate } from "@/lib/fuelwell-data";
 import { documentSaveTarget, usePreferences, type StoredDocumentMode } from "@/lib/use-preferences";
 import { useMealPlan } from "@/lib/use-meal-plan";
 import { groceryAddMessage, groceryItemsFromPlan, planGroceries } from "@/lib/meal-plan-logic";
@@ -268,7 +269,8 @@ export default function GroceryListPage() {
     return map;
   }, [items]);
   const groceryNames = useMemo(() => items.map((item) => item.name), [items]);
-  const plan = useMemo(() => planGroceries(planDays, groceryNames), [planDays, groceryNames]);
+  const planFrom = todayIsoDate();
+  const plan = useMemo(() => planGroceries(planDays, groceryNames, planFrom), [planDays, groceryNames, planFrom]);
 
   const filteredItems = items.filter(
     (item) =>
@@ -503,7 +505,7 @@ export default function GroceryListPage() {
       />
       <div className="mt-3 space-y-2">
         {historyError && (
-          <p role="alert" className="rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-3 text-sm leading-normal text-accent-700">
+          <p role="alert" className="rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-3 text-sm leading-normal text-rose-700">
             {historyError}
           </p>
         )}
@@ -632,8 +634,8 @@ export default function GroceryListPage() {
       )}
 
       {listLoadFailed && (
-        <div role="alert" className="mt-3 rounded-inner border border-accent-200 bg-accent-50 p-3.5">
-          <p className="text-sm leading-normal text-accent-700">
+        <div role="alert" className="mt-3 rounded-inner border border-rose-100 bg-rose-50 p-3.5">
+          <p className="text-sm leading-normal text-rose-700">
             {persistence.error ?? "Grocery list request failed."} Nothing was changed. Adding
             and editing are paused so your saved list is not overwritten.
           </p>
@@ -697,7 +699,7 @@ export default function GroceryListPage() {
       </h2>
       <p className="mt-1.5 text-[15px] text-ink-muted">
         {plan.additions.length > 0
-          ? `Your meal plan has ${plan.additions.length} ${plan.additions.length === 1 ? "item" : "items"} ready to add.`
+          ? `Your meal plan has ${plan.additions.length} ${plan.additions.length === 1 ? "item" : "items"} from today ready to add.`
           : "Add an item below, or plan meals to fill the list."}
       </p>
       <div className="mt-4 flex w-full max-w-xs flex-col items-center gap-2.5">
@@ -751,7 +753,7 @@ export default function GroceryListPage() {
           {listEmpty ? emptyBlock : deskBulk ? null : tripCard}
 
           {note && (
-            <p role="alert" className="rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-3 text-sm leading-normal text-accent-700">
+            <p role="alert" className="rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-3 text-sm leading-normal text-rose-700">
               {note}
             </p>
           )}

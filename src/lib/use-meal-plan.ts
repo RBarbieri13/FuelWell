@@ -124,6 +124,42 @@ export function buildSeedDays(now = new Date()): PlanDay[] {
   });
 }
 
+/**
+ * The starter plan from today through Sunday, never a past day (lead decision A).
+ * The store holds one week, so on a weekend only the days left are planned.
+ */
+export function buildStarterDays(now = new Date()): PlanDay[] {
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const daysLeft = 7 - ((today.getDay() + 6) % 7);
+  return Array.from({ length: daysLeft }, (_, index) => {
+    const spec = SEED_SPECS[index % SEED_SPECS.length];
+    const date = new Date(today);
+    date.setDate(today.getDate() + index);
+    const label = date.toLocaleDateString("en-US", { weekday: "short" });
+    return {
+      id: label.toLowerCase(),
+      label,
+      date: date.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+      iso: isoDate(date),
+      focus: spec.focus,
+      meals: spec.meals.flatMap((meal) => {
+        const recipe = RECIPES.find((candidate) => candidate.id === meal.recipeId);
+        const status: PlannedMealStatus = meal.status === "logged" ? "planned" : meal.status;
+        return recipe ? [plannedMealFromRecipe(meal.slot, recipe, status)] : [];
+      }),
+    };
+  });
+}
+
+/** "Planned Sat and Sun. Next week can be planned from Monday." */
+export function starterPlanMessage(days: readonly Pick<PlanDay, "label">[]) {
+  const labels = days.map((day) => day.label);
+  const named = labels.length <= 2 ? labels.join(" and ") : `${labels[0]} to ${labels.at(-1)}`;
+  const base = `Planned ${named}.`;
+  return labels.length <= 2 ? `${base} Next week can be planned from Monday.` : base;
+}
+
 const PREVIEW_CACHE_PREFIX = "fuelwell-meal-plan-preview-v2";
 const USER_CACHE_PREFIX = "fuelwell-meal-plan-user-v2";
 let weekStart = isoDate(mondayOfCurrentWeek());
@@ -438,6 +474,7 @@ export async function ensurePlanDay(iso: string): Promise<MealPlanMutationResult
   const found = snapshot.days.find((day) => day.iso === iso);
   if (found) return { ok: true, value: snapshot.days, dayId: found.id };
   if (!inThisWeek(iso)) return { ok: false, error: "That day is not in this week's plan." };
+  if (iso < isoDate(new Date())) return { ok: false, error: "Past days cannot be planned." };
   const result = await replacePlan((current) => {
     if (current.some((day) => day.iso === iso)) return current;
     return [...current, buildPlanDay(iso, current)].sort((a, b) => a.iso.localeCompare(b.iso));
@@ -450,10 +487,12 @@ export function removePlanDay(iso: string) {
   return replacePlan((current) => current.filter((day) => day.iso !== iso));
 }
 
-export function createStarterMealPlan() {
-  return replacePlan(() => buildSeedDays().map((day) => ({ ...day,
-    meals: day.meals.map((meal) => ({ ...meal, status: meal.status === "logged" ? "planned" : meal.status })),
-  })));
+export function removePlanDays(isos: readonly string[]) {
+  return replacePlan((current) => current.filter((day) => !isos.includes(day.iso)));
+}
+
+export function createStarterMealPlan(now = new Date()) {
+  return replacePlan(() => buildStarterDays(now));
 }
 
 export function clearMealPlanCacheForUser(userId: string) {
@@ -528,5 +567,6 @@ export function useMealPlan() {
     createStarterMealPlan,
     ensurePlanDay,
     removePlanDay,
+    removePlanDays,
   };
 }

@@ -93,11 +93,10 @@ export function weekCalendar(weekStart: string, days: readonly PlanDay[]): WeekS
   });
 }
 
-/** The next open slot, today or later first, then any earlier one. */
+/** The next open slot today or later; a past day is never offered (lead decision A). */
 export function nextOpenSlot(days: readonly PlanDay[], todayIso: string) {
-  const sorted = [...days].sort((a, b) => a.iso.localeCompare(b.iso));
-  const slots = sorted.flatMap((day) => day.meals.filter((meal) => !isPlanned(meal)).map((meal) => ({ day, meal })));
-  return slots.find(({ day }) => day.iso >= todayIso) ?? slots[0];
+  const sorted = [...days].filter((day) => day.iso >= todayIso).sort((a, b) => a.iso.localeCompare(b.iso));
+  return sorted.flatMap((day) => day.meals.filter((meal) => !isPlanned(meal)).map((meal) => ({ day, meal })))[0];
 }
 
 /* ------------------------------------------------------------------ swap -- */
@@ -213,7 +212,7 @@ export type PlanGroceryAddition = {
 };
 
 export type PlanGroceries = {
-  /** Planned meals that are not logged and not open. */
+  /** Planned meals from today on that are not logged and not open (lead decision B). */
   mealCount: number;
   additions: PlanGroceryAddition[];
   /** Distinct ingredients skipped because the list already has them. */
@@ -235,11 +234,12 @@ function combineAmounts(amounts: string[]) {
  * meals are eaten and open slots are only suggestions, so both are left
  * out; ingredients already on the list are counted but not added again.
  */
-export function planGroceries(days: readonly PlanDay[], groceryNames: readonly string[]): PlanGroceries {
+export function planGroceries(days: readonly PlanDay[], groceryNames: readonly string[], fromIso = ""): PlanGroceries {
   const byKey = new Map<string, { name: string; amounts: string[]; sources: string[] }>();
   const skipped = new Set<string>();
   let mealCount = 0;
   for (const day of days) {
+    if (day.iso < fromIso) continue;
     for (const meal of day.meals) {
       if (meal.status === "open" || meal.status === "logged") continue;
       const recipe = recipeForPlannedMeal(meal);

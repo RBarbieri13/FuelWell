@@ -31,16 +31,20 @@ import {
   type PlanMacros,
 } from "@/lib/meal-plan-logic";
 import {
+  buildStarterDays,
   getMealPlanSnapshot,
   initializeMealPlan,
   mealPlanView,
   plannedMealFromRecipe,
+  starterPlanMessage,
+  suggestRecipeForSlot,
   useMealPlan,
   type PlanDay,
   type PlanSlot,
   type PlannedMeal,
 } from "@/lib/use-meal-plan";
 import type { Recipe } from "@/lib/recipes-data";
+import { takePendingPlanUndo } from "@/lib/plan-pick";
 import MealPlanLoading from "./loading";
 
 type SlotRef = { dayId: string; slot: PlanSlot };
@@ -57,7 +61,7 @@ function PageTitle({ children }: { children?: React.ReactNode }) {
 }
 
 export default function MealPlanPage() {
-  const { days, persistence, setPlanMeal, createStarterMealPlan, ensurePlanDay, removePlanDay } = useMealPlan();
+  const { days, persistence, setPlanMeal, createStarterMealPlan, ensurePlanDay, removePlanDay, removePlanDays } = useMealPlan();
   const { totals, targets } = useDayLog();
   const { items: groceryItems } = useGroceryList();
   const { toasts: recipeToasts, ...recipeActions } = useRecipeActions();
@@ -77,13 +81,58 @@ export default function MealPlanPage() {
     if (flashTimer.current) clearTimeout(flashTimer.current);
   }, []);
 
+  // A recipe picked for a slot in Recipes comes back here with its Undo (lead decision D).
+  const pendingTaken = useRef(false);
+  useEffect(() => {
+    if (persistence.status === "loading" || days.length === 0) return;
+    // Deferred so a development double mount does not clear the toast it just showed.
+    const timer = setTimeout(() => {
+      if (pendingTaken.current) return;
+      pendingTaken.current = true;
+      const requested = new URLSearchParams(window.location.search).get("day");
+      const pending = takePendingPlanUndo();
+      if (requested) setPickedIso(requested);
+      if (!pending) return;
+      setPickedIso(pending.iso);
+      flashRow(pending.dayId, pending.slot);
+      showUndo(pending.message, () => {
+        if (!pending.previous) return;
+        void setPlanMeal(pending.dayId, pending.slot, pending.previous).then((undone) => {
+          if (undone.ok) flashRow(pending.dayId, pending.slot);
+        });
+      });
+    }, 0);
+    return () => clearTimeout(timer);
+    // Runs once, when the plan has loaded; the helpers it calls are stable in effect.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [persistence.status, days.length]);
+
   const planTargets: PlanMacros = targets;
   const week = useMemo(() => weekCalendar(persistence.weekStart, days), [persistence.weekStart, days]);
   const groceryNames = useMemo(() => groceryItems.map((item) => item.name), [groceryItems]);
-  const plan = useMemo(() => planGroceries(days, groceryNames), [days, groceryNames]);
+  const plan = useMemo(() => planGroceries(days, groceryNames, today), [days, groceryNames, today]);
   const next = nextOpenSlot(days, today);
   const slotCount = days.reduce((count, day) => count + day.meals.length, 0);
   const plannedCount = days.reduce((count, day) => count + day.meals.filter(isPlanned).length, 0);
+
+  const flashKey = (dayId: string, slot: PlanSlot) => `${dayId}:${slot}`;
+  function visibleTarget(selector: string) {
+    return [...document.querySelectorAll<HTMLElement>(selector)].find((node) => node.offsetParent !== null);
+  }
+  // The changed row is brought above the toast so its tint is seen (PLN-14).
+  function flashRow(dayId: string, slot: PlanSlot) {
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    setFlash(flashKey(dayId, slot));
+    flashTimer.current = setTimeout(() => setFlash(null), FLASH_MS);
+    requestAnimationFrame(() => {
+      visibleTarget(`[data-plan-row="${flashKey(dayId, slot)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
+  }
+  function scrollToDay(iso: string) {
+    setTimeout(() => {
+      visibleTarget(`[data-plan-day="${iso}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+    }, 80);
+  }
 
   // Today when it is planned, else the next planned day, else today with its Add day.
   const defaultIso =
@@ -127,21 +176,24 @@ export default function MealPlanPage() {
           note={note}
           onStart={async () => {
             setBusy(true);
+            const created = buildStarterDays();
             const result = await createStarterMealPlan();
             setBusy(false);
-            if (!result.ok) setNote(`Meal plan was not saved: ${result.error}`);
+            if (!result.ok) {
+              setNote(`Meal plan was not saved: ${result.error}`);
+              return;
+            }
+            setNote("");
+            setPickedIso(today);
+            showUndo(starterPlanMessage(created), () => { void removePlanDays(created.map((day) => day.iso)); });
+            scrollToDay(today);
           }}
         />
+        {undoToast}
       </div>
     );
   }
 
-  const flashKey = (dayId: string, slot: PlanSlot) => `${dayId}:${slot}`;
-  function flashRow(dayId: string, slot: PlanSlot) {
-    if (flashTimer.current) clearTimeout(flashTimer.current);
-    setFlash(flashKey(dayId, slot));
-    flashTimer.current = setTimeout(() => setFlash(null), FLASH_MS);
-  }
 
   async function replaceMeal(day: PlanDay, slot: PlanSlot, nextMeal: PlannedMeal, message: string) {
     const previous = day.meals.find((meal) => meal.slot === slot);
@@ -199,6 +251,14 @@ export default function MealPlanPage() {
     return true;
   }
 
+  async function removeFromPlan(day: PlanDay, meal: PlannedMeal) {
+    const used = day.meals.filter((candidate) => candidate.slot !== meal.slot).map((candidate) => candidate.title);
+    const suggestion = suggestRecipeForSlot(meal.slot, [...used, meal.title], day.meals.length);
+    const opened: PlannedMeal = suggestion ? plannedMealFromRecipe(meal.slot, suggestion, "open") : { ...meal, status: "open" };
+    setOpenMeal(null);
+    await replaceMeal(day, meal.slot, opened, `${meal.title} removed from ${day.label}`);
+  }
+
   function openRecipeFor(day: PlanDay, meal: PlannedMeal) {
     const recipe = recipeForPlannedMeal(meal);
     if (recipe) setOpenMeal({ dayId: day.id, slot: meal.slot, recipe });
@@ -218,28 +278,43 @@ export default function MealPlanPage() {
     },
   };
 
-  const left = {
-    calories: remaining(totals.calories, targets.calories),
-    protein: remaining(totals.protein, targets.protein),
-    carbs: remaining(totals.carbs, targets.carbs),
-    fat: remaining(totals.fat, targets.fat),
-  };
+  // A recipe opened from a plan day is scored against that day without itself (item 10).
+  const openDay = openMeal ? days.find((day) => day.id === openMeal.dayId) : undefined;
+  const openPlanned = openDay?.meals.find((meal) => meal.slot === openMeal?.slot);
+  const dayTotals = openDay ? plannedMacros(openDay.meals, openMeal?.slot) : null;
+  const left = openDay && openDay.iso !== today && dayTotals
+    ? {
+        calories: remaining(dayTotals.calories, targets.calories),
+        protein: remaining(dayTotals.protein, targets.protein),
+        carbs: remaining(dayTotals.carbs, targets.carbs),
+        fat: remaining(dayTotals.fat, targets.fat),
+      }
+    : {
+        calories: remaining(totals.calories, targets.calories),
+        protein: remaining(totals.protein, targets.protein),
+        carbs: remaining(totals.carbs, targets.carbs),
+        fat: remaining(totals.fat, targets.fat),
+      };
 
   const swapDay = swap ? days.find((day) => day.id === swap.dayId) : undefined;
   const addCount = plan.additions.length;
+  const toCook = plan.mealCount;
   const summary = slotCount === 0
     ? "No meals planned yet."
-    : `${plannedCount} of ${slotCount} meals planned.${next ? ` ${next.day.label} ${next.meal.slot.toLowerCase()} is next.` : ""}`;
+    : `${plannedCount} of ${slotCount} planned · ${toCook} still to cook.${next ? ` ${next.day.label} ${next.meal.slot.toLowerCase()} is next.` : ""}`;
 
-  const groceryButton = (className?: string) => (
+  const groceryButton = (className?: string, long?: boolean) => (
     <Button className={className} onClick={() => setGroceryOpen(true)} aria-haspopup="dialog">
       <ListPlus aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.4} />
-      <span className="truncate">{addCount > 0 ? `Add ${addCount} to Groceries` : "Groceries are ready"}</span>
+      <span className="truncate">
+        {addCount > 0 ? (long ? `Add ${addCount} from today to Groceries` : `Add ${addCount} items from today`) : "Groceries are ready"}
+      </span>
     </Button>
   );
 
-  const nextBlock = next ? (
-    <MintBlock as="section" eyebrow={`Next open slot · ${slotCount - plannedCount} left`} aria-label="Next open slot">
+  const openFromToday = days.filter((day) => day.iso >= today).reduce((count, day) => count + day.meals.filter((meal) => !isPlanned(meal)).length, 0);
+  const nextBlock = (className?: string) => next ? (
+    <MintBlock as="section" className={className} eyebrow={`Next open slot · ${openFromToday} left`} aria-label="Next open slot">
       <p className="mt-2 type-statement text-ink">
         {next.day.label} {next.meal.slot.toLowerCase()} is open.
       </p>
@@ -266,8 +341,37 @@ export default function MealPlanPage() {
           onClick={() => setSwap({ dayId: next.day.id, slot: next.meal.slot, mode: "fill" })}
         >
           <RefreshCcw aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.2} />
-          <span className="truncate">Other ideas</span>
+          <span className="truncate max-[359px]:hidden">Other ideas</span>
+          <span className="truncate min-[360px]:hidden">Ideas</span>
         </Button>
+      </div>
+    </MintBlock>
+  ) : null;
+
+  const boardNext = next ? (
+    <MintBlock as="section" eyebrow={`Next open slot · ${openFromToday} left`} aria-label="Next open slot">
+      <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3">
+        <p className="type-statement shrink-0 text-ink">
+          {next.day.label} {next.meal.slot.toLowerCase()} is open.
+        </p>
+        <div className="flex min-w-0 flex-1 items-center gap-3 rounded-inner bg-surface p-2">
+          <span className="relative size-12 shrink-0 overflow-hidden rounded-inner bg-page">{mealPlate(next.meal)}</span>
+          <p className="min-w-0 flex-1 font-heading text-[17px] leading-[1.2] font-medium break-words text-ink">{next.meal.title}</p>
+          <div className="flex shrink-0 flex-wrap gap-[5px]">
+            <Tag variant="default">{next.meal.calories.toLocaleString()} kcal</Tag>
+            <Tag variant="info">{next.meal.protein}g P</Tag>
+          </div>
+        </div>
+        <div className="flex shrink-0 gap-2">
+          <Button onClick={() => fillWithSuggestion(next.day, next.meal)}>
+            <Plus aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.4} />
+            Fill with this
+          </Button>
+          <Button variant="secondary" aria-haspopup="dialog" onClick={() => setSwap({ dayId: next.day.id, slot: next.meal.slot, mode: "fill" })}>
+            <RefreshCcw aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.2} />
+            Other ideas
+          </Button>
+        </div>
       </div>
     </MintBlock>
   ) : null;
@@ -277,13 +381,13 @@ export default function MealPlanPage() {
       <h2 className="type-card-title text-[19px] text-ink">Groceries for this plan</h2>
       <p className="mt-1 text-sm leading-normal text-ink-muted">
         {addCount > 0
-          ? `${addCount} ${addCount === 1 ? "item" : "items"} from ${plan.mealCount} planned ${plan.mealCount === 1 ? "meal" : "meals"} ${addCount === 1 ? "is" : "are"} not on your list yet.`
-          : plan.mealCount > 0
-            ? "Everything the planned meals need is on your list."
-            : "Plan a meal and its ingredients can go straight to your list."}
+          ? `${addCount} ${addCount === 1 ? "item" : "items"} for the ${toCook} ${toCook === 1 ? "meal" : "meals"} still to cook from today ${addCount === 1 ? "is" : "are"} not on your list yet.`
+          : toCook > 0
+            ? "Everything the meals from today need is on your list."
+            : "No planned meals left from today. Plan one and its ingredients can go straight to your list."}
       </p>
       <div className="mt-3.5 grid gap-2">
-        {groceryButton("w-full")}
+        {toCook > 0 && groceryButton("w-full")}
         <Link href="/app/recipes" className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.md, "w-full")}>
           <BookOpen aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.2} />
           Browse recipes
@@ -296,7 +400,7 @@ export default function MealPlanPage() {
     <>
       {selected.day ? (
         <>
-          <Card className="min-w-0 px-4 py-3.5" aria-labelledby="plan-day-title">
+          <Card className="min-w-0 scroll-mt-24 px-4 py-3.5" aria-labelledby="plan-day-title" data-plan-day={selected.iso}>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 {selected.day.focus && <p className="type-eyebrow text-primary-700">{selected.day.focus}</p>}
@@ -324,6 +428,8 @@ export default function MealPlanPage() {
                     key={meal.slot}
                     meal={meal}
                     dayLabel={day.label}
+                    rowKey={flashKey(day.id, meal.slot)}
+                    past={day.iso < today}
                     flash={flash === flashKey(day.id, meal.slot)}
                     onOpen={recipeForPlannedMeal(meal) ? () => openRecipeFor(day, meal) : undefined}
                     onSwap={() => setSwap({ dayId: day.id, slot: meal.slot, mode: "swap" })}
@@ -335,12 +441,14 @@ export default function MealPlanPage() {
           </Card>
         </>
       ) : (
-        <Card className="min-w-0">
+        <Card className="min-w-0 scroll-mt-24" data-plan-day={selected.iso}>
           <h2 className="type-card-title text-ink">
             {selected.label}, {selected.date}
           </h2>
-          <p className="mt-1 text-sm text-ink-muted">Not planned yet.</p>
-          <EmptyDay className="mt-3" label={selected.label} busy={busy} onAdd={() => void addDay(selected.iso, selected.label)} />
+          <p className="mt-1 text-sm text-ink-muted">{selected.iso < today ? "This day has passed without a plan." : "Not planned yet."}</p>
+          {selected.iso >= today && (
+            <EmptyDay className="mt-3" label={selected.label} busy={busy} onAdd={() => void addDay(selected.iso, selected.label)} />
+          )}
         </Card>
       )}
     </>
@@ -377,12 +485,12 @@ export default function MealPlanPage() {
                 >
                   Open
                 </Button>
-              ) : (
+              ) : slot.iso >= today ? (
                 <Button variant="secondary" size="sm" disabled={busy} onClick={() => void addDay(slot.iso, slot.label)} aria-label={`Add ${slot.label} to the plan`}>
                   <Plus aria-hidden="true" className="size-3.5" strokeWidth={2.4} />
                   Add day
                 </Button>
-              )}
+              ) : null}
             </li>
           );
         })}
@@ -393,7 +501,7 @@ export default function MealPlanPage() {
   return (
     <div className="px-4 pt-2 pb-2 md:px-9 md:py-8">
       {/* Phone and tablet: one day at a time. */}
-      <div className="flex flex-col gap-3.5 xl:hidden">
+      <div className="flex flex-col gap-3.5 lg:hidden">
         <PageTitle>
           <Button
             variant="secondary"
@@ -411,11 +519,11 @@ export default function MealPlanPage() {
           </Button>
         </PageTitle>
         {note && (
-          <p role="alert" className="rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-3 text-sm text-accent-700">
+          <p role="alert" className="rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-3 text-sm text-rose-700">
             {note}
           </p>
         )}
-        <div className="md:grid md:grid-cols-[minmax(0,1fr)_320px] md:items-start md:gap-6 lg:grid-cols-[minmax(0,1fr)_352px]">
+        <div className="flex flex-col gap-3.5 md:grid md:grid-cols-[minmax(0,1fr)_320px] md:items-start md:gap-6">
           <div className="flex min-w-0 flex-col gap-3.5">
             {view === "day" ? (
               <>
@@ -429,16 +537,16 @@ export default function MealPlanPage() {
               </>
             )}
           </div>
-          <div className="mt-3.5 flex min-w-0 flex-col gap-3.5 md:mt-0">
-            {nextBlock}
+          <div className="contents md:flex md:min-w-0 md:flex-col md:gap-3.5">
+            {nextBlock("order-first md:order-none")}
             {groceryCard}
           </div>
         </div>
       </div>
 
       {/* Desktop: the whole week as a board (PLN-01). */}
-      <div className="hidden flex-col gap-4 xl:flex">
-        <header className="flex items-end justify-between gap-6">
+      <div className="hidden flex-col gap-4 lg:flex">
+        <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="min-w-0">
             <h1 className="type-display text-ink">Meal plan</h1>
             <p className="mt-2 type-verdict text-primary-700">{summary}</p>
@@ -448,17 +556,24 @@ export default function MealPlanPage() {
               <BookOpen aria-hidden="true" className="size-4" strokeWidth={2.2} />
               Recipes
             </Link>
-            {groceryButton()}
+            {toCook > 0 && groceryButton(undefined, true)}
           </div>
         </header>
+        {boardNext}
         {note && (
-          <p role="alert" className="rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-3 text-sm text-accent-700">
+          <p role="alert" className="rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-3 text-sm text-rose-700">
             {note}
           </p>
         )}
-        <div className="grid grid-cols-7 items-start gap-3" role="list" aria-label="This week">
+        <div className="grid grid-cols-7 items-start gap-2 xl:gap-3" role="list" aria-label="This week">
           {week.map((slot) => (
-            <section key={slot.iso} role="listitem" className="flex min-w-0 flex-col gap-2" aria-label={`${slot.label}, ${slot.date}`}>
+            <section
+              key={slot.iso}
+              role="listitem"
+              className="flex min-w-0 scroll-mt-24 flex-col gap-2"
+              aria-label={`${slot.label}, ${slot.date}`}
+              data-plan-day={slot.iso}
+            >
               <div className="flex flex-col gap-0.5 px-0.5">
                 <span className="truncate text-[15px] font-bold text-ink">
                   {slot.label}, {slot.date}
@@ -478,6 +593,8 @@ export default function MealPlanPage() {
                         key={meal.slot}
                         meal={meal}
                         dayLabel={day.label}
+                        rowKey={flashKey(day.id, meal.slot)}
+                        past={day.iso < today}
                         flash={flash === flashKey(day.id, meal.slot)}
                         onOpen={recipeForPlannedMeal(meal) ? () => openRecipeFor(day, meal) : undefined}
                         onSwap={() => setSwap({ dayId: day.id, slot: meal.slot, mode: "swap" })}
@@ -487,7 +604,13 @@ export default function MealPlanPage() {
                   })}
                 </>
               ) : (
-                <EmptyDay className="min-h-[200px]" label={slot.label} busy={busy} onAdd={() => void addDay(slot.iso, slot.label)} />
+                <EmptyDay
+                  className="min-h-[200px]"
+                  label={slot.label}
+                  busy={busy}
+                  past={slot.iso < today}
+                  onAdd={() => void addDay(slot.iso, slot.label)}
+                />
               )}
             </section>
           ))}
@@ -524,6 +647,14 @@ export default function MealPlanPage() {
           left={left}
           groceryNames={groceryNames}
           actions={planRecipeActions}
+          planContext={{
+            dayName: openDay && openDay.iso !== today ? openDay.label : undefined,
+            logged: openPlanned?.status === "logged",
+            onRemove:
+              openDay && openPlanned && openPlanned.status !== "logged" && openPlanned.status !== "open"
+                ? () => void removeFromPlan(openDay, openPlanned)
+                : undefined,
+          }}
         />
       )}
       {recipeToasts}

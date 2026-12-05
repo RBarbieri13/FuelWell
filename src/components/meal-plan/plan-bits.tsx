@@ -65,7 +65,10 @@ export function DayStrip({
             {slot.iso === todayIso && (
               <span
                 aria-hidden="true"
-                className={cn("absolute top-1.5 right-1.5 size-1.5 rounded-full", selected ? "bg-primary-300" : "bg-primary-500")}
+                className={cn(
+                  "absolute top-1.5 right-1.5 size-1.5 rounded-full max-[359px]:top-[2px] max-[359px]:right-auto max-[359px]:left-1/2 max-[359px]:-translate-x-1/2",
+                  selected ? "bg-primary-300" : "bg-primary-500",
+                )}
               />
             )}
             <span aria-hidden="true" className={cn("text-[11px] leading-none font-semibold", selected ? "text-white/78" : "text-ink-muted")}>
@@ -163,6 +166,8 @@ export function MiniBars({ day, targets }: { day: PlanDay; targets: PlanMacros }
 export function MealRow({
   meal,
   dayLabel,
+  rowKey,
+  past,
   flash,
   onOpen,
   onSwap,
@@ -170,6 +175,8 @@ export function MealRow({
 }: {
   meal: PlannedMeal;
   dayLabel: string;
+  rowKey: string;
+  past?: boolean;
   flash?: boolean;
   onOpen?: () => void;
   onSwap: () => void;
@@ -180,14 +187,15 @@ export function MealRow({
   return (
     <li
       className={cn(
-        "relative flex min-w-0 items-center gap-3 py-2.5 pr-3 pl-2.5 transition-colors duration-700",
+        "relative flex min-w-0 scroll-my-24 items-center gap-2.5 py-2.5 pr-3 pl-2.5 transition-colors duration-700 min-[400px]:gap-3",
         flash && "bg-mint-block",
       )}
       data-flash={flash ? "" : undefined}
+      data-plan-row={rowKey}
     >
       <div
         className={cn(
-          "relative size-[72px] shrink-0 overflow-hidden rounded-inner",
+          "relative size-16 shrink-0 overflow-hidden rounded-inner min-[400px]:size-[72px]",
           open ? "border-[1.5px] border-dashed border-primary-200" : "bg-page",
         )}
       >
@@ -216,14 +224,16 @@ export function MealRow({
             {meal.title}
           </p>
         )}
-        <div className="mt-1.5 flex flex-wrap gap-[5px]">
+        <div className="mt-1.5 flex flex-wrap gap-1">
           {open && <Tag variant="neutral">Suggested</Tag>}
           <Tag variant="default">{meal.calories.toLocaleString()} kcal</Tag>
           <Tag variant="info">{meal.protein}g P</Tag>
           {!open && <Tag variant="neutral">{meal.prep}</Tag>}
         </div>
       </div>
-      {open ? (
+      {past && !logged ? (
+        <ChevronRight aria-hidden="true" className="size-[18px] shrink-0 text-ink-muted" />
+      ) : open ? (
         <Button variant="secondary" size="sm" className="relative z-10 shrink-0 px-3.5" onClick={onFill} aria-label={`Fill ${dayLabel} ${meal.slot.toLowerCase()} with ${meal.title}`}>
           <Plus aria-hidden="true" className="size-3.5" strokeWidth={2.4} />
           Fill
@@ -251,6 +261,8 @@ export function MealRow({
 export function BoardCard({
   meal,
   dayLabel,
+  rowKey,
+  past,
   flash,
   onOpen,
   onSwap,
@@ -258,6 +270,8 @@ export function BoardCard({
 }: {
   meal: PlannedMeal;
   dayLabel: string;
+  rowKey: string;
+  past?: boolean;
   flash?: boolean;
   onOpen?: () => void;
   onSwap: () => void;
@@ -268,16 +282,17 @@ export function BoardCard({
   return (
     <div
       className={cn(
-        "group relative overflow-hidden rounded-inner transition-colors duration-700",
+        "group relative scroll-my-24 overflow-hidden rounded-inner transition-colors duration-700",
         open ? "border-[1.5px] border-dashed border-primary-200" : "border border-hairline bg-surface",
         flash && "bg-mint-block",
       )}
       data-flash={flash ? "" : undefined}
+      data-plan-row={rowKey}
     >
       {!open && (
         <div className="relative h-[74px] bg-page">
           {mealPlate(meal)}
-          {!logged && (
+          {!logged && !past && (
             <Button
               variant="secondary"
               size="icon"
@@ -316,11 +331,12 @@ export function BoardCard({
             <>Suggested · {meal.calories.toLocaleString()} kcal</>
           ) : (
             <>
-              <b className="font-bold text-ink">{meal.calories.toLocaleString()}</b> kcal · <b className="font-bold text-ink">{meal.protein}g</b> P
+              <span className="whitespace-nowrap"><b className="font-bold text-ink">{meal.calories.toLocaleString()}</b> kcal</span> ·{" "}
+              <span className="whitespace-nowrap"><b className="font-bold text-ink">{meal.protein}g</b> P</span>
             </>
           )}
         </p>
-        {open && (
+        {open && !past && (
           <Button
             variant="secondary"
             size="sm"
@@ -342,13 +358,22 @@ export function EmptyDay({
   label,
   onAdd,
   busy,
+  past,
   className,
 }: {
   label: string;
   onAdd: () => void;
   busy?: boolean;
+  past?: boolean;
   className?: string;
 }) {
+  if (past) {
+    return (
+      <div className={cn("flex items-center justify-center rounded-inner border-[1.5px] border-dashed border-hairline px-2.5 py-4 text-center text-[13px] text-ink-muted", className)}>
+        Not planned
+      </div>
+    );
+  }
   return (
     <div
       className={cn(
@@ -358,7 +383,7 @@ export function EmptyDay({
     >
       <CalendarPlus aria-hidden="true" className="size-5 text-primary-700" strokeWidth={2} />
       <span>Plan {label}</span>
-      <Button variant="secondary" size="sm" onClick={onAdd} disabled={busy} aria-label={`Add ${label} to the plan`}>
+      <Button variant="secondary" size="sm" className="px-3 whitespace-nowrap" onClick={onAdd} disabled={busy} aria-label={`Add ${label} to the plan`}>
         <Plus aria-hidden="true" className="size-3.5" strokeWidth={2.4} />
         Add day
       </Button>

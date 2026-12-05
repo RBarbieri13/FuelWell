@@ -105,12 +105,13 @@ describe("weekCalendar and nextOpenSlot", () => {
     expect(week[5].day).toBeUndefined();
   });
 
-  it("prefers the first open slot from today onward", () => {
+  it("names only an open slot from today onward (lead decision A)", () => {
     const open = { ...meal(recipeFor("Dinner")), status: "open" as const };
     const past = day("2026-11-30", [open]);
     const future = day("2026-12-02", [open]);
     expect(nextOpenSlot([future, past], "2026-12-01")?.day).toBe(future);
-    expect(nextOpenSlot([past], "2026-12-01")?.day).toBe(past);
+    // Decision A replaced the fallback to a past day.
+    expect(nextOpenSlot([past], "2026-12-01")).toBeUndefined();
   });
 });
 

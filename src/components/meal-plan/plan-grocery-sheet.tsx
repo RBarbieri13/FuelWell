@@ -43,12 +43,12 @@ export function PlanGrocerySheet({
     <Sheet
       open
       onOpenChange={onOpenChange}
-      eyebrow={`From ${plan.mealCount} planned ${plan.mealCount === 1 ? "meal" : "meals"}`}
+      eyebrow={`From ${plan.mealCount} ${plan.mealCount === 1 ? "meal" : "meals"} still to cook from today`}
       title={total === 0 ? "Nothing new to add" : `Add ${total} ${total === 1 ? "item" : "items"} to Groceries`}
       description={
         total === 0
-          ? "Everything the planned meals need is already on your list."
-          : `Logged meals${plan.alreadyOnList > 0 ? ` and ${plan.alreadyOnList} ${plan.alreadyOnList === 1 ? "item" : "items"} already on your list` : ""} are left out.`
+          ? "Everything the meals from today need is already on your list."
+          : `Past days, logged meals${plan.alreadyOnList > 0 ? ` and ${plan.alreadyOnList} ${plan.alreadyOnList === 1 ? "item" : "items"} already on your list` : ""} are left out.`
       }
       closeLabel="Close Add to Groceries"
       foot={

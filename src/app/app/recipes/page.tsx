@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { CalendarDays } from "lucide-react";
 import { buttonBaseStyles, buttonSizeStyles, buttonVariantStyles } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -56,7 +57,8 @@ import {
 } from "@/lib/recipe-browse";
 import { usePreferences, rankByPreference, DIET_FILTERS, type DietFilter } from "@/lib/use-preferences";
 import { loadRecentDays, useDayLog } from "@/lib/use-day-log";
-import { useMealPlan } from "@/lib/use-meal-plan";
+import { getMealPlanSnapshot, plannedMealFromRecipe, setPlanMeal, useMealPlan } from "@/lib/use-meal-plan";
+import { readPlanPick, savePendingPlanUndo, type PlanPick } from "@/lib/plan-pick";
 import { useGroceryList } from "@/lib/use-grocery-list";
 import { formatMealType, remaining, sumMeals, type MealType } from "@/lib/fuelwell-data";
 import { nextOpenMeal } from "@/lib/next-open-meal";
@@ -90,6 +92,9 @@ export default function RecipesPage() {
   const [bestBusy, setBestBusy] = useState(false);
   const [cooked, setCooked] = useState<CookedEntry[] | null>(null);
   const [now] = useState(() => new Date());
+  const [pick, setPick] = useState<PlanPick | null>(null);
+  const [pickError, setPickError] = useState("");
+  const router = useRouter();
   const { diets, allergies, likes, dislikes, toggleDiet } = usePreferences();
   const { meals, targets } = useDayLog();
   const { days } = useMealPlan();
@@ -99,6 +104,16 @@ export default function RecipesPage() {
   const md = useMediaQuery(MD_UP);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const meal = params.get("meal");
+    const planPick = readPlanPick(window.location.search);
+    /* eslint-disable react-hooks/set-state-in-effect -- one-time URL read on mount, as below */
+    if (meal && (RECIPE_MEALS as readonly string[]).includes(meal)) setFacets((current) => ({ ...current, meal: meal as Recipe["meal"] }));
+    if (planPick) setPick(planPick);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, []);
+
+  useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("recipe");
     if (!requested) return;
     const match = RECIPES.find((candidate) => candidate.id === requested);
@@ -106,14 +121,38 @@ export default function RecipesPage() {
     if (match) setOpenRecipe(match);
   }, []);
 
+  function pickQuery() {
+    return pick ? `meal=${pick.slot}&planDay=${pick.iso}&planSlot=${pick.slot}` : "";
+  }
+
   function openRecipeDetail(recipe: Recipe) {
     setOpenRecipe(recipe);
-    window.history.replaceState(null, "", `/app/recipes?recipe=${recipe.id}`);
+    window.history.replaceState(null, "", `/app/recipes?recipe=${recipe.id}${pick ? `&${pickQuery()}` : ""}`);
   }
 
   function closeRecipeDetail() {
     setOpenRecipe(null);
-    window.history.replaceState(null, "", "/app/recipes");
+    window.history.replaceState(null, "", pick ? `/app/recipes?${pickQuery()}` : "/app/recipes");
+  }
+
+  const pickDay = pick ? days.find((day) => day.iso === pick.iso) : undefined;
+  const pickName = pick && pickDay ? `${pickDay.label} ${pick.slot.toLowerCase()}` : "";
+
+  async function applyPick(recipe: Recipe) {
+    if (!pick) return;
+    const day = getMealPlanSnapshot().days.find((candidate) => candidate.iso === pick.iso);
+    if (!day) {
+      setPickError("That day is no longer in your plan.");
+      return;
+    }
+    const previous = day.meals.find((meal) => meal.slot === pick.slot) ?? null;
+    const result = await setPlanMeal(day.id, pick.slot, plannedMealFromRecipe(pick.slot, recipe, "added"));
+    if (!result.ok) {
+      setPickError(`Plan was not saved: ${result.error}`);
+      return;
+    }
+    savePendingPlanUndo({ ...pick, dayId: day.id, previous, message: `${day.label} ${pick.slot.toLowerCase()} set to ${recipe.title}` });
+    router.push(`/app/meal-plan?day=${pick.iso}`);
   }
 
   const planned = useMemo(() => {
@@ -435,7 +474,12 @@ export default function RecipesPage() {
     patch(fix.patch);
   };
 
-  const detailProps = { left, groceryNames, actions };
+  const detailProps = {
+    left,
+    groceryNames,
+    actions,
+    pick: pick && pickDay ? { label: `Use for ${pick.slot.toLowerCase()}`, onPick: applyPick } : undefined,
+  };
   const paneShowsBestFit = xl && view === "all" && !openRecipe && !filtersActive && Boolean(bestFit);
   const paneRecipe = xl && view === "all" ? (openRecipe ?? (paneShowsBestFit ? bestFit!.recipe : results[0]) ?? null) : null;
   const searchField = { value: query, onChange: setQuery, placeholder: "Search recipes" };
@@ -573,6 +617,25 @@ export default function RecipesPage() {
         </div>
         <p className="type-verdict text-primary-700">Ranked against what&apos;s left today.</p>
       </header>
+
+      {pick && pickDay && (
+        <div role="status" className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-card bg-mint-block px-4 py-3 ring-1 ring-inset ring-primary-100">
+          <p className="min-w-0 text-[15px] text-ink">
+            Picking a recipe for <b className="font-bold">{pickName}</b>. Open one and tap Use.
+          </p>
+          <Link
+            href={`/app/meal-plan?day=${pick.iso}`}
+            className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.sm, "shrink-0 px-3.5")}
+          >
+            Back to plan
+          </Link>
+        </div>
+      )}
+      {pickError && (
+        <p role="alert" className="rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-3 text-sm text-rose-700">
+          {pickError}
+        </p>
+      )}
 
       {md ? (
         <LeftTodayLine left={left} targets={effectiveTargets} toGo={toGoLine(loggedTypes, now)} />

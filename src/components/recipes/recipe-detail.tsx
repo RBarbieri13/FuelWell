@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { CalendarDays, Check, ChefHat, CircleCheck, ListPlus, UtensilsCrossed, XIcon } from "lucide-react";
+import { CalendarDays, Check, ChefHat, CircleCheck, ListPlus, Trash2, UtensilsCrossed, XIcon } from "lucide-react";
 import { Dialog, DialogOverlay, DialogPortal } from "@/components/ui/dialog";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
@@ -37,17 +37,23 @@ export type RecipeActions = {
   addIngredients: (recipe: Recipe, servings: number) => Promise<ActionResult & { added?: number }>;
 };
 
+/** Opened from a meal plan day: scores against that day and can take the meal off the plan. */
+export type RecipePlanContext = { dayName?: string; logged: boolean; onRemove?: () => void };
+
 type DetailProps = {
   recipe: Recipe;
   left: MacrosLeft;
   planStatus?: RecipePlanStatus | null;
   groceryNames: readonly string[];
   actions: RecipeActions;
+  planContext?: RecipePlanContext;
+  /** Filling a plan slot from the library: the main action uses the recipe for that slot. */
+  pick?: { label: string; onPick: (recipe: Recipe) => Promise<void> };
 };
 
 /* ------------------------------------------------------------ macro card -- */
 
-function MacroRows({ recipe, left, boxed }: { recipe: Recipe; left: MacrosLeft; boxed: boolean }) {
+function MacroRows({ recipe, left, boxed, dayName }: { recipe: Recipe; left: MacrosLeft; boxed: boolean; dayName?: string }) {
   const fit = recipeFit(recipe, left);
   const rows: Array<{ key: MacroKey; label: string; value: number; of: number; unit: string }> = [
     { key: "calories", label: "Calories", value: recipe.perServing.calories, of: left.calories, unit: "" },
@@ -61,7 +67,9 @@ function MacroRows({ recipe, left, boxed }: { recipe: Recipe; left: MacrosLeft; 
     <div className={cn("flex flex-col gap-2.5", boxed && "rounded-card border border-hairline bg-surface p-4 shadow-e2")}>
       {boxed && (
         <div className="flex items-center justify-between gap-3">
-          <h3 className="type-label text-[14px] text-ink">Per serving, against what&apos;s left</h3>
+          <h3 className="type-label text-[14px] text-ink">
+            {dayName ? `Per serving, against what ${dayName} has left` : "Per serving, against what’s left"}
+          </h3>
           {fit.fits ? (
             <Tag variant="default" className="shrink-0">
               <Check aria-hidden="true" className="size-3" strokeWidth={3} />
@@ -91,10 +99,10 @@ function MacroRows({ recipe, left, boxed }: { recipe: Recipe; left: MacrosLeft; 
       <p className="type-meta text-ink-muted">
         {recipe.perServing.fiber}g fiber.{" "}
         {fit.fits
-          ? `Leaves ${kcalAfter.toLocaleString()} kcal and ${proteinAfter}g protein for the rest of today.`
+          ? `Leaves ${kcalAfter.toLocaleString()} kcal and ${proteinAfter}g protein for the rest of ${dayName ?? "today"}.`
           : fit.kcalOver > 0
             ? `Over what's left by ${fit.kcalOver.toLocaleString()} kcal.`
-            : `Over on ${fit.over.join(" and ")} left today.`}
+            : `Over on ${fit.over.join(" and ")} left ${dayName ? `on ${dayName}` : "today"}.`}
       </p>
     </div>
   );
@@ -320,16 +328,41 @@ function ActionBar({
   actions,
   missing,
   className,
+  logged,
+  pick,
 }: {
   recipe: Recipe;
   state: ReturnType<typeof useDetailState>;
   actions: RecipeActions;
   missing: number;
   className?: string;
+  logged?: boolean;
+  pick?: DetailProps["pick"];
 }) {
   const slot = mealTypeOf(recipe.meal);
   return (
     <div className={cn("flex min-w-0 items-center gap-2", className)}>
+      {pick ? (
+        <Button
+          size="lg"
+          className="min-w-0 flex-1"
+          disabled={state.pending !== null}
+          loading={state.pending === "log"}
+          onClick={async () => {
+            state.setPending("log");
+            await pick.onPick(recipe);
+            state.setPending(null);
+          }}
+        >
+          {state.pending !== "log" && <CalendarDays aria-hidden="true" className="size-4" strokeWidth={2.4} />}
+          <span className="truncate">{pick.label}</span>
+        </Button>
+      ) : logged ? (
+        <p className="flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-primary-50 px-4 text-[15px] font-bold text-primary-800">
+          <Check aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.6} />
+          <span className="truncate">Logged as {formatMealType(slot).toLowerCase()}</span>
+        </p>
+      ) : (
       <Button
         size="lg"
         className="min-w-0 flex-1"
@@ -344,6 +377,7 @@ function ActionBar({
         {state.pending !== "log" && <UtensilsCrossed aria-hidden="true" className="size-4" strokeWidth={2.4} />}
         <span className="truncate">Log as {formatMealType(slot).toLowerCase()}</span>
       </Button>
+      )}
       <Button
         variant="secondary"
         size="icon"
@@ -388,6 +422,7 @@ function DetailSections({
   variant,
   actionBar,
   titleSlot,
+  planContext,
 }: Omit<DetailProps, "actions"> & {
   state: ReturnType<typeof useDetailState>;
   variant: "sheet" | "pane";
@@ -442,7 +477,7 @@ function DetailSections({
         )}
       </div>
 
-      <MacroRows recipe={recipe} left={left} boxed={!pane} />
+      <MacroRows recipe={recipe} left={left} boxed={!pane} dayName={planContext?.dayName} />
 
       {pane && actionBar}
 
@@ -631,12 +666,24 @@ function RecipeDetailSheet({ onClose, ...props }: DetailProps & { onClose: () =>
               variant="sheet"
               titleSlot={(className) => <DialogPrimitive.Title className={className}>{recipe.title}</DialogPrimitive.Title>}
             />
+            {props.planContext?.onRemove && (
+              <Button
+                variant="secondary"
+                className="mt-5 w-full text-accent-700 hover:bg-accent-50"
+                onClick={props.planContext.onRemove}
+              >
+                <Trash2 aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.2} />
+                Remove from plan
+              </Button>
+            )}
           </div>
           <ActionBar
             recipe={recipe}
             state={state}
             actions={actions}
             missing={missing}
+            logged={props.planContext?.logged}
+            pick={props.pick}
             className="shrink-0 border-t border-hairline bg-surface px-4 pt-3 pb-[calc(14px+env(safe-area-inset-bottom))] shadow-nav md:px-6 md:pb-5"
           />
           <DetailOverlays recipe={recipe} state={state} actions={actions} />
@@ -669,7 +716,7 @@ export function RecipeDetailPane(props: DetailProps & { className?: string; bann
             {...props}
             state={state}
             variant="pane"
-            actionBar={<ActionBar recipe={recipe} state={state} actions={actions} missing={missing} />}
+            actionBar={<ActionBar recipe={recipe} state={state} actions={actions} missing={missing} pick={props.pick} />}
             titleSlot={(className) => <h2 className={className}>{recipe.title}</h2>}
           />
         </div>

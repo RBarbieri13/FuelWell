@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils/cn";
 import { swapOptions, type PlanMacros, type SwapChoice } from "@/lib/meal-plan-logic";
 import type { PlanDay, PlanSlot } from "@/lib/meal-plan-types";
 import type { Recipe } from "@/lib/recipes-data";
+import { planPickHref } from "@/lib/plan-pick";
 import { mealPlate } from "./plan-bits";
 
 const USE_LABEL: Record<SwapChoice["rank"], string> = {
@@ -56,7 +57,7 @@ export function SwapSheet({
       foot={
         <>
           <Link
-            href="/app/recipes"
+            href={planPickHref({ iso: day.iso, slot })}
             className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.lg, "min-w-0 flex-1 px-4")}
           >
             <Search aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.4} />
