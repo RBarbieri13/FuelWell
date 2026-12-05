@@ -182,7 +182,8 @@ async function completeOnboarding(page: Page, journey: Journey) {
   await expect(
     page.getByText("Setup complete — your plan and targets are live.")
   ).toBeVisible();
-  await expect(page.getByText(journey.name).first()).toBeVisible();
+  // TDY-13: Today greets by first name ("Good afternoon, Riley"), not the full display name.
+  await expect(page.getByRole("heading", { level: 1, name: new RegExp(`, ${journey.name.split(" ")[0]}$`) })).toBeVisible();
 
   // The quiz identity must propagate beyond the dashboard (regression: name
   // previously stayed "Alex Preview" on profile).
@@ -235,7 +236,8 @@ async function runJourney(page: Page, journey: Journey, testInfo: TestInfo) {
     await completeOnboarding(page, journey);
   } else {
     await authenticateCandidate(page, "/app/dashboard");
-    await expect(page.getByText("Today's decision")).toBeVisible();
+    // TDY-01 replaced the "Today's decision" block with the next-step block.
+    await expect(page.getByRole("region", { name: "Next step" })).toBeVisible();
   }
   await assertPhoneFit(page, `${prefix} dashboard`);
 

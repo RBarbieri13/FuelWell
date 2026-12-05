@@ -280,19 +280,16 @@ test.describe("dashboard decision metrics", () => {
       });
       const fuelCard = routePage.getByTestId("dashboard-fuel-card");
       await expect(fuelCard).toBeVisible();
-      const empty = routePage.getByRole("heading", { name: /Start with one real input/i });
+      // TDY-01: the hero card's ring reads "kcal left" and its figure "protein left of Ng",
+      // replacing the old "Calories left" / "Protein left" tiles.
+      const empty = fuelCard.getByText(/ · 0 meals$/);
       if (candidate && await empty.isVisible()) {
         const log = await candidateLog<{ meals: MealRecord[] }>(routePage, "day-log");
         expect(sumMeals(log.meals).calories).toBe(0);
         await expect(routePage.getByText(/No meals, workouts, or recovery inputs are logged yet/)).toBeVisible();
-        await expect(fuelCard.getByText("Calories left", { exact: true })).toHaveCount(0);
-        await expect(fuelCard.getByText("Protein left", { exact: true })).toHaveCount(0);
-      } else {
-        // Populated days can also be backed by historical daily calorie totals.
-        for (const label of ["Calories left", "Protein left"]) {
-          await expect(fuelCard.getByText(label, { exact: true })).toBeVisible();
-        }
       }
+      await expect(fuelCard.getByText("kcal left", { exact: true })).toBeVisible();
+      await expect(fuelCard.getByText(/^protein left of \d+g$/)).toBeVisible();
       const report = await clippedComponents(routePage);
       expect(
         report.offenders,

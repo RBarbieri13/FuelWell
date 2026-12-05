@@ -1,108 +1,62 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import {
-  Activity,
-  ArrowRight,
-  BookOpen,
-  ChevronRight,
-  ClipboardList,
-  Dumbbell,
-  Plus,
-  UtensilsCrossed,
-} from "lucide-react";
-import { cn } from "@/lib/utils/cn";
-import { CalorieRing } from "@/components/dashboard/calorie-ring";
-import { MacroBar } from "@/components/dashboard/macro-bar";
-import { QuickActions } from "@/components/dashboard/quick-actions";
+import { ArrowRight, MessageSquare } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import {
-  Button,
-  buttonBaseStyles,
-  buttonSizeStyles,
-  buttonVariantStyles,
-} from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
-import { MintBlock } from "@/components/ui/mint-block";
-import { SplitBar } from "@/components/ui/split-bar";
-import { Timeline, TimelineItem, TimelineNow } from "@/components/ui/timeline";
+import { Button } from "@/components/ui/button";
+import { FirstDayPlanCard, TodayHeroCard } from "@/components/dashboard/today-hero";
+import { NextStepMint, SMALL_LINK } from "@/components/dashboard/next-step-mint";
+import { MealMakeupSheet } from "@/components/dashboard/meal-makeup-sheet";
+import { DayTimeline } from "@/components/dashboard/day-timeline";
+import { WeekRings } from "@/components/dashboard/week-rings";
+import { PlanTiles, ScoreCard } from "@/components/dashboard/plan-tiles";
+import { FirstDayGuide } from "@/components/dashboard/first-day-guide";
+import { LogWeightSheet } from "@/components/progress/log-weight-sheet";
+import { cn } from "@/lib/utils/cn";
 import type { MacroTargets, MacroTotals, MealRecord } from "@/lib/fuelwell-data";
+import { buildCoachVerdict, formatMealType } from "@/lib/fuelwell-data";
 import { usePreviewOnboardingOverride } from "@/lib/preview-onboarding";
-import {
-  buildCoachVerdict,
-  formatMealType,
-  percentOf,
-  remaining,
-  sumMealItems,
-} from "@/lib/fuelwell-data";
-import { effectiveTargets as effectiveTargetsFor, useTodayScore } from "@/lib/today-score";
+import { useTodayScore } from "@/lib/today-score";
+import { computeDayBudget, startEmptyPreviewDay } from "@/lib/use-day-log";
+import { useGoalContextStore } from "@/lib/use-goal-context";
+import { useBodyLog } from "@/lib/use-body-log";
+import { useWorkoutLog } from "@/lib/use-workout-log";
+import { nextOpenMeal } from "@/lib/next-open-meal";
+import { firstDayActive, firstDaySteps, needsFirstDayStart, useFirstDayRecord, writeFirstDay } from "@/lib/first-day";
+import { buildWeekRings, firstName, greetingFor, longDateLabel, monthDayLabel, nextStep } from "@/lib/today-view";
+import { LB_PER_KG, sampleWeights, type HistorySource, type WeightPoint } from "@/lib/progress-view";
+import { localIsoDate, sampleDayTotals } from "@/components/progress/sample-history";
+import { daysBetween, weekdayShort } from "@/lib/nutrition-week";
 
-const PILL_LINK = cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.sm);
+const PREVIEW_KIND_STORAGE_KEY = "fuelwell:preview-user-kind";
+const NO_MEALS: MealRecord[] = [];
 
-const WEEKDAY_FORMAT: Intl.DateTimeFormatOptions = { weekday: "short" };
-
-// The day comes from the device clock, which the server cannot know; reading it
-// through an external store renders nothing on the server and the real week
-// after hydration instead of a mismatched one.
-function subscribeNever() {
-  return () => {};
+// The day and hour come from the device clock, which the server cannot know.
+// The server snapshot renders the server's day at midday; the client snapshot
+// replaces it straight after hydration instead of mismatching.
+function subscribeClock(onChange: () => void) {
+  const timer = setInterval(onChange, 60_000);
+  return () => clearInterval(timer);
 }
 
-function useDeviceDay() {
-  return useSyncExternalStore(
-    subscribeNever,
-    () => new Date().toDateString(),
-    () => null
+function useDeviceClock(serverToday: string) {
+  const value = useSyncExternalStore(
+    subscribeClock,
+    () => `${localIsoDate()}|${new Date().getHours()}`,
+    () => `${serverToday}|12`
   );
+  const [today, hour] = value.split("|");
+  return { today, hour: Number(hour) };
 }
 
-function WeekStrip({ className }: { className?: string }) {
-  const day = useDeviceDay();
-  const today = day ? new Date(day) : null;
-  const monday = today ? new Date(today) : null;
-  if (today && monday) monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
-  const days = Array.from({ length: 7 }, (_, index) => {
-    if (!monday) return null;
-    const date = new Date(monday);
-    date.setDate(monday.getDate() + index);
-    return date;
-  });
-
-  return (
-    <ol aria-label="This week" className={cn("grid grid-cols-7 gap-1", className)}>
-      {days.map((date, index) => {
-        const isToday = Boolean(date && today && date.toDateString() === today.toDateString());
-        return (
-          <li
-            key={index}
-            aria-current={isToday ? "date" : undefined}
-            className={cn(
-              "mx-auto flex w-full max-w-11 flex-col items-center gap-1 rounded-full py-1.5",
-              isToday ? "bg-primary-950 text-white" : "text-ink-muted"
-            )}
-          >
-            <span className={cn("text-[11px] font-semibold leading-none", isToday && "text-white/78")}>
-              {date ? date.toLocaleDateString(undefined, WEEKDAY_FORMAT) : "\u00a0"}
-            </span>
-            <span className="text-[15px] font-bold leading-none">
-              {date ? date.getDate() : "\u00a0"}
-            </span>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-function getTimeGreeting(now: Date) {
-  const hour = now.getHours();
-  const weekday = now.toLocaleDateString(undefined, { weekday: "long" });
-  if (hour < 5) return { salutation: "Good evening", tagline: `${weekday} · time to wind down` };
-  if (hour < 12) return { salutation: "Good morning", tagline: `${weekday} · fuel up for the day` };
-  if (hour < 17) return { salutation: "Good afternoon", tagline: `${weekday} · keep the momentum` };
-  return { salutation: "Good evening", tagline: `${weekday} · time to wind down` };
+function readPreviewKind() {
+  try {
+    return window.localStorage.getItem(PREVIEW_KIND_STORAGE_KEY);
+  } catch {
+    return null;
+  }
 }
 
 // router.refresh re-runs the dashboard's server reads; a link to the URL the
@@ -120,6 +74,12 @@ export function DashboardRetryButton({ retry }: { retry?: () => void }) {
 }
 
 interface DashboardClientProps {
+  /** Who device-only records belong to: the user id, or "preview" for the sample user. */
+  scope: string;
+  serverToday: string;
+  history: HistorySource;
+  /** Weight from the setup answers, for the first day before any weigh-in. */
+  setupWeightLb?: number | null;
   displayName: string;
   targets: MacroTargets;
   fallbackTotals: MacroTotals;
@@ -142,18 +102,25 @@ export function ActivityUnavailableNotice() {
 }
 
 export function DashboardClient({
+  scope,
+  serverToday,
+  history,
+  setupWeightLb = null,
   displayName,
   targets,
   fallbackTotals,
   meals,
   onboardingComplete,
   goal,
-  dietaryPreference,
-  allergies,
   activityUnavailable = false,
 }: DashboardClientProps) {
   const previewOverride = usePreviewOnboardingOverride();
+  const { today, hour } = useDeviceClock(serverToday);
+  const isPreview = scope === "preview";
   const [setupCompleteBanner, setSetupCompleteBanner] = useState(false);
+  const [makeupOpen, setMakeupOpen] = useState(false);
+  const [weightOpen, setWeightOpen] = useState(false);
+  const { record: firstDay, markCoachAsked } = useFirstDayRecord(scope);
 
   useEffect(() => {
     // Both the URL check and the cleanup live inside the frame callback so a
@@ -161,89 +128,155 @@ export function DashboardClient({
     // completion param on the second run.
     const frame = requestAnimationFrame(() => {
       const params = new URLSearchParams(window.location.search);
-      if (params.get("setup") !== "complete" && params.get("preview") !== "new-user-complete") {
-        return;
+      const completedNow = params.get("setup") === "complete" || params.get("preview") === "new-user-complete";
+      const day = localIsoDate();
+      // DECISIONS call 9: a new preview user starts on an empty first day, once per setup run.
+      const completion = isPreview
+        ? readPreviewKind() === "new-user" ? previewOverride?.completedAt ?? null : null
+        : completedNow ? `setup:${day}` : null;
+      if (completion && needsFirstDayStart(firstDay, completion)) {
+        writeFirstDay(scope, { date: day, startedBy: completion, coachAsked: false });
+        if (isPreview) startEmptyPreviewDay();
       }
+      if (!completedNow) return;
       setSetupCompleteBanner(true);
       params.delete("setup");
       params.delete("preview");
       const query = params.toString();
-      window.history.replaceState(
-        null,
-        "",
-        window.location.pathname + (query ? `?${query}` : "")
-      );
+      window.history.replaceState(null, "", window.location.pathname + (query ? `?${query}` : ""));
     });
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [firstDay, isPreview, previewOverride?.completedAt, scope]);
 
-  const effectiveDisplayName =
-    previewOverride?.data?.displayName?.trim() || displayName;
-  const effectiveTargets: MacroTargets = effectiveTargetsFor(targets, previewOverride);
-  const effectiveGoal = previewOverride?.data?.goal || goal;
-  const effectiveDietaryPreference =
-    previewOverride?.data?.dietaryPreference || dietaryPreference;
-  const effectiveAllergies = previewOverride?.data?.allergies ?? allergies;
+  const effectiveDisplayName = previewOverride?.data?.displayName?.trim() || displayName;
   const effectiveOnboardingComplete = onboardingComplete || Boolean(previewOverride);
+  const firstDayToday = firstDay?.date === today;
 
   // Live client store wins for today's view: meals logged from Log or Coach
   // chat update these totals immediately (D-gate). Server meals are the
-  // fallback for first paint / signed-in history.
+  // fallback for first paint / signed-in history. On a preview first day the
+  // sample meals are not offered as the seed.
   const { meals: todaysMeals, totals, contributors, healthScore } = useTodayScore({
-    serverMeals: meals,
+    serverMeals: isPreview && firstDayToday ? NO_MEALS : meals,
     fallbackTotals,
-    targets: effectiveTargets,
+    targets,
   });
-  const hasLoggedToday = totals.calories > 0;
-  const coachVerdict = buildCoachVerdict(totals, effectiveTargets, todaysMeals.length);
-  const { salutation, tagline } = getTimeGreeting(new Date());
-  const caloriePercent = percentOf(totals.calories, effectiveTargets.calories);
 
-  const nowStatus = `${remaining(totals.calories, effectiveTargets.calories).toLocaleString()} kcal · ${remaining(
-    totals.protein,
-    effectiveTargets.protein
-  )}g protein left`;
-  const dinnerOpen = !todaysMeals.some((meal) => meal.mealType === "dinner");
+  // LOG's single source for targets and what is left (computeDayBudget), fed
+  // with the totals Today shows so the ring and Log never disagree.
+  const { goalPlan, integrationSummary, goalPlanLoaded } = useGoalContextStore();
+  const budget = computeDayBudget({
+    date: today,
+    meals: todaysMeals,
+    totals,
+    targets,
+    profile: { goal },
+    goalPlan: goalPlanLoaded ? goalPlan ?? undefined : undefined,
+    integration: integrationSummary ?? undefined,
+    overrideMacros: previewOverride?.macros ?? null,
+  });
+  const dayTargets = budget.targets;
+  const left = budget.remaining;
 
-  // Phone stacks one column in the README 9.1 order (week, header, fuel card,
-  // day, health score); from md the two wrappers become the README 10 columns.
-  // The wrappers are `contents` on phone so `order` can interleave them.
+  const { entries: bodyEntries } = useBodyLog();
+  const weights: WeightPoint[] = bodyEntries
+    .filter((entry) => typeof entry.weightKg === "number" && Number.isFinite(entry.weightKg))
+    .map((entry) => ({ date: entry.date, lb: (entry.weightKg as number) * LB_PER_KG }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const loggedWeight = weights[weights.length - 1] ?? null;
+  const weighedToday = loggedWeight?.date === today;
+  // The sample user has no weigh-ins of their own; Progress draws the labelled
+  // sample series, so Today names its latest point as sample, never as done.
+  const sampleWeight = !loggedWeight && isPreview && !firstDayToday ? sampleWeights(today, 30).at(-1) ?? null : null;
+  const lastWeight = loggedWeight ?? sampleWeight;
+  const setupLb = isPreview ? Number(previewOverride?.data?.weightLb) || null : setupWeightLb;
+
+  const { workouts } = useWorkoutLog();
+  const todaysWorkouts = workouts.filter((workout) => localIsoDate(new Date(workout.loggedAt)) === today);
+  const workoutSummary = todaysWorkouts.length
+    ? `${todaysWorkouts[0].name} · ${todaysWorkouts[0].durationMin} min${
+        todaysWorkouts.length > 1 ? ` · ${todaysWorkouts.length - 1} more` : ""
+      }`
+    : null;
+
+  const steps = firstDaySteps({ mealCount: todaysMeals.length, weighedToday, coachAsked: firstDay?.coachAsked ?? false });
+  const showFirstDay = firstDayActive(firstDay, today, steps);
+  const sampleMeals = isPreview && !firstDayToday;
+
+  const slot = nextOpenMeal(todaysMeals.map((meal) => meal.mealType), new Date(`${today}T${String(hour).padStart(2, "0")}:00:00`));
+  const step = nextStep({
+    slot,
+    totals,
+    targets: dayTargets,
+    caloriesLeft: left.calories,
+    proteinLeft: left.protein,
+    mealCount: todaysMeals.length,
+  });
+  const coachVerdict = buildCoachVerdict(totals, dayTargets, todaysMeals.length);
+  const slotHref = `/app/log?meal=${slot}`;
+  const nowStatus = `${left.calories.toLocaleString("en-US")} kcal · ${left.protein}g protein left`;
+
+  const weekDays = buildWeekRings({
+    today,
+    todayCalories: totals.calories,
+    todayMealCount: todaysMeals.length,
+    targetCalories: dayTargets.calories,
+    pastDay: (date, back) => {
+      if (history.kind === "sample") {
+        return { calories: sampleDayTotals(back).calories, mealCount: null, sample: true };
+      }
+      const day = history.kind === "account" ? history.days.find((candidate) => candidate.date === date) : undefined;
+      return { calories: day?.calories ?? 0, mealCount: day?.mealCount ?? (history.kind === "account" ? 0 : null), sample: false };
+    },
+  });
+
+  const weighInText = sampleWeight
+    ? `Sample ${sampleWeight.lb.toFixed(1)} lb · log yours`
+    : lastWeight
+    ? weighedToday
+      ? `${lastWeight.lb.toFixed(1)} lb today`
+      : `Last ${lastWeight.lb.toFixed(1)} lb on ${
+          daysBetween(lastWeight.date, today) < 7 ? weekdayShort(lastWeight.date) : monthDayLabel(lastWeight.date)
+        }`
+    : "No weigh-ins yet";
+
+  const askCoachFromGuide = useCallback(() => markCoachAsked(), [markCoachAsked]);
+  const greeting = `${greetingFor(hour)}, ${firstName(effectiveDisplayName)}`;
+
   return (
-    <div className="flex flex-col gap-4 px-4 pt-2 md:grid md:grid-cols-[minmax(0,1fr)_352px] md:items-start md:gap-10 md:px-9 md:pt-8">
-      <div className="contents md:flex md:min-w-0 md:flex-col md:gap-5">
-        <header className="order-2 min-w-0 md:order-none">
+    <div
+      className={cn(
+        "mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 pt-2 pb-6 md:px-8 md:pt-6",
+        "lg:grid lg:max-w-none lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-[18px] lg:px-9 lg:pt-8 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_340px]",
+        showFirstDay
+          ? "lg:[grid-template-areas:'head_side'_'hero_side'_'mint_side'_'day_side'] xl:[grid-template-areas:'head_head_side'_'hero_mint_side'_'day_day_side']"
+          : "lg:[grid-template-areas:'head_week'_'hero_note'_'mint_note'_'day_side'] xl:[grid-template-areas:'head_head_week'_'hero_mint_note'_'day_day_side']"
+      )}
+    >
+      {!showFirstDay && (
+        <WeekRings days={weekDays} today={today} className="lg:self-start lg:[grid-area:week]" />
+      )}
+
+      <div className="flex min-w-0 flex-col gap-3 lg:[grid-area:head]">
+        <header className="min-w-0">
           {/* "Today" is its own element: the iOS UI tests wait for a label that is exactly "Today". Not uppercased, so the accessible text matches. */}
           <p className="flex flex-wrap items-baseline gap-x-2 text-[13px] text-ink-muted">
             <span className="font-bold text-primary-700">Today</span>
-            <span suppressHydrationWarning>{tagline}</span>
+            <span className="max-[359px]:hidden">{longDateLabel(today)}</span>
+            <span className="min-[360px]:hidden">{longDateLabel(today, true)}</span>
           </p>
-          <h1 className="type-display mt-1 text-ink" suppressHydrationWarning>
-            {salutation}, {effectiveDisplayName}
-          </h1>
-          <h2 className="type-verdict mt-2 text-primary-700">
-            {hasLoggedToday ? coachVerdict.title : `Hey, ${effectiveDisplayName}. Start with one real input.`}
-          </h2>
-          <p className="mt-1 text-sm leading-normal text-ink-muted">
-            {hasLoggedToday
-              ? coachVerdict.body
-              : "No meals, workouts, or recovery inputs are logged yet. FuelWell will show the missing pieces instead of inventing green progress."}
-          </p>
+          <h1 className="type-display mt-1 text-ink">{greeting}</h1>
         </header>
 
         {(setupCompleteBanner || activityUnavailable || !effectiveOnboardingComplete) && (
-          <div className="order-3 flex flex-col gap-3 md:order-none">
+          <div className="flex flex-col gap-3">
             {setupCompleteBanner && (
               <Card padding="sm" role="status">
                 <div className="flex items-center justify-between gap-3">
                   <p className="min-w-0 flex-1 text-sm font-semibold text-ink">
                     Setup complete — your plan and targets are live.
                   </p>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setSetupCompleteBanner(false)}
-                    className="-mr-2 shrink-0"
-                  >
+                  <Button variant="ghost" size="sm" onClick={() => setSetupCompleteBanner(false)} className="-mr-2 shrink-0">
                     Done
                   </Button>
                 </div>
@@ -256,406 +289,114 @@ export function DashboardClient({
                 className="fw-press group flex items-center justify-between gap-4 rounded-card border border-hairline bg-surface p-4 shadow-e2 transition-colors hover:border-primary-200"
               >
                 <div className="min-w-0">
-                  <p className="text-[15px] font-bold leading-snug text-ink">
-                    Take the 3-minute setup quiz
-                  </p>
+                  <p className="text-[15px] font-bold leading-snug text-ink">Take the 3-minute setup quiz</p>
                   <p className="mt-0.5 text-sm leading-normal text-ink-muted">
                     Targets, coach context, and meal suggestions all start here.
                   </p>
                 </div>
-                <span className="hidden min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-primary-700 px-[18px] text-sm font-bold text-white transition-colors group-hover:bg-primary-800 sm:inline-flex">
-                  Start
-                  <ArrowRight aria-hidden="true" className="size-3.5" strokeWidth={2.4} />
-                </span>
-                <ArrowRight
-                  aria-hidden="true"
-                  className="size-5 shrink-0 text-primary-700 sm:hidden"
-                  strokeWidth={2}
-                />
+                <ArrowRight aria-hidden="true" className="size-5 shrink-0 text-primary-700" strokeWidth={2} />
               </Link>
             )}
           </div>
         )}
-
-        <section aria-labelledby="dashboard-day-heading" className="order-5 min-w-0 md:order-none">
-          <h2 id="dashboard-day-heading" className="type-eyebrow mb-3 text-primary-700">
-            Your day
-          </h2>
-          <Timeline>
-            {todaysMeals.length === 0 ? (
-              <TimelineItem state="later" nodeClassName="top-6">
-                <EmptyState
-                  size="inline"
-                  icon={UtensilsCrossed}
-                  title="No meals logged yet."
-                  description="Add your first meal to unlock today's nutrition detail and plate."
-                  secondaryAction={{ label: "Log a meal", href: "/app/log" }}
-                />
-              </TimelineItem>
-            ) : (
-              todaysMeals.slice(0, 4).map((meal) => {
-                const mealTotals = sumMealItems(meal.items);
-                return (
-                  <TimelineItem key={meal.id} state="done">
-                    <Link
-                      href="/app/nutrition"
-                      className="fw-press flex items-center justify-between gap-3 rounded-card border border-hairline bg-surface px-4 py-3.5 shadow-e2 transition-colors hover:border-primary-200 md:px-[18px]"
-                    >
-                      <div className="min-w-0 flex-1 md:flex md:items-center md:gap-6">
-                        <div className="min-w-0 md:flex-1">
-                          <p className="type-eyebrow text-primary-700">
-                            {formatMealType(meal.mealType)}
-                          </p>
-                          <p className="type-card-title mt-1.5 text-ink md:truncate">{meal.name}</p>
-                        </div>
-                        <div className="mt-2.5 w-[120px] max-w-full md:mt-0 md:shrink-0">
-                          <SplitBar
-                            protein={mealTotals.protein}
-                            carbs={mealTotals.carbs}
-                            fat={mealTotals.fat}
-                            label={`Protein ${mealTotals.protein} g, carbs ${mealTotals.carbs} g, fat ${mealTotals.fat} g`}
-                          />
-                          <p className="mt-1.5 hidden text-xs text-ink-muted md:block">
-                            P{mealTotals.protein} · C{mealTotals.carbs} · F{mealTotals.fat}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <p className="type-figure whitespace-nowrap text-ink">
-                          {mealTotals.calories.toLocaleString()}{" "}
-                          <span className="font-sans text-xs font-normal text-ink-muted">kcal</span>
-                        </p>
-                        <p className="mt-1 whitespace-nowrap text-[11px] text-ink-muted">
-                          {mealTotals.protein}g protein
-                        </p>
-                      </div>
-                    </Link>
-                  </TimelineItem>
-                );
-              })
-            )}
-            <TimelineNow status={nowStatus} />
-            <TimelineItem state="open">
-              <MintBlock eyebrow={"Today's decision"}>
-                {todaysMeals.length > 0 && dinnerOpen && (
-                  <Link
-                    href="/app/log"
-                    className="fw-press mt-3 flex min-h-11 items-center justify-between gap-3 rounded-inner bg-surface px-3.5 py-2.5 ring-1 ring-inset ring-hairline-strong transition-colors hover:bg-primary-50"
-                  >
-                    <span className="min-w-0">
-                      <span className="block text-sm font-semibold text-ink">Dinner</span>
-                      <span className="block text-xs text-ink-muted">Not logged yet</span>
-                    </span>
-                    <span className="inline-flex shrink-0 items-center gap-1 text-[13px] font-bold text-primary-700">
-                      <Plus aria-hidden="true" className="size-3.5" strokeWidth={2.6} />
-                      Log dinner
-                    </span>
-                  </Link>
-                )}
-                <Link
-                  href={coachVerdict.href}
-                  className={cn(buttonBaseStyles, buttonVariantStyles.primary, buttonSizeStyles.md, "mt-3")}
-                >
-                  {coachVerdict.action}
-                  <ArrowRight aria-hidden="true" className="size-3.5" strokeWidth={2.4} />
-                </Link>
-              </MintBlock>
-            </TimelineItem>
-          </Timeline>
-        </section>
-
-        <section aria-labelledby="dashboard-quick-heading" className="order-6 min-w-0 md:order-none">
-          <h2 id="dashboard-quick-heading" className="type-eyebrow mb-2.5 text-primary-700">
-            Quick actions
-          </h2>
-          <QuickActions />
-        </section>
-
-        <section aria-labelledby="dashboard-deeper-heading" className="order-8 min-w-0 md:order-none">
-          <h2 id="dashboard-deeper-heading" className="type-eyebrow mb-2.5 text-primary-700">
-            Go deeper
-          </h2>
-          <ul className="overflow-hidden rounded-card border border-hairline bg-surface shadow-e2 divide-y divide-hairline-soft">
-            <DeepLinkRow
-              href="/app/daily-review"
-              icon={<ClipboardList className="size-5" strokeWidth={2} />}
-              title="Review the full day"
-              body="Nutrition, activity, and energy in one ledger."
-            />
-            <DeepLinkRow
-              href="/app/workouts"
-              icon={<Dumbbell className="size-5" strokeWidth={2} />}
-              title="Plan movement"
-              body="Match a workout to today's energy."
-            />
-            <DeepLinkRow
-              href="/app/recipes"
-              icon={<BookOpen className="size-5" strokeWidth={2} />}
-              title="Find food that fits"
-              body="Choose dinner from remaining macros."
-            />
-            <DeepLinkRow
-              href="/app/progress"
-              icon={<Activity className="size-5" strokeWidth={2} />}
-              title="Check trajectory"
-              body="What today changes for the week."
-            />
-          </ul>
-        </section>
-
-        <p className="order-9 text-xs leading-normal text-ink-muted md:order-none">
-          Profile context: goal {effectiveGoal}, diet {effectiveDietaryPreference}
-          {effectiveAllergies.length > 0 ? `, allergies ${effectiveAllergies.join(", ")}` : ""}.
-        </p>
       </div>
 
-      <div className="contents md:flex md:min-w-0 md:flex-col md:gap-4">
-        <WeekStrip className="order-1 md:order-none" />
-
-        <section
-          aria-labelledby="dashboard-plate-heading"
-          data-testid="dashboard-fuel-card"
-          className="order-4 rounded-card border border-hairline bg-surface p-4 shadow-e2 md:order-none md:p-[22px]"
-        >
-          <h2 id="dashboard-plate-heading" className="sr-only">
-            {"Today's plate"}
-          </h2>
-          <div className="flex items-center gap-4 md:gap-5">
-            <MealMakeupHover meals={todaysMeals}>
-              <CalorieRing consumed={totals.calories} target={effectiveTargets.calories} emphasis="compact" />
-            </MealMakeupHover>
-            <div className="min-w-0 text-[13px] leading-[1.7] text-ink-muted">
-              <p>
-                <span className="font-bold text-ink">{totals.calories.toLocaleString()}</span> eaten
-              </p>
-              <p>
-                <span className="font-bold text-ink">{effectiveTargets.calories.toLocaleString()}</span> target
-              </p>
-              <p className={cn("font-bold", caloriePercent > 100 ? "text-accent-700" : "text-primary-700")}>
-                {caloriePercent}% of calories eaten
-              </p>
-              <p className="mt-1 text-xs leading-normal">
-                Calculated from {todaysMeals.length} logged {todaysMeals.length === 1 ? "meal" : "meals"} only.
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-[18px] space-y-3">
-            <MacroBar label="Protein" current={totals.protein} target={effectiveTargets.protein} color="var(--color-macro-protein)" />
-            <MacroBar label="Carbs" current={totals.carbs} target={effectiveTargets.carbs} color="var(--color-macro-carbs)" />
-            <MacroBar label="Fat" current={totals.fat} target={effectiveTargets.fat} color="var(--color-macro-fat)" />
-          </div>
-
-          <div className="mt-4 grid grid-cols-2 gap-2">
-            {hasLoggedToday && (
-              <>
-                <EnergyStat
-                  label="Calories left"
-                  value={remaining(totals.calories, effectiveTargets.calories).toLocaleString()}
-                  href="/app/nutrition"
-                />
-                <EnergyStat
-                  label="Protein left"
-                  value={`${remaining(totals.protein, effectiveTargets.protein)}g`}
-                  href="/app/nutrition"
-                />
-              </>
-            )}
-            <Link href="/app/nutrition" className={cn(PILL_LINK, "col-span-2")}>
-              Open meal breakdown
-              <ArrowRight aria-hidden="true" className="size-3.5" strokeWidth={2.4} />
-            </Link>
-          </div>
-        </section>
-
-        <section
-          aria-labelledby="dashboard-score-heading"
-          className="order-7 rounded-card border border-hairline bg-surface px-[18px] py-4 shadow-e2 md:order-none"
-        >
-          <h2 id="dashboard-score-heading" className="sr-only">
-            {"Today's focus"}
-          </h2>
-          <Link
-            href="/app/dashboard/score"
-            className="fw-press -mx-2 -mt-1 flex min-h-11 items-center justify-between gap-3 rounded-inner px-2 transition-colors hover:bg-page"
+      {showFirstDay ? (
+        <>
+          <FirstDayPlanCard targets={dayTargets} className="lg:[grid-area:hero]" />
+          <NextStepMint
+            className="lg:[grid-area:mint]"
+            eyebrow={`First day · step ${Math.min(steps.filter((item) => item.done).length + 1, 3)} of 3`}
+            statement={
+              todaysMeals.length === 0
+                ? "Log your first meal and today starts to fill in."
+                : !weighedToday
+                  ? "One meal in. A weigh-in gives your trend its starting point."
+                  : "Ask Coach one question. It already knows your plan."
+            }
+            primary={{ href: todaysMeals.length === 0 ? "/app/log" : slotHref, label: todaysMeals.length === 0 ? "Log first meal" : `Log ${formatMealType(slot).toLowerCase()}` }}
+            secondary={{ href: `${slotHref}&mode=photo`, label: "Snap photo", photo: true }}
+          />
+          <FirstDayGuide
+            className="lg:[grid-area:day]"
+            steps={steps}
+            weightDetail={setupLb ? `${Math.round(setupLb)} lb from setup` : "Any scale works"}
+            onLogWeight={() => setWeightOpen(true)}
+            onAskCoach={askCoachFromGuide}
+          />
+        </>
+      ) : (
+        <>
+          <TodayHeroCard
+            className="lg:[grid-area:hero]"
+            totals={totals}
+            targets={dayTargets}
+            left={left}
+            mealCount={todaysMeals.length}
+            onBreakdown={() => setMakeupOpen(true)}
+          />
+          <NextStepMint
+            className="lg:[grid-area:mint]"
+            eyebrow={step.eyebrow}
+            statement={step.statement}
+            primary={{ href: slotHref, label: `Log ${step.slotLabel.toLowerCase()}` }}
+            secondary={
+              todaysMeals.length === 0
+                ? { href: `${slotHref}&mode=photo`, label: "Snap photo", photo: true }
+                : { href: coachVerdict.href, label: coachVerdict.action }
+            }
+          />
+          <DayTimeline
+            className="lg:[grid-area:day]"
+            meals={todaysMeals}
+            nowStatus={nowStatus}
+            openSlot={slot}
+            workoutSummary={workoutSummary}
+            weighIn={{ today: weighedToday, text: weighInText }}
+            onLogWeight={() => setWeightOpen(true)}
+            sampleMeals={sampleMeals}
+          />
+          <section
+            aria-labelledby="dashboard-note-heading"
+            className="rounded-card border border-hairline bg-surface p-4 shadow-e2 xl:self-stretch lg:[grid-area:note] md:p-5"
           >
-            <span className="text-sm font-bold text-ink">Health score</span>
-            <span className="flex items-center gap-1.5">
-              <span className="type-figure text-[26px] text-ink">
-                {healthScore !== null ? healthScore : "--"}
-                {healthScore !== null && (
-                  <span className="font-sans text-[13px] font-semibold tracking-normal text-ink-muted">/100</span>
-                )}
-              </span>
-              <ChevronRight aria-hidden="true" className="size-4 text-primary-700" strokeWidth={2.25} />
-            </span>
-          </Link>
-          <ul className="mt-2 grid grid-cols-3 gap-1.5">
-            {contributors.map((contributor) => (
-              <li key={contributor.key} className="min-w-0">
-                <div aria-hidden="true" className="h-[9px] overflow-hidden rounded-full bg-track">
-                  {contributor.score !== null && (
-                    <div
-                      className="h-full rounded-full bg-primary-500"
-                      style={{ width: `${Math.min(Math.max(contributor.score, 0), 100)}%` }}
-                    />
-                  )}
-                </div>
-                <Link
-                  href={contributor.href}
-                  className="-mx-1 mt-1 flex min-h-11 flex-col rounded-inner px-1 py-1 transition-colors hover:bg-page"
-                >
-                  <span className="text-xs font-semibold text-ink">{contributor.label}</span>
-                  <span className="order-last text-xs leading-snug text-ink-muted">{contributor.status}</span>
-                  <span className="text-xs text-ink-muted">
-                    {contributor.score !== null ? (
-                      <span className="font-bold text-ink">{contributor.score}</span>
-                    ) : (
-                      "No inputs"
-                    )}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
+            <h2 id="dashboard-note-heading" className="type-eyebrow text-primary-700">
+              Coach note
+            </h2>
+            <p className="mt-2.5 text-[15px] leading-normal text-ink">
+              {todaysMeals.length > 0 || totals.calories > 0
+                ? coachVerdict.body
+                : "No meals, workouts, or recovery inputs are logged yet. FuelWell will show the missing pieces instead of inventing green progress."}
+            </p>
+            <Link href="/app/coach" className={cn(SMALL_LINK, "mt-3")}>
+              <MessageSquare aria-hidden="true" className="size-4" strokeWidth={2.2} />
+              Ask coach
+            </Link>
+          </section>
+        </>
+      )}
+
+      <div className="flex min-w-0 flex-col gap-4 lg:[grid-area:side]">
+        <PlanTiles />
+        <ScoreCard healthScore={healthScore} contributors={contributors} />
       </div>
+
+      <MealMakeupSheet
+        open={makeupOpen}
+        onOpenChange={setMakeupOpen}
+        meals={todaysMeals}
+        totals={totals}
+        targets={dayTargets}
+        sampleMeals={sampleMeals}
+      />
+      <LogWeightSheet
+        open={weightOpen}
+        onOpenChange={setWeightOpen}
+        today={today}
+        last={lastWeight}
+        fallbackLb={setupLb}
+        sample={Boolean(sampleWeight)}
+      />
     </div>
-  );
-}
-
-function MealMakeupHover({
-  meals,
-  children,
-}: {
-  meals: MealRecord[];
-  children: ReactNode;
-}) {
-  const mealTypes = ["breakfast", "lunch", "dinner"] as const;
-  const [open, setOpen] = useState(false);
-  const panelId = `${useId().replace(/[^a-zA-Z0-9]/g, "")}-meal-makeup`;
-
-  return (
-    <div className="relative flex shrink-0 flex-col items-center justify-center">
-      {/* Visibility is driven only by `open` — a hover-only reveal would show
-          the panel to pointer users while aria-expanded still said collapsed. */}
-      <button
-        type="button"
-        onClick={() => setOpen((value) => !value)}
-        aria-expanded={open}
-        aria-controls={panelId}
-        aria-label="Show meal makeup breakdown"
-        className="fw-press rounded-full"
-      >
-        {children}
-      </button>
-      <p className="mt-1.5 max-w-28 text-center text-xs leading-snug text-ink-muted md:max-w-33">
-        Tap the ring for meal makeup
-      </p>
-      <div
-        id={panelId}
-        aria-hidden={!open}
-        className={cn(
-          "absolute left-0 top-[calc(100%+0.5rem)] z-20 w-[min(22rem,calc(100vw-4rem))] rounded-card border border-hairline bg-surface p-4 text-left shadow-e4 transition duration-150 ease-out-soft md:left-1/2 md:-translate-x-1/2",
-          open
-            ? "pointer-events-auto translate-y-0 opacity-100"
-            : "pointer-events-none translate-y-3 opacity-0"
-        )}
-      >
-        <div className="mb-3 min-w-0">
-          <p className="text-sm font-bold text-ink">Meal makeup</p>
-          <p className="text-xs text-ink-muted">Breakfast, lunch, and dinner counted today</p>
-        </div>
-
-        <ul className="divide-y divide-hairline-soft overflow-hidden rounded-inner border border-hairline">
-          {mealTypes.map((mealType) => {
-            const meal = meals.find((entry) => entry.mealType === mealType);
-            const mealTotals = meal ? sumMealItems(meal.items) : null;
-
-            return (
-              <li key={mealType} className="px-3 py-2.5">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-ink">{formatMealType(mealType)}</p>
-                    <p className="mt-0.5 text-xs text-ink-muted">
-                      {meal ? meal.items.map((item) => item.name).join(", ") : "Not logged yet"}
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p className="text-sm font-bold text-ink">
-                      {mealTotals ? `${mealTotals.calories.toLocaleString()} kcal` : "--"}
-                    </p>
-                    <p className="text-xs font-semibold text-primary-700">
-                      {mealTotals ? `${mealTotals.protein}g protein` : "open"}
-                    </p>
-                  </div>
-                </div>
-                {mealTotals && (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    <span className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-700">
-                      {mealTotals.protein}g pro
-                    </span>
-                    <span className="rounded-full bg-lemon-50 px-2.5 py-1 text-xs font-bold text-lemon-700">
-                      {mealTotals.carbs}g carb
-                    </span>
-                    <span className="rounded-full bg-accent-50 px-2.5 py-1 text-xs font-bold text-accent-700">
-                      {mealTotals.fat}g fat
-                    </span>
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-    </div>
-  );
-}
-
-function EnergyStat({ label, value, href }: { label: string; value: string; href: string }) {
-  return (
-    <Link
-      href={href}
-      aria-label={`${label}: ${value}. Open nutrition detail.`}
-      className="fw-press flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-inner bg-page px-3 py-2.5 transition-colors hover:bg-primary-50"
-    >
-      <span className="min-w-0">
-        <span className="type-figure block text-[19px] text-ink">{value}</span>
-        <span className="mt-1 block text-xs font-semibold text-ink-muted">{label}</span>
-      </span>
-      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-primary-700" strokeWidth={2.25} />
-    </Link>
-  );
-}
-
-function DeepLinkRow({
-  href,
-  icon,
-  title,
-  body,
-}: {
-  href: string;
-  icon: ReactNode;
-  title: string;
-  body: string;
-}) {
-  return (
-    <li>
-      <Link
-        href={href}
-        className="flex min-h-11 items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-page"
-      >
-        <span className="flex min-w-0 items-center gap-3">
-          <span aria-hidden="true" className="shrink-0 text-primary-700">
-            {icon}
-          </span>
-          <span className="min-w-0">
-            <span className="block text-[15px] font-semibold leading-snug text-ink">{title}</span>
-            <span className="block text-xs leading-normal text-ink-muted">{body}</span>
-          </span>
-        </span>
-        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-primary-700" strokeWidth={2} />
-      </Link>
-    </li>
   );
 }

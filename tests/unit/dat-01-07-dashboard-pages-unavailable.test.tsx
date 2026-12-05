@@ -152,6 +152,7 @@ describe("dashboard pages on a failed read", () => {
   it("Today renders the one-line activity notice only when the page flags Garmin unavailable", () => {
     const notice = "Activity from your connected device is unavailable";
     const props = {
+      scope: "user-1", serverToday: "2026-12-05", history: { kind: "account" as const, days: [] },
       displayName: "Sam", targets: { ...DEFAULT_TARGETS }, fallbackTotals: { calories: 0, protein: 0, carbs: 0, fat: 0 },
       meals: [], onboardingComplete: true, goal: "lose", dietaryPreference: "none", allergies: [],
     };

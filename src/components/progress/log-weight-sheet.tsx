@@ -29,11 +29,13 @@ export interface LogWeightSheetProps {
   last: WeightPoint | null;
   /** Used when there is no weigh-in yet, e.g. the weight from setup. */
   fallbackLb?: number | null;
+  /** `last` is the labelled sample history, not a weigh-in of the user's. */
+  sample?: boolean;
   onSaved?: (point: WeightPoint) => void;
 }
 
 /** TDY-09: one weight, stepped in 0.1, for today or yesterday. Shared by Today and Progress. */
-export function LogWeightSheet({ open, onOpenChange, today, last, fallbackLb, onSaved }: LogWeightSheetProps) {
+export function LogWeightSheet({ open, onOpenChange, today, last, fallbackLb, sample = false, onSaved }: LogWeightSheetProps) {
   const startLb = round1(last?.lb ?? fallbackLb ?? 170);
   const [unit, setUnit] = useState<Unit>("lb");
   const [value, setValue] = useState(startLb);
@@ -61,7 +63,7 @@ export function LogWeightSheet({ open, onOpenChange, today, last, fallbackLb, on
   };
 
   const lastText = last
-    ? `Last weigh-in ${(unit === "kg" ? last.lb / LB_PER_KG : last.lb).toFixed(1)} ${unit} · ${
+    ? `${sample ? "Sample weigh-in" : "Last weigh-in"} ${(unit === "kg" ? last.lb / LB_PER_KG : last.lb).toFixed(1)} ${unit} · ${
         last.date === today ? "Today" : weekdayShort(last.date)
       }`
     : fallbackLb

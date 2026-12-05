@@ -20,7 +20,7 @@ const actions = [
   { href: "/app/log", label: "Log meal", icon: UtensilsCrossed, inQuickLog: true },
   { href: "/app/log?mode=photo", label: "Snap photo", icon: Camera, inQuickLog: false },
   { href: "/app/coach", label: "Ask coach", icon: MessageSquare, inQuickLog: true },
-  { href: "/app/log?mode=scan", label: "Scan barcode", icon: Barcode, inQuickLog: false },
+  { href: "/app/log?mode=scan", label: "Scan barcode", icon: Barcode, inQuickLog: true },
   { href: "/app/daily-review", label: "Daily review", icon: ClipboardList, inQuickLog: true },
   { href: "/app/meal-plan", label: "Meal plan", icon: CalendarDays, inQuickLog: false },
 ];

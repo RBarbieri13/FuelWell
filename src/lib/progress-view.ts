@@ -1,4 +1,4 @@
-import type { MacroTotals } from "@/lib/fuelwell-data";
+import { sumMeals, type MacroTotals, type MealRecord } from "@/lib/fuelwell-data";
 import { addDays, daysBetween } from "@/lib/nutrition-week";
 import { dayCompleteness } from "@/lib/nutrition-day";
 import { chartDayLabel, sampleDayTotals } from "@/components/progress/sample-history";
@@ -19,6 +19,13 @@ export type DaySummary = MacroTotals & {
 /** A signed-in day read from the account: totals and how many meals. */
 export type AccountDay = MacroTotals & { date: string; mealCount: number };
 
+export type HistorySource = { kind: "account"; days: AccountDay[] } | { kind: "sample" } | { kind: "unavailable" };
+
+/** One range read of meals, grouped by day, as the plain rows the client needs. */
+export function accountDaysFrom(byDay: Map<string, MealRecord[]>): AccountDay[] {
+  return [...byDay].map(([date, meals]) => ({ date, ...sumMeals(meals), mealCount: meals.length }));
+}
+
 /**
  * The days of a range, oldest first, ending today. Today always comes from the
  * live log. Past days come from the account when it was read, or from the
@@ -29,7 +36,7 @@ export function buildRangeDays(input: {
   days: RangeDays;
   todayTotals: MacroTotals;
   todayMealCount: number;
-  history: { kind: "account"; days: AccountDay[] } | { kind: "sample" } | { kind: "unavailable" };
+  history: HistorySource;
 }): DaySummary[] {
   const accountByDate =
     input.history.kind === "account" ? new Map(input.history.days.map((day) => [day.date, day])) : null;
