@@ -18,8 +18,8 @@ Source of the design: the Paper Lagoon handoff (README, tokens, screenshots 01 t
 | Playwright `preview` suite | 44 of 45 in a parallel run. `smoke.spec.ts:35` passes alone (3 of 3 runs) and fails under parallel load, as it did before the redesign |
 | Playwright `mobile` suite | 19 of 19 |
 | Playwright `mock` suite | 5 of 5 with `TZ=UTC`. `coach.spec.ts:34` fails in other time zones, as it did before the redesign (the test seeds a UTC date) |
-| Playwright `staging`, `live`, `candidate` suites | not run: they need real credentials |
-| Marketing and v2 pages | 22 captures (11 routes at 390 and 1280) are pixel-identical to the captures taken before the work |
+| Playwright `staging`, `live`, `candidate` suites | not run: they need real credentials. Static check instead: every literal role name, label, placeholder, text and test id in those ten spec files that existed in `src` before the work still exists |
+| Marketing and v2 pages | 22 captures (11 routes at 390 and 1280) are pixel-identical to the captures taken before the work, and `theme-color` is unchanged |
 | Every product route at 390 and 1280 | 30 routes captured before and after; three independent QA passes compared them with the handoff screenshots and README and repaired what was off |
 | Horizontal overflow | none at 390 and 1280 on any captured route; the `mobile` suite covers 320, 375, 390 and 430 |
 | Controls and links | every control and link from the "before" inventory is still present, except the removals listed under Decisions |
@@ -324,10 +324,28 @@ Marketing-only files are out of scope and are listed under "Left alone".
 - Recovery checklist rows are links styled as checkboxes, as in the real app.
 - Auth pages drop the old panel copy and feature rows; the brand rail logo sits on a white pill for contrast.
 - The 404 page keeps its links to `/` and `/features`.
-- Text fields show one focus indicator (the 2px ring from README 8.4); buttons and links keep the global 3px outline.
+- Text fields, selects and textareas show one focus indicator (the 2px ring from README 8.4); buttons, links and
+  scroll regions keep the global 3px outline.
 - `theme_color` in the manifest is unchanged; `background_color` is `#f1f6f3`.
-- One change outside appearance: `ConfirmCard` printed "Items: [object Object]" for meal items; it now prints the
-  item names.
+- The Groceries add field placeholder reads "Add an item" (was "e.g. sparkling water").
+- `theme-color`: the root layout keeps the marketing value `#e8f5f1`; the app, auth, privacy and support routes set
+  `#f1f6f3` themselves. Marketing and v2 pages therefore keep their old browser chrome tint.
+
+## Changes that are not appearance only
+
+The brief was appearance and layout. These go further and are listed so they can be reviewed on their own:
+
+- `ConfirmCard` printed "Items: [object Object]" for meal items; it now prints the item names.
+- Coach page: a ref, one state value and a `ResizeObserver` measure the composer so the action panel ends above it
+  on short phones. No handler, data or name changed. It falls back to the fixed position where `ResizeObserver`
+  does not exist.
+- `StreamingTextBubble` takes an `error` prop so a failed turn uses the coral error tones.
+- Quick log pill (shell): measures the Coach composer the same way, and hides while an element marked
+  `data-fw-quick-log-hide` is mounted (the Log portion picker sets it).
+- App layout: `main` is `relative`, and its scroll padding top went from 4rem / 5.5rem to 0.75rem because the old
+  value counted the header height twice.
+- Desktop rail: the resize and collapse controls and their `fw-sidebar-width` / `fw-sidebar-collapsed` storage keys
+  are gone. The Quick log pill stores its position under `fw-quick-log-position`.
 
 ## Left alone
 
@@ -350,7 +368,34 @@ Marketing-only files are out of scope and are listed under "Left alone".
   opened in the final QA pass.
 - `staging`, `live` and `candidate` Playwright suites.
 
+## Open after the redesign
+
+Seen in the final QA passes and left as they are. Each is small; none blocks a control.
+
+- The Quick log pill floats over whatever passes under its bottom-right corner while scrolling (README 8.16 design).
+  Scrolling about 60px clears it. On Profile, the sign-out "Cancel" button sits under it at the very bottom edge.
+- Coach on phones: the collapsed "Action" tab overlaps the right edge of the transcript.
+- Coach from 768px to just under 1280px: the open action panel covers part of the header and transcript. From
+  1280px it has its own column.
+- Log custom meal form at 320px: the two long placeholders are cut at the field edge. Tests assert the copy.
+- Diet filter chips on Log and Recipes wrap to a second row; README 8.3 describes one scrolling row.
+- Plain empty lists (for example "No manual activity logged yet") draw the icon disc that README 8.12 reserves for
+  empty states with an action. The Groceries empty panel mixes the two recipes.
+- The open mint block on the dashboard has no serif sentence or suggestion rows (handoff screenshot 02): the app has
+  no copy or data for them.
+- Grocery desktop table benefit tags truncate with a title attribute.
+
+## Not confirmed to be older than the redesign
+
+- User menu links to `/app/settings#<section>` open Settings at the top instead of at the section, unless Settings
+  was already loaded in that session. A direct load of the same address scrolls to the section. The cause looks like
+  the loading skeleton committing before the section exists, and `loading.tsx`, the scrolling `main` and the section
+  ids are all unchanged from before, but this was not run against the old build.
+
 ## Found during the work, older than the redesign, not fixed
+
+- The desktop rail lights "Progress" on `/app/fitness`. README 8.15 would light Move; `tests/smoke.spec.ts:165`
+  asserts Progress, so the real app's behaviour stays.
 
 - `src/lib/use-goal-context.ts:410`: the store's server snapshot differs from the client's first render, which
   causes a hydration warning on `/app/log` and `/app/activity` and makes `smoke.spec.ts` :35, :52, :69 and :120
@@ -360,8 +405,6 @@ Marketing-only files are out of scope and are listed under "Left alone".
 - `tests/coach.spec.ts:34` seeds a UTC date and fails after 6pm Central.
 - `tests/mobile-persistence-journeys.spec.ts:118` (`getByLabel("Day")` matches two elements) and `:285` plus
   `tests/recipe-planning.spec.ts:26` (a "Plan this meal" button that does not exist).
-- User menu links to `/app/settings#<section>` open Settings at the top instead of at the section when Settings is
-  not already cached; a direct load of the same address scrolls correctly.
 - Delete meal and delete workout have no confirmation step.
 - Daily recap card reads "1 workouts". The Recipes "Best fit" banner shows even when every recipe is over.
 - Settings delete dialog reads "expires at  shortly" when no expiry is loaded.
