@@ -344,6 +344,7 @@ export function WorkoutLibraryPanel({
         <div className="flex min-w-0 flex-col gap-3">
           <FacetBar
             className="md:hidden"
+            wrap
             search={search}
             facets={phoneFacets}
             leading={
