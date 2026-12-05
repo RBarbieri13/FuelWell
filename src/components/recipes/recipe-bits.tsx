@@ -67,18 +67,18 @@ export function FitBars({ recipe, left, className }: { recipe: Recipe; left: Mac
   return (
     <div className={cn("flex w-full min-w-0 flex-col gap-1", className)}>
       <div
-        className="grid w-full min-w-0 grid-cols-2 gap-3 text-xs text-ink-muted"
+        className="flex w-full min-w-0 flex-wrap gap-x-2 gap-y-1 text-xs text-ink-muted"
         aria-label={`One serving uses ${pct(fit.kcalShare)}% of the kcal and ${pct(fit.proteinShare)}% of the protein left today`}
         role="img"
       >
-        <span className="flex min-w-0 items-center gap-1.5">
-          <MacroMeter macro="calories" ratio={fit.kcalShare} className="min-w-6 flex-1" />
+        <span className="flex grow items-center gap-1">
+          <MacroMeter macro="calories" ratio={fit.kcalShare} className="w-3 grow" />
           <span className="whitespace-nowrap">
             <b className="font-bold text-ink">{pct(fit.kcalShare)}%</b> kcal
           </span>
         </span>
-        <span className="flex min-w-0 items-center gap-1.5">
-          <MacroMeter macro="protein" ratio={Math.min(fit.proteinShare, 1)} className="min-w-6 flex-1" />
+        <span className="flex grow items-center gap-1">
+          <MacroMeter macro="protein" ratio={Math.min(fit.proteinShare, 1)} className="w-3 grow" />
           <span className="whitespace-nowrap">
             <b className="font-bold text-ink">{pct(fit.proteinShare)}%</b> protein
           </span>

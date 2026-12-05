@@ -44,6 +44,7 @@ export function RecipeCard({
       layout={layout}
       selected={selected}
       onOpen={() => onOpen(recipe)}
+      actionOnPlate
       plate={recipePlate(recipe)}
       plateTag={row ? undefined : <TimeTag minutes={recipe.minutes} />}
       eyebrow={planStatus ? <PlanStatusTag status={planStatus} /> : undefined}

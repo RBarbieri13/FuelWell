@@ -182,6 +182,7 @@ describe("serving scaling", () => {
     expect(scaleAmount("1/2 tsp", 0.5)).toBe("1/4 tsp");
     expect(scaleAmount("3/4 cup", 2)).toBe("1 1/2 cup");
     expect(scaleAmount("to taste", 3)).toBe("to taste");
+    expect(scaleAmount("1 serving", 2)).toBe("2 servings");
     expect(scaleAmount("1 L", 0.5)).toBe("0.5 L");
   });
   it("curated recipes list the batch, seeded ones a serving", () => {

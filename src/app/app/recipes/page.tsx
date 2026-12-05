@@ -537,36 +537,42 @@ export default function RecipesPage() {
     .filter(Boolean)
     .join(" · ");
 
+  const viewSwitch = (
+    <SegmentedControl
+      label="Recipe view"
+      value={view}
+      onValueChange={setView}
+      options={[
+        { value: "all", label: <>All recipes <span className="font-semibold text-ink-muted">{RECIPES.length}</span></> },
+        { value: "yours", label: <>Yours <span className="font-semibold text-ink-muted">{yoursCount}</span></> },
+      ]}
+    />
+  );
+
   return (
     <div className="flex flex-col gap-4 px-4 pt-2 pb-4 md:gap-5 md:px-9 md:py-8">
       <header className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between gap-3">
           <h1 className="type-display min-w-0 text-ink">Recipes</h1>
-          <Link
-            href="/app/meal-plan"
-            className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.sm, "shrink-0 px-3.5")}
-          >
-            <CalendarDays aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2.4} />
-            Open meal plan
-          </Link>
+          <div className="flex shrink-0 items-center gap-3">
+            <div className="hidden w-[300px] md:block">{viewSwitch}</div>
+            <Link
+              href="/app/meal-plan"
+              className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.sm, "shrink-0 px-3.5")}
+            >
+              <CalendarDays aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2.4} />
+              Open meal plan
+            </Link>
+          </div>
         </div>
         <p className="type-verdict text-primary-700">Ranked against what&apos;s left today.</p>
       </header>
 
-      <div className="flex flex-col gap-3 md:flex-row md:items-stretch md:gap-5">
-        <div className="md:flex-1 xl:max-w-2xl">
+      <div className="flex flex-col gap-3">
+        <div>
           <LeftTodayCard left={left} targets={effectiveTargets} toGo={toGoLine(loggedTypes, now)} />
         </div>
-        <SegmentedControl
-          label="Recipe view"
-          className="md:w-[320px] md:self-end"
-          value={view}
-          onValueChange={setView}
-          options={[
-            { value: "all", label: <>All recipes <span className="font-semibold text-ink-muted">{RECIPES.length}</span></> },
-            { value: "yours", label: <>Yours <span className="font-semibold text-ink-muted">{yoursCount}</span></> },
-          ]}
-        />
+        <div className="md:hidden">{viewSwitch}</div>
       </div>
 
       {view === "yours" ? (

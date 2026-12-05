@@ -19,6 +19,8 @@ export interface MediaCardProps {
   plateTag?: React.ReactNode;
   /** The one action, e.g. an add or save icon button. Sits above the card's link. */
   action?: React.ReactNode;
+  /** Card layout only: put the action over the picture's top-right corner, leaving the body full width. */
+  actionOnPlate?: boolean;
   layout?: "card" | "row";
   /** Draws the selected edge and announces it on the title. */
   selected?: boolean;
@@ -42,12 +44,14 @@ export function MediaCard({
   meta,
   plateTag,
   action,
+  actionOnPlate = false,
   layout = "card",
   selected = false,
   as: Heading = "h3",
   className,
 }: MediaCardProps) {
   const row = layout === "row";
+  const plateAction = actionOnPlate && !row;
   const stretch = "focus-visible:outline-none! after:absolute after:inset-0 after:z-[1] after:rounded-card after:content-[''] focus-visible:after:ring-3 focus-visible:after:ring-inset focus-visible:after:ring-primary-600";
   const titleText = (
     <>
@@ -86,6 +90,7 @@ export function MediaCard({
       >
         {plate}
         {plateTag && <div className="absolute top-2.5 left-2.5 z-[1]">{plateTag}</div>}
+        {plateAction && action && <div className="absolute top-2.5 right-2.5 z-[2]">{action}</div>}
       </div>
       <div className={cn("flex min-w-0 flex-1 gap-3", row ? "items-center px-3.5 py-3" : "px-3.5 pt-3 pb-3.5")}>
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -94,7 +99,7 @@ export function MediaCard({
           {meta && <p className="type-meta truncate text-ink-muted">{meta}</p>}
           {tags && <div className="flex min-w-0 flex-wrap gap-1.5">{tags}</div>}
         </div>
-        {action && <div className={cn("relative z-[2] shrink-0", !row && "self-end")}>{action}</div>}
+        {action && !plateAction && <div className={cn("relative z-[2] shrink-0", !row && "self-end")}>{action}</div>}
       </div>
     </article>
   );

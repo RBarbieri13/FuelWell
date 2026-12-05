@@ -428,9 +428,10 @@ export function scaleAmount(amount: string, factor: number) {
   if (!lead) return amount;
   const quantity = parseQuantity(lead[1]);
   if (quantity === null) return amount;
-  const rest = lead[3];
+  const scaled = quantity * factor;
+  const rest = quantity === 1 && scaled !== 1 && /^(serving|scoop|slice|cup|egg|clove)$/i.test(lead[3]) ? `${lead[3]}s` : lead[3];
   const fractional = !MASS_UNITS.test(rest);
-  return `${formatQuantity(quantity * factor, fractional)}${lead[2]}${rest}`;
+  return `${formatQuantity(scaled, fractional)}${lead[2]}${rest}`;
 }
 
 export function scaledIngredients(recipe: Recipe, servings: number): RecipeIngredient[] {
