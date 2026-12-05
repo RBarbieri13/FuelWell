@@ -29,6 +29,10 @@ interface BodyMapProps {
   onSelect?: (group: MuscleGroup) => void;
   /** Text beside a region, e.g. "Push 37". Front labels sit left, back labels right. */
   labels?: Partial<Record<MuscleGroup, string>>;
+  /** Accessible names for the region buttons, e.g. "Back, Pull, 37 workouts". Defaults to "Back, back". */
+  names?: Partial<Record<MuscleGroup, string>>;
+  /** Groups that act as buttons when `onSelect` is set; the rest draw as picture only. Defaults to every group. */
+  selectable?: readonly MuscleGroup[];
   sides?: "both" | BodySide;
   /** sm 62x122 (WKT-01 card), md 120x236, lg 160x315; labels add side room. */
   size?: "sm" | "md" | "lg";
@@ -68,6 +72,8 @@ export function BodyMap({
   selected = [],
   onSelect,
   labels,
+  names,
+  selectable,
   sides = "both",
   size = "md",
   tone = "primary",
@@ -86,6 +92,8 @@ export function BodyMap({
           selected={selected}
           onSelect={onSelect}
           labels={labels}
+          names={names}
+          selectable={selectable}
           height={HEIGHTS[size]}
           tone={tone}
           caption={captions}
@@ -109,6 +117,8 @@ function Figure({
   selected,
   onSelect,
   labels,
+  names,
+  selectable,
   height,
   tone,
   caption,
@@ -118,6 +128,8 @@ function Figure({
   selected: readonly MuscleGroup[];
   onSelect?: (group: MuscleGroup) => void;
   labels?: Partial<Record<MuscleGroup, string>>;
+  names?: Partial<Record<MuscleGroup, string>>;
+  selectable?: readonly MuscleGroup[];
   height: number;
   tone: Tone;
   caption: boolean;
@@ -129,6 +141,7 @@ function Figure({
   const vbW = sideLabels.length ? 184 : 120;
   const width = Math.round((height * vbW) / 236);
   const parts = silhouetteParts(side);
+  const isButton = (group: MuscleGroup) => Boolean(onSelect) && (!selectable || selectable.includes(group));
 
   return (
     <figure className="m-0 flex flex-col items-center gap-0.5">
@@ -148,8 +161,8 @@ function Figure({
         {regions.map((region) => {
           const isSelected = selected.includes(region.group);
           const fill = fillFor(highlight[region.group], isSelected, tone);
-          const name = `${MUSCLE_LABEL[region.group]}, ${side}`;
-          if (!onSelect) return <path key={region.group} d={region.d} className={cn("transition-[fill] duration-300", fill)} />;
+          const name = names?.[region.group] ?? `${MUSCLE_LABEL[region.group]}, ${side}`;
+          if (!onSelect || !isButton(region.group)) return <path key={region.group} d={region.d} className={cn("transition-[fill] duration-300", fill)} />;
           return (
             <g
               key={region.group}
@@ -172,6 +185,22 @@ function Figure({
             </g>
           );
         })}
+        {onSelect && (
+          // A neighbour's wide finger stroke sits over a small region drawn
+          // before it (chest over shoulders), so each region's own shape is
+          // laid on top again to win taps inside it.
+          <g aria-hidden="true">
+            {regions.filter((region) => isButton(region.group)).map((region) => (
+              <path
+                key={`hit-${region.group}`}
+                d={region.d}
+                data-hit={region.group}
+                className="cursor-pointer fill-transparent"
+                onClick={() => onSelect(region.group)}
+              />
+            ))}
+          </g>
+        )}
         {sideLabels.map((region) => {
           const [x, y] = region.anchor;
           const text = labels?.[region.group] ?? "";

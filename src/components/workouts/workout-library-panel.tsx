@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { ArrowUp, ChevronLeft, SearchX, SlidersHorizontal, X } from "lucide-react";
-import { BodyMap, type MuscleGroup } from "@/components/patterns/body-map";
+import { BodyMap, MUSCLE_LABEL, type MuscleGroup } from "@/components/patterns/body-map";
 import { FacetBar, FacetChoices, type Facet } from "@/components/patterns/facet-bar";
 import { FilterPanel } from "@/components/patterns/filter-panel";
 import { MediaCard } from "@/components/patterns/media-card";
@@ -63,17 +63,17 @@ const FAMILY_REGION: Record<string, MuscleGroup[]> = {
   hinge: ["hamstrings", "glutes"],
   core: ["core"],
 };
-const REGION_FAMILY: Record<MuscleGroup, WorkoutFamily> = {
+/** Arms and calves carry no family of their own, so they stay picture only. */
+const REGION_FAMILY: Partial<Record<MuscleGroup, WorkoutFamily>> = {
   chest: "push",
   shoulders: "push",
-  arms: "push",
   back: "pull",
   quads: "squat",
-  calves: "squat",
   hamstrings: "hinge",
   glutes: "hinge",
   core: "core",
 };
+const FILTER_REGIONS = Object.keys(REGION_FAMILY) as MuscleGroup[];
 const LABEL_REGION: Record<string, MuscleGroup> = { push: "chest", core: "core", squat: "quads", pull: "back", hinge: "hamstrings" };
 
 export interface WorkoutLibraryPanelProps {
@@ -148,7 +148,17 @@ export function WorkoutLibraryPanel({
       size="md"
       label="Body regions"
       selected={filters.families.flatMap((family) => FAMILY_REGION[family] ?? [])}
-      onSelect={(group) => onChange({ families: toggle(filters.families, REGION_FAMILY[group]) })}
+      onSelect={(group) => {
+        const family = REGION_FAMILY[group];
+        if (family) onChange({ families: toggle(filters.families, family) });
+      }}
+      selectable={FILTER_REGIONS}
+      names={Object.fromEntries(
+        Object.entries(REGION_FAMILY).map(([group, family]) => {
+          const count = counts.families[family];
+          return [group, `${MUSCLE_LABEL[group as MuscleGroup]}, ${FAMILY_LABEL[family]}, ${count === 1 ? "1 workout" : `${count} workouts`}`];
+        }),
+      )}
       labels={
         withLabels
           ? Object.fromEntries(
