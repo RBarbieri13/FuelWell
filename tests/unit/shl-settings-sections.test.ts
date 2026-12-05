@@ -23,6 +23,8 @@ describe("SHL-07 settings sections", () => {
 
   it("finds settings by the words people use, every word must match", () => {
     expect(searchSettings("allergies").map((hit) => hit.section)).toContain("targets");
+    expect(searchSettings("allerg").map((hit) => hit.section).sort()).toEqual(["targets", "units"]);
+    expect(searchSettings("sesame").map((hit) => hit.section).sort()).toEqual(["targets", "units"]);
     expect(searchSettings("Metric").map((hit) => hit.section)).toEqual(["units"]);
     expect(searchSettings("delete account")[0]?.label).toBe("Delete account");
     expect(searchSettings("  ")).toEqual([]);

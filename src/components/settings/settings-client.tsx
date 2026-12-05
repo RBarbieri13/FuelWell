@@ -186,6 +186,7 @@ const ALLERGY_CHIP_OPTIONS = [
   "Soy",
   "Eggs",
   "Shellfish",
+  "Sesame",
   "Fish",
   "Wheat",
 ];

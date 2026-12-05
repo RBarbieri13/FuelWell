@@ -105,6 +105,22 @@ describe("SHL-07 food rules: one write for Units and food and Targets", () => {
     expect((screen.getByLabelText("Food restrictions and allergies") as HTMLInputElement).value).toBe("Dairy, Shellfish");
   });
 
+  it("Sesame is a chip in both places and flows to the profile and suggestions", async () => {
+    const view = render(client());
+    await settle();
+    const allergies = screen.getByRole("group", { name: "Allergies" });
+    fireEvent.click(within(allergies).getByRole("button", { name: "Sesame" }));
+    await settle();
+
+    expect(profileWrites.calls).toContainEqual({ allergies: ["Dairy", "Sesame"] });
+    expect(getPreferences().allergies).toEqual(expect.arrayContaining(["Dairy", "Sesame"]));
+
+    params.section = "targets";
+    view.rerender(client());
+    await settle();
+    expect(screen.getByRole("button", { name: "Sesame" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("food style saves the same column Targets edits", async () => {
     const view = render(client());
     await settle();
