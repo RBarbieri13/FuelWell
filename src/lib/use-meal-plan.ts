@@ -404,6 +404,52 @@ export function setPlanMeal(dayId: string, slot: PlanSlot, meal: PlannedMeal) {
   ));
 }
 
+/**
+ * A new day in this week's plan with every slot open and a suggestion in
+ * each (PLN-01 Add day).
+ */
+export function buildPlanDay(iso: string, existing: readonly PlanDay[]): PlanDay {
+  const [year, month, dayOfMonth] = iso.split("-").map(Number);
+  const date = new Date(year, month - 1, dayOfMonth);
+  const label = date.toLocaleDateString("en-US", { weekday: "short" });
+  const usedTitles = existing.flatMap((day) => day.meals.map((meal) => meal.title));
+  const meals: PlannedMeal[] = [];
+  PLAN_SLOTS.forEach((slot, index) => {
+    const recipe = suggestRecipeForSlot(slot, [...usedTitles, ...meals.map((meal) => meal.title)], date.getDate() + index);
+    if (recipe) meals.push(plannedMealFromRecipe(slot, recipe, "open"));
+  });
+  return {
+    id: label.toLowerCase(),
+    label,
+    date: date.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+    iso,
+    focus: "",
+    meals,
+  };
+}
+
+function inThisWeek(iso: string) {
+  const [year, month, day] = weekStart.split("-").map(Number);
+  const sunday = isoDate(new Date(year, month - 1, day + 6));
+  return iso >= weekStart && iso <= sunday;
+}
+
+export async function ensurePlanDay(iso: string): Promise<MealPlanMutationResult & { dayId?: string }> {
+  const found = snapshot.days.find((day) => day.iso === iso);
+  if (found) return { ok: true, value: snapshot.days, dayId: found.id };
+  if (!inThisWeek(iso)) return { ok: false, error: "That day is not in this week's plan." };
+  const result = await replacePlan((current) => {
+    if (current.some((day) => day.iso === iso)) return current;
+    return [...current, buildPlanDay(iso, current)].sort((a, b) => a.iso.localeCompare(b.iso));
+  });
+  if (!result.ok) return result;
+  return { ...result, dayId: result.value.find((day) => day.iso === iso)?.id };
+}
+
+export function removePlanDay(iso: string) {
+  return replacePlan((current) => current.filter((day) => day.iso !== iso));
+}
+
 export function createStarterMealPlan() {
   return replacePlan(() => buildSeedDays().map((day) => ({ ...day,
     meals: day.meals.map((meal) => ({ ...meal, status: meal.status === "logged" ? "planned" : meal.status })),
@@ -480,5 +526,7 @@ export function useMealPlan() {
     persistence: current.persistence,
     setPlanMeal,
     createStarterMealPlan,
+    ensurePlanDay,
+    removePlanDay,
   };
 }

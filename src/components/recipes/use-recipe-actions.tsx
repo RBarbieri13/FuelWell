@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { createPortal } from "react-dom";
 import { Toast, useUndoToast } from "@/components/ui/toast";
 import { formatMealType, type MealType } from "@/lib/fuelwell-data";
+import { groceryAddMessage } from "@/lib/meal-plan-logic";
 import { onGroceryList, scaledIngredients } from "@/lib/recipe-browse";
 import { recipeNutritionSource, type Recipe } from "@/lib/recipes-data";
 import { addMeal, removeMeal } from "@/lib/use-day-log";
@@ -80,7 +81,8 @@ export function useRecipeActions() {
     async (recipe: Recipe, servings: number): Promise<ActionResult & { added?: number }> => {
       const before = getGrocerySnapshot().items;
       const names = before.map((item) => item.name);
-      const additions = scaledIngredients(recipe, servings)
+      const needed = scaledIngredients(recipe, servings);
+      const additions = needed
         .filter((ingredient) => !onGroceryList(ingredient.item, names))
         .map((ingredient, index) => {
           const category = inferGroceryCategory(ingredient.item);
@@ -94,8 +96,9 @@ export function useRecipeActions() {
             ...inferGroceryDetails(ingredient.item, ingredient.amount, category),
           };
         });
+      const already = needed.length - additions.length;
       if (additions.length === 0) {
-        note("These ingredients are already in Groceries.");
+        note(`All ${already} ingredients are already on your list.`);
         return { ok: true, added: 0 };
       }
       const result = await setGroceryItems([...additions, ...before]);
@@ -103,7 +106,7 @@ export function useRecipeActions() {
         note(`Groceries were not saved: ${result.error}`);
         return result;
       }
-      showUndo(`${additions.length} ingredients added to Groceries.`, () => {
+      showUndo(groceryAddMessage(additions.length, already, { one: "ingredient", other: "ingredients" }), () => {
         const added = new Set(additions.map((item) => item.id));
         void setGroceryItems(getGrocerySnapshot().items.filter((item) => !added.has(item.id)));
       });

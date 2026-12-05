@@ -11,7 +11,7 @@ import { FacetChoices } from "@/components/patterns/facet-bar";
 import { Stepper } from "@/components/patterns/stepper";
 import { PreferenceToggle } from "@/components/food/preference-toggle";
 import { cn } from "@/lib/utils/cn";
-import { formatMealType, remaining, type MealType } from "@/lib/fuelwell-data";
+import { formatMealType, remaining, todayIsoDate, type MealType } from "@/lib/fuelwell-data";
 import {
   mealTypeOf,
   onGroceryList,
@@ -20,7 +20,8 @@ import {
   type MacrosLeft,
 } from "@/lib/recipe-browse";
 import type { Recipe } from "@/lib/recipes-data";
-import { PLAN_SLOTS, useMealPlan, type PlanSlot } from "@/lib/use-meal-plan";
+import { ensurePlanDay, PLAN_SLOTS, useMealPlan, type PlanSlot } from "@/lib/use-meal-plan";
+import { weekCalendar } from "@/lib/meal-plan-logic";
 import { MacroMeter, PlanStatusTag, TimeTag, type MacroKey, type RecipePlanStatus } from "./recipe-bits";
 import { recipePlate } from "./recipe-card";
 import { RecipeCookView } from "./recipe-cook-view";
@@ -116,15 +117,21 @@ export function RecipePlanSheet({
   onOpenChange: (open: boolean) => void;
   onPlan: (dayId: string, slot: PlanSlot) => Promise<ActionResult>;
 }) {
-  const { days } = useMealPlan();
+  const { days, persistence } = useMealPlan();
+  const today = todayIsoDate();
+  // Today and the rest of this week, planned or not; a day without a plan is created on save.
+  const offered = weekCalendar(persistence.weekStart, days).filter((candidate) => candidate.iso >= today);
   const [slot, setSlot] = useState<PlanSlot>(recipe.meal);
-  const [dayId, setDayId] = useState<string | undefined>(
-    () => days.find((day) => day.meals.some((meal) => meal.slot === recipe.meal && meal.status === "open"))?.id ?? days[0]?.id,
+  const [dayIso, setDayIso] = useState<string | undefined>(
+    () =>
+      offered.find((candidate) => candidate.day?.meals.some((meal) => meal.slot === recipe.meal && meal.status === "open"))?.iso ??
+      offered[0]?.iso,
   );
   const [saving, setSaving] = useState(false);
-  const day = days.find((candidate) => candidate.id === dayId) ?? days[0];
-  const occupant = day?.meals.find((meal) => meal.slot === slot && meal.status !== "open");
-  const dayName = day ? LONG_DAY[day.label] ?? day.label : "";
+  const [error, setError] = useState("");
+  const choice = offered.find((candidate) => candidate.iso === dayIso) ?? offered[0];
+  const occupant = choice?.day?.meals.find((meal) => meal.slot === slot && meal.status !== "open");
+  const dayName = choice ? LONG_DAY[choice.label] ?? choice.label : "";
 
   return (
     <Sheet
@@ -141,23 +148,28 @@ export function RecipePlanSheet({
           <Button
             size="lg"
             className="min-w-0 flex-1"
-            disabled={!day || saving}
+            disabled={!choice || saving || persistence.mode === "unknown"}
             loading={saving}
             onClick={async () => {
-              if (!day) return;
+              if (!choice) return;
               setSaving(true);
-              const result = await onPlan(day.id, slot);
+              setError("");
+              const ensured = await ensurePlanDay(choice.iso);
+              const result = ensured.ok && ensured.dayId
+                ? await onPlan(ensured.dayId, slot)
+                : { ok: false as const, error: ensured.ok ? "That day could not be added." : ensured.error };
               setSaving(false);
               if (result.ok) onOpenChange(false);
+              else setError(result.error);
             }}
           >
             <CircleCheck aria-hidden="true" className="size-4" strokeWidth={2.4} />
-            <span className="truncate">{day ? `Plan ${day.label} ${slot.toLowerCase()}` : "Plan this slot"}</span>
+            <span className="truncate">{choice ? `Plan ${choice.label} ${slot.toLowerCase()}` : "Plan this slot"}</span>
           </Button>
         </>
       }
     >
-      {days.length === 0 ? (
+      {persistence.mode === "unknown" ? (
         <p className="text-sm text-ink-muted">Your meal plan has not loaded yet.</p>
       ) : (
         <div className="flex flex-col gap-4">
@@ -166,9 +178,12 @@ export function RecipePlanSheet({
             <FacetChoices
               label="Day"
               mode="single"
-              choices={days.map((candidate) => ({ value: candidate.id, label: `${candidate.label}, ${candidate.date}` }))}
-              selected={day ? [day.id] : []}
-              onChange={(next) => next[0] && setDayId(next[0])}
+              choices={offered.map((candidate) => ({
+                value: candidate.iso,
+                label: `${candidate.iso === today ? "Today" : candidate.label}, ${candidate.date}`,
+              }))}
+              selected={choice ? [choice.iso] : []}
+              onChange={(next) => next[0] && setDayIso(next[0])}
             />
           </div>
           <div className="flex flex-col gap-2">
@@ -186,8 +201,15 @@ export function RecipePlanSheet({
               ? `Replaces ${occupant.title} on ${dayName}.`
               : occupant
                 ? `Already planned for ${dayName} ${slot.toLowerCase()}.`
-                : `${dayName} ${slot.toLowerCase()} is open.`}
+                : choice?.day
+                  ? `${dayName} ${slot.toLowerCase()} is open.`
+                  : `${dayName} is not planned yet. It is added with this ${slot.toLowerCase()}.`}
           </p>
+          {error && (
+            <p role="alert" className="text-sm text-accent-700">
+              Plan was not saved: {error}
+            </p>
+          )}
         </div>
       )}
     </Sheet>
