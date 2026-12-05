@@ -60,6 +60,7 @@ targets:
     info:
       path: FuelWellApp/Info.plist
       properties:
+        CFBundleDisplayName: FuelWell
         CFBundleIconName: AppIcon
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
@@ -68,10 +69,7 @@ targets:
             CFBundleURLName: com.fuelwell.app.auth
             CFBundleURLSchemes:
               - fuelwell
-        FuelWellExpectedDeploymentID: "$(FUELWELL_EXPECTED_DEPLOYMENT_ID)"
-        FuelWellExpectedDeploymentURL: "$(FUELWELL_EXPECTED_DEPLOYMENT_URL)"
-        FuelWellExpectedEnvironment: "$(FUELWELL_EXPECTED_ENVIRONMENT)"
-        FuelWellExpectedGitSHA: "$(FUELWELL_EXPECTED_GIT_SHA)"
+        FuelWellExpectedFlyAppName: "$(FUELWELL_EXPECTED_FLY_APP_NAME)"
         FuelWellExpectedPackageVersion: "$(FUELWELL_EXPECTED_PACKAGE_VERSION)"
         FuelWellReleaseSchemaVersion: "$(FUELWELL_RELEASE_SCHEMA_VERSION)"
         FuelWellStartURL: "$(FUELWELL_START_URL)"
