@@ -75,7 +75,7 @@ import { TASTE_PLATE_SUBJECTS } from "@/components/onboarding/taste-plates";
 import { Plate } from "@/components/patterns/plate";
 import { Logo } from "@/components/ui/logo";
 import { SessionModeTag } from "@/components/layout/session-mode-tag";
-import { SETUP_CHAPTERS, chapterFill, chapterPosition } from "@/components/onboarding/setup-chapters";
+import { SETUP_CHAPTERS, chapterFill, chapterPosition, resumeStepId } from "@/components/onboarding/setup-chapters";
 import { StatTile } from "@/components/ui/stat-tile";
 import { toneFor, toneStyles } from "@/lib/design/tones";
 import { cn } from "@/lib/utils/cn";
@@ -114,6 +114,8 @@ const PREVIEW_KIND_STORAGE_KEY = "fuelwell:preview-user-kind";
 
 interface PersistedProgress {
   step: number;
+  /** Names the screen; older drafts have only `step` (see resumeStepId). */
+  stepId?: string;
   data: OnboardingData;
 }
 
@@ -200,14 +202,20 @@ const STEP_META = [
   { id: "activity", title: "Activity", short: "Move", icon: Activity },
   { id: "goal", title: "Goal", short: "Goal", icon: Target },
   { id: "pace", title: "Goal pace", short: "Pace", icon: Clock3 },
-  { id: "style", title: "Nutrition style", short: "Style", icon: SlidersHorizontal },
+  { id: "style", title: "Goal aggressiveness", short: "Push", icon: SlidersHorizontal },
+  { id: "flexibility", title: "Diet flexibility", short: "Flex", icon: Sparkles },
   { id: "diet", title: "Food style", short: "Diet", icon: Leaf },
   { id: "tastes", title: "Diet tastes", short: "Tastes", icon: Salad },
-  { id: "food", title: "Food habits", short: "Food", icon: ChefHat },
+  { id: "food", title: "Foods you love", short: "Love", icon: ChefHat },
+  { id: "avoid", title: "Foods you avoid", short: "Avoid", icon: Utensils },
+  { id: "budget", title: "Grocery budget", short: "Budget", icon: ShoppingBasket },
+  { id: "cooking", title: "Cooking habits", short: "Cook", icon: ChefHat },
   { id: "allergies", title: "Allergies", short: "Safety", icon: ShieldCheck },
   { id: "workouts", title: "Workouts", short: "Train", icon: Dumbbell },
   { id: "methods", title: "Favorite methods", short: "Methods", icon: Flame },
-  { id: "coach", title: "Coach setup", short: "Coach", icon: MessageCircle },
+  { id: "location", title: "Workout location", short: "Where", icon: MapPin },
+  { id: "check-ins", title: "Check-ins", short: "Check-ins", icon: Clock3 },
+  { id: "coach", title: "Coach style", short: "Coach", icon: MessageCircle },
   { id: "plan", title: "Plan preview", short: "Plan", icon: BadgeCheck },
 ] satisfies { id: string; title: string; short: string; icon: LucideIcon }[];
 
@@ -397,7 +405,8 @@ export default function OnboardingPage() {
         });
       }
       if (saved && typeof saved.step === "number") {
-        const restoredStep = Math.min(Math.max(saved.step, 0), totalSteps - 1);
+        const resumedIndex = STEP_META.findIndex((meta) => meta.id === resumeStepId(saved));
+        const restoredStep = Math.max(resumedIndex, 0);
         setStep(restoredStep);
         setMaxStepReached(restoredStep);
         setResumed(true);
@@ -524,7 +533,7 @@ export default function OnboardingPage() {
   // through the user-scoped API and never falls back to localStorage.
   useEffect(() => {
     if (!hydrated.current) return;
-    const payload: PersistedProgress = { step, data };
+    const payload: PersistedProgress = { step, stepId: STEP_META[step].id, data };
     const saveTarget = documentSaveTarget(draftMode);
     if (saveTarget === "browser" && draftStorageKey) {
       try {
@@ -596,7 +605,7 @@ export default function OnboardingPage() {
 
   async function handleSkip() {
     if (documentSaveTarget(draftMode) === "server") {
-      const saved = await saveServerDraft({ step, data });
+      const saved = await saveServerDraft({ step, stepId: STEP_META[step].id, data });
       if (!saved) {
         setError("We couldn't save your progress. Try again before leaving setup.");
         return;
@@ -649,11 +658,21 @@ export default function OnboardingPage() {
       case "pace":
         return !!data.goalTimeline;
       case "style":
-        return !!data.nutritionAggressiveness && !!data.dietFlexibility;
+        return !!data.nutritionAggressiveness;
+      case "flexibility":
+        return !!data.dietFlexibility;
+      case "budget":
+        return !!data.groceryBudget;
+      case "cooking":
+        return !!data.cookingHabits;
       case "workouts":
         return data.preferredWorkoutTypes.length > 0;
+      case "location":
+        return !!data.workoutLocation;
+      case "check-ins":
+        return !!data.checkInPreference;
       case "coach":
-        return !!data.workoutLocation && !!data.checkInPreference && !!data.coachStyle;
+        return !!data.coachStyle;
       case "plan":
         return !!previewMacros;
       default:
@@ -678,12 +697,16 @@ export default function OnboardingPage() {
         return "Pick a goal to continue.";
       case "pace":
         return "Pick a timeline to continue.";
-      case "style":
-        return "Answer both questions to continue.";
       case "workouts":
         return "Pick at least one workout type to continue.";
+      case "style":
+      case "flexibility":
+      case "budget":
+      case "cooking":
+      case "location":
+      case "check-ins":
       case "coach":
-        return "Answer all three questions to continue.";
+        return "Choose an option to continue.";
       default:
         return null;
     }
@@ -693,7 +716,7 @@ export default function OnboardingPage() {
     if (step < totalSteps - 1 && canProceed()) {
       const nextStep = step + 1;
       if (documentSaveTarget(draftMode) === "server") {
-        const saved = await saveServerDraft({ step: nextStep, data });
+        const saved = await saveServerDraft({ step: nextStep, stepId: STEP_META[nextStep].id, data });
         if (!saved) {
           setError("We couldn't save this step. Check your connection and try again.");
           return;
@@ -1052,39 +1075,38 @@ export default function OnboardingPage() {
             )}
             {stepId === "style" && (
               <StepWrapper
-                title="How should nutrition feel?"
-                subtitle="Pick both the deficit intensity and how much flexibility should be preserved."
+                title="How hard should the plan push?"
+                subtitle="This sets the daily calorie gap. You can change it any time."
               >
-                <div className="space-y-5">
-                  <div>
-                    <p className="type-eyebrow mb-2.5 text-primary-700">Goal aggressiveness</p>
-                    <ListCard>
-                      {AGGRESSION_OPTIONS.map((option) => (
-                        <OptionRow
-                          key={option.value}
-                          selected={data.nutritionAggressiveness === option.value}
-                          onClick={() => update("nutritionAggressiveness", option.value)}
-                          title={option.label}
-                          description={option.desc}
-                        />
-                      ))}
-                    </ListCard>
-                  </div>
-                  <div>
-                    <p className="type-eyebrow mb-2.5 text-primary-700">Diet flexibility</p>
-                    <ListCard>
-                      {FLEXIBILITY_OPTIONS.map((option) => (
-                        <OptionRow
-                          key={option.value}
-                          selected={data.dietFlexibility === option.value}
-                          onClick={() => update("dietFlexibility", option.value)}
-                          title={option.label}
-                          description={option.desc}
-                        />
-                      ))}
-                    </ListCard>
-                  </div>
-                </div>
+                <ListCard>
+                  {AGGRESSION_OPTIONS.map((option) => (
+                    <OptionRow
+                      key={option.value}
+                      selected={data.nutritionAggressiveness === option.value}
+                      onClick={() => update("nutritionAggressiveness", option.value)}
+                      title={option.label}
+                      description={option.desc}
+                    />
+                  ))}
+                </ListCard>
+              </StepWrapper>
+            )}
+            {stepId === "flexibility" && (
+              <StepWrapper
+                title="How flexible should eating feel?"
+                subtitle="This decides how tightly suggestions stick to the plan."
+              >
+                <ListCard>
+                  {FLEXIBILITY_OPTIONS.map((option) => (
+                    <OptionRow
+                      key={option.value}
+                      selected={data.dietFlexibility === option.value}
+                      onClick={() => update("dietFlexibility", option.value)}
+                      title={option.label}
+                      description={option.desc}
+                    />
+                  ))}
+                </ListCard>
               </StepWrapper>
             )}
             {stepId === "diet" && (
@@ -1126,57 +1148,68 @@ export default function OnboardingPage() {
             )}
             {stepId === "food" && (
               <StepWrapper
-                title="What foods and habits should FuelWell remember?"
-                subtitle="These answers feed the coach and grocery/recipe suggestions without forcing strict meal plans."
+                title="Which foods do you love?"
+                subtitle="The coach leans on these for meals and groceries. Optional."
               >
-                <div className="grid gap-3 md:grid-cols-2">
-                  <Input
-                    label="Foods you love"
-                    type="text"
-                    value={data.foodsLove}
-                    onChange={(event) => update("foodsLove", event.target.value)}
-                    placeholder="Greek yogurt, steak, berries"
-                    className={FIELD_CLEARANCE}
-                  />
-                  <Input
-                    label="Foods you avoid or dislike"
-                    type="text"
-                    value={data.foodsAvoid}
-                    onChange={(event) => update("foodsAvoid", event.target.value)}
-                    placeholder="Mushrooms, spicy food"
-                    className={FIELD_CLEARANCE}
-                  />
-                </div>
-                <div className="grid gap-5 xl:grid-cols-2">
-                  <div>
-                    <p className="type-eyebrow mb-2.5 text-primary-700">Grocery budget habits</p>
-                    <ListCard>
-                      {GROCERY_BUDGET_OPTIONS.map((option) => (
-                        <OptionRow
-                          key={option.value}
-                          selected={data.groceryBudget === option.value}
-                          onClick={() => update("groceryBudget", option.value)}
-                          title={option.label}
-                          description={option.desc}
-                        />
-                      ))}
-                    </ListCard>
-                  </div>
-                  <div>
-                    <p className="type-eyebrow mb-2.5 text-primary-700">Cooking habits</p>
-                    <ListCard>
-                      {COOKING_OPTIONS.map((option) => (
-                        <OptionRow
-                          key={option.value}
-                          selected={data.cookingHabits === option.value}
-                          onClick={() => update("cookingHabits", option.value)}
-                          title={option.label}
-                          description={option.desc}
-                        />
-                      ))}
-                    </ListCard>
-                  </div>
-                </div>
+                <Input
+                  label="Foods you love"
+                  type="text"
+                  value={data.foodsLove}
+                  onChange={(event) => update("foodsLove", event.target.value)}
+                  placeholder="Greek yogurt, steak, berries"
+                  className={FIELD_CLEARANCE}
+                />
+              </StepWrapper>
+            )}
+            {stepId === "avoid" && (
+              <StepWrapper
+                title="Anything you avoid or dislike?"
+                subtitle="Suggestions steer around these. Allergies come next. Optional."
+              >
+                <Input
+                  label="Foods you avoid or dislike"
+                  type="text"
+                  value={data.foodsAvoid}
+                  onChange={(event) => update("foodsAvoid", event.target.value)}
+                  placeholder="Mushrooms, spicy food"
+                  className={FIELD_CLEARANCE}
+                />
+              </StepWrapper>
+            )}
+            {stepId === "budget" && (
+              <StepWrapper
+                title="What grocery budget suits you?"
+                subtitle="Groceries and recipes are sized to it."
+              >
+                <ListCard>
+                  {GROCERY_BUDGET_OPTIONS.map((option) => (
+                    <OptionRow
+                      key={option.value}
+                      selected={data.groceryBudget === option.value}
+                      onClick={() => update("groceryBudget", option.value)}
+                      title={option.label}
+                      description={option.desc}
+                    />
+                  ))}
+                </ListCard>
+              </StepWrapper>
+            )}
+            {stepId === "cooking" && (
+              <StepWrapper
+                title="How much do you cook?"
+                subtitle="Meal ideas match the time you have."
+              >
+                <ListCard>
+                  {COOKING_OPTIONS.map((option) => (
+                    <OptionRow
+                      key={option.value}
+                      selected={data.cookingHabits === option.value}
+                      onClick={() => update("cookingHabits", option.value)}
+                      title={option.label}
+                      description={option.desc}
+                    />
+                  ))}
+                </ListCard>
               </StepWrapper>
             )}
             {stepId === "allergies" && (
@@ -1241,55 +1274,58 @@ export default function OnboardingPage() {
                 />
               </StepWrapper>
             )}
+            {stepId === "location" && (
+              <StepWrapper
+                title="Where do you train?"
+                subtitle="Workouts are built for the equipment there."
+              >
+                <ListCard>
+                  {WORKOUT_LOCATION_OPTIONS.map((option) => (
+                    <OptionRow
+                      key={option.value}
+                      selected={data.workoutLocation === option.value}
+                      onClick={() => update("workoutLocation", option.value)}
+                      title={option.label}
+                      description={option.desc}
+                    />
+                  ))}
+                </ListCard>
+              </StepWrapper>
+            )}
+            {stepId === "check-ins" && (
+              <StepWrapper
+                title="When should the coach check in?"
+                subtitle="You can change this in Settings."
+              >
+                <ListCard>
+                  {CHECK_IN_OPTIONS.map((option) => (
+                    <OptionRow
+                      key={option.value}
+                      selected={data.checkInPreference === option.value}
+                      onClick={() => update("checkInPreference", option.value)}
+                      title={option.label}
+                      description={option.desc}
+                    />
+                  ))}
+                </ListCard>
+              </StepWrapper>
+            )}
             {stepId === "coach" && (
               <StepWrapper
-                title="Where and how should the coach check in?"
-                subtitle="Workout location, check-in cadence, and coach style stay editable in Settings."
+                title="How should the coach talk to you?"
+                subtitle="You can change this in Settings."
               >
-                <div className="space-y-5">
-                  <div>
-                    <p className="type-eyebrow mb-2.5 text-primary-700">Workout location</p>
-                    <ListCard>
-                      {WORKOUT_LOCATION_OPTIONS.map((option) => (
-                        <OptionRow
-                          key={option.value}
-                          selected={data.workoutLocation === option.value}
-                          onClick={() => update("workoutLocation", option.value)}
-                          title={option.label}
-                          description={option.desc}
-                        />
-                      ))}
-                    </ListCard>
-                  </div>
-                  <div>
-                    <p className="type-eyebrow mb-2.5 text-primary-700">Check-in preference</p>
-                    <ListCard>
-                      {CHECK_IN_OPTIONS.map((option) => (
-                        <OptionRow
-                          key={option.value}
-                          selected={data.checkInPreference === option.value}
-                          onClick={() => update("checkInPreference", option.value)}
-                          title={option.label}
-                          description={option.desc}
-                        />
-                      ))}
-                    </ListCard>
-                  </div>
-                  <div>
-                    <p className="type-eyebrow mb-2.5 text-primary-700">Coaching style</p>
-                    <ListCard>
-                      {COACH_STYLE_OPTIONS.map((option) => (
-                        <OptionRow
-                          key={option.value}
-                          selected={data.coachStyle === option.value}
-                          onClick={() => update("coachStyle", option.value)}
-                          title={option.label}
-                          description={option.desc}
-                        />
-                      ))}
-                    </ListCard>
-                  </div>
-                </div>
+                <ListCard>
+                  {COACH_STYLE_OPTIONS.map((option) => (
+                    <OptionRow
+                      key={option.value}
+                      selected={data.coachStyle === option.value}
+                      onClick={() => update("coachStyle", option.value)}
+                      title={option.label}
+                      description={option.desc}
+                    />
+                  ))}
+                </ListCard>
               </StepWrapper>
             )}
             {stepId === "plan" && (

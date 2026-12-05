@@ -1,10 +1,28 @@
 export const SETUP_CHAPTERS = [
   { id: "about", label: "About you", steps: ["name", "birthday", "biology", "body", "activity"] },
-  { id: "goal", label: "Goal", steps: ["goal", "pace", "style"] },
-  { id: "food", label: "Food", steps: ["diet", "tastes", "food", "allergies"] },
-  { id: "training", label: "Training", steps: ["workouts", "methods"] },
-  { id: "coach", label: "Coach", steps: ["coach", "plan"] },
+  { id: "goal", label: "Goal", steps: ["goal", "pace", "style", "flexibility"] },
+  { id: "food", label: "Food", steps: ["diet", "tastes", "food", "avoid", "budget", "cooking", "allergies"] },
+  { id: "training", label: "Training", steps: ["workouts", "methods", "location"] },
+  { id: "coach", label: "Coach", steps: ["check-ins", "coach", "plan"] },
 ] as const;
+
+/** Every setup screen in order: the welcome, then each chapter's questions. */
+export const SETUP_STEP_IDS = ["welcome", ...SETUP_CHAPTERS.flatMap((chapter) => chapter.steps)] as string[];
+
+// Drafts saved before each screen asked one question hold only an index into
+// this order. "coach" then held location, check-ins and coach style, so it
+// resumes on the first of those.
+const LEGACY_SETUP_STEPS = [
+  "welcome", "name", "birthday", "biology", "body", "activity", "goal", "pace", "style",
+  "diet", "tastes", "food", "allergies", "workouts", "methods", "location", "plan",
+];
+
+/** The screen a saved draft resumes on: its `stepId`, else its legacy index. */
+export function resumeStepId(saved: { step: number; stepId?: unknown }) {
+  if (typeof saved.stepId === "string" && SETUP_STEP_IDS.includes(saved.stepId)) return saved.stepId;
+  const index = Math.min(Math.max(Math.trunc(saved.step), 0), LEGACY_SETUP_STEPS.length - 1);
+  return LEGACY_SETUP_STEPS[index];
+}
 
 export type SetupChapter = (typeof SETUP_CHAPTERS)[number];
 

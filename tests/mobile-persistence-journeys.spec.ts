@@ -132,6 +132,7 @@ async function completeOnboarding(page: Page, journey: Journey) {
   await page.getByRole("button", { name: /^Steady/ }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Maintain/ }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Balanced/ }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^No preference/ }).click();
@@ -140,8 +141,11 @@ async function completeOnboarding(page: Page, journey: Journey) {
   await page.getByRole("button", { name: /^High-protein bowls/ }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Foods you love").fill("salmon, berries, oats");
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Foods you avoid or dislike").fill("mushrooms");
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Moderate/ }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Mix of both/ }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^None/ }).click();
@@ -153,7 +157,9 @@ async function completeOnboarding(page: Page, journey: Journey) {
   await page.getByRole("button", { name: /^Hiking/ }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Gym \+ home/ }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Only when useful/ }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Data first/ }).click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("button", { name: /^Complete (?:preview )?setup$/ }).click();
