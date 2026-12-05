@@ -16,19 +16,14 @@ import {
   MessageSquare,
   Target,
   Utensils,
-  Bike,
   Check,
   ChevronDown,
   ChevronRight,
-  Dumbbell,
-  Footprints,
-  HeartPulse,
   Info,
   Pencil,
   Moon,
   Plus,
   Salad,
-  ShieldCheck,
   Sun,
   UtensilsCrossed,
   type LucideIcon,
@@ -40,13 +35,9 @@ import {
   buttonSizeStyles,
   buttonVariantStyles,
 } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListCard, listRowClassName } from "@/components/ui/list-card";
 import { MintBlock } from "@/components/ui/mint-block";
-import { PageHeader } from "@/components/ui/page-header";
-import { ProgressMeter } from "@/components/ui/progress-meter";
-import { SectionHeader } from "@/components/ui/section-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toneFor, toneStyles, type Tone } from "@/lib/design/tones";
 import {
@@ -62,197 +53,26 @@ import { weekdayLong } from "@/lib/nutrition-week";
 import {
   activitySignalsDetail,
   pendingActivityValue,
-  resolveActivityLogState,
-  resolveActivitySource,
-  type ActivityLogState,
-  type ActivitySource,
 } from "./activity-source";
-import { usePreviewIdentity, useSessionOwner } from "@/components/auth/preview-identity";
-import { FitnessWorkoutManager } from "@/components/daily-detail/fitness-workout-manager";
 import { useDayLog } from "@/lib/use-day-log";
 import {
   initializeWorkoutLog,
-  useWorkoutLog,
-  type WorkoutLogPersistence,
 } from "@/lib/use-workout-log";
 import {
   formatMealType,
-  percentOf,
-  remaining,
   sumMealItems,
   sumMeals,
   type MacroTargets,
   type MealRecord,
   type MealType,
 } from "@/lib/fuelwell-data";
-import type { WorkoutEntry } from "@/lib/coach/types";
-
-
-type ActivityRecord = {
-  id: string;
-  type: "walk" | "workout" | "mobility" | "recovery";
-  title: string;
-  subtitle: string;
-  time: string;
-  duration: string;
-  calories: number;
-  intensity: string;
-  source: "Logged" | "Estimated" | "Planned";
-  items: { label: string; value: string; tone: Tone }[];
-  icon: LucideIcon;
-  workoutHref?: string;
-};
-
-const baseActivityLog: ActivityRecord[] = [
-  {
-    id: "morning-walk",
-    type: "walk",
-    title: "Morning walk",
-    subtitle: "Easy neighborhood loop",
-    time: "8:10 AM",
-    duration: "24 min",
-    calories: 118,
-    intensity: "Easy",
-    source: "Estimated",
-    icon: Footprints,
-    items: [
-      { label: "Steps", value: "2,850", tone: "neutral" },
-      { label: "Pace", value: "Easy", tone: "neutral" },
-      { label: "Zone", value: "1", tone: "neutral" },
-      { label: "Load", value: "Low", tone: "neutral" },
-    ],
-  },
-  {
-    id: "zone-2-ride",
-    type: "workout",
-    title: "Zone 2 ride",
-    subtitle: "Conversational aerobic base",
-    time: "5:30 PM",
-    duration: "42 min",
-    calories: 310,
-    intensity: "Easy",
-    source: "Planned",
-    icon: Bike,
-    workoutHref: "/app/workouts/zone-2-ride",
-    items: [
-      { label: "Time", value: "42 min", tone: "neutral" },
-      { label: "Burn", value: "310 kcal", tone: "neutral" },
-      { label: "Effort", value: "4/10", tone: "neutral" },
-      { label: "Fuel", value: "Due", tone: "lemon" },
-    ],
-  },
-  {
-    id: "mobility-reset",
-    type: "mobility",
-    title: "Mobility reset",
-    subtitle: "Hips and upper back",
-    time: "Tonight",
-    duration: "18 min",
-    calories: 55,
-    intensity: "Light",
-    source: "Planned",
-    icon: HeartPulse,
-    workoutHref: "/app/workouts/mobility-reset",
-    items: [
-      { label: "Range", value: "Hips", tone: "neutral" },
-      { label: "Cost", value: "Low", tone: "neutral" },
-      { label: "Sets", value: "3", tone: "neutral" },
-      { label: "Ready", value: "Yes", tone: "neutral" },
-    ],
-  },
-];
-
-const fitnessTargets = {
-  activeCalories: 500,
-  minutes: 90,
-  steps: 8500,
-  recovery: 100,
-};
-
-function activityFromWorkout(workout: WorkoutEntry): ActivityRecord {
-  const category = workout.category.toLowerCase();
-  const isCardio = /cardio|run|walk|ride|bike|swim|row|hike|elliptical/.test(category);
-  const isMobility = /mobility|yoga|pilates|stretch/.test(category);
-  const isStrength = /strength|lift|resistance|weight/.test(category);
-  const Icon = isMobility ? HeartPulse : isCardio ? Bike : isStrength ? Dumbbell : Activity;
-  const time = new Date(workout.loggedAt).toLocaleTimeString([], {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-  // Sessions logged from a library workout carry ids like
-  // "live-<workout-id>-<timestamp>"; recover the detail-page link from them.
-  const libraryId = workout.id.match(/^(?:live|workout)-(.+)-\d+$/)?.[1];
-
-  return {
-    id: workout.id,
-    type: isMobility ? "mobility" : "workout",
-    title: workout.name,
-    subtitle: workout.notes || workout.category,
-    time,
-    duration: `${workout.durationMin} min`,
-    calories: Math.round(workout.calories ?? 0),
-    intensity: workout.met && workout.met >= 7 ? "Hard" : workout.met && workout.met >= 5 ? "Moderate" : "Easy",
-    source: workout.source === "coach" ? "Logged" : workout.source === "database" ? "Logged" : "Estimated",
-    icon: Icon,
-    workoutHref: libraryId ? `/app/workouts/${libraryId}` : undefined,
-    items: [
-      { label: "Time", value: `${workout.durationMin} min`, tone: "neutral" },
-      {
-        label: "Burn",
-        value: Math.round(workout.calories ?? 0) > 0 ? `${Math.round(workout.calories ?? 0)} kcal` : "—",
-        tone: "neutral",
-      },
-      { label: workout.distanceMiles ? "Miles" : "Type", value: workout.distanceMiles ? workout.distanceMiles.toFixed(1) : workout.category, tone: "neutral" },
-      { label: "Source", value: workout.source === "coach" ? "Coach" : workout.source === "database" ? "Plan" : "Manual", tone: "neutral" },
-    ],
-  };
-}
-
-function buildActivityLog({ workouts, includeSamples }: ActivitySource) {
-  const logged = workouts.map(activityFromWorkout);
-  return includeSamples ? [...logged, ...baseActivityLog] : logged;
-}
-
-function useActivitySource(): ActivitySource & {
-  persistence: WorkoutLogPersistence;
-  logState: ActivityLogState;
-} {
-  const { workouts, persistence } = useWorkoutLog();
-  const preview = usePreviewIdentity();
-  const owner = useSessionOwner();
-  const source = useMemo(
-    () => resolveActivitySource({ preview, owner, persistence, workouts }),
-    [preview, owner, persistence, workouts]
-  );
-  const logState = resolveActivityLogState({ preview, owner, persistence });
-  return { ...source, persistence, logState };
-}
-
-/**
- * Planned activities have not happened yet, so they are tallied separately —
- * "Active burn" and net calories only count completed (logged/estimated)
- * movement, with planned burn surfaced as an expected-later figure.
- */
-function calculateFitnessTotals(activities: ActivityRecord[]) {
-  return activities.reduce(
-    (total, activity) => {
-      const minutes = Number.parseInt(activity.duration, 10) || 0;
-      if (activity.source === "Planned") {
-        return {
-          ...total,
-          plannedCalories: total.plannedCalories + activity.calories,
-          plannedMinutes: total.plannedMinutes + minutes,
-        };
-      }
-      return {
-        ...total,
-        calories: total.calories + activity.calories,
-        minutes: total.minutes + minutes,
-      };
-    },
-    { calories: 0, minutes: 0, plannedCalories: 0, plannedMinutes: 0 }
-  );
-}
+import {
+  buildActivityLog,
+  calculateFitnessTotals,
+  useActivitySource,
+  type ActivityRecord,
+} from "./activity-log";
+import { MovementPage } from "@/components/movement/movement-page";
 
 function activityOutputSignal(activity: ActivityRecord): ActivityOutputSignal {
   return {
@@ -269,8 +89,6 @@ function activityOutputSignal(activity: ActivityRecord): ActivityOutputSignal {
   };
 }
 
-const estimatedSteps = 6420;
-const recoveryReadiness = 72;
 
 /**
  * Tints come from the shared tone registry; tags and tiles are ringless
@@ -285,107 +103,9 @@ const primaryButtonMd = cn(buttonBaseStyles, buttonVariantStyles.primary, button
 const secondaryButtonMd = cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.md);
 
 const PAGE_CLASS = "min-w-0 space-y-4 px-4 pt-2 md:space-y-5 md:px-9 md:py-8";
-/** Phone: one column in reading order. lg+: main column plus the 352px summary rail (README 10). */
-const SPLIT_CLASS =
-  "flex min-w-0 flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_352px] lg:items-start lg:gap-10";
-const SPLIT_COLUMN_CLASS = "contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4";
 
 export function FitnessDetailSurface() {
-  const activitySource = useActivitySource();
-  const { workouts, logState, persistence } = activitySource;
-  const activityLog = useMemo(() => buildActivityLog(activitySource), [activitySource]);
-  const fitnessTotals = useMemo(() => calculateFitnessTotals(activityLog), [activityLog]);
-  const [retrying, setRetrying] = useState(false);
-  const retry = () => {
-    setRetrying(true);
-    void initializeWorkoutLog(true).finally(() => setRetrying(false));
-  };
-
-  return (
-    <div className={PAGE_CLASS}>
-      <PageHeader
-        title="Activity detail"
-        description="Today's movement · what's counting toward your activity"
-      />
-
-      <div className={SPLIT_CLASS}>
-        <div className={SPLIT_COLUMN_CLASS}>
-          <DetailHero
-            className="order-1"
-            label="Today's movement"
-            title="What makes up today's fitness picture"
-            copy="Every logged, planned, or estimated activity signal is shown here so the daily recommendation stays readable and honest."
-            href="/app/workouts"
-            action="Add workout"
-          />
-
-          <section className="order-3 space-y-4">
-            {logState === "loading" ? (
-              <ActivityLogLoading detail="FuelWell is checking your saved workouts before showing today's activity." />
-            ) : logState === "unavailable" ? (
-              <ActivityLogUnavailable error={persistence.error} retrying={retrying} onRetry={retry} />
-            ) : activityLog.length === 0 ? (
-              <EmptyState
-                size="inline"
-                icon={Activity}
-                title="No activity logged today."
-                description="Workouts and activities you log will show up here."
-                action={{ label: "Add workout", href: "/app/workouts" }}
-                className="bg-surface"
-              />
-            ) : (
-              activityLog.map((activity) => <ActivityLogCard key={activity.id} activity={activity} />)
-            )}
-          </section>
-
-          <div id="edit-activity" className="order-3 scroll-mt-24">
-            {logState === "ready" && <FitnessWorkoutManager />}
-          </div>
-        </div>
-
-        <div className={SPLIT_COLUMN_CLASS}>
-          {logState === "ready" && (
-            <div className="order-2">
-              <FitnessSummaryCards totals={fitnessTotals} />
-            </div>
-          )}
-
-          <Card padding="sm" className="order-4 space-y-4">
-            <SectionHeader
-              as="h2"
-              title="Activity source check"
-              description={
-                workouts.length > 0
-                  ? `${workouts.length} logged workout${workouts.length === 1 ? "" : "s"} count first. Planned movement stays visible so you can compare what happened with what the coach expected.`
-                  : "Logged workouts count first. Planned movement stays visible so you can compare what happened with what the coach expected."
-              }
-              className="min-w-0"
-            />
-            <div className="flex flex-wrap gap-2">
-              <Link href="/app/daily-review" className={secondaryButtonSm}>
-                View full day
-                <ArrowRight className="size-3.5" strokeWidth={2.4} />
-              </Link>
-              <Link href="/app/activity" className={secondaryButtonSm}>
-                Fuel timing verdict
-                <ArrowRight className="size-3.5" strokeWidth={2.4} />
-              </Link>
-            </div>
-          </Card>
-
-          <section className="order-4 flex gap-3 rounded-card border border-lemon-100 bg-lemon-50 p-4">
-            <ShieldCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-lemon-700" strokeWidth={2} />
-            <div className="min-w-0">
-              <h2 className="font-sans text-[15px] font-bold leading-snug text-lemon-700">Data honesty</h2>
-              <p className="mt-1 text-sm leading-normal text-lemon-700">
-                Workout plans and recovery are user-entered examples. Steps and active calories are deterministic estimates until a wearable connection is added.
-              </p>
-            </div>
-          </section>
-        </div>
-      </div>
-    </div>
-  );
+  return <MovementPage view="totals" />;
 }
 
 export { NutritionDetailSurface } from "./nutrition-detail";
@@ -863,121 +583,7 @@ function ActivityLogUnavailable({
   );
 }
 
-function DetailHero({
-  label,
-  title,
-  copy,
-  href,
-  action,
-  className,
-}: {
-  label: string;
-  title: string;
-  copy: string;
-  href: string;
-  action: string;
-  className?: string;
-}) {
-  return (
-    <MintBlock as="section" eyebrow={label} className={className}>
-      <h2 className="mt-2 type-statement text-ink">{title}</h2>
-      <p className="mt-1.5 text-sm leading-normal text-neutral-600">{copy}</p>
-      <Link href={href} className={cn(primaryButtonMd, "mt-3.5 w-full whitespace-nowrap sm:w-auto")}>
-        <Plus className="size-3.5" strokeWidth={2.4} />
-        {action}
-      </Link>
-    </MintBlock>
-  );
-}
-
-function FitnessSummaryCards({
-  totals,
-}: {
-  totals: { calories: number; minutes: number };
-}) {
-  return (
-    <section className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-2">
-      <TargetTile label="Active calories" current={totals.calories} target={fitnessTargets.activeCalories} unit="kcal" tone={toneFor("activity")} />
-      <TargetTile label="Training minutes" current={totals.minutes} target={fitnessTargets.minutes} unit="min" tone={toneFor("workout")} />
-      <TargetTile label="Steps" current={estimatedSteps} target={fitnessTargets.steps} unit="steps" tone={toneFor("steps")} />
-      <TargetTile label="Readiness" current={recoveryReadiness} target={fitnessTargets.recovery} unit="%" tone={toneFor("readiness")} />
-    </section>
-  );
-}
-
-const STAT_TILE_CLASS =
-  "h-full min-w-0 space-y-2 rounded-inner border border-hairline bg-surface px-3 py-3.5 transition-colors";
 const STAT_LINK_CLASS = "fw-press group block min-w-0 rounded-inner";
-
-function TargetTile({
-  label,
-  current,
-  target,
-  unit,
-  tone,
-  href,
-  footnote,
-}: {
-  label: string;
-  current: number;
-  target: number;
-  unit: string;
-  tone: Tone;
-  href?: string;
-  footnote?: string;
-}) {
-  const met = target > 0 && current >= target;
-  const unitSuffix = unit === "g" || unit === "%" ? unit : ` ${unit}`;
-
-  const card = (
-    <div className={cn(STAT_TILE_CLASS, href && "group-hover:border-primary-200")}>
-      {/* The tag wraps under the label when data widens it (e.g. 3-digit
-          percentages); a fixed one-line row overflows 2-up tiles at 320px. */}
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <p className="min-w-0 text-xs font-semibold text-ink-muted">{label}</p>
-        {/* Over-target is a different state, not a clamped one: it swaps to a
-            check + "Met" instead of a percentage that would read as 100%. */}
-        <p className={cn("inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold", toneTint(tone))}>
-          {met ? (
-            <>
-              <Check className="size-3" strokeWidth={3} />
-              Met
-            </>
-          ) : (
-            `${percentOf(current, target)}%`
-          )}
-        </p>
-      </div>
-      <p className="type-figure text-ink">
-        {current.toLocaleString()}
-        <span className="font-sans text-xs font-normal text-ink-muted"> {unit}</span>
-      </p>
-      <p className="text-xs leading-normal text-ink-muted">
-        {met
-          ? `+${Math.round(current - target).toLocaleString()}${unitSuffix} past the ${target.toLocaleString()}${unitSuffix} target`
-          : `${remaining(current, target).toLocaleString()}${unitSuffix} left of ${target.toLocaleString()}${unitSuffix}`}
-      </p>
-      {footnote ? <p className="text-xs leading-normal text-ink-muted">{footnote}</p> : null}
-      <ProgressMeter
-        value={current}
-        target={target}
-        color={toneStyles[tone].meter}
-        size="sm"
-        label={`${label}: ${current.toLocaleString()}${unitSuffix} of ${target.toLocaleString()}${unitSuffix}`}
-      />
-    </div>
-  );
-
-  if (!href) {
-    return card;
-  }
-
-  return (
-    <Link href={href} aria-label={`${label} — open detail`} className={STAT_LINK_CLASS}>
-      {card}
-    </Link>
-  );
-}
 
 function ActivityLogCard({ activity, flat = false }: { activity: ActivityRecord; flat?: boolean }) {
   const Icon = activity.icon;

@@ -324,7 +324,7 @@ test("320px uses compact, readable controls instead of clipped desktop patterns"
     await expect(timeline.getByText("Sample", { exact: true })).toHaveCount(0);
   } else {
     const activityMetrics = activityPage.locator("main");
-    for (const text of ["6,420", "Active calories", "7h 10m"]) {
+    for (const text of ["Active minutes this week", "Target 30/day", "Breakfast logged"]) {
       await expect(activityMetrics.getByText(text, { exact: true }).first()).toBeVisible();
     }
   }
