@@ -10,7 +10,12 @@ import {
   Save,
   Trash2,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import {
+  Button,
+  buttonBaseStyles,
+  buttonSizeStyles,
+  buttonVariantStyles,
+} from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionHeader } from "@/components/ui/section-header";
@@ -24,16 +29,16 @@ import {
   estimateWorkoutCalories,
 } from "@/lib/workout-estimates";
 
-/** One field recipe for every control in this panel — sunken well, hairline
- *  ring, one focus treatment. */
+/** One field recipe for every control in this panel (README 8.6). */
 const FIELD_CLASS =
-  "mt-2 w-full min-w-0 rounded-2xl bg-surface-muted px-4 py-3 text-sm font-bold tabular-nums text-ink ring-1 ring-inset ring-hairline-strong outline-none transition-shadow duration-200 ease-out-soft placeholder:font-semibold placeholder:text-ink-faint focus-visible:ring-[3px] focus-visible:ring-primary-600";
+  "mt-1.5 h-12 w-full min-w-0 rounded-full bg-surface px-4 text-base text-ink ring-1 ring-inset ring-hairline-strong outline-none transition-shadow duration-200 ease-out-soft placeholder:text-ink-subtle focus-visible:ring-2 focus-visible:ring-primary-500";
 
-const FIELD_LABEL_CLASS =
-  "text-[11px] font-black uppercase tracking-[0.12em] text-ink-subtle";
+const FIELD_LABEL_CLASS = "text-[13px] font-semibold text-ink";
 
-const ROW_ACTION_CLASS =
-  "fw-press inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-surface px-3.5 py-2 text-xs font-black shadow-e1 ring-1 ring-inset ring-hairline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 md:min-h-0";
+const EDIT_FIELD_CLASS =
+  "h-11 min-w-0 rounded-full bg-surface px-3.5 text-base text-ink ring-1 ring-inset ring-hairline-strong outline-none focus-visible:ring-2 focus-visible:ring-primary-500";
+
+const ROW_ACTION_CLASS = cn(buttonBaseStyles, buttonSizeStyles.sm, "ring-1 ring-inset ring-hairline-strong");
 
 export function FitnessWorkoutManager() {
   const { workouts, addWorkout, removeWorkout, updateWorkout } = useWorkoutLog();
@@ -83,24 +88,23 @@ export function FitnessWorkoutManager() {
   }
 
   return (
-    <Card padding="none" className="min-w-0 space-y-5 rounded-[1.5rem] px-5 py-5 md:px-6 md:py-6">
+    <Card className="min-w-0 space-y-4">
       <SectionHeader
         as="h2"
-        icon={Activity}
         title="Edit today's activity"
         description="Add real-life movement, adjust minutes or calories, or remove a workout from today's log."
         action={
           <Link
             href="/app/workouts"
-            className="fw-press inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-primary-50 px-4 py-2 text-sm font-black text-primary-700 ring-1 ring-inset ring-primary-100 hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 md:min-h-0"
+            className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.sm)}
           >
             Workout page
-            <ArrowRight className="h-4 w-4" strokeWidth={2.25} />
+            <ArrowRight className="size-3.5" strokeWidth={2.4} />
           </Link>
         }
       />
 
-      <div className="grid gap-3 lg:grid-cols-[1.1fr_0.65fr_0.65fr_auto]">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1.1fr_0.65fr_0.65fr_auto] xl:items-end">
         <label className="block min-w-0">
           <span className={FIELD_LABEL_CLASS}>Activity</span>
           <select
@@ -143,50 +147,40 @@ export function FitnessWorkoutManager() {
         <div className="flex min-w-0 flex-col justify-end gap-2">
           {/* The live estimate is a readout, not a control — it is labelled so
               the bare number never reads as another button. */}
-          <p
-            className="rounded-[1rem] bg-primary-50 px-4 py-2 text-center ring-1 ring-inset ring-primary-100"
-            aria-live="polite"
-          >
-            <span className="block text-[10px] font-black uppercase tracking-[0.12em] text-primary-700/75">
-              Estimated burn
-            </span>
-            <span className="block text-sm font-black tabular-nums text-primary-800">
-              {calories.toLocaleString()} kcal
+          <p className="rounded-inner bg-page px-4 py-2 text-center" aria-live="polite">
+            <span className="block text-xs font-semibold text-ink-muted">Estimated burn</span>
+            <span className="block type-figure text-[19px] text-ink">
+              {calories.toLocaleString()}
+              <span className="font-sans text-xs font-normal text-ink-muted"> kcal</span>
             </span>
           </p>
-          <Button
-            type="button"
-            onClick={addManualActivity}
-            disabled={resolvedMinutes <= 0}
-            className="rounded-2xl"
-          >
-            <Plus className="h-4 w-4" strokeWidth={2.25} />
+          <Button type="button" onClick={addManualActivity} disabled={resolvedMinutes <= 0}>
+            <Plus className="size-3.5" strokeWidth={2.4} />
             Add
           </Button>
         </div>
       </div>
 
-      <p className="rounded-[1.15rem] bg-primary-50/70 px-4 py-3 text-sm font-semibold leading-6 text-ink-muted ring-1 ring-inset ring-primary-100">
+      <p className="text-sm leading-normal text-ink-muted">
         Estimate uses {option.label.toLowerCase()} intensity,{" "}
-        <span className="tabular-nums">{resolvedMinutes}</span> minutes, and the preview profile
-        weight of <span className="tabular-nums">{PROFILE_WEIGHT_LB}</span> lb. Calories can be
+        <span>{resolvedMinutes}</span> minutes, and the preview profile
+        weight of <span>{PROFILE_WEIGHT_LB}</span> lb. Calories can be
         corrected after logging.
       </p>
 
       {latestWorkouts.length > 0 ? (
-        // Inset well inside an already-raised card — one hairline, no second
-        // drop shadow.
-        <div className="min-w-0 divide-y divide-hairline rounded-[1.25rem] bg-surface-subtle px-4 ring-1 ring-inset ring-hairline">
+        // Rows inside the card: one hairline edge, soft dividers, no second shadow.
+        <div className="min-w-0 divide-y divide-hairline-soft overflow-hidden rounded-inner border border-hairline">
           {latestWorkouts.map((workout) => {
             const isEditing = editingId === workout.id;
             return (
               <div
                 key={workout.id}
-                className="grid min-w-0 gap-3 py-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center"
+                className="grid min-w-0 gap-3 px-4 py-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center"
               >
                 <div className="min-w-0">
-                  <p className="break-words text-base font-black text-ink">{workout.name}</p>
-                  <p className="text-sm font-semibold tabular-nums text-ink-muted">
+                  <p className="break-words text-[15px] font-semibold leading-snug text-ink">{workout.name}</p>
+                  <p className="mt-0.5 text-xs text-ink-muted">
                     {workout.category} · {workout.durationMin} min ·{" "}
                     {workout.calories
                       ? `${workout.calories.toLocaleString()} active kcal`
@@ -194,13 +188,13 @@ export function FitnessWorkoutManager() {
                   </p>
                 </div>
                 {isEditing ? (
-                  <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,6rem)_minmax(0,7rem)_auto]">
+                  <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-[minmax(0,6rem)_minmax(0,7rem)_auto]">
                     <input
                       type="number"
                       min={1}
                       value={editMinutes}
                       onChange={(event) => setEditMinutes(Number(event.target.value))}
-                      className="min-w-0 rounded-full bg-surface px-3 py-2 text-sm font-black tabular-nums text-ink ring-1 ring-inset ring-primary-200 outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600"
+                      className={EDIT_FIELD_CLASS}
                       aria-label="Edit minutes"
                     />
                     <input
@@ -208,16 +202,16 @@ export function FitnessWorkoutManager() {
                       min={0}
                       value={editCalories}
                       onChange={(event) => setEditCalories(Number(event.target.value))}
-                      className="min-w-0 rounded-full bg-surface px-3 py-2 text-sm font-black tabular-nums text-ink ring-1 ring-inset ring-primary-200 outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600"
+                      className={EDIT_FIELD_CLASS}
                       aria-label="Edit calories"
                     />
                     <Button
                       type="button"
                       size="sm"
                       onClick={() => saveEdit(workout.id)}
-                      className="rounded-full"
+                      className="col-span-2 sm:col-span-1"
                     >
-                      <Save className="h-4 w-4" strokeWidth={2.25} />
+                      <Save className="size-3.5" strokeWidth={2.4} />
                       Save
                     </Button>
                   </div>
@@ -227,18 +221,18 @@ export function FitnessWorkoutManager() {
                       type="button"
                       onClick={() => beginEdit(workout.id, workout.durationMin, workout.calories)}
                       aria-label={`Edit ${workout.name}`}
-                      className={cn(ROW_ACTION_CLASS, "text-primary-700 hover:bg-primary-50")}
+                      className={cn(ROW_ACTION_CLASS, buttonVariantStyles.secondary)}
                     >
-                      <Pencil className="h-3.5 w-3.5" strokeWidth={2.25} />
+                      <Pencil className="size-3.5" strokeWidth={2.4} />
                       Edit
                     </button>
                     <button
                       type="button"
                       onClick={() => removeWorkout(workout.id)}
                       aria-label={`Delete ${workout.name}`}
-                      className={cn(ROW_ACTION_CLASS, "text-accent-700 hover:bg-accent-50")}
+                      className={cn(ROW_ACTION_CLASS, buttonVariantStyles.danger)}
                     >
-                      <Trash2 className="h-3.5 w-3.5" strokeWidth={2.25} />
+                      <Trash2 className="size-3.5" strokeWidth={2.4} />
                       Delete
                     </button>
                   </div>
@@ -250,7 +244,7 @@ export function FitnessWorkoutManager() {
       ) : (
         // An honest empty well beats an invisible one: the panel used to render
         // nothing at all before the first manual entry.
-        <div className="rounded-[1.25rem] bg-surface-subtle ring-1 ring-inset ring-hairline">
+        <div>
           <EmptyState
             size="inline"
             icon={Activity}

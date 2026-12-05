@@ -1,18 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowRight, BarChart3, ChevronDown, X } from "lucide-react";
 import {
-  Activity,
-  ArrowRight,
-  BarChart3,
-  ChevronDown,
-  Flame,
-  Layers3,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+  buttonBaseStyles,
+  buttonSizeStyles,
+  buttonVariantStyles,
+} from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Chip } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ListCard } from "@/components/ui/list-card";
+import { StatTile } from "@/components/ui/stat-tile";
 import { cn } from "@/lib/utils/cn";
 import { sumMeals, type MacroTargets, type MealRecord } from "@/lib/fuelwell-data";
 import {
@@ -243,18 +242,9 @@ export function CalorieBalanceChart({
   if (activityLogState !== "ready") {
     const loading = activityLogState === "loading";
     return (
-      <Card className="px-5 py-5 md:px-6 md:py-6">
-        <p className="inline-flex items-center gap-2 text-[0.6875rem] font-black uppercase tracking-[0.14em] text-primary-700">
-          <BarChart3 className="h-4 w-4" strokeWidth={2} />
-          Energy ledger
-        </p>
-        <h2 className="mt-1.5 font-heading text-xl font-black text-ink md:text-3xl">
-          Intake and output by day
-        </h2>
-        <div
-          role="status"
-          className="mt-4 rounded-[1.35rem] border border-dashed border-primary-200 bg-primary-50/50"
-        >
+      <Card>
+        <LedgerHeading />
+        <div role="status" className="mt-4">
           <EmptyState
             size="inline"
             icon={BarChart3}
@@ -274,21 +264,17 @@ export function CalorieBalanceChart({
   // meal or activity signal the card explains itself and points at Log.
   if (!hasRealData) {
     return (
-      <Card className="px-5 py-5 md:px-6 md:py-6">
-        <p className="inline-flex items-center gap-2 text-[0.6875rem] font-black uppercase tracking-[0.14em] text-primary-700">
-          <BarChart3 className="h-4 w-4" strokeWidth={2} />
-          Energy ledger
-        </p>
-        <h2 className="mt-1.5 font-heading text-xl font-black text-ink md:text-3xl">
-          Intake and output by day
-        </h2>
-        <div className="mt-4 rounded-[1.35rem] border border-dashed border-primary-200 bg-primary-50/50">
+      <Card>
+        <LedgerHeading />
+        <div className="mt-4">
+          {/* White, not mint: the page's one mint block is its next step. */}
           <EmptyState
             size="inline"
             icon={BarChart3}
             title="No energy data yet today."
             description="Log a meal or a workout and this becomes a day-by-day comparison of calories eaten against calories burned."
             action={{ label: "Log your first meal", href: "/app/log" }}
+            className="bg-surface"
           />
         </div>
       </Card>
@@ -304,48 +290,31 @@ export function CalorieBalanceChart({
 
   return (
     <>
-      <Card className="px-5 py-5 md:px-6 md:py-6">
+      <Card>
         <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
           <div className="min-w-0">
-            <p className="inline-flex items-center gap-2 text-[0.6875rem] font-black uppercase tracking-[0.14em] text-primary-700">
-              <BarChart3 className="h-4 w-4" strokeWidth={2} />
-              Energy ledger
-            </p>
-            <h2 className="mt-1.5 font-heading text-xl font-black text-ink md:text-3xl">
-              Intake and output by day
-            </h2>
-            <p className="mt-1 max-w-3xl text-sm font-semibold leading-6 text-ink-muted md:text-base">
+            <LedgerHeading />
+            <p className="mt-1.5 max-w-3xl text-sm leading-normal text-ink-muted">
               Compare calories eaten against calories burned. Each day has an intake bar
               for protein, carbs, and fat, plus an output bar for base burn and movement.
             </p>
           </div>
 
-          <div className="flex flex-col gap-3 xl:items-end">
-            <div
-              role="group"
-              aria-label="Ledger window"
-              className="flex flex-wrap gap-1.5 rounded-[1.4rem] bg-surface-sunken p-1 ring-1 ring-inset ring-hairline"
-            >
-              {RANGE_OPTIONS.map((option) => {
-                const selected = range === option.value;
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    onClick={() => setRange(option.value)}
-                    aria-pressed={selected}
-                    className={cn(
-                      "fw-press min-h-11 rounded-full px-3.5 py-2 text-xs font-black focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-1 md:min-h-9",
-                      selected
-                        ? "bg-primary-600 text-white shadow-e2"
-                        : "text-ink-muted hover:bg-surface hover:text-primary-800"
-                    )}
-                  >
-                    {option.label}
-                  </button>
-                );
-              })}
-            </div>
+          <div
+            role="group"
+            aria-label="Ledger window"
+            className="flex flex-wrap gap-2 xl:shrink-0 xl:flex-nowrap"
+          >
+            {RANGE_OPTIONS.map((option) => (
+              <Chip
+                key={option.value}
+                kind="filter"
+                selected={range === option.value}
+                onClick={() => setRange(option.value)}
+              >
+                {option.label}
+              </Chip>
+            ))}
           </div>
         </div>
 
@@ -374,48 +343,48 @@ export function CalorieBalanceChart({
 
         {hasExpandedSeries && (
           <div id="energy-ledger-content" data-testid="energy-ledger-content">
-            <div className="mt-4 flex items-center justify-between gap-3">
+            <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-sm font-black text-ink">{windowLabel}</p>
-                <p className="text-xs font-semibold text-ink-muted">
+                <p className="text-sm font-bold text-ink">{windowLabel}</p>
+                <p className="text-xs text-ink-muted">
                   Tap any bar to pin its full breakdown open.
                 </p>
               </div>
-            </div>
 
-            {outputExpanded && (
-              <div className="mt-3 flex flex-wrap gap-2">
-                <FilterButton active={showBmr} onClick={() => setShowBmr((value) => !value)}>
-                  Base burn
-                </FilterButton>
-                <FilterButton active={showSessions} onClick={() => setShowSessions((value) => !value)}>
-                  Sessions
-                </FilterButton>
-              </div>
-            )}
+              {outputExpanded && (
+                <div className="flex flex-wrap gap-2">
+                  <FilterButton active={showBmr} onClick={() => setShowBmr((value) => !value)}>
+                    Base burn
+                  </FilterButton>
+                  <FilterButton active={showSessions} onClick={() => setShowSessions((value) => !value)}>
+                    Sessions
+                  </FilterButton>
+                </div>
+              )}
+            </div>
 
             {/* Hover / focus readout. It lives outside the horizontal scroller
                 so a breakdown is never clipped by the strip's own overflow. */}
             <div
-              className="mt-3 min-h-[3.25rem] rounded-[1rem] bg-surface-subtle px-3.5 py-2.5 ring-1 ring-inset ring-hairline"
+              className="mt-3 min-h-[4.75rem] rounded-inner bg-page px-3.5 py-3"
               aria-live="polite"
             >
               {readout ? (
                 <>
-                  <p className="flex flex-wrap items-baseline gap-x-2 text-sm font-black tabular-nums text-ink">
+                  <p className="text-xs font-semibold text-ink-muted">
                     <span>
                       {readout.day.label} · {readout.kind === "intake" ? "Intake" : "Output"}
                     </span>
-                    <span className="text-primary-700">
+                    <span className="mt-0.5 block type-figure text-[26px] text-ink">
                       {totalCalories(readoutSegments).toLocaleString()} kcal
                     </span>
                   </p>
-                  <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-bold tabular-nums text-ink-muted">
+                  <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs font-semibold text-ink-muted">
                     {readoutSegments.map((segment) => (
                       <span key={segment.label} className="inline-flex items-center gap-1.5">
                         <span
                           aria-hidden="true"
-                          className={cn("h-2 w-2 rounded-full", TONE_DOTS[segment.tone])}
+                          className={cn("size-2 rounded-full", TONE_DOTS[segment.tone])}
                         />
                         {segment.label} {segment.calories.toLocaleString()}
                       </span>
@@ -423,15 +392,15 @@ export function CalorieBalanceChart({
                   </p>
                 </>
               ) : (
-                <p className="text-xs font-semibold leading-5 text-ink-subtle">
+                <p className="text-xs leading-normal text-ink-muted">
                   Hover or focus a bar for its breakdown. Scale runs 0 to{" "}
-                  <span className="tabular-nums">{maxTotal.toLocaleString()}</span> kcal.
+                  <span>{maxTotal.toLocaleString()}</span> kcal.
                 </p>
               )}
             </div>
 
             {range >= 7 && (
-              <p className="mt-3 text-[10px] font-black uppercase tracking-[0.12em] text-ink-subtle md:hidden">
+              <p className="mt-3 type-eyebrow text-ink-muted md:hidden">
                 Swipe sideways to compare days
               </p>
             )}
@@ -441,7 +410,7 @@ export function CalorieBalanceChart({
                   on screen while the day strip pans. */}
               <div aria-hidden="true" className={cn("w-9 shrink-0 sm:w-11", PLOT_TOP_PAD)}>
                 <div
-                  className="flex flex-col justify-between text-right text-[10px] font-bold leading-none tabular-nums text-ink-faint"
+                  className="flex flex-col justify-between text-right text-[11px] font-semibold leading-none text-ink-muted"
                   style={{ height: PLOT_HEIGHT }}
                 >
                   <span>{maxTotal.toLocaleString()}</span>
@@ -457,7 +426,7 @@ export function CalorieBalanceChart({
                     bars, an 8px gap, and 16px of column padding — or the bars
                     spill past the track they are supposed to sit inside. */}
                 <div
-                  className="relative grid items-end gap-2"
+                  className="relative grid items-end gap-2.5"
                   style={{
                     gridTemplateColumns: `repeat(${filteredDays.length}, minmax(${
                       intakeExpanded && outputExpanded ? 100 : 72
@@ -500,7 +469,7 @@ export function CalorieBalanceChart({
               />
             )}
 
-            <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 border-t border-hairline pt-4 text-xs font-bold text-ink-muted">
+            <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 border-t border-hairline-soft pt-4 text-xs font-semibold text-ink-muted">
               {intakeExpanded && <LegendItem tone="protein" label="Protein" />}
               {intakeExpanded && <LegendItem tone="carbs" label="Carbs" />}
               {intakeExpanded && <LegendItem tone="fat" label="Fat" />}
@@ -510,10 +479,9 @@ export function CalorieBalanceChart({
               {outputExpanded && <LegendItem tone="mobility" label="Mobility" />}
             </div>
 
-            <div className={cn("mt-4 grid gap-3", intakeExpanded && outputExpanded ? "md:grid-cols-3" : "md:grid-cols-1")}>
+            <div className={cn("mt-4 grid gap-2", intakeExpanded && outputExpanded ? "sm:grid-cols-3" : "grid-cols-1")}>
               {intakeExpanded && (
                 <TrendCard
-                  icon={Flame}
                   label="Avg intake"
                   value={`${Math.round(average(filteredDays.map((day) => totalCalories(day.intake)))).toLocaleString()} kcal`}
                   detail="Macro calories over visible window"
@@ -521,7 +489,6 @@ export function CalorieBalanceChart({
               )}
               {outputExpanded && (
                 <TrendCard
-                  icon={Activity}
                   label="Avg output"
                   value={`${Math.round(average(filteredDays.map((day) => totalCalories(day.output)))).toLocaleString()} kcal`}
                   detail="Base burn plus visible movement filters"
@@ -529,7 +496,6 @@ export function CalorieBalanceChart({
               )}
               {intakeExpanded && outputExpanded && (
                 <TrendCard
-                  icon={Layers3}
                   label="Avg balance"
                   value={`${Math.round(
                     average(filteredDays.map((day) => totalCalories(day.intake) - totalCalories(day.output)))
@@ -549,6 +515,17 @@ export function CalorieBalanceChart({
   );
 }
 
+function LedgerHeading() {
+  return (
+    <>
+      <p className="type-eyebrow text-primary-700">Energy ledger</p>
+      <h2 className="mt-2 type-card-title text-[21px] text-ink md:text-[26px]">
+        Intake and output by day
+      </h2>
+    </>
+  );
+}
+
 function LedgerSeriesToggle({
   label,
   detail,
@@ -564,21 +541,15 @@ function LedgerSeriesToggle({
   tone: BarKind;
   controlsId?: string;
 }) {
-  const isIntake = tone === "intake";
-
   return (
     <button
       type="button"
       onClick={onClick}
       className={cn(
-        "fw-press flex min-h-12 w-full min-w-0 items-center justify-between gap-2 rounded-[1rem] px-3 py-2 text-left ring-1 ring-inset focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-1",
+        "fw-press flex min-h-12 w-full min-w-0 items-center justify-between gap-2 rounded-inner px-3.5 py-2 text-left ring-1 ring-inset transition-colors",
         expanded
-          ? isIntake
-            ? "bg-primary-600 text-white shadow-e2 ring-primary-700 hover:bg-primary-700"
-            : "bg-sky-600 text-white shadow-e2 ring-sky-700 hover:bg-sky-700"
-          : isIntake
-            ? "bg-primary-50 text-primary-800 ring-primary-200 hover:bg-primary-100"
-            : "bg-sky-50 text-sky-700 ring-sky-200 hover:bg-sky-100"
+          ? "bg-surface text-ink ring-hairline-strong hover:bg-primary-50"
+          : "bg-page text-ink-muted ring-transparent hover:bg-primary-50"
       )}
       aria-expanded={expanded}
       aria-controls={controlsId}
@@ -586,16 +557,17 @@ function LedgerSeriesToggle({
       data-testid={`energy-ledger-${tone}-toggle`}
     >
       <span className="min-w-0">
-        <span className="block text-xs font-black sm:text-sm">
+        <span className="block text-sm font-bold">
           {expanded ? `Collapse ${label.toLowerCase()}` : `Expand ${label.toLowerCase()}`}
         </span>
-        <span className={cn("hidden text-xs font-semibold sm:block", expanded ? "text-white/80" : "opacity-75")}>
-          {detail}
-        </span>
+        <span className="hidden text-xs text-ink-muted sm:block">{detail}</span>
       </span>
       <ChevronDown
-        className={cn("h-5 w-5 shrink-0 transition-transform duration-200 ease-out-soft", expanded && "rotate-180")}
-        strokeWidth={2.25}
+        className={cn(
+          "size-5 shrink-0 text-primary-700 transition-transform duration-200 ease-out-soft",
+          expanded && "rotate-180"
+        )}
+        strokeWidth={2}
       />
     </button>
   );
@@ -626,13 +598,10 @@ function DayColumn({
   return (
     <div
       className={cn(
-        "flex min-w-0 flex-col rounded-[1.1rem] px-2 pb-2 transition-colors duration-200 ease-out-soft",
+        "flex min-w-0 flex-col rounded-inner px-2 pb-2 transition-colors duration-200 ease-out-soft hover:bg-page",
         // Reserved headroom keeps the tallest bar's value label inside the
         // scroller's painted box instead of clipped at its top edge.
-        PLOT_TOP_PAD,
-        isToday
-          ? "bg-primary-50/60 ring-1 ring-inset ring-primary-200"
-          : "ring-1 ring-inset ring-transparent hover:bg-surface hover:ring-hairline"
+        PLOT_TOP_PAD
       )}
     >
       <div className="flex items-end justify-center gap-2" style={{ height: PLOT_HEIGHT }}>
@@ -642,6 +611,7 @@ function DayColumn({
             total={intakeTotal}
             segments={day.intake}
             maxTotal={maxTotal}
+            current={isToday}
             onClick={() => onSelect({ day, kind: "intake" })}
             onPreview={() => onPreview({ day, kind: "intake" })}
             onPreviewEnd={onPreviewEnd}
@@ -653,6 +623,7 @@ function DayColumn({
             total={outputTotal}
             segments={day.output}
             maxTotal={maxTotal}
+            current={isToday}
             onClick={() => onSelect({ day, kind: "output" })}
             onPreview={() => onPreview({ day, kind: "output" })}
             onPreviewEnd={onPreviewEnd}
@@ -661,22 +632,24 @@ function DayColumn({
       </div>
       <div aria-hidden="true" className="mt-1.5 flex justify-center gap-2">
         {showIntake && (
-          <span className="w-9 text-center text-[9px] font-black uppercase tracking-[0.06em] text-ink-faint">
+          <span className="w-9 text-center text-[11px] font-semibold uppercase leading-none text-ink-muted">
             In
           </span>
         )}
         {showOutput && (
-          <span className="w-9 text-center text-[9px] font-black uppercase tracking-[0.06em] text-ink-faint">
+          <span className="w-9 text-center text-[11px] font-semibold uppercase leading-none text-ink-muted">
             Out
           </span>
         )}
       </div>
       <div className="mt-1.5 text-center">
-        <p className="truncate text-sm font-black text-ink">{day.label}</p>
+        <p className={cn("truncate text-xs", isToday ? "font-bold text-ink" : "font-semibold text-ink-muted")}>
+          {day.label}
+        </p>
         <p
           className={cn(
-            "text-xs font-black tabular-nums",
-            net <= 0 ? "text-primary-700" : "text-accent-600"
+            "text-xs font-bold",
+            net <= 0 ? "text-primary-700" : "text-accent-700"
           )}
         >
           {net <= 0 ? "" : "+"}
@@ -692,6 +665,7 @@ function StackedBar({
   total,
   segments,
   maxTotal,
+  current,
   onClick,
   onPreview,
   onPreviewEnd,
@@ -700,6 +674,7 @@ function StackedBar({
   total: number;
   segments: Segment[];
   maxTotal: number;
+  current: boolean;
   onClick: () => void;
   onPreview: () => void;
   onPreviewEnd: () => void;
@@ -715,20 +690,27 @@ function StackedBar({
       onMouseLeave={onPreviewEnd}
       onFocus={onPreview}
       onBlur={onPreviewEnd}
-      className="group relative flex h-full w-9 shrink-0 items-end justify-center rounded-lg focus:outline-none focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600"
+      className="group relative flex h-full w-9 shrink-0 items-end justify-center rounded-t-check rounded-b-foot"
       aria-haspopup="dialog"
       aria-label={`Open ${label.toLowerCase()} detail with ${total.toLocaleString()} calories`}
     >
       {/* Value rides above the bar, outside its clipped box, so it is never
           swallowed the way an inside-the-bar label would be. */}
       <span
-        className="pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] font-black leading-none tabular-nums text-ink-subtle transition-opacity duration-200 ease-out-soft group-hover:text-ink group-focus-visible:text-ink"
+        className={cn(
+          "pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-[11px] font-semibold leading-none group-hover:text-ink group-focus-visible:text-ink",
+          current ? "text-ink" : "text-ink-muted"
+        )}
         style={{ bottom: `calc(${heightPercent}% + 0.3rem)` }}
       >
         {total.toLocaleString()}
       </span>
+      {/* Earlier days sit back at 55% so today reads first (README 8.13). */}
       <span
-        className="flex w-8 flex-col justify-end overflow-hidden rounded-t-[0.5rem] rounded-b-[0.2rem] bg-surface-sunken ring-1 ring-inset ring-ink/5 transition-[height,box-shadow] duration-500 ease-out-soft group-hover:ring-primary-400 group-focus-visible:ring-2 group-focus-visible:ring-primary-600"
+        className={cn(
+          "flex w-8 flex-col justify-end overflow-hidden rounded-t-check rounded-b-foot bg-track transition-[height,opacity] duration-500 ease-out-soft group-hover:opacity-100 group-hover:ring-2 group-hover:ring-primary-950",
+          !current && "opacity-55"
+        )}
         style={{ height: `${heightPercent}%` }}
       >
         {segments.map((segment, index) => (
@@ -761,7 +743,7 @@ function AggregateThirtyDayCharts({
   const output = aggregateSegments(days.flatMap((day) => day.output));
 
   return (
-    <div className={cn("mt-6 grid gap-4", showIntake && showOutput && "lg:grid-cols-2")}>
+    <div className={cn("mt-5 grid gap-3", showIntake && showOutput && "lg:grid-cols-2")}>
       {showIntake && (
         <AggregateChart title="30-day intake aggregate" detail="Protein, carbs, and fat across the full window." segments={intake} />
       )}
@@ -796,42 +778,42 @@ function AggregateChart({
   const max = Math.max(1, ...segments.map((segment) => segment.calories));
 
   return (
-    <div className="min-w-0 rounded-[1.5rem] bg-surface-subtle p-4 ring-1 ring-inset ring-hairline sm:p-5">
-      <h3 className="font-heading text-lg font-black text-ink md:text-xl">{title}</h3>
-      <p className="mt-1 text-sm font-semibold leading-6 text-ink-muted">{detail}</p>
+    <div className="min-w-0 rounded-inner bg-page p-4">
+      <h3 className="type-card-title text-ink">{title}</h3>
+      <p className="mt-1 text-sm leading-normal text-ink-muted">{detail}</p>
       {segments.length === 0 ? (
-        <p className="mt-4 rounded-[1rem] bg-surface-sunken px-4 py-5 text-center text-xs font-semibold leading-5 text-ink-muted">
+        <p className="mt-4 rounded-inner bg-surface px-4 py-5 text-center text-xs leading-normal text-ink-muted">
           Nothing in this series over the visible window.
         </p>
       ) : (
       <>
       {/* Every bar below is measured against the same maximum — say what it is
           rather than leaving the widths unscaled. */}
-      <p className="mt-3 text-[11px] font-bold tabular-nums text-ink-subtle">
+      <p className="mt-3 text-xs text-ink-muted">
         Bars scaled 0 – {max.toLocaleString()} kcal
       </p>
-      <div className="mt-4 grid gap-4">
+      <div className="mt-4 grid gap-3">
         {segments.map((segment) => (
-          <div key={`${title}-${segment.label}`} className="grid min-w-0 gap-2">
+          <div key={`${title}-${segment.label}`} className="grid min-w-0 gap-1.5">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <span className="inline-flex items-center gap-2 text-sm font-black text-ink-muted">
+              <span className="inline-flex items-center gap-2 text-[13px] font-bold text-ink">
                 <span
                   aria-hidden="true"
-                  className={cn("h-3 w-3 rounded-full", TONE_DOTS[segment.tone])}
+                  className={cn("size-2.5 rounded-full", TONE_DOTS[segment.tone])}
                 />
                 {segment.label}
               </span>
-              <span className="text-sm font-black tabular-nums text-ink">
+              <span className="text-[13px] text-ink-muted">
                 {segment.calories.toLocaleString()} kcal
               </span>
             </div>
             <div
-              className="h-3.5 overflow-hidden rounded-full bg-surface-sunken"
+              className="h-[9px] overflow-hidden rounded-full bg-track"
               role="img"
               aria-label={`${segment.label}: ${segment.calories.toLocaleString()} kcal of a ${max.toLocaleString()} kcal maximum`}
             >
               <div
-                className={cn("h-full rounded-full transition-[width] duration-700 ease-out-soft", TONE_CLASSES[segment.tone])}
+                className={cn("h-full rounded-full transition-[width] duration-600 ease-out-soft", TONE_CLASSES[segment.tone])}
                 style={{ width: `${Math.max(4, (segment.calories / max) * 100)}%` }}
               />
             </div>
@@ -854,19 +836,14 @@ function FilterButton({
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
+    <Chip
+      kind="filter"
+      selected={active}
       onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        "fw-press min-h-11 rounded-full px-3.5 py-2 text-xs font-black ring-1 ring-inset focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-1 md:min-h-9",
-        active
-          ? "bg-primary-100 text-primary-800 ring-primary-200"
-          : "bg-surface-muted text-ink-subtle line-through ring-hairline-strong hover:bg-surface"
-      )}
+      className={cn(!active && "text-ink-muted line-through")}
     >
       {children}
-    </button>
+    </Chip>
   );
 }
 
@@ -901,7 +878,7 @@ function BarDetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-primary-950/40 p-4 backdrop-blur-sm"
+      className="fw-anim-scrim fixed inset-0 z-50 flex items-center justify-center bg-primary-950/38 p-4"
       onClick={onClose}
     >
       <div
@@ -909,42 +886,36 @@ function BarDetailModal({
         aria-modal="true"
         aria-label={`${selected.day.label} ${selected.kind} breakdown`}
         onClick={(event) => event.stopPropagation()}
-        className="max-h-[88vh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-[2rem] border border-hairline bg-surface p-5 shadow-e4 md:p-7"
+        className="fw-anim-pop max-h-[88vh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-popover border border-hairline bg-surface p-5 shadow-e4 [--fw-pop-origin:center] md:p-7"
       >
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <p className="text-[0.6875rem] font-black uppercase tracking-[0.14em] text-primary-700">
-              {selected.day.dateLabel}
-            </p>
-            <h2 className="mt-2 font-heading text-2xl font-black text-ink">
+            <p className="type-eyebrow text-primary-700">{selected.day.dateLabel}</p>
+            <h2 className="mt-2 type-sheet-title text-ink">
               {selected.day.label} {isIntake ? "intake" : "output"} breakdown
             </h2>
-            <p className="mt-2 text-sm font-semibold leading-6 text-ink-muted">
-              {selected.day.note}
-            </p>
+            <p className="mt-1.5 text-sm leading-normal text-ink-muted">{selected.day.note}</p>
           </div>
           <button
             ref={closeRef}
             type="button"
             onClick={onClose}
-            className="fw-press flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface-muted text-ink-muted ring-1 ring-inset ring-hairline hover:bg-primary-50 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600"
+            className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.icon)}
             aria-label="Close detail"
           >
-            <X className="h-5 w-5" strokeWidth={2.25} />
+            <X className="size-[18px]" strokeWidth={2.2} />
           </button>
         </div>
 
-        <div className="mt-6 rounded-[1.5rem] bg-surface-subtle p-4 ring-1 ring-inset ring-hairline">
-          <div className="flex flex-wrap items-end gap-x-3 gap-y-1">
-            <p className="text-4xl font-black tabular-nums text-ink">
-              {total.toLocaleString()}
-            </p>
-            <p className="pb-1 text-sm font-black uppercase tracking-[0.08em] text-ink-subtle">
+        <div className="mt-5 rounded-inner bg-page p-4">
+          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+            <p className="type-hero-figure text-[34px] text-ink">{total.toLocaleString()}</p>
+            <p className="text-sm text-ink-muted">
               calories in this {isIntake ? "intake" : "output"} bar
             </p>
           </div>
           <div
-            className="mt-4 flex h-5 overflow-hidden rounded-full bg-surface-sunken"
+            className="mt-3.5 flex h-2 gap-0.5 overflow-hidden rounded-full bg-track"
             role="img"
             aria-label={segments
               .map((segment) => `${segment.label} ${segment.calories.toLocaleString()} kcal`)
@@ -953,48 +924,45 @@ function BarDetailModal({
             {segments.map((segment, index) => (
               <span
                 key={segment.label}
-                className={cn(TONE_CLASSES[segment.tone], index > 0 && "border-l border-white/40")}
+                className={TONE_CLASSES[segment.tone]}
                 style={{ width: `${heights[index]}%` }}
               />
             ))}
           </div>
         </div>
 
-        <div className="mt-5 grid gap-2.5">
+        <ListCard className="mt-4 shadow-none">
           {segments.map((segment) => (
             <div
               key={segment.label}
-              className="flex flex-col gap-3 rounded-[1.25rem] bg-surface-muted px-4 py-3.5 ring-1 ring-inset ring-hairline md:flex-row md:items-center md:justify-between"
+              className="flex min-w-0 items-center gap-3 px-4 py-3"
             >
-              <div className="flex min-w-0 items-center gap-3">
-                <span
-                  aria-hidden="true"
-                  className={cn("h-3 w-3 shrink-0 rounded-full", TONE_DOTS[segment.tone])}
-                />
-                <div className="min-w-0">
-                  <p className="font-heading text-base font-black text-ink">
-                    {segment.label}
-                  </p>
-                  <p className="text-sm font-semibold text-ink-muted">{segment.detail}</p>
-                </div>
+              <span
+                aria-hidden="true"
+                className={cn("size-2.5 shrink-0 rounded-full", TONE_DOTS[segment.tone])}
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] font-semibold leading-snug text-ink">{segment.label}</p>
+                <p className="mt-0.5 text-xs text-ink-muted">{segment.detail}</p>
               </div>
-              <p className="shrink-0 text-lg font-black tabular-nums text-ink">
-                {segment.calories.toLocaleString()} kcal
+              <p className="shrink-0 whitespace-nowrap type-figure text-[19px] text-ink">
+                {segment.calories.toLocaleString()}
+                <span className="font-sans text-xs font-normal text-ink-muted"> kcal</span>
               </p>
             </div>
           ))}
-        </div>
+        </ListCard>
 
         {isIntake && selected.day.id === "today" && (
-          <div className="mt-5 rounded-[1.25rem] bg-primary-50/70 p-4 ring-1 ring-inset ring-primary-100">
-            <p className="text-sm font-black text-primary-800">Meal detail available below</p>
+          <div className="mt-4 rounded-inner bg-page p-4">
+            <p className="text-sm font-bold text-ink">Meal detail available below</p>
             <a
               href="#nutrition-log"
               onClick={onClose}
-              className="fw-press mt-2 inline-flex min-h-11 items-center gap-2 rounded-full bg-surface px-4 py-2 text-sm font-black text-primary-700 shadow-e1 ring-1 ring-inset ring-primary-100 hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 md:min-h-0"
+              className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.sm, "mt-2.5")}
             >
               Jump to the nutrition log
-              <ArrowRight className="h-4 w-4" strokeWidth={2.25} />
+              <ArrowRight className="size-3.5" strokeWidth={2.4} />
             </a>
           </div>
         )}
@@ -1008,7 +976,7 @@ function LegendItem({ tone, label }: { tone: SegmentTone; label: string }) {
     <span className="inline-flex items-center gap-2">
       <span
         aria-hidden="true"
-        className={cn("h-2.5 w-2.5 shrink-0 rounded-full", TONE_DOTS[tone])}
+        className={cn("size-2.5 shrink-0 rounded-full", TONE_DOTS[tone])}
       />
       {label}
     </span>
@@ -1016,29 +984,18 @@ function LegendItem({ tone, label }: { tone: SegmentTone; label: string }) {
 }
 
 function TrendCard({
-  icon: Icon,
   label,
   value,
   detail,
 }: {
-  icon: LucideIcon;
   label: string;
   value: string;
   detail: string;
 }) {
   return (
-    <div className="rounded-[1.25rem] bg-surface-subtle px-4 py-4 ring-1 ring-inset ring-hairline">
-      <div className="flex items-center gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100">
-          <Icon className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
-        </span>
-        <p className="text-[0.6875rem] font-black uppercase tracking-[0.12em] text-ink-subtle">
-          {label}
-        </p>
-      </div>
-      <p className="mt-3 text-2xl font-black tabular-nums text-ink">{value}</p>
-      <p className="mt-1 text-xs font-semibold leading-5 text-ink-muted">{detail}</p>
-    </div>
+    <StatTile label={label} value={value}>
+      <p className="mt-1 text-xs leading-normal text-ink-muted">{detail}</p>
+    </StatTile>
   );
 }
 
