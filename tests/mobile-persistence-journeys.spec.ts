@@ -253,7 +253,12 @@ async function runJourney(page: Page, journey: Journey, testInfo: TestInfo) {
   const planner = page.locator("#custom-activity-planner");
   const activityMinutes = 24 + journey.round;
   const addButton = await fillActivity(planner, journey.activity, activityMinutes);
+  const saved = page.waitForResponse(
+    (response) => response.url().includes("/api/workout-log") && response.request().method() === "POST",
+    { timeout: 30_000 },
+  );
   await addButton.click();
+  expect((await saved).ok(), "workout-log save did not succeed").toBe(true);
   await expect(planner).toHaveCount(0, { timeout: 30_000 });
   await expect
     .poll(
