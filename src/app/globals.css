@@ -580,8 +580,9 @@ html {
     --fw-nav-clearance: env(safe-area-inset-bottom, 0px);
   }
 
+  /* !important: the rail's md:block utility outranks the components layer. */
   .fw-shell:has([data-fw-hide-nav]) .fw-app-nav {
-    display: none;
+    display: none !important;
   }
 
   /* 44px fade from transparent to the page, set just above the tab bar so

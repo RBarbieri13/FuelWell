@@ -261,7 +261,7 @@ export function QuickLogMenuButton() {
   }, [open]);
 
   return (
-    <div ref={containerRef} className="relative shrink-0">
+    <div ref={containerRef} className="fw-app-nav relative shrink-0">
       <button
         ref={buttonRef}
         type="button"

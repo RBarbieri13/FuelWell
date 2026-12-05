@@ -755,7 +755,15 @@ export default function LogPage() {
   // reflows into the real layout.
   return (
     <Suspense fallback={<LogLoading />}>
-      <LogContent />
+      <KeyedLogContent />
     </Suspense>
   );
+}
+
+// LogContent reads ?mode, ?meal and ?food once, on mount. Quick log and the
+// top bar search link here with new params while Log is already open, so a
+// new query starts a fresh page.
+function KeyedLogContent() {
+  const searchParams = useSearchParams();
+  return <LogContent key={searchParams.toString()} />;
 }
