@@ -18,6 +18,8 @@ export type BalanceDay = {
   id: string;
   label: string;
   dateLabel: string;
+  /** YYYY-MM-DD when known, so a day can link to that day's nutrition. */
+  date?: string;
   intake: Segment[];
   output: Segment[];
   note: string;
@@ -101,6 +103,7 @@ export function buildSampleHistory(today: BalanceDay, todayDate?: string): Balan
       id: `history-${dayNumber}`,
       label: real ? WEEKDAYS[real.getUTCDay()] : weekday[index % weekday.length],
       dateLabel: real ? `${WEEKDAYS[real.getUTCDay()]} ${real.getUTCDate()} ${MONTHS[real.getUTCMonth()]}` : `Day ${dayNumber}`,
+      ...(real ? { date: real.toISOString().slice(0, 10) } : {}),
       intake: macroSegmentsForTotals({ protein, carbs, fat }),
       output: [
         {

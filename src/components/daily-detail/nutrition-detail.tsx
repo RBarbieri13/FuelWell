@@ -99,7 +99,7 @@ function noopSubscribe() {
  * The local hour, read only after hydration. The server does not know the
  * user's clock, so the time-of-day slot would otherwise mismatch on hydrate.
  */
-function useLocalHour() {
+export function useLocalHour() {
   return useSyncExternalStore(
     noopSubscribe,
     () => new Date().getHours(),
@@ -107,7 +107,7 @@ function useLocalHour() {
   );
 }
 
-function nextSlotFor(meals: MealRecord[], hour: number | null): MealType {
+export function nextSlotFor(meals: MealRecord[], hour: number | null): MealType {
   const types = meals.map((meal) => meal.mealType);
   if (hour === null) {
     return MAIN_MEALS.find((slot) => !types.includes(slot)) ?? "snack";

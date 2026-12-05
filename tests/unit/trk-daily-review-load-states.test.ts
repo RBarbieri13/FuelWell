@@ -119,10 +119,10 @@ const visibleText = (html: string) =>
 // log is unknown none of them may claim a number for today's activity.
 const zeroActivityClaims: Array<[string, RegExp]> = [
   ["Active burn tile", /Active burn \d/],
-  ["Active burn footnote", /Completed activity only|Completed only ·/],
-  ["Net calories tile", /Net calories \d/],
-  ["Net calories burn clause", /completed burn adds \d/],
-  ["Activity entries tile", /Activity entries \d/],
+  ["Active burn footnote", /kcal still planned|Nothing else planned/],
+  ["Food after activity tile", /Food after activity \d/],
+  ["Food after activity burn clause", /minus \d+ burned/],
+  ["Activity row", /\d+ done · \d+ planned/],
   ["Fitness log panel header", /\d+ activity signals? counted today/],
   ["Energy ledger empty state", /No energy data yet today\./],
 ];
@@ -156,8 +156,7 @@ describe("Daily review activity figures follow the activity log state", () => {
           expect(text, name).not.toMatch(claim);
         }
         expect(text).toContain(`Active burn ${pending}`);
-        expect(text).toContain(`Net calories ${pending}`);
-        expect(text).toContain(`Activity entries ${pending}`);
+        expect(text).toContain(`Food after activity ${pending}`);
         expect(text).toContain(
           pending === "Loading" ? "Loading activity signals..." : "Activity signals unavailable"
         );
@@ -165,7 +164,7 @@ describe("Daily review activity figures follow the activity log state", () => {
           pending === "Loading" ? "Loading your energy ledger..." : "Energy ledger unavailable"
         );
         expect(html).not.toContain('aria-label="Ledger window"');
-        expect(text).toMatch(/Food in \d+% [\d,]+ kcal/);
+        expect(text).toMatch(/Food in [\d,]+ \/ [\d,]+ kcal/);
         if (pending === "Unknown") expect(text).toContain("Try again");
       });
     }
@@ -175,12 +174,12 @@ describe("Daily review activity figures follow the activity log state", () => {
     state.persistence = loaded;
     const text = visibleText(render());
     for (const [name, claim] of zeroActivityClaims) {
-      if (name === "Active burn footnote" || name === "Net calories burn clause") continue;
+      if (name === "Active burn footnote" || name === "Food after activity burn clause") continue;
       expect(text, name).toMatch(claim);
     }
-    expect(text).toContain("Activity entries 0");
+    expect(text).toContain("0 done · 0 planned");
     expect(text).toContain("0 activity signals counted today");
-    expect(text).toContain("completed burn adds 0 kcal back");
+    expect(text).toContain("minus 0 burned");
     expect(text).not.toContain("Loading your energy ledger...");
     expect(text).not.toContain("Energy ledger unavailable");
   });
@@ -190,10 +189,10 @@ describe("Daily review activity figures follow the activity log state", () => {
     state.workouts = [saved];
     const html = render();
     const text = visibleText(html);
-    expect(text).toContain("Activity entries 1");
+    expect(text).toContain("1 done · 0 planned");
     expect(text).toContain("1 activity signal counted today");
-    expect(text).toMatch(/Active burn \d+% 200 kcal/);
-    expect(text).toContain("completed burn adds 200 kcal back");
+    expect(text).toMatch(/Active burn 200 kcal done/);
+    expect(text).toContain("minus 200 burned");
     expect(text).not.toContain("No energy data yet today.");
     expect(html).toContain('aria-label="Ledger window"');
   });
