@@ -16,6 +16,7 @@ import { GroceryDetailPane, GroceryEditSheet, type GroceryPatch } from "@/compon
 import { GroceryRow } from "@/components/groceries/grocery-row";
 import { RecipeCheckList } from "@/components/groceries/recipe-check-list";
 import { ShareSheet } from "@/components/groceries/share-sheet";
+import { PrintPortal } from "@/components/groceries/print-portal";
 import { PlanGrocerySheet } from "@/components/meal-plan/plan-grocery-sheet";
 import { RECIPES } from "@/lib/recipes-data";
 import { todayIsoDate } from "@/lib/fuelwell-data";
@@ -154,6 +155,7 @@ export default function GroceryListPage() {
   const wakeLockSupported = useWakeLock(keepAwake);
   const [editing, setEditing] = useState<{ id: string; name: string; where: "sheet" | "pane" } | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
+  const [paneDismissed, setPaneDismissed] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [recent, setRecent] = useState<string[]>([]);
@@ -295,6 +297,14 @@ export default function GroceryListPage() {
       items.find((item) => item.name.toLocaleLowerCase() === editing.name.toLocaleLowerCase())
     : undefined;
   const filtersOn = selectedSources.length + selectedSections.length > 0 || hideChecked;
+  // From 1024px the pane opens on the first item to buy, as the mock shows (PLN-10).
+  const paneItem = !wide
+    ? undefined
+    : editing?.where === "pane"
+      ? editingItem
+      : !editing && !paneDismissed
+        ? groups[0]?.open[0]
+        : undefined;
 
   async function persistHistory(next: GroceryHistoryEntry[]): Promise<boolean> {
     const previous = history;
@@ -826,6 +836,8 @@ export default function GroceryListPage() {
               }
               resultCount={filteredItems.length}
               resultNoun={{ one: `of ${items.length} items`, other: `of ${items.length} items` }}
+              resultSuffix={selectedSources.length === 1 ? <span className="text-ink"> for {selectedSources[0]}</span> : undefined}
+              wrap
               onClearAll={filtersOn ? clearFilters : undefined}
             />
           )}
@@ -834,21 +846,29 @@ export default function GroceryListPage() {
           )}
 
           {listLoaded && items.length > 0 && (
-            <section className="min-w-0 space-y-4" aria-label="Grocery list" data-testid="mobile-grocery-list">
+            <section
+              className="min-w-0 space-y-4 lg:space-y-0 lg:overflow-hidden lg:rounded-card lg:border lg:border-hairline lg:bg-surface lg:shadow-e1"
+              aria-label="Grocery list"
+              data-testid="mobile-grocery-list"
+            >
               {groups.map((group) => (
-                <section key={group.category} className="min-w-0" aria-labelledby={`aisle-${group.category}`}>
-                  <header className="flex min-w-0 items-center justify-between gap-2 px-1 pb-2">
+                <section
+                  key={group.category}
+                  className="min-w-0 lg:border-t lg:border-hairline-soft lg:first:border-t-0"
+                  aria-labelledby={`aisle-${group.category}`}
+                >
+                  <header className="flex min-w-0 items-center justify-between gap-2 px-1 pb-2 lg:px-5 lg:pt-4 lg:pb-1">
                     <h3 id={`aisle-${group.category}`} className="type-eyebrow min-w-0 truncate text-primary-700">
                       {group.category}
                     </h3>
                     <span className="shrink-0 text-[13px] font-semibold text-ink-muted">{sectionCountLabel(group.count)}</span>
                   </header>
-                  <ul className="divide-y divide-hairline-soft overflow-hidden rounded-card border border-hairline bg-surface shadow-e1">
+                  <ul className="divide-y divide-hairline-soft overflow-hidden rounded-card border border-hairline bg-surface shadow-e1 lg:rounded-none lg:border-0 lg:shadow-none">
                     {[...group.open, ...group.home].map((item) => (
                       <GroceryRow
                         key={item.id}
                         item={item}
-                        selected={editing?.where === "pane" && editingItem?.id === item.id}
+                        selected={paneItem?.id === item.id}
                         onCheck={(checked) => patchItem(item.id, { checked })}
                         onHave={(have) => setHave(item.id, have)}
                         onOpen={() => openEditor(item)}
@@ -864,7 +884,7 @@ export default function GroceryListPage() {
                       <GroceryRow
                         key={item.id}
                         item={item}
-                        selected={editing?.where === "pane" && editingItem?.id === item.id}
+                        selected={paneItem?.id === item.id}
                         onCheck={(checked) => patchItem(item.id, { checked })}
                         onHave={(have) => setHave(item.id, have)}
                         onOpen={() => openEditor(item)}
@@ -878,22 +898,25 @@ export default function GroceryListPage() {
                   No items match these filters.
                 </p>
               )}
-              <p className="flex items-start gap-2 px-1 text-[13px] leading-relaxed text-ink-muted">
+              <p className="flex items-start gap-2 px-1 text-[13px] leading-relaxed text-ink-muted lg:border-t lg:border-hairline-soft lg:px-5 lg:py-3.5">
                 <House aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" strokeWidth={2.2} />
-                Tap the box when it goes in the cart. Tap the house when it is already in your kitchen.
+                Tap the box when it goes in the cart. Tap Have it when it is already in your kitchen.
               </p>
             </section>
           )}
         </div>
 
         <aside className="min-w-0 space-y-4 lg:sticky lg:top-6">
-          {editingItem && editing?.where === "pane" && (
+          {paneItem && (
             <GroceryDetailPane
-              item={editingItem}
-              recipeHref={recipeHrefBySource.get(editingItem.source)}
-              onChange={(patch) => editItem(editingItem.id, patch)}
-              onRemove={() => removeItem(editingItem.id)}
-              onClose={() => setEditing(null)}
+              item={paneItem}
+              recipeHref={recipeHrefBySource.get(paneItem.source)}
+              onChange={(patch) => editItem(paneItem.id, patch)}
+              onRemove={() => removeItem(paneItem.id)}
+              onClose={() => {
+                setEditing(null);
+                setPaneDismissed(true);
+              }}
             />
           )}
           {pastLists}
@@ -912,6 +935,31 @@ export default function GroceryListPage() {
       {shareOpen && <ShareSheet items={items} onClose={() => setShareOpen(false)} />}
       {planOpen && <PlanGrocerySheet plan={plan} onOpenChange={setPlanOpen} onAdd={addPlanToGroceries} />}
       {undoToast}
+      {listLoaded && items.length > 0 && (
+        <PrintPortal>
+          <h1 className="text-2xl font-bold">Groceries</h1>
+          <p className="mt-1 text-sm">
+            {counts.left} items left of {counts.trip}
+          </p>
+          {allGroups.map((group) => (
+            <section key={group.category} className="mt-4 break-inside-avoid">
+              <h2 className="text-sm font-bold tracking-wide uppercase">{group.category}</h2>
+              <ul className="mt-1 text-sm">
+                {[...group.open, ...group.home, ...group.cart].map((item) => (
+                  <li key={item.id} className="flex gap-2 border-b border-gray-300 py-1">
+                    <span aria-hidden="true">{item.checked ? "\u2611" : "\u2610"}</span>
+                    <span className={item.checked ? "line-through" : undefined}>
+                      {item.name}, {item.amount}
+                      {item.have && !item.checked ? " (at home)" : ""}
+                      <span className="text-gray-600"> · {item.source}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </PrintPortal>
+      )}
     </div>
   );
 }

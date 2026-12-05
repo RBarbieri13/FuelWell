@@ -14,6 +14,7 @@ import { BoardCard, DayBars, DayStrip, EmptyDay, MealRow, MiniBars, mealPlate } 
 import { PlanGrocerySheet } from "@/components/meal-plan/plan-grocery-sheet";
 import { StarterPreview } from "@/components/meal-plan/starter-preview";
 import { SwapSheet } from "@/components/meal-plan/swap-sheet";
+import { PrintPortal } from "@/components/groceries/print-portal";
 import { cn } from "@/lib/utils/cn";
 import { todayIsoDate, remaining, type MealType } from "@/lib/fuelwell-data";
 import { useDayLog } from "@/lib/use-day-log";
@@ -659,6 +660,30 @@ export default function MealPlanPage() {
       )}
       {recipeToasts}
       {undoToast}
+      <PrintPortal>
+        <h1 className="text-2xl font-bold">Meal plan</h1>
+        <p className="mt-1 text-sm">{summary}</p>
+        {week.map((slot) => (
+          <section key={slot.iso} className="mt-4 break-inside-avoid">
+            <h2 className="text-base font-bold">
+              {slot.label}, {slot.date}
+              {slot.day?.focus ? ` · ${slot.day.focus}` : ""}
+            </h2>
+            {slot.day ? (
+              <ul className="mt-1 text-sm">
+                {slot.day.meals.map((meal) => (
+                  <li key={meal.slot} className="border-b border-gray-300 py-1">
+                    <b>{meal.slot}:</b> {meal.title} · {meal.calories.toLocaleString()} kcal · {meal.protein}g P
+                    {meal.status === "open" ? " (suggested, open)" : meal.status === "logged" ? " (logged)" : ""}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1 text-sm text-gray-600">Not planned</p>
+            )}
+          </section>
+        ))}
+      </PrintPortal>
     </div>
   );
 }

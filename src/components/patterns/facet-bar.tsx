@@ -49,6 +49,8 @@ export interface FacetBarProps<T extends string = string> {
   resultCount: number;
   /** Noun for the count, default "results": `{one: "workout", other: "workouts"}`. */
   resultNoun?: { one: string; other: string };
+  /** Words after the count on the result line only, e.g. "for Breakfast Wrap"; the sheet's Show button leaves them out. */
+  resultSuffix?: React.ReactNode;
   sort?: FacetSort<T>;
   /** Shows the "Clear" pill when any facet is active. */
   onClearAll?: () => void;
@@ -86,6 +88,7 @@ export function FacetBar<T extends string = string>({
   trailing,
   resultCount,
   resultNoun = { one: "result", other: "results" },
+  resultSuffix,
   sort,
   onClearAll,
   clearPlacement = "results",
@@ -191,8 +194,9 @@ export function FacetBar<T extends string = string>({
 
       <div className="flex min-h-9 min-w-0 items-center justify-between gap-3 text-[13px] text-ink-muted">
         <div className="flex min-w-0 items-center gap-2.5">
-          <p aria-live="polite" aria-atomic="true" className="min-w-0 truncate">
+          <p aria-live="polite" aria-atomic="true" className={cn("min-w-0", resultSuffix ? "break-words" : "truncate")}>
             <b className="font-bold text-ink">{resultCount.toLocaleString()}</b> {noun}
+            {resultSuffix}
           </p>
           {clearPlacement === "results" && clearPill}
         </div>
