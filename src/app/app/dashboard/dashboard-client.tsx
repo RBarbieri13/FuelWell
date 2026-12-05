@@ -32,15 +32,12 @@ import type { MacroTargets, MacroTotals, MealRecord } from "@/lib/fuelwell-data"
 import { usePreviewOnboardingOverride } from "@/lib/preview-onboarding";
 import {
   buildCoachVerdict,
-  buildScoreContributors,
-  calculateHealthScore,
   formatMealType,
   percentOf,
   remaining,
   sumMealItems,
-  sumMeals,
 } from "@/lib/fuelwell-data";
-import { useDayLog } from "@/lib/use-day-log";
+import { effectiveTargets as effectiveTargetsFor, useTodayScore } from "@/lib/today-score";
 
 const PILL_LINK = cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.sm);
 
@@ -182,12 +179,7 @@ export function DashboardClient({
 
   const effectiveDisplayName =
     previewOverride?.data?.displayName?.trim() || displayName;
-  const effectiveTargets: MacroTargets = {
-    calories: Number(previewOverride?.macros?.calories) || targets.calories,
-    protein: Number(previewOverride?.macros?.protein) || targets.protein,
-    carbs: Number(previewOverride?.macros?.carbs) || targets.carbs,
-    fat: Number(previewOverride?.macros?.fat) || targets.fat,
-  };
+  const effectiveTargets: MacroTargets = effectiveTargetsFor(targets, previewOverride);
   const effectiveGoal = previewOverride?.data?.goal || goal;
   const effectiveDietaryPreference =
     previewOverride?.data?.dietaryPreference || dietaryPreference;
@@ -197,12 +189,12 @@ export function DashboardClient({
   // Live client store wins for today's view: meals logged from Log or Coach
   // chat update these totals immediately (D-gate). Server meals are the
   // fallback for first paint / signed-in history.
-  const { meals: liveMeals } = useDayLog();
-  const todaysMeals = liveMeals.length > 0 ? liveMeals : meals;
-  const totals = sumMeals(todaysMeals, fallbackTotals);
+  const { meals: todaysMeals, totals, contributors, healthScore } = useTodayScore({
+    serverMeals: meals,
+    fallbackTotals,
+    targets: effectiveTargets,
+  });
   const hasLoggedToday = totals.calories > 0;
-  const contributors = buildScoreContributors(totals, effectiveTargets, todaysMeals.length);
-  const healthScore = calculateHealthScore(contributors);
   const coachVerdict = buildCoachVerdict(totals, effectiveTargets, todaysMeals.length);
   const { salutation, tagline } = getTimeGreeting(new Date());
   const caloriePercent = percentOf(totals.calories, effectiveTargets.calories);
