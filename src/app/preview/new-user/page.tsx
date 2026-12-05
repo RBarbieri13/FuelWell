@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils/cn";
 // Same chip/frame shapes as the /preview deck so the two review decks stay
 // visually interchangeable.
 const previewChip =
-  "fw-press inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-xs font-bold focus-visible:outline-none! focus-visible:ring-2 focus-visible:ring-primary-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950 md:min-h-8";
+  "fw-press inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950 md:min-h-8";
 
 const previewFrame =
   "flex min-h-[720px] flex-col overflow-hidden rounded-popover bg-neutral-900 shadow-2xl shadow-black/30 ring-1 ring-inset ring-white/10";

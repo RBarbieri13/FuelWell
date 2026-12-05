@@ -37,12 +37,12 @@ const APP_VERSION = packageMetadata.version;
 // deck rather than merging with the chip's own inset ring — matching the
 // new-user deck, which already did this.
 const previewChip =
-  "fw-press inline-flex min-h-11 items-center gap-2 rounded-full bg-white/10 px-3 text-xs font-bold text-white ring-1 ring-inset ring-white/15 hover:bg-white/20 active:bg-white/25 focus-visible:outline-none! focus-visible:ring-2 focus-visible:ring-primary-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950 md:min-h-8";
+  "fw-press inline-flex min-h-11 items-center gap-2 rounded-full bg-white/10 px-3 text-xs font-bold text-white ring-1 ring-inset ring-white/15 hover:bg-white/20 active:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950 md:min-h-8";
 
 // Shared shape for the clickable deck panels, so hover/press/focus never
 // drift between them.
 const previewPanel =
-  "fw-press group rounded-card bg-white/[0.06] p-4 ring-1 ring-inset ring-white/10 hover:bg-white/[0.1] hover:ring-primary-300/40 active:bg-white/[0.13] focus-visible:outline-none! focus-visible:ring-2 focus-visible:ring-primary-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950";
+  "fw-press group rounded-card bg-white/[0.06] p-4 ring-1 ring-inset ring-white/10 hover:bg-white/[0.1] hover:ring-primary-300/40 active:bg-white/[0.13] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950";
 
 const previewFrame =
   "flex min-h-[680px] flex-col overflow-hidden rounded-popover bg-neutral-900 shadow-2xl shadow-black/30 ring-1 ring-inset ring-white/10";

@@ -79,7 +79,7 @@ export function RouteHealthConsole({
           disabled={total === 0}
           // 44px on touch like every other control on the deck; it was a 30px
           // target before. Focus offset against the near-black panel.
-          className="fw-press inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full border border-white/10 bg-white/10 px-4 text-xs font-bold text-white hover:bg-white/20 active:bg-white/25 disabled:pointer-events-none disabled:opacity-40 focus-visible:outline-none! focus-visible:ring-2 focus-visible:ring-primary-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950 md:min-h-9"
+          className="fw-press inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full border border-white/10 bg-white/10 px-4 text-xs font-bold text-white hover:bg-white/20 active:bg-white/25 disabled:pointer-events-none disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950 md:min-h-9"
         >
           <RotateCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           Retry
@@ -148,7 +148,7 @@ export function RouteHealthConsole({
                   key={route.path}
                   href={route.path}
                   className={cn(
-                    "fw-press flex min-h-11 items-center justify-between gap-3 rounded-inner border bg-neutral-950/40 px-3 py-3 text-left hover:bg-neutral-900 focus-visible:outline-none! focus-visible:ring-2 focus-visible:ring-primary-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950",
+                    "fw-press flex min-h-11 items-center justify-between gap-3 rounded-inner border bg-neutral-950/40 px-3 py-3 text-left hover:bg-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950",
                     // A failing route is the one thing on this panel worth
                     // finding at a glance, so it carries the state on its own
                     // edge rather than only in the trailing chip.
