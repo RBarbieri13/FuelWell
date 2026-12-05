@@ -22,8 +22,10 @@ for (const width of [320, 1280]) {
         .toBe("#15916c");
     }
 
-    const toggle = page.getByTestId("daily-review-summary-section").locator("button[aria-controls]").first();
-    const initiallyOpen = width >= 768;
+    // NUT-03 replaced the summary section with disclosure rows; the Meals row
+    // is the same kind of control and starts collapsed at every width.
+    const toggle = page.getByRole("button", { name: /^Meals/ });
+    const initiallyOpen = false;
     await expect(toggle).toHaveAttribute("aria-expanded", String(initiallyOpen), { timeout: 20_000 });
     const chevron = toggle.locator("svg").last();
     const captureState = async (state: string) => {

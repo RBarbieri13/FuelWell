@@ -438,12 +438,24 @@ async function runJourney(page: Page, journey: Journey, testInfo: TestInfo) {
     });
   }
 
+  // NUT-03: the review's meals and activity sit behind disclosure rows.
+  const openReviewLogs = async () => {
+    for (const name of [/^Meals/, /^Activity/]) {
+      const row = page.getByRole("button", { name });
+      await expect(async () => {
+        if ((await row.getAttribute("aria-expanded")) === "false") await row.click();
+        await expect(row).toHaveAttribute("aria-expanded", "true", { timeout: 1_000 });
+      }).toPass({ timeout: 30_000 });
+    }
+  };
   await page.goto("/app/daily-review");
-  for (const meal of mealNames) await expect(page.getByText(meal).first()).toBeVisible();
+  await openReviewLogs();
+  for (const meal of mealNames) await expect(page.locator("#nutrition-log").getByText(meal).first()).toBeVisible();
   await expect(page.getByTestId("workout-log-ready")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(journey.activity).last()).toBeVisible({ timeout: 30_000 });
   await page.reload();
-  for (const meal of mealNames) await expect(page.getByText(meal).first()).toBeVisible();
+  await openReviewLogs();
+  for (const meal of mealNames) await expect(page.locator("#nutrition-log").getByText(meal).first()).toBeVisible();
   await expect(page.getByTestId("workout-log-ready")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(journey.activity).last()).toBeVisible({ timeout: 30_000 });
   await assertPhoneFit(page, `${prefix} review`);
