@@ -121,6 +121,35 @@ describe("SHL-07 food rules: one write for Units and food and Targets", () => {
     expect(screen.getByRole("button", { name: "Sesame" }).getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("a chip tap in Units is undone from the toast, and the undo saves too", async () => {
+    render(client());
+    await settle();
+    const allergies = screen.getByRole("group", { name: "Allergies" });
+    fireEvent.click(within(allergies).getByRole("button", { name: "Dairy" }));
+    await settle();
+    expect(profileWrites.calls).toContainEqual({ allergies: [] });
+
+    fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: /undo/i }));
+    await settle();
+    expect(profileWrites.calls.at(-1)).toEqual({ allergies: ["Dairy"] });
+    expect(within(allergies).getByRole("button", { name: "Dairy" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("a chip tap in Targets is undone from the toast", async () => {
+    params.section = "targets";
+    render(client());
+    await settle();
+    const field = screen.getByLabelText("Food restrictions and allergies") as HTMLInputElement;
+    const before = field.value;
+    fireEvent.click(screen.getByRole("button", { name: "Soy" }));
+    await settle();
+    expect(field.value).toMatch(/Soy/);
+
+    fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: /undo/i }));
+    await settle();
+    expect((screen.getByLabelText("Food restrictions and allergies") as HTMLInputElement).value).toBe(before);
+  });
+
   it("food style saves the same column Targets edits", async () => {
     const view = render(client());
     await settle();

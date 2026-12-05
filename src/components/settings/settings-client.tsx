@@ -47,6 +47,7 @@ import {
 import { InitialsAvatar, NavRow, SoonTag } from "@/components/layout/nav-row";
 import { dangerFillClass, useSignOut } from "@/components/layout/sign-out-sheet";
 import { Sheet } from "@/components/ui/sheet";
+import { useUndoToast } from "@/components/ui/toast";
 import { initialsFor } from "@/lib/initials";
 import { foodRulesUpdate, type FoodRulesChange } from "@/components/settings/food-rules";
 import { useGoalContextStore } from "@/lib/use-goal-context";
@@ -434,6 +435,7 @@ export function SettingsClient({
   }));
   const [savingFoodRules, setSavingFoodRules] = useState(false);
   const [foodRulesNotice, setFoodRulesNotice] = useState<string | null>(null);
+  const { showUndo, undoToast } = useUndoToast();
   const [foodRulesError, setFoodRulesError] = useState<string | null>(null);
   const [goalConfirmation, setGoalConfirmation] = useState<GoalChangeConfirmation | null>(null);
   const [goalConfirmationRenewed, setGoalConfirmationRenewed] = useState(false);
@@ -646,7 +648,9 @@ export function SettingsClient({
 
   // Units and food edits one rule at a time and saves it at once, through the
   // same update Targets uses, so both sections and every suggestion agree.
-  async function saveFoodRules(change: FoodRulesChange, notice: string) {
+  // A direct tap is undone from the toast (DECISIONS call 5); the undo is the
+  // same kind of save, so it reaches the profile and suggestions too.
+  async function saveFoodRules(change: FoodRulesChange, notice: string, undo?: FoodRulesChange) {
     const update = foodRulesUpdate(change);
     const previousInputs = profileInputs;
     const previousStored = storedHealthForm;
@@ -682,7 +686,8 @@ export function SettingsClient({
         setFoodRulesError("Saved to your profile, but suggestions have not picked it up yet. Refresh before relying on it.");
         return;
       }
-      setFoodRulesNotice(notice);
+      if (undo) showUndo(notice, () => void saveFoodRules(undo, "Change undone."));
+      else setFoodRulesNotice(notice);
     } catch (saveError) {
       setProfileInputs(previousInputs);
       setStoredHealthForm(previousStored);
@@ -698,6 +703,7 @@ export function SettingsClient({
     void saveFoodRules(
       { allergies: toggleAllergySelection(current, option).join(", ") },
       had ? `${option} removed. Suggestions can include it again.` : `${option} added. Every suggestion avoids it now.`,
+      { allergies: current.join(", ") },
     );
   }
 
@@ -1193,12 +1199,16 @@ export function SettingsClient({
                     <Chip
                       key={option}
                       selected={selected}
-                      onClick={() =>
-                        updateProfileInput(
-                          "allergies",
-                          toggleAllergySelection(currentList, option).join(", ")
-                        )
-                      }
+                      onClick={() => {
+                        const previous = profileInputs.allergies;
+                        const next = toggleAllergySelection(currentList, option).join(", ");
+                        if (next === currentList.join(", ")) return;
+                        updateProfileInput("allergies", next);
+                        showUndo(
+                          option === "None" ? "Allergies cleared" : `${option} ${selected ? "removed" : "added"}`,
+                          () => updateProfileInput("allergies", previous),
+                        );
+                      }}
                     >
                       {option}
                     </Chip>
@@ -1373,7 +1383,11 @@ export function SettingsClient({
                         disabled={savingFoodRules}
                         onClick={() => {
                           if (profileInputs.dietaryPreference !== value) {
-                            void saveFoodRules({ dietaryPreference: value }, `Food style set to ${label}.`);
+                            void saveFoodRules(
+                              { dietaryPreference: value },
+                              `Food style set to ${label}.`,
+                              { dietaryPreference: profileInputs.dietaryPreference },
+                            );
                           }
                         }}
                       >
@@ -1627,6 +1641,7 @@ export function SettingsClient({
       </div>
 
       {signOutSheet}
+      {undoToast}
 
       <Sheet
         open={deleteDialogOpen}
