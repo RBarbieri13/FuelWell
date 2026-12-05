@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-04T01:24:37.100Z",
+  "generatedAt": "2026-12-05T18:46:06.217Z",
   "source": "supabase/migrations",
-  "migrationCount": 45,
+  "migrationCount": 46,
   "duplicateVersions": [],
   "migrations": [
     {
@@ -633,6 +633,20 @@
       "hasTrackingInsert": false,
       "hasIdempotencySignals": true,
       "riskNotes": [
+        "security definer function"
+      ]
+    },
+    {
+      "order": 46,
+      "file": "20261205120000_coach_default_plan_enrolment.sql",
+      "version": "20261205120000",
+      "name": "coach_default_plan_enrolment",
+      "sha256": "aba169a95218026a79064e76ea26abfa409df2d6c659a96852a5adbee28e2e65",
+      "bytes": 1146,
+      "hasTrackingInsert": false,
+      "hasIdempotencySignals": true,
+      "riskNotes": [
+        "alters table",
         "security definer function"
       ]
     }
