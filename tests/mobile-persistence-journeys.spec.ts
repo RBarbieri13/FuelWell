@@ -282,9 +282,9 @@ async function runJourney(page: Page, journey: Journey, testInfo: TestInfo) {
   await page.getByLabel("Search recipes").fill("salmon rice plate");
   await page.getByRole("button", { name: "Open recipe" }).first().click();
   const recipe = page.getByRole("dialog", { name: "Salmon rice plate" });
-  await recipe.getByRole("button", { name: "Plan this meal" }).click();
+  await recipe.getByRole("button", { name: "Log as dinner" }).click();
   await recipe.getByRole("button", { name: "Add ingredients" }).click();
-  await expect(recipe.getByRole("status")).toContainText(/Groceries|already/, { timeout: 30_000 });
+  await expect(page.getByRole("status").filter({ hasText: /Groceries|already/ })).toBeVisible({ timeout: 30_000 });
   await assertPhoneFit(page, `${prefix} recipe`);
 
   await expect

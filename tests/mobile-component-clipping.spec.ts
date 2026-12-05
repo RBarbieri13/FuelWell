@@ -335,7 +335,7 @@ test("320px uses compact, readable controls instead of clipped desktop patterns"
   await activityPage.close();
 
   const recipesPage = await openRoute(page, "/app/recipes", 320);
-  await expect(recipesPage.getByRole("combobox", { name: "Recipe meal type" })).toBeVisible();
+  await expect(recipesPage.getByRole("button", { name: "Meal", exact: true })).toBeVisible();
   await recipesPage.screenshot({
     path: testInfo.outputPath("320-recipes-native-filter.png"),
     fullPage: false,
