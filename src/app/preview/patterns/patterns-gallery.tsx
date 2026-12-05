@@ -8,7 +8,7 @@ import { FacetBar, FacetChoices } from "@/components/patterns/facet-bar";
 import { MediaCard } from "@/components/patterns/media-card";
 import { Plate } from "@/components/patterns/plate";
 import { FOOD_SUBJECTS, TASTE_SUBJECTS } from "@/components/patterns/plates/food-art";
-import { MOVEMENT_FAMILIES, MOVEMENT_SETTINGS } from "@/components/patterns/plates/movement-art";
+import { MOVEMENT_FAMILIES, MOVEMENT_SETTINGS, POSES } from "@/components/patterns/plates/movement-art";
 import { Popover } from "@/components/patterns/popover";
 import { ResponsiveSheet } from "@/components/patterns/responsive-sheet";
 import { Stepper } from "@/components/patterns/stepper";
@@ -349,6 +349,21 @@ export function PatternsGallery() {
               </figure>
             );
           })}
+        </div>
+        <Caption>Every pose</Caption>
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
+          {MOVEMENT_FAMILIES.flatMap((family) =>
+            POSES[family].map((pose) => (
+              <figure key={`${family}-${pose.name}`} className="m-0 flex flex-col gap-1">
+                <div className="aspect-[16/10] overflow-hidden rounded-inner bg-mint-block">
+                  <Plate kind="workout" subject={family} spec={{ kind: "movement", family, setting: "none", seed: pose.name, matched: true }} className="size-full" />
+                </div>
+                <figcaption className="type-meta truncate text-ink-muted">
+                  {family} · {pose.name}
+                </figcaption>
+              </figure>
+            )),
+          )}
         </div>
       </Section>
 
