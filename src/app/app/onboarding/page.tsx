@@ -206,11 +206,8 @@ const STEP_META = [
   { id: "flexibility", title: "Diet flexibility", short: "Flex", icon: Sparkles },
   { id: "diet", title: "Food style", short: "Diet", icon: Leaf },
   { id: "tastes", title: "Diet tastes", short: "Tastes", icon: Salad },
-  { id: "food", title: "Foods you love", short: "Love", icon: ChefHat },
-  { id: "avoid", title: "Foods you avoid", short: "Avoid", icon: Utensils },
-  { id: "budget", title: "Grocery budget", short: "Budget", icon: ShoppingBasket },
-  { id: "cooking", title: "Cooking habits", short: "Cook", icon: ChefHat },
   { id: "allergies", title: "Allergies", short: "Safety", icon: ShieldCheck },
+  { id: "budget", title: "Grocery budget", short: "Budget", icon: ShoppingBasket },
   { id: "workouts", title: "Workouts", short: "Train", icon: Dumbbell },
   { id: "methods", title: "Favorite methods", short: "Methods", icon: Flame },
   { id: "location", title: "Workout location", short: "Where", icon: MapPin },
@@ -662,9 +659,7 @@ export default function OnboardingPage() {
       case "flexibility":
         return !!data.dietFlexibility;
       case "budget":
-        return !!data.groceryBudget;
-      case "cooking":
-        return !!data.cookingHabits;
+        return !!data.groceryBudget && !!data.cookingHabits;
       case "workouts":
         return data.preferredWorkoutTypes.length > 0;
       case "location":
@@ -702,7 +697,6 @@ export default function OnboardingPage() {
       case "style":
       case "flexibility":
       case "budget":
-      case "cooking":
       case "location":
       case "check-ins":
       case "coach":
@@ -1144,72 +1138,17 @@ export default function OnboardingPage() {
                     />
                   ))}
                 </div>
-              </StepWrapper>
-            )}
-            {stepId === "food" && (
-              <StepWrapper
-                title="Which foods do you love?"
-                subtitle="The coach leans on these for meals and groceries. Optional."
-              >
-                <Input
-                  label="Foods you love"
-                  type="text"
-                  value={data.foodsLove}
-                  onChange={(event) => update("foodsLove", event.target.value)}
-                  placeholder="Greek yogurt, steak, berries"
-                  className={FIELD_CLEARANCE}
-                />
-              </StepWrapper>
-            )}
-            {stepId === "avoid" && (
-              <StepWrapper
-                title="Anything you avoid or dislike?"
-                subtitle="Suggestions steer around these. Allergies come next. Optional."
-              >
-                <Input
-                  label="Foods you avoid or dislike"
-                  type="text"
-                  value={data.foodsAvoid}
-                  onChange={(event) => update("foodsAvoid", event.target.value)}
-                  placeholder="Mushrooms, spicy food"
-                  className={FIELD_CLEARANCE}
-                />
-              </StepWrapper>
-            )}
-            {stepId === "budget" && (
-              <StepWrapper
-                title="What grocery budget suits you?"
-                subtitle="Groceries and recipes are sized to it."
-              >
-                <ListCard>
-                  {GROCERY_BUDGET_OPTIONS.map((option) => (
-                    <OptionRow
-                      key={option.value}
-                      selected={data.groceryBudget === option.value}
-                      onClick={() => update("groceryBudget", option.value)}
-                      title={option.label}
-                      description={option.desc}
-                    />
-                  ))}
-                </ListCard>
-              </StepWrapper>
-            )}
-            {stepId === "cooking" && (
-              <StepWrapper
-                title="How much do you cook?"
-                subtitle="Meal ideas match the time you have."
-              >
-                <ListCard>
-                  {COOKING_OPTIONS.map((option) => (
-                    <OptionRow
-                      key={option.value}
-                      selected={data.cookingHabits === option.value}
-                      onClick={() => update("cookingHabits", option.value)}
-                      title={option.label}
-                      description={option.desc}
-                    />
-                  ))}
-                </ListCard>
+                <section aria-labelledby="onb-foods-love" className="space-y-3 pt-2">
+                  <h2 id="onb-foods-love" className="text-base font-bold text-ink">Which foods do you love?</h2>
+                  <Input
+                    label="Foods you love, optional"
+                    type="text"
+                    value={data.foodsLove}
+                    onChange={(event) => update("foodsLove", event.target.value)}
+                    placeholder="Greek yogurt, steak, berries"
+                    className={FIELD_CLEARANCE}
+                  />
+                </section>
               </StepWrapper>
             )}
             {stepId === "allergies" && (
@@ -1229,6 +1168,49 @@ export default function OnboardingPage() {
                     </Chip>
                   ))}
                 </div>
+                <section aria-labelledby="onb-avoid" className="space-y-3 pt-2">
+                  <h2 id="onb-avoid" className="text-base font-bold text-ink">Anything you avoid or dislike?</h2>
+                  <Input
+                    label="Foods you avoid or dislike, optional"
+                    type="text"
+                    value={data.foodsAvoid}
+                    onChange={(event) => update("foodsAvoid", event.target.value)}
+                    placeholder="Mushrooms, spicy food"
+                    className={FIELD_CLEARANCE}
+                  />
+                </section>
+              </StepWrapper>
+            )}
+            {stepId === "budget" && (
+              <StepWrapper
+                title="What grocery budget suits you?"
+                subtitle="Groceries and recipes are sized to it."
+              >
+                <ListCard>
+                  {GROCERY_BUDGET_OPTIONS.map((option) => (
+                    <OptionRow
+                      key={option.value}
+                      selected={data.groceryBudget === option.value}
+                      onClick={() => update("groceryBudget", option.value)}
+                      title={option.label}
+                      description={option.desc}
+                    />
+                  ))}
+                </ListCard>
+                <section aria-labelledby="onb-cooking" className="space-y-3 pt-2">
+                  <h2 id="onb-cooking" className="text-base font-bold text-ink">How much do you cook?</h2>
+                  <ListCard>
+                    {COOKING_OPTIONS.map((option) => (
+                      <OptionRow
+                        key={option.value}
+                        selected={data.cookingHabits === option.value}
+                        onClick={() => update("cookingHabits", option.value)}
+                        title={option.label}
+                        description={option.desc}
+                      />
+                    ))}
+                  </ListCard>
+                </section>
               </StepWrapper>
             )}
             {stepId === "workouts" && (

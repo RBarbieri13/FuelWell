@@ -153,16 +153,13 @@ async function completeOnboarding(page: Page, journey: Journey) {
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Mediterranean/ }).click();
   await page.getByRole("button", { name: /^High-protein bowls/ }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Foods you love").fill("salmon, berries, oats");
   await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: /^None/ }).click();
   await page.getByLabel("Foods you avoid or dislike").fill("mushrooms");
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Moderate/ }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Mix of both/ }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("button", { name: /^None/ }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Strength/ }).click();
   await page.getByRole("button", { name: /^Cardio/ }).click();
