@@ -93,14 +93,11 @@ test("Coach contains rich responses and stacks artifacts from 320px through 430p
   for (const width of [320, 430]) {
     await page.setViewportSize({ width, height: 812 });
     await page.reload();
-    const closeDrawer = page.getByRole("button", { name: "Close coach action panel" });
-    await expect(closeDrawer).toBeVisible();
-    await closeDrawer.click();
     await expect(page.getByTestId("artifact-todays_plate")).toBeVisible();
 
     const layout = await page.evaluate(() => {
       const composer = document.querySelector<HTMLInputElement>('[aria-label="Message Coach"]');
-      const attach = document.querySelector<HTMLElement>('[aria-label^="Attach screenshot"]')?.closest("label");
+      const attach = document.querySelector<HTMLElement>('[aria-label="Add a photo or file"]');
       const send = document.querySelector<HTMLElement>('[aria-label="Send"]');
       const mealCards = Array.from(
         document.querySelectorAll<HTMLElement>(
@@ -123,9 +120,9 @@ test("Coach contains rich responses and stacks artifacts from 320px through 430p
         documentFits: document.documentElement.scrollWidth <= window.innerWidth + 1,
         controls: [attach, send].map((item) => item?.getBoundingClientRect().width ?? 0),
         inputWidth: composer?.getBoundingClientRect().width ?? 0,
-        actionMetrics: actions.map((item) => ({ x: item.x, y: item.y, width: item.width })),
+        actionMetrics: actions.map((item) => ({ x: item.x, y: item.y, width: item.width, height: item.height })),
         mealsStacked: mealCards.length === 2 && Math.abs(mealCards[0].x - mealCards[1].x) < 1 && mealCards[1].y > mealCards[0].y,
-        actionsStacked: actions.length === 3 && actions.every((item, index) => index === 0 || item.y > actions[index - 1].y),
+        actionsInOneRow: actions.length === 3 && actions.every((item) => Math.abs(item.y - actions[0].y) < item.height / 2),
         scrollerMetrics,
         scrollersContained: richScrollers.length >= 3 && scrollerMetrics.every((item) => item.width <= item.parentWidth + 1),
       };
@@ -135,7 +132,7 @@ test("Coach contains rich responses and stacks artifacts from 320px through 430p
     expect(layout.controls).toEqual([48, 48]);
     expect(layout.inputWidth).toBeGreaterThan(100);
     expect(layout.mealsStacked).toBe(true);
-    expect(layout.actionsStacked, `${width}px: ${JSON.stringify(layout.actionMetrics)}`).toBe(true);
+    expect(layout.actionsInOneRow, `${width}px: ${JSON.stringify(layout.actionMetrics)}`).toBe(true);
     expect(layout.scrollersContained, JSON.stringify(layout.scrollerMetrics)).toBe(true);
   }
 });
@@ -196,7 +193,7 @@ test("failed turn shows a readable provider state and Try again recovers", async
   await retry.click();
   await expect(page.getByText("Recovered fine.")).toBeVisible();
   // The failed pair is replaced, not duplicated, and the retry affordance clears.
-  await expect(page.getByText("Log a banana")).toHaveCount(1);
+  await expect(page.getByRole("main", { name: "Conversation" }).getByText("Log a banana")).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
 });
 

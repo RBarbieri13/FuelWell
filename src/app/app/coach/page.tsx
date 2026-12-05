@@ -360,7 +360,7 @@ export default function CoachPage() {
           </header>
         </div>
 
-        <main className="fw-chat-bottom-fade min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain px-4 pt-2 pb-10 md:px-9">
+        <main aria-label="Conversation" className="fw-chat-bottom-fade min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain px-4 pt-2 pb-10 md:px-9">
           <div className="mx-auto w-full max-w-3xl min-w-0">
             {past ? (
               <PastChat past={past} onBack={() => setPast(null)} />
@@ -494,13 +494,13 @@ function UserBubble({ text, attachments }: { text: string; attachments?: ChatIte
         {attachments && attachments.length > 0 && (
           <div className="mb-2 grid gap-1.5">
             {attachments.map((attachment) => (
-              <div key={attachment.id} className="inline-flex max-w-full items-center gap-2 rounded-full bg-white/14 px-3 py-1.5 text-xs font-bold text-white ring-1 ring-inset ring-white/20">
+              <div key={attachment.id} className="inline-flex max-w-full min-w-0 items-center gap-2 rounded-full bg-white/14 px-3 py-1.5 text-xs font-bold text-white ring-1 ring-inset ring-white/20">
                 {attachment.kind === "image" ? (
                   <ImageIcon className="size-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
                 ) : (
                   <FileText className="size-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
                 )}
-                <span className="truncate">{attachment.name}</span>
+                <span className="min-w-0 truncate">{attachment.name}</span>
                 <span className="shrink-0 font-semibold opacity-80">{formatAttachmentSize(attachment.size)}</span>
               </div>
             ))}
