@@ -74,6 +74,7 @@ import { BodyMeasures } from "@/components/onboarding/body-measures";
 import { TASTE_PLATE_SUBJECTS } from "@/components/onboarding/taste-plates";
 import { Plate } from "@/components/patterns/plate";
 import { Logo } from "@/components/ui/logo";
+import { UserMenu } from "@/components/layout/user-menu";
 import { SessionModeTag } from "@/components/layout/session-mode-tag";
 import { SETUP_CHAPTERS, chapterFill, chapterPosition, resumeStepId } from "@/components/onboarding/setup-chapters";
 import { StatTile } from "@/components/ui/stat-tile";
@@ -1470,7 +1471,7 @@ export default function OnboardingPage() {
           data-pinned-bar
           className={cn(
             PINNED_BAR_OFFSET,
-            "sticky z-51 -mx-4 self-end border-t border-hairline bg-page px-4 pt-3 pb-[calc(0.75rem+var(--onb-bar-safe))] md:z-10 md:border-t-0 md:col-start-1 md:row-start-2 md:mx-0 md:self-start md:px-0",
+            "sticky z-30 -mx-4 self-end border-t border-hairline bg-page px-4 pt-3 pb-[calc(0.75rem+var(--onb-bar-safe))] md:z-10 md:border-t-0 md:col-start-1 md:row-start-2 md:mx-0 md:self-start md:px-0",
             // A z above the tab bar also clears the dialog scrim and the user
             // menu panel, so the bar steps aside while either is open.
             "max-md:[body:has([role=menu])_&]:invisible",
@@ -1778,8 +1779,16 @@ function SetupHeader({
   );
 
   return (
-    <header className="sticky top-0 z-40 bg-page pl-[max(env(safe-area-inset-left),0.5rem)] pr-[max(env(safe-area-inset-right),0.5rem)] pt-[calc(env(safe-area-inset-top,0px)+0.25rem)] md:border-b md:border-hairline md:px-9 md:pt-0">
-      <div className="flex min-h-13 items-center gap-2 md:hidden">
+    <header className="sticky top-0 z-40 bg-page pl-[max(env(safe-area-inset-left),0.5rem)] pr-[max(env(safe-area-inset-right),0.5rem)] pt-[calc(env(safe-area-inset-top,0px)+0.25rem)] lg:border-b lg:border-hairline lg:px-9 lg:pt-0">
+      {/* The logo, sample tag and account menu stay while the tab bar is
+          hidden (NAV-API), so setup keeps a way to sign out. */}
+      <div className="flex min-h-11 items-center gap-1 pl-2 lg:hidden">
+        <Logo href="" size="sm" />
+        <span aria-hidden="true" className="min-w-0 flex-1" />
+        <SessionModeTag session={session} testId="session-mode-label-setup" />
+        <UserMenu session={session} />
+      </div>
+      <div className="flex min-h-13 items-center gap-2 lg:hidden">
         {onBack ? (
           <button
             type="button"
@@ -1793,7 +1802,6 @@ function SetupHeader({
           <span aria-hidden="true" className="size-11 shrink-0" />
         )}
         {meter("flex min-w-0 flex-1 gap-1.5")}
-        <SessionModeTag session={session} testId="session-mode-label-setup" />
         <button
           type="button"
           onClick={onExit}
@@ -1803,7 +1811,7 @@ function SetupHeader({
         </button>
       </div>
 
-      <div className="mx-auto hidden h-18 max-w-[80rem] items-center gap-8 md:flex">
+      <div className="mx-auto hidden h-18 max-w-[80rem] items-center gap-4 lg:flex xl:gap-8">
         <Logo href="" size="md" />
         <nav aria-label="Setup chapters" className="min-w-0 flex-1">
           {meter("flex gap-3")}
@@ -1832,8 +1840,7 @@ function SetupHeader({
             })}
           </ol>
         </nav>
-        <SessionModeTag session={session} testId="session-mode-label-setup-desktop" className="hidden lg:inline-flex xl:hidden" />
-        <SessionModeTag session={session} testId="session-mode-label-setup-full" variant="full" className="hidden xl:block" />
+        <SessionModeTag session={session} testId="session-mode-label-setup-desktop" />
         <button
           type="button"
           onClick={onExit}
@@ -1841,6 +1848,7 @@ function SetupHeader({
         >
           Save and exit
         </button>
+        <UserMenu session={session} />
       </div>
     </header>
   );
