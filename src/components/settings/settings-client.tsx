@@ -1149,7 +1149,7 @@ export function SettingsClient({
                 value={profileInputs.activityLevel}
                 onChange={(value) => updateProfileInput("activityLevel", value as ActivityLevel)}
                 options={[
-                  ["sedentary", "Sedentary"],
+                  ["sedentary", "Mostly seated"],
                   ["light", "Light"],
                   ["moderate", "Moderate"],
                   ["active", "Active"],

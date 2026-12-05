@@ -1,10 +1,15 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { Logo } from "@/components/ui/logo";
 import { UserMenu, type UserMenuSession } from "@/components/layout/user-menu";
 import { SessionModeTag } from "@/components/layout/session-mode-tag";
+import { isNavHiddenRoute } from "@/components/layout/nav-visibility";
 
 export function MobileHeader({ session = "anonymous" }: { session?: UserMenuSession }) {
+  const pathname = usePathname();
+  // Setup draws its own header with the only way out (SHL-04).
+  if (isNavHiddenRoute(pathname)) return null;
   return (
     // The shell runs with viewport-fit=cover and a translucent status bar, so
     // the header owns the top inset — without it the logo sits under the clock.

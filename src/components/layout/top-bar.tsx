@@ -1,9 +1,11 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import { Logo } from "@/components/ui/logo";
 import { UserMenu, type UserMenuSession } from "@/components/layout/user-menu";
 import { SessionModeTag } from "@/components/layout/session-mode-tag";
+import { isNavHiddenRoute } from "@/components/layout/nav-visibility";
 import { QuickLogMenuButton } from "@/components/layout/quick-log-menu";
 import { TopBarSearch } from "@/components/layout/top-bar-search";
 import { calendarDate, deviceTimeZone, observeCalendarDay } from "@/lib/calendar-day";
@@ -36,6 +38,9 @@ function TodayLabel() {
 // sample-mode label, Quick log and the account menu. The label keeps its
 // sidebar test id so the preview-mode spec still finds it at 1280.
 export function TopBar({ session = "anonymous" }: { session?: UserMenuSession }) {
+  const pathname = usePathname();
+  // Setup draws its own header with the only way out (SHL-04).
+  if (isNavHiddenRoute(pathname)) return null;
   return (
     <header className="relative z-40 hidden h-18 shrink-0 items-center gap-3 border-b border-hairline bg-page pl-9 pr-7 md:flex">
       <Logo href="/app/dashboard" size="md" />

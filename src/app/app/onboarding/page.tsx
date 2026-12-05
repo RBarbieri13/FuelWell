@@ -66,8 +66,11 @@ import {
 } from "@/components/ui/dialog";
 import { Chip } from "@/components/ui/chip";
 import { Input } from "@/components/ui/input";
-import { ListCard, ListRow, ListRowButton, listRowClassName } from "@/components/ui/list-card";
+import { ListCard, ListRowButton, listRowClassName } from "@/components/ui/list-card";
 import { Ring } from "@/components/ui/ring";
+import { Logo } from "@/components/ui/logo";
+import { SessionModeTag } from "@/components/layout/session-mode-tag";
+import { SETUP_CHAPTERS, chapterFill, chapterPosition } from "@/components/onboarding/setup-chapters";
 import { StatTile } from "@/components/ui/stat-tile";
 import { toneFor, toneStyles } from "@/lib/design/tones";
 import { cn } from "@/lib/utils/cn";
@@ -99,7 +102,7 @@ const LEGACY_STORAGE_KEY = "fuelwell:onboarding:v1";
 // bar subtracts it, and the page pulls it back so
 // the bar's resting place and its stuck place are the same.
 const PINNED_BAR_VARS =
-  "[--onb-bar-bottom:0px] [--onb-bar-safe:env(safe-area-inset-bottom,0px)] [--onb-shell-pad:var(--fw-main-pad-bottom)] max-md:[body:has(.fw-nav-bar)_&]:[--onb-bar-bottom:calc(3.625rem+max(env(safe-area-inset-bottom,0px),0.5rem))] max-md:[body:has(.fw-nav-bar)_&]:[--onb-bar-safe:0px] md:[--onb-bar-safe:0px]";
+  "[--onb-bar-bottom:0px] [--onb-bar-safe:env(safe-area-inset-bottom,0px)] [--onb-shell-pad:var(--fw-main-pad-bottom)] md:[--onb-bar-safe:0px]";
 const PINNED_BAR_PULL = "-mb-[calc(var(--onb-shell-pad)-var(--onb-bar-bottom))]";
 const PINNED_BAR_OFFSET = "bottom-[calc(var(--onb-bar-bottom)-var(--onb-shell-pad))]";
 // Keeps a focused field clear of the pinned bar when focus scrolls it into view.
@@ -207,13 +210,14 @@ const STEP_META = [
 
 type StepId = (typeof STEP_META)[number]["id"];
 
+// The week dots are a picture of a typical week for each level, Monday first.
 const ACTIVITY_OPTIONS = [
-  { value: "sedentary", label: "Sedentary", desc: "Mostly seated days", icon: UserRound },
-  { value: "light", label: "Light", desc: "1-3 workouts weekly", icon: Leaf },
-  { value: "moderate", label: "Moderate", desc: "3-5 workouts weekly", icon: Activity },
-  { value: "active", label: "Active", desc: "Most days include training", icon: Dumbbell },
-  { value: "very_active", label: "Very active", desc: "Hard training or active work", icon: Flame },
-] satisfies { value: ActivityLevel; label: string; desc: string; icon: LucideIcon }[];
+  { value: "sedentary", label: "Mostly seated", desc: "0 days", week: "0000000", icon: UserRound },
+  { value: "light", label: "Light", desc: "1 to 3 days", week: "1001000", icon: Leaf },
+  { value: "moderate", label: "Moderate", desc: "3 to 5 days", week: "1011010", icon: Activity },
+  { value: "active", label: "Active", desc: "Most days", week: "1110111", icon: Dumbbell },
+  { value: "very_active", label: "Very active", desc: "Hard training", week: "1111111", icon: Flame },
+] satisfies { value: ActivityLevel; label: string; desc: string; week: string; icon: LucideIcon }[];
 
 const GOAL_OPTIONS = [
   { value: "lose", label: "Lose weight", desc: "A steady calorie deficit", icon: Scale },
@@ -345,9 +349,11 @@ export default function OnboardingPage() {
   const draftUserIdRef = useRef<string | null>(null);
 
   const totalSteps = STEP_META.length;
-  const progress = ((step + 1) / totalSteps) * 100;
   const currentStep = STEP_META[step];
   const stepId: StepId = currentStep.id;
+  const chapterNow = chapterPosition(stepId);
+  const chapterBars = chapterFill(STEP_META.map((meta) => meta.id), step);
+  const stepIndexOf = (id: string) => STEP_META.findIndex((meta) => meta.id === id);
   const [celebration, setCelebration] = useState<{
     macros: { calories: number; protein: number; carbs: number; fat: number };
   } | null>(null);
@@ -799,20 +805,6 @@ export default function OnboardingPage() {
     router.refresh();
   }
 
-  // A checklist item is done only once its step has actually been visited —
-  // defaults alone (e.g. dietaryPreference "none") must not pre-check items.
-  const stepReached = (id: StepId) =>
-    maxStepReached >= STEP_META.findIndex((meta) => meta.id === id);
-
-  const completionItems = [
-    { label: "Basics", icon: HeartPulse, done: stepReached("biology") && !!data.dateOfBirth && !!data.gender },
-    { label: "Body metrics", icon: Ruler, done: stepReached("body") && !!data.heightIn && !!data.weightLb },
-    { label: "Activity", icon: Activity, done: stepReached("activity") && !!data.activityLevel },
-    { label: "Goal pace", icon: Clock3, done: stepReached("pace") && !!data.goal && !!data.goalTimeline },
-    { label: "Food rules", icon: Leaf, done: stepReached("diet") && !!data.dietaryPreference },
-    { label: "Training", icon: Dumbbell, done: stepReached("workouts") && data.preferredWorkoutTypes.length > 0 },
-  ];
-  const completedCount = completionItems.filter((item) => item.done).length;
 
   if (draftMode === "failed") {
     return (
@@ -880,74 +872,27 @@ export default function OnboardingPage() {
   }
 
   return (
-    <main className={cn(PINNED_BAR_VARS, "min-h-full")}>
+    <main className={cn(PINNED_BAR_VARS, "flex min-h-full flex-col")}>
+      <SetupHeader
+        bars={chapterBars}
+        currentChapter={chapterNow?.chapterIndex ?? -1}
+        isUnlocked={(chapterIndex) => stepIndexOf(SETUP_CHAPTERS[chapterIndex].steps[0]) <= maxStepReached}
+        onChapter={(chapterIndex) => setStep(stepIndexOf(SETUP_CHAPTERS[chapterIndex].steps[0]))}
+        onBack={step > 0 ? back : undefined}
+        onExit={handleSkip}
+        session={preview ? "preview" : "authenticated"}
+        stepLabel={`Step ${step + 1} of ${totalSteps}`}
+      />
       {/* One grid so the pinned bar's sticky range is the whole page: on the
-          phone it stays put while the question and the plan summary below it
-          scroll; on desktop it sits under the question column. */}
+          phone it stays put while the question scrolls; on desktop it sits
+          under the question column. */}
       <div
         onFocus={keepFocusedFieldClear}
-        className={cn("grid gap-x-10 gap-y-6 px-4 pt-2 md:grid-cols-[minmax(0,1fr)_352px] md:grid-rows-[auto_1fr] md:px-9 md:pt-8", PINNED_BAR_PULL)}
+        className={cn("mx-auto grid w-full max-w-[62rem] flex-1 gap-x-14 max-md:grid-rows-[1fr_auto] gap-y-6 px-4 pt-3 md:grid-cols-[minmax(0,1fr)_336px] md:grid-rows-[auto_1fr] md:px-9 md:pt-12", PINNED_BAR_PULL)}
       >
         <div className="min-w-0 md:col-start-1 md:row-start-1">
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <p className="type-eyebrow text-primary-700">Setup FuelWell</p>
-              <p className="mt-1.5 text-sm leading-normal text-ink-muted">Daily decision setup</p>
-            </div>
-            <Button variant="secondary" size="sm" onClick={handleSkip} className="shrink-0">
-              Skip for now
-            </Button>
-          </div>
-
-          <div className="mt-5">
-            <div className="mb-1.5 flex items-baseline justify-between gap-3 text-[13px]">
-              <p className="min-w-0 truncate font-bold text-ink">
-                Step <span>{step + 1}</span> of <span>{totalSteps}</span>
-                <span className="font-normal text-ink-muted"> · {currentStep.title}</span>
-              </p>
-              <p className="shrink-0 text-ink-muted">{Math.round(progress)}% complete</p>
-            </div>
-            <StepProgress current={step} total={totalSteps} />
-          </div>
-
-          {/* Four states, not three: answered steps carry a check so the
-              jump-back targets are distinguishable from steps that are
-              merely unlocked but still ahead of the cursor. */}
-          <div className="mt-3 hidden flex-wrap gap-1.5 md:flex">
-            {STEP_META.map((meta, index) => {
-              const isCurrent = index === step;
-              const isUnlocked = index <= maxStepReached;
-              const isAnswered = isUnlocked && index < step;
-              return (
-                <button
-                  key={meta.short}
-                  type="button"
-                  onClick={() => setStep(index)}
-                  disabled={!isUnlocked}
-                  title={meta.title}
-                  aria-current={isCurrent ? "step" : undefined}
-                  className={cn(
-                    "fw-press inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-bold ring-1 ring-inset transition-colors",
-                    isCurrent
-                      ? "bg-primary-700 text-white ring-primary-700"
-                      : isAnswered
-                        ? "bg-mint-block text-primary-800 ring-mint-line hover:bg-primary-50"
-                        : isUnlocked
-                          ? "bg-surface text-primary-800 ring-hairline-strong hover:bg-primary-50"
-                          : "cursor-default bg-transparent text-ink-subtle ring-hairline"
-                  )}
-                >
-                  {isAnswered && (
-                    <Check aria-hidden="true" className="size-3 shrink-0 text-primary-700" strokeWidth={3} />
-                  )}
-                  {meta.short}
-                </button>
-              );
-            })}
-          </div>
-
-          {isNewUserPreview && (
-            <p className="mt-4 flex items-start gap-2.5 rounded-inner border border-hairline bg-surface px-4 py-3 text-sm leading-normal text-ink-muted">
+          {isNewUserPreview && step === 0 && (
+            <p className="mb-5 flex items-start gap-2.5 rounded-inner border border-hairline bg-surface px-4 py-3 text-sm leading-normal text-ink-muted">
               <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary-700" strokeWidth={2} />
               <span className="min-w-0">
                 New-user preview mode: complete the intake exactly like a first-time
@@ -957,19 +902,20 @@ export default function OnboardingPage() {
             </p>
           )}
 
-          {resumed && (
-            <p
-              role="status"
-              className="mt-4 flex items-start gap-2.5 rounded-inner border border-hairline bg-surface px-4 py-3 text-sm leading-normal text-ink-muted"
-            >
-              <Clock3 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary-700" strokeWidth={2} />
-              <span className="min-w-0">
-                Picked up where you left off. Your progress is saved on this device.
-              </span>
+          {resumed && step > 0 && (
+            <p role="status" className="mb-3 flex items-center gap-1.5 text-[13px] text-ink-muted">
+              <Clock3 aria-hidden="true" className="size-3.5 shrink-0 text-primary-700" strokeWidth={2} />
+              Picked up where you left off.
             </p>
           )}
 
-          <div className="mt-7">
+          {chapterNow && (
+            <p className="type-eyebrow mb-2 text-primary-700">
+              {chapterNow.chapter.label} · {chapterNow.position} of {chapterNow.count}
+            </p>
+          )}
+
+          <div>
             {stepId === "welcome" && <WelcomeStep />}
             {stepId === "name" && (
               <StepWrapper
@@ -1088,7 +1034,7 @@ export default function OnboardingPage() {
             {stepId === "activity" && (
               <StepWrapper
                 title="How active is a normal week?"
-                subtitle="Choose the closest pattern. The coach can refine from logged behavior later."
+                subtitle="Pick the closest. Your logs refine it later."
               >
                 <ListCard>
                   {ACTIVITY_OPTIONS.map((option) => (
@@ -1097,7 +1043,8 @@ export default function OnboardingPage() {
                       selected={data.activityLevel === option.value}
                       onClick={() => update("activityLevel", option.value)}
                       title={option.label}
-                      description={option.desc}
+                      description={<WeekDots week={option.week} />}
+                      aside={option.desc}
                     />
                   ))}
                 </ListCard>
@@ -1435,80 +1382,38 @@ export default function OnboardingPage() {
           </div>
         </div>
 
-        <aside className="min-w-0 space-y-5 md:col-start-2 md:row-span-2 md:row-start-1">
-          <div>
-            <p className="type-eyebrow text-primary-700">Setup that becomes your daily plan</p>
-            <h2 className="type-card-title mt-2 text-ink">
-              Build the nutrition system around your real day.
-            </h2>
-            <p className="mt-1.5 text-sm leading-normal text-ink-muted">
-              FuelWell uses these basics to size your targets, shape meal
-              suggestions, and keep the coach honest.
-            </p>
-          </div>
-
-          <div>
-            <div className="mb-2.5 flex items-baseline justify-between gap-3">
-              <p className="type-eyebrow text-primary-700">What we have so far</p>
-              <p className="text-xs font-semibold text-ink-muted">
-                {completedCount}/{completionItems.length} ready
-              </p>
-            </div>
-            <ListCard as="ul">
-              {completionItems.map((item) => (
-                <ListRow
-                  as="li"
-                  key={item.label}
-                  leading={
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "flex size-[22px] shrink-0 items-center justify-center rounded-full transition-colors duration-300 ease-out-soft",
-                        item.done
-                          ? "bg-primary-700 text-white"
-                          : "bg-surface text-ink-subtle ring-[1.5px] ring-inset ring-hairline-strong"
-                      )}
-                    >
-                      {item.done ? (
-                        <Check className="size-3" strokeWidth={3} />
-                      ) : (
-                        <item.icon className="size-3" strokeWidth={2.4} />
-                      )}
-                    </span>
-                  }
-                  label={
-                    <span className={cn("text-sm", item.done ? "text-ink" : "font-medium text-ink-muted")}>
-                      {item.label}
-                    </span>
-                  }
-                  className="py-2.5"
-                />
-              ))}
-            </ListCard>
-          </div>
-
-          <PlanPreview macros={previewMacros} data={data} />
+        <aside className="hidden min-w-0 md:col-start-2 md:row-span-2 md:row-start-1 md:block">
+          <PlanPreview macros={previewMacros} />
         </aside>
 
         <div
           data-pinned-bar
           className={cn(
             PINNED_BAR_OFFSET,
-            "sticky z-51 -mx-4 border-t border-hairline bg-page px-4 pt-3 pb-[calc(0.75rem+var(--onb-bar-safe))] md:z-10 md:col-start-1 md:row-start-2 md:mx-0 md:self-start md:px-0",
+            "sticky z-51 -mx-4 self-end border-t border-hairline bg-page px-4 pt-3 pb-[calc(0.75rem+var(--onb-bar-safe))] md:z-10 md:border-t-0 md:col-start-1 md:row-start-2 md:mx-0 md:self-start md:px-0",
             // A z above the tab bar also clears the dialog scrim and the user
             // menu panel, so the bar steps aside while either is open.
             "max-md:[body:has([role=menu])_&]:invisible",
             goalConfirmation !== null && "max-md:invisible"
           )}
         >
-          {proceedHint() && (
+          {proceedHint() ? (
             <p aria-live="polite" className="mb-2.5 text-[13px] leading-snug text-ink-muted md:text-right">
               {proceedHint()}
             </p>
+          ) : (
+            previewMacros && step > 0 && (
+              <p className="mb-2.5 flex items-baseline justify-between gap-3 text-sm text-ink-muted md:hidden">
+                Plan so far
+                <span>
+                  <span className="type-figure text-[19px] text-ink">{previewMacros.calories.toLocaleString("en-US")}</span> kcal a day
+                </span>
+              </p>
+            )
           )}
           <div className="flex items-center gap-2">
             {step > 0 && (
-              <Button variant="secondary" size="lg" onClick={back} className="shrink-0">
+              <Button variant="secondary" size="lg" onClick={back} className="shrink-0 max-md:hidden">
                 <ArrowLeft className="h-4 w-4" />
                 Back
               </Button>
@@ -1516,7 +1421,7 @@ export default function OnboardingPage() {
 
             {step < totalSteps - 1 ? (
               <Button onClick={next} disabled={!canProceed()} size="lg" className="flex-1 md:ml-auto md:min-w-44 md:flex-none">
-                {step === 0 ? "Start setup" : "Next"}
+                {step === 0 ? "Start setup" : "Continue"}
                 <ArrowRight className="h-4 w-4" />
               </Button>
             ) : (
@@ -1738,33 +1643,128 @@ function WelcomeStep() {
 }
 
 /**
- * The 9px setup meter (README 8.7). Steps are counted, not timed, so the fill
- * is the share of steps reached and the value text names the step.
+ * Setup's own header (SHL-04): the app navigation is hidden here, so this is
+ * the only way out. Phone: back, five chapter bars, Skip. Desktop: the logo,
+ * the bars with their chapter names (reached chapters jump back), the sample
+ * tag and Save and exit.
  */
-function StepProgress({
-  current,
-  total,
-  className,
+function SetupHeader({
+  bars,
+  currentChapter,
+  isUnlocked,
+  onChapter,
+  onBack,
+  onExit,
+  session,
+  stepLabel,
 }: {
-  current: number;
-  total: number;
-  className?: string;
+  bars: number[];
+  currentChapter: number;
+  isUnlocked: (chapterIndex: number) => boolean;
+  onChapter: (chapterIndex: number) => void;
+  onBack?: () => void;
+  onExit: () => void;
+  session: "preview" | "authenticated";
+  stepLabel: string;
 }) {
-  return (
+  const meter = (className: string) => (
     <div
       role="progressbar"
-      aria-valuemin={1}
-      aria-valuemax={total}
-      aria-valuenow={current + 1}
-      aria-valuetext={`Step ${current + 1} of ${total}`}
-      className={cn("h-[9px] overflow-hidden rounded-full bg-track", className)}
+      aria-label="Setup progress"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round((bars.reduce((sum, fill) => sum + fill, 0) / bars.length) * 100)}
+      aria-valuetext={stepLabel}
+      className={className}
     >
-      <span
-        aria-hidden="true"
-        className="block h-full rounded-full bg-primary-500 transition-[width] duration-600 ease-out-soft"
-        style={{ width: `${((current + 1) / total) * 100}%` }}
-      />
+      {SETUP_CHAPTERS.map((chapter, index) => (
+        <span key={chapter.id} aria-hidden="true" className="block h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-track">
+          <span
+            className="block h-full rounded-full bg-primary-500 transition-[width] duration-600 ease-out-soft"
+            style={{ width: `${bars[index] * 100}%` }}
+          />
+        </span>
+      ))}
     </div>
+  );
+
+  return (
+    <header className="sticky top-0 z-40 bg-page pl-[max(env(safe-area-inset-left),0.5rem)] pr-[max(env(safe-area-inset-right),0.5rem)] pt-[calc(env(safe-area-inset-top,0px)+0.25rem)] md:border-b md:border-hairline md:px-9 md:pt-0">
+      <div className="flex min-h-13 items-center gap-2 md:hidden">
+        {onBack ? (
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Previous question"
+            className="fw-press flex size-11 shrink-0 items-center justify-center rounded-full text-primary-800"
+          >
+            <ArrowLeft aria-hidden="true" className="size-5" strokeWidth={2.2} />
+          </button>
+        ) : (
+          <span aria-hidden="true" className="size-11 shrink-0" />
+        )}
+        {meter("flex min-w-0 flex-1 gap-1.5")}
+        <SessionModeTag session={session} testId="session-mode-label-setup" />
+        <button
+          type="button"
+          onClick={onExit}
+          className="fw-press min-h-11 shrink-0 rounded-full px-3 text-[15px] font-bold text-primary-800"
+        >
+          Skip
+        </button>
+      </div>
+
+      <div className="mx-auto hidden h-18 max-w-[80rem] items-center gap-8 md:flex">
+        <Logo href="" size="md" />
+        <nav aria-label="Setup chapters" className="min-w-0 flex-1">
+          {meter("flex gap-3")}
+          <ol className="mt-1.5 flex gap-3">
+            {SETUP_CHAPTERS.map((chapter, index) => {
+              const unlocked = isUnlocked(index);
+              const current = index === currentChapter;
+              return (
+                <li key={chapter.id} className="min-w-0 flex-1">
+                  <button
+                    type="button"
+                    disabled={!unlocked || current}
+                    aria-current={current ? "step" : undefined}
+                    onClick={() => onChapter(index)}
+                    className={cn(
+                      "-mx-1 min-h-8 max-w-full truncate rounded-md px-1 text-left text-sm transition-colors",
+                      current ? "font-bold text-ink" : "font-semibold text-ink-muted",
+                      unlocked && !current && "hover:text-primary-800",
+                      !unlocked && "cursor-default text-ink-subtle",
+                    )}
+                  >
+                    {chapter.label}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
+        <SessionModeTag session={session} testId="session-mode-label-setup-desktop" className="hidden lg:inline-flex xl:hidden" />
+        <SessionModeTag session={session} testId="session-mode-label-setup-full" variant="full" className="hidden xl:block" />
+        <button
+          type="button"
+          onClick={onExit}
+          className="fw-press min-h-11 shrink-0 rounded-full px-2 text-[15px] font-bold text-primary-800 hover:text-primary-700"
+        >
+          Save and exit
+        </button>
+      </div>
+    </header>
+  );
+}
+
+/** A typical week for an activity level, one dot a day, Monday first. */
+function WeekDots({ week }: { week: string }) {
+  return (
+    <span aria-hidden="true" className="mt-1.5 flex gap-1">
+      {[...week].map((day, index) => (
+        <span key={index} className={cn("size-2.5 rounded-[3px]", day === "1" ? "bg-primary-500" : "bg-track")} />
+      ))}
+    </span>
   );
 }
 
@@ -1820,11 +1820,13 @@ function OptionRow({
   onClick,
   title,
   description,
+  aside,
 }: {
   selected: boolean;
   onClick: () => void;
   title: string;
-  description: string;
+  description: React.ReactNode;
+  aside?: string;
 }) {
   return (
     <ListRowButton
@@ -1836,113 +1838,85 @@ function OptionRow({
       // The list card clips overflow, so the focus outline sits inside the row.
       className="fw-press min-h-14 focus-visible:-outline-offset-3!"
       trailing={
-        <span
-          aria-hidden="true"
-          className={cn(
-            "flex size-[22px] items-center justify-center rounded-full transition-colors duration-200 ease-out-soft",
-            selected
-              ? "bg-primary-700 text-white"
-              : "bg-surface ring-[1.5px] ring-inset ring-hairline-strong"
-          )}
-        >
-          {selected && <Check className="size-3" strokeWidth={3} />}
+        <span className="flex items-center gap-3">
+          {aside && <span className="text-sm text-ink-muted">{aside}</span>}
+          <span
+            aria-hidden="true"
+            className={cn(
+              "flex size-[22px] items-center justify-center rounded-full transition-colors duration-200 ease-out-soft",
+              selected
+                ? "bg-primary-700 text-white"
+                : "bg-surface ring-[1.5px] ring-inset ring-hairline-strong"
+            )}
+          >
+            {selected && <Check className="size-3" strokeWidth={3} />}
+          </span>
         </span>
       }
     />
   );
 }
 
-function PlanPreview({
-  macros,
-  data,
-}: {
-  macros: ReturnType<typeof getPreviewMacros>;
-  data: OnboardingData;
-}) {
-  return (
-    <div className="rounded-card border border-hairline bg-surface p-4 shadow-e2 md:p-[18px]">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="type-eyebrow text-primary-700">Live preview</p>
-          <h2 className="type-card-title mt-2 text-ink">
-            {macros ? (
-              <>
-                <span>{macros.calories}</span> kcal plan
-              </>
-            ) : (
-              "Plan unlocks soon"
-            )}
-          </h2>
-        </div>
-        {macros ? (
-          <BadgeCheck aria-hidden="true" className="size-5 shrink-0 text-primary-700" strokeWidth={2} />
-        ) : (
-          <Lock aria-hidden="true" className="size-5 shrink-0 text-ink-muted" strokeWidth={2} />
-        )}
-      </div>
+function PlanPreview({ macros }: { macros: ReturnType<typeof getPreviewMacros> }) {
+  const split = macros ? macroCalorieSplit(macros) : null;
+  const rows = macros && split
+    ? [
+        { label: "Protein", grams: macros.protein, pct: split.proteinPct, tone: MACRO_TONES.protein },
+        { label: "Carbs", grams: macros.carbs, pct: split.carbsPct, tone: MACRO_TONES.carbs },
+        { label: "Fat", grams: macros.fat, pct: split.fatPct, tone: MACRO_TONES.fat },
+      ]
+    : [];
 
+  return (
+    <section aria-labelledby="plan-so-far" className="rounded-card border border-hairline bg-surface p-5 shadow-e2">
+      <h2 id="plan-so-far" className="type-eyebrow text-primary-700">Your plan so far</h2>
       {macros ? (
-        <div className="mt-4 space-y-3">
-          <PreviewSplitBar macros={macros} />
-          <div className="divide-y divide-hairline-soft">
-            <PreviewRow label="Protein" value={`${macros.protein}g`} dot={MACRO_TONES.protein.dot} />
-            <PreviewRow label="Carbs" value={`${macros.carbs}g`} dot={MACRO_TONES.carbs.dot} />
-            <PreviewRow label="Fat" value={`${macros.fat}g`} dot={MACRO_TONES.fat.dot} />
+        <>
+          <div className="mt-4 flex items-center gap-5">
+            <Ring value={macros.calories} target={macros.calories} label={`Daily calorie target ${macros.calories} kcal`}>
+              <span className="type-figure text-[24px] leading-none text-ink">{macros.calories.toLocaleString("en-US")}</span>
+              <span className="mt-1 text-[11px] font-semibold text-ink-muted">kcal a day</span>
+            </Ring>
+            <dl className="min-w-0 space-y-1.5">
+              {rows.map((row) => (
+                <div key={row.label} className="flex items-baseline gap-1 text-[15px]">
+                  <dt className="sr-only">{row.label}</dt>
+                  <dd className="text-ink">
+                    <span className="font-bold">{row.grams}g</span> {row.label.toLowerCase()}
+                  </dd>
+                </div>
+              ))}
+            </dl>
           </div>
-        </div>
+          <div className="mt-5 space-y-3">
+            {rows.map((row) => (
+              <div key={row.label}>
+                <div className="flex items-baseline justify-between text-sm">
+                  <span className="font-semibold text-ink">{row.label}</span>
+                  <span className="text-ink-muted">{row.pct}%</span>
+                </div>
+                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-track">
+                  <span
+                    className="block h-full rounded-full transition-[width] duration-600 ease-out-soft"
+                    style={{ width: `${row.pct}%`, background: row.tone.meter }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="mt-4 text-[13px] leading-snug text-ink-muted">Updates as you answer. Every number stays editable.</p>
+        </>
       ) : (
-        <p className="mt-2 text-sm leading-normal text-ink-muted">
-          Complete age, body context, activity, and goal to see the starting
-          targets before saving.
-        </p>
+        <div className="mt-4 flex items-center gap-5">
+          <Ring value={0} target={1} label="Daily calorie target not set yet">
+            <Lock aria-hidden="true" className="size-5 text-ink-muted" strokeWidth={2} />
+          </Ring>
+          <p className="min-w-0 text-sm leading-normal text-ink-muted">
+            Your calories and macros appear once age, body, activity and goal are in.
+          </p>
+        </div>
       )}
-
-      <div className="mt-4 flex flex-wrap gap-1.5">
-        <SummaryChip
-          label={data.goal ? formatOption(GOAL_OPTIONS, data.goal) : "Goal pending"}
-          pending={!data.goal}
-        />
-        <SummaryChip
-          label={data.activityLevel ? formatActivity(data.activityLevel) : "Activity pending"}
-          pending={!data.activityLevel}
-        />
-        <SummaryChip label={formatOption(AGGRESSION_OPTIONS, data.nutritionAggressiveness)} />
-        <SummaryChip label={formatOption(CHECK_IN_OPTIONS, data.checkInPreference)} />
-      </div>
-    </div>
-  );
-}
-
-function PreviewRow({ label, value, dot }: { label: string; value: string; dot: string }) {
-  return (
-    <div className="flex items-center justify-between gap-3 py-2">
-      <div className="flex min-w-0 items-center gap-2">
-        <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", dot)} />
-        <span className="truncate text-sm font-semibold text-ink">{label}</span>
-      </div>
-      <span className="shrink-0 text-sm font-bold text-ink">{value}</span>
-    </div>
-  );
-}
-
-/**
- * Share-of-calories bar for the live preview. Every segment comes from the
- * calculated macro targets (4/4/9 kcal per gram) — nothing here is decorative.
- */
-function PreviewSplitBar({ macros }: { macros: MacroTargets }) {
-  const split = macroCalorieSplit(macros);
-  if (!split) return null;
-
-  return (
-    <div
-      role="img"
-      aria-label={`Calorie split: ${split.proteinPct}% protein, ${split.carbsPct}% carbs, ${split.fatPct}% fat.`}
-    >
-      <SplitTrack split={split} />
-      <p className="mt-2 text-xs text-ink-muted">
-        {split.proteinPct}% protein · {split.carbsPct}% carbs · {split.fatPct}% fat
-      </p>
-    </div>
+    </section>
   );
 }
 
@@ -2025,21 +1999,6 @@ function MacroSplitMeter({
         ))}
       </div>
     </div>
-  );
-}
-
-function SummaryChip({ label, pending = false }: { label: string; pending?: boolean }) {
-  return (
-    <span
-      className={cn(
-        "rounded-full px-2.5 py-1 text-xs font-bold",
-        pending
-          ? "border border-dashed border-hairline-strong text-ink-muted"
-          : "bg-page text-ink-muted"
-      )}
-    >
-      {label}
-    </span>
   );
 }
 

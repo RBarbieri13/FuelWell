@@ -385,7 +385,7 @@ function formatGoal(goal: string): string {
 
 function formatActivity(level: string): string {
   const map: Record<string, string> = {
-    sedentary: "Sedentary",
+    sedentary: "Mostly seated",
     light: "Lightly active",
     moderate: "Moderately active",
     active: "Active",
