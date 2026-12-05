@@ -4,6 +4,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { XIcon } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { Dialog, DialogOverlay, DialogPortal } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 
 interface SheetProps {
   open: boolean;
@@ -14,6 +15,12 @@ interface SheetProps {
   description?: React.ReactNode;
   /** Stacked full-width actions at the bottom, primary first. */
   actions?: React.ReactNode;
+  /**
+   * One row pinned to the bottom of the sheet, e.g. `<SheetFootActions>` with
+   * "Clear" and "Show 128 results" (BRIEF shared pattern 2). Stays visible
+   * while the body scrolls.
+   */
+  foot?: React.ReactNode;
   /** Accessible name of the close button. */
   closeLabel?: string;
   /** Element to focus on open; defaults to the first focusable element. */
@@ -35,6 +42,7 @@ export function Sheet({
   eyebrow,
   description,
   actions,
+  foot,
   closeLabel = "Close",
   initialFocus,
   className,
@@ -50,6 +58,7 @@ export function Sheet({
           className={cn(
             "fw-anim-sheet fixed inset-x-0 bottom-0 z-50 max-h-[82dvh] overflow-y-auto overscroll-contain rounded-t-sheet bg-page px-5 pt-2.5 pb-[calc(40px+env(safe-area-inset-bottom))] text-ink shadow-sheet outline-none",
             "md:inset-x-auto md:top-1/2 md:bottom-auto md:left-1/2 md:w-[calc(100%-4rem)] md:max-w-lg md:-translate-x-1/2 md:-translate-y-1/2 md:origin-center md:animate-[fw-pop-in_260ms_var(--ease-out-soft)_both] md:rounded-popover md:border md:border-hairline md:bg-surface md:px-6 md:pt-6 md:pb-6 md:shadow-e4",
+            foot && "pb-0 md:pb-0",
             className,
           )}
         >
@@ -91,8 +100,47 @@ export function Sheet({
           {actions && (
             <div className="mt-5 flex flex-col gap-2.5">{actions}</div>
           )}
+          {foot && (
+            <div className="sticky bottom-0 z-10 -mx-5 mt-4 flex items-center gap-2.5 bg-page px-5 pt-3 pb-[calc(16px+env(safe-area-inset-bottom))] md:-mx-6 md:bg-surface md:px-6 md:pb-6">
+              {foot}
+            </div>
+          )}
         </DialogPrimitive.Popup>
       </DialogPortal>
     </Dialog>
+  );
+}
+
+interface SheetFootActionsProps {
+  /** Clears what this sheet controls. Omit to show only the done button. */
+  onClear?: () => void;
+  clearLabel?: string;
+  /** Closes the sheet; filters already applied live, so this only dismisses. */
+  onDone: () => void;
+  /** e.g. "Show 128 results". */
+  doneLabel: React.ReactNode;
+  /** Disables Clear when nothing is set. */
+  clearDisabled?: boolean;
+}
+
+/** The kit's sheet foot: a "Clear" pill and a wide primary "Show N results". */
+export function SheetFootActions({
+  onClear,
+  clearLabel = "Clear",
+  onDone,
+  doneLabel,
+  clearDisabled,
+}: SheetFootActionsProps) {
+  return (
+    <>
+      {onClear && (
+        <Button variant="secondary" size="lg" onClick={onClear} disabled={clearDisabled} className="shrink-0 px-6">
+          {clearLabel}
+        </Button>
+      )}
+      <Button size="lg" onClick={onDone} className="min-w-0 flex-1">
+        <span className="truncate">{doneLabel}</span>
+      </Button>
+    </>
   );
 }
