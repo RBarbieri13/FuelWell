@@ -19,7 +19,8 @@ interface ToastProps {
 
 /**
  * Confirms a completed action (README 8.11). Render it only while it should
- * show; it positions itself above the phone tab bar, bottom-right on desktop.
+ * show; it sits 12px above `--fw-bottom-clearance` (the shell sets it to the
+ * tab bar plus safe area) on phones, bottom-right on desktop.
  * The timer pauses while the pointer or focus is on the toast.
  */
 export function Toast({ children, onDismiss, duration = 2600, variant = "done", action, className }: ToastProps) {
@@ -57,7 +58,7 @@ export function Toast({ children, onDismiss, duration = 2600, variant = "done", 
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(false);
       }}
       className={cn(
-        "fw-anim-toast fixed inset-x-4 bottom-[calc(104px+env(safe-area-inset-bottom))] z-[70] flex items-center gap-2.5 rounded-inner bg-primary-950 px-3.5 py-3 text-sm font-semibold text-white shadow-toast md:inset-x-auto md:right-6 md:bottom-6 md:max-w-sm",
+        "fw-anim-toast fixed inset-x-4 bottom-[calc(var(--fw-bottom-clearance,calc(92px+env(safe-area-inset-bottom)))+12px)] z-[70] flex items-center gap-2.5 rounded-inner bg-primary-950 px-3.5 py-3 text-sm font-semibold text-white shadow-toast md:inset-x-auto md:right-6 md:bottom-6 md:max-w-sm",
         action && "py-1.5 pr-1.5",
         className
       )}
