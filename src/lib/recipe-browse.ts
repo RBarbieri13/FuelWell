@@ -41,7 +41,7 @@ export const PROTEIN_CHOICES = [20, 30, 35, 40] as const;
 export const CALORIE_CHOICES = [400, 500, 600] as const;
 
 export const TIME_BINS = [
-  { label: "Under 15", min: 0, max: 14 },
+  { label: "0–14", min: 0, max: 14 },
   { label: "15–19", min: 15, max: 19 },
   { label: "20–24", min: 20, max: 24 },
   { label: "25–29", min: 25, max: 29 },

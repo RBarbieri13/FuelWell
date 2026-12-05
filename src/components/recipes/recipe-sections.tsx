@@ -206,10 +206,10 @@ export function TimeFacetContent({
         <div aria-hidden="true">
           {bars}
           {!compact && (
-            <div className="type-meta mt-1.5 grid gap-1.5 text-center text-ink-muted" style={{ gridTemplateColumns: `repeat(${histogram.length}, minmax(0, 1fr))` }}>
+            <div className="type-meta mt-1.5 grid gap-1.5 text-center text-ink-muted max-[379px]:text-[11px]" style={{ gridTemplateColumns: `repeat(${histogram.length}, minmax(0, 1fr))` }}>
               {histogram.map((bin) => (
-                <span key={bin.label} className="truncate">
-                  {bin.label}
+                <span key={bin.label} className="whitespace-nowrap">
+                  {bin.label.replace(" min", "")}
                 </span>
               ))}
             </div>
