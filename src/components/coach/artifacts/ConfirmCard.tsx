@@ -11,12 +11,19 @@ export type ConfirmCardProps = {
   onAction: (action: CoachCardAction) => void;
 };
 
+/** Meal items arrive as objects; without this they print as "[object Object]". */
+function describeListEntry(entry: unknown): string {
+  if (!entry || typeof entry !== "object") return String(entry);
+  const named = (entry as { name?: unknown }).name;
+  return typeof named === "string" && named ? named : JSON.stringify(entry);
+}
+
 /** Show the complete validated change, including meal edits and allergy lists. */
 function summarizeInput(input: unknown): Array<{ key: string; value: string }> {
   if (!input || typeof input !== "object" || Array.isArray(input)) return [];
   return Object.entries(input).flatMap(([key, value]) => {
     if (value === undefined || value === null) return [];
-    if (Array.isArray(value)) return [{ key, value: value.join(", ") || "(empty list)" }];
+    if (Array.isArray(value)) return [{ key, value: value.map(describeListEntry).join(", ") || "(empty list)" }];
     if (typeof value === "object") return summarizeInput(value);
     return [{ key: key.replaceAll("_", " "), value: String(value) }];
   });

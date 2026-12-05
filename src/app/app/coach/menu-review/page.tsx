@@ -1,17 +1,9 @@
 import Link from "next/link";
-import {
-  ArrowRight,
-  Beef,
-  CheckCircle2,
-  ClipboardList,
-  Flame,
-  HelpCircle,
-  Info,
-  Sparkles,
-  UtensilsCrossed,
-} from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { buttonBaseStyles, buttonSizeStyles, buttonVariantStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { ListCard } from "@/components/ui/list-card";
 import { ProgressMeter } from "@/components/ui/progress-meter";
 import { SectionHeader } from "@/components/ui/section-header";
 import { MenuSaveAction } from "@/components/coach/menu-save-action";
@@ -27,8 +19,6 @@ const EXAMPLE_PROTEIN_BUDGET = 102;
 const menuOptions = [
   {
     rank: "Best fit",
-    rankIcon: CheckCircle2,
-    rankIconClass: "text-primary-600",
     confidenceDotClass: "bg-primary-600",
     badgeVariant: "success" as const,
     name: "Grilled chicken bowl",
@@ -43,8 +33,6 @@ const menuOptions = [
   },
   {
     rank: "Good backup",
-    rankIcon: Info,
-    rankIconClass: "text-sky-600",
     confidenceDotClass: "bg-sky-600",
     badgeVariant: "info" as const,
     name: "Salmon salad with rice",
@@ -59,8 +47,6 @@ const menuOptions = [
   },
   {
     rank: "Ask first",
-    rankIcon: HelpCircle,
-    rankIconClass: "text-lemon-700",
     confidenceDotClass: "bg-lemon-600",
     badgeVariant: "warning" as const,
     name: "Burger with fries",
@@ -77,95 +63,66 @@ const menuOptions = [
 
 export default function MenuChoiceReviewPage() {
   return (
-    <div className="fw-app-surface">
-      <header className="fw-page-header">
-        <div className="fw-page-inner flex flex-col gap-4 py-5 md:py-7 md:flex-row md:items-center md:justify-between">
-          <div>
-            <p className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-[0.14em] text-primary-600">
-              <UtensilsCrossed className="h-4 w-4" strokeWidth={2} />
-              Menu choice review
-            </p>
-            <h1 className="fw-heading mt-2 text-2xl md:text-4xl">Pick the meal that fits today</h1>
-            <p className="fw-muted mt-1 max-w-3xl text-base">
-              Upload a menu or screenshot in Coach, then use this decision shape to rank choices before logging.
-            </p>
-          </div>
-          <Link
-            href="/app/coach"
-            className="fw-press inline-flex min-h-11 shrink-0 select-none items-center justify-center gap-2.5 whitespace-nowrap rounded-full bg-gradient-to-b from-primary-500 to-teal-600 px-6 py-3 text-base font-bold text-white shadow-glow hover:from-primary-400 hover:to-teal-500 hover:shadow-e3 active:from-primary-700 active:to-primary-800 active:shadow-e1 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2"
-          >
-            Analyze a menu
-            <ArrowRight className="h-4 w-4" strokeWidth={2} />
-          </Link>
-        </div>
+    <div className="px-4 pt-2 md:px-9 md:py-8">
+      <header>
+        <p className="type-eyebrow text-primary-700">Menu choice review</p>
+        <h1 className="mt-2 type-display text-ink">Pick the meal that fits today</h1>
+        <p className="mt-1.5 max-w-3xl text-sm leading-normal text-ink-muted">
+          Upload a menu or screenshot in Coach, then use this decision shape to rank choices before logging.
+        </p>
       </header>
 
-      <main className="fw-page-inner space-y-4 md:space-y-6 pb-28 md:pb-8">
-        <Card variant="elevated" padding="lg">
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
-            <div className="min-w-0">
-              <SectionHeader
-                eyebrow="Decision rules"
-                icon={Sparkles}
-                title="The coach should rank options, not just identify food."
-                description="Menu support works best when the answer explains how each option fits the user's calories, protein, preferences, restrictions, and the next few hours of the day."
-              />
-            </div>
-            <div className="grid gap-2 rounded-[1.25rem] bg-primary-50/80 p-3 ring-1 ring-inset ring-primary-100">
-              <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-0.5">
-                <p className="text-[0.6875rem] font-black uppercase tracking-[0.12em] text-ink-subtle">
-                  Sample day used below
-                </p>
-                <Badge variant="neutral" size="sm">
-                  Example
-                </Badge>
-              </div>
-              {[
-                { label: "Calories left", value: "1,400 kcal", icon: Flame, iconClass: "text-primary-600" },
-                { label: "Protein left", value: "102g", icon: Beef, iconClass: "text-sky-600" },
-                { label: "Before saving", value: "Confirm sides", icon: HelpCircle, iconClass: "text-lemon-700" },
-              ].map(({ label, value, icon: Icon, iconClass }) => (
-                <div
-                  key={label}
-                  className="flex min-h-11 items-center justify-between gap-3 rounded-[1rem] bg-surface px-4 py-2.5 ring-1 ring-inset ring-primary-100/70"
-                >
-                  <span className="flex min-w-0 items-center gap-2 text-sm font-bold text-ink-muted">
-                    <Icon className={`h-4 w-4 shrink-0 ${iconClass}`} strokeWidth={2} />
-                    <span className="truncate">{label}</span>
-                  </span>
-                  <span className="shrink-0 text-sm font-black tabular-nums text-ink">{value}</span>
-                </div>
-              ))}
-            </div>
+      <div className="mt-5 grid min-w-0 gap-4 md:grid-cols-[minmax(0,1fr)_352px] md:grid-rows-[auto_1fr] md:gap-x-10">
+        <section className="min-w-0 rounded-card border border-mint-line bg-mint-block p-4 md:col-start-2 md:row-start-1 md:self-start md:p-[18px]">
+          <p className="type-eyebrow text-primary-700">Decision rules</p>
+          <h2 className="mt-2 type-statement text-ink">
+            The coach should rank options, not just identify food.
+          </h2>
+          <p className="mt-1.5 text-sm leading-normal text-neutral-600">
+            Menu support works best when the answer explains how each option fits the user&apos;s calories, protein, preferences, restrictions, and the next few hours of the day.
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[13px] font-bold text-ink">Sample day used below</p>
+            <Badge variant="warning" size="sm">
+              Example
+            </Badge>
           </div>
-        </Card>
+          <dl className="mt-2 divide-y divide-hairline-soft overflow-hidden rounded-inner bg-surface">
+            {[
+              { label: "Calories left", value: "1,400 kcal" },
+              { label: "Protein left", value: "102g" },
+              { label: "Before saving", value: "Confirm sides" },
+            ].map(({ label, value }) => (
+              <div key={label} className="flex min-h-11 items-center justify-between gap-3 px-3.5 py-2.5">
+                <dt className="min-w-0 truncate text-sm text-ink-muted">{label}</dt>
+                <dd className="shrink-0 text-sm font-bold text-ink">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <Link
+            href="/app/coach"
+            className={cn(buttonBaseStyles, buttonVariantStyles.primary, buttonSizeStyles.md, "mt-4")}
+          >
+            Analyze a menu
+            <ArrowRight aria-hidden="true" className="size-3.5" strokeWidth={2.4} />
+          </Link>
+        </section>
 
-        <section className="grid gap-4 lg:grid-cols-3">
-          {menuOptions.map((option, index) => {
-            // The list is already ranked, so the leading option carries one
-            // step more elevation and a primary ring instead of three cards
-            // competing at identical weight.
-            const isTopPick = index === 0;
+        <ListCard as="ol" className="min-w-0 md:col-start-1 md:row-span-2 md:row-start-1 md:self-start">
+          {menuOptions.map((option) => {
+            // Fit is read against the same example budget the meters use.
+            const fits = option.calories <= EXAMPLE_CALORIE_BUDGET;
             return (
-              <Card
-                key={option.name}
-                padding="md"
-                variant={isTopPick ? "elevated" : "default"}
-                className={cn("flex flex-col", isTopPick && "ring-1 ring-inset ring-primary-200")}
-              >
-                <div className="flex items-start justify-between gap-3">
+              <li key={option.name} className="px-4 py-4 md:px-[18px]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <Badge dot variant={option.badgeVariant}>
                     {option.rank}
                   </Badge>
-                  <option.rankIcon
-                    className={`h-5 w-5 shrink-0 ${option.rankIconClass}`}
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
+                  <Badge variant={fits ? "success" : "warning"}>{fits ? "Fits" : "Over"}</Badge>
                 </div>
-                <h2 className="mt-4 text-xl font-black leading-tight text-ink md:text-2xl">{option.name}</h2>
-                <p className="mt-2 text-sm font-semibold leading-6 text-ink-muted">{option.detail}</p>
-                <div className="mt-5 grid gap-2.5 rounded-[1.15rem] bg-surface-subtle p-3 ring-1 ring-inset ring-hairline">
+                <h2 className="mt-3 type-card-title text-[21px] text-ink">{option.name}</h2>
+                <p className="mt-1 text-sm leading-normal text-ink-muted">{option.detail}</p>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2 sm:gap-4">
                   <Metric
                     label="Calories"
                     unit="kcal"
@@ -180,26 +137,23 @@ export default function MenuChoiceReviewPage() {
                     max={EXAMPLE_PROTEIN_BUDGET}
                     color="var(--color-macro-protein)"
                   />
-                  {/* Carbs and fat have no budget on this screen to measure
-                      against, so they are stated as figures rather than faked
-                      into bars — swatched with the same macro roles used in
-                      every other FuelWell chart. */}
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-hairline pt-2.5">
-                    <MacroFact label="Carbs" amount={option.carbs} swatch="var(--color-macro-carbs)" />
-                    <MacroFact label="Fat" amount={option.fat} swatch="var(--color-macro-fat)" />
-                  </div>
                 </div>
-                <p className="mt-3 flex items-center gap-2 text-[0.6875rem] font-black uppercase tracking-[0.1em] text-ink-muted">
+                {/* Carbs and fat have no budget on this screen to measure
+                    against, so they are stated as figures rather than faked
+                    into bars, swatched with the same macro roles used in every
+                    other FuelWell chart. */}
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <MacroFact label="Carbs" amount={option.carbs} swatch="var(--color-macro-carbs)" />
+                  <MacroFact label="Fat" amount={option.fat} swatch="var(--color-macro-fat)" />
+                </div>
+                <p className="mt-2.5 flex items-center gap-2 text-xs font-semibold text-ink-muted">
                   <span
                     aria-hidden="true"
-                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${option.confidenceDotClass}`}
+                    className={`size-1.5 shrink-0 rounded-full ${option.confidenceDotClass}`}
                   />
                   <span className="min-w-0">{option.confidence}</span>
                 </p>
-                {/* Spacer so the reason well and the save action line up across
-                    the three cards even when the copy above wraps unevenly. */}
-                <div aria-hidden="true" className="flex-1" />
-                <p className="mt-4 rounded-[1rem] bg-surface-muted px-3 py-3 text-sm font-bold leading-6 text-ink-muted ring-1 ring-inset ring-hairline">
+                <p className="mt-3 rounded-inner bg-page px-3.5 py-3 text-sm leading-normal text-ink">
                   {option.reason}
                 </p>
                 <MenuSaveAction
@@ -213,28 +167,26 @@ export default function MenuChoiceReviewPage() {
                     sourceNote: option.sourceNote,
                   }}
                 />
-              </Card>
+              </li>
             );
           })}
-        </section>
+        </ListCard>
 
-        <Card padding="lg">
+        <Card className="min-w-0 md:col-start-2 md:self-start">
           <SectionHeader
-            icon={ClipboardList}
+            as="h2"
             title="What the coach should return"
             description="Ranked choices, nutrition estimates, uncertainty, swaps, and a one-tap logging recommendation."
-            action={
-              <Link
-                href="/app/coach?prompt=Rank%20this%20menu%20for%20my%20remaining%20calories%20and%20protein."
-                className="fw-press inline-flex min-h-11 select-none items-center justify-center gap-2.5 whitespace-nowrap rounded-full border border-primary-100 bg-surface/92 px-6 py-3 text-base font-bold text-primary-800 shadow-e1 hover:border-primary-200 hover:bg-primary-50 active:bg-primary-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2"
-              >
-                Start menu chat
-                <ArrowRight className="h-4 w-4" strokeWidth={2} />
-              </Link>
-            }
           />
+          <Link
+            href="/app/coach?prompt=Rank%20this%20menu%20for%20my%20remaining%20calories%20and%20protein."
+            className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.md, "mt-4")}
+          >
+            Start menu chat
+            <ArrowRight aria-hidden="true" className="size-3.5" strokeWidth={2.4} />
+          </Link>
         </Card>
-      </main>
+      </div>
     </div>
   );
 }
@@ -267,7 +219,7 @@ function Metric({
   return (
     <div>
       <div className="flex items-baseline justify-between gap-2">
-        <span className="flex min-w-0 items-center gap-1.5 text-[0.6875rem] font-black uppercase tracking-[0.12em] text-ink-muted">
+        <span className="flex min-w-0 items-center gap-1.5 text-[13px] font-bold text-ink">
           {/* The swatch ties the label to the fill colour of its own bar, so
               two stacked meters are never read against the wrong scale. */}
           <span
@@ -277,13 +229,13 @@ function Metric({
           />
           <span className="truncate">{label}</span>
         </span>
-        <span className="shrink-0 text-sm font-black tabular-nums text-ink">
+        <span className="shrink-0 text-[13px] font-bold text-ink">
           {amount.toLocaleString()}
-          <span className="ml-0.5 text-xs font-bold text-ink-muted">{unit}</span>
+          <span className="ml-0.5 font-normal text-ink-muted">{unit}</span>
         </span>
       </div>
       <ProgressMeter
-        className="mt-1.5 bg-surface-sunken"
+        className="mt-1.5"
         size="sm"
         value={amount}
         target={max}
@@ -292,7 +244,7 @@ function Metric({
       />
       <p
         className={cn(
-          "mt-1 text-[0.6875rem] font-bold tabular-nums",
+          "mt-1 text-xs",
           // Over-budget is a different reading, not a bigger one — it gets the
           // coral role the meter itself switches to.
           isOver ? "text-accent-700" : "text-ink-muted"
@@ -325,10 +277,8 @@ function MacroFact({
         className="h-1.5 w-1.5 shrink-0 rounded-full"
         style={{ backgroundColor: swatch }}
       />
-      <span className="text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-ink-muted">
-        {label}
-      </span>
-      <span className="text-xs font-black tabular-nums text-ink">{amount}g</span>
+      <span className="text-[13px] text-ink-muted">{label}</span>
+      <span className="text-[13px] font-bold text-ink">{amount}g</span>
     </span>
   );
 }

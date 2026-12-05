@@ -10,10 +10,9 @@ import { useDayLog } from "@/lib/use-day-log";
 const mealTypes: MealType[] = ["breakfast", "lunch", "dinner", "snack"];
 
 const fieldClass =
-  "mt-1 min-h-11 w-full rounded-[0.9rem] bg-surface px-3 py-2 text-sm font-black tabular-nums text-ink ring-1 ring-inset ring-primary-100 transition-shadow duration-200 ease-out-soft hover:ring-primary-200 focus:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600";
+  "mt-1 h-12 w-full rounded-full bg-surface px-4 text-base text-ink ring-1 ring-inset ring-hairline-strong transition-shadow duration-200 ease-out-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500";
 
-const labelClass =
-  "text-[0.6875rem] font-black uppercase tracking-[0.12em] text-primary-800";
+const labelClass = "text-[13px] font-semibold text-ink";
 
 export type MenuSaveOption = {
   name: string;
@@ -39,9 +38,9 @@ export function MenuSaveAction({ option }: { option: MenuSaveOption }) {
     return (
       <div
         role="status"
-        className="mt-4 flex items-center gap-2 rounded-[1rem] bg-primary-50 px-3 py-3 text-sm font-black text-primary-800 ring-1 ring-inset ring-primary-200 duration-300 ease-out-soft animate-in fade-in zoom-in-95"
+        className="mt-4 flex items-center gap-2.5 rounded-inner bg-mint-block px-3.5 py-3 text-sm font-bold text-primary-800 duration-300 ease-out-soft animate-in fade-in zoom-in-95"
       >
-        <CheckCircle2 className="h-4 w-4 shrink-0 text-primary-600" strokeWidth={2} />
+        <CheckCircle2 aria-hidden="true" className="size-5 shrink-0 text-primary-700" strokeWidth={2} />
         <span className="min-w-0">
           Saved to today&apos;s {formatMealType(mealType).toLowerCase()}.
         </span>
@@ -53,11 +52,11 @@ export function MenuSaveAction({ option }: { option: MenuSaveOption }) {
     return (
       <Button
         type="button"
-        variant="tonal"
-        className="mt-4 w-full rounded-full"
+        variant="secondary"
+        className="mt-3 w-full"
         onClick={() => setOpen(true)}
       >
-        <Plus className="h-4 w-4" strokeWidth={2} />
+        <Plus aria-hidden="true" className="size-3.5" strokeWidth={2.4} />
         Review and save
       </Button>
     );
@@ -65,8 +64,8 @@ export function MenuSaveAction({ option }: { option: MenuSaveOption }) {
 
   return (
     // Inset editor: the parent card already owns the elevation, so this panel
-    // stays a tinted well with a hairline ring instead of a second shadow.
-    <div className="mt-4 rounded-[1.15rem] bg-primary-50/65 p-3 ring-1 ring-inset ring-primary-100 duration-300 ease-out-soft animate-in fade-in slide-in-from-top-1">
+    // is a flat tile rather than a second card.
+    <div className="mt-3 rounded-inner bg-page p-3 duration-300 ease-out-soft animate-in fade-in slide-in-from-top-1">
       {/* Two columns from the smallest width up: four single-token numeric
           fields stacked in one column made the editor twice as tall as the
           card it sits in, and each cell still clears 44px at 320px. */}
@@ -79,7 +78,7 @@ export function MenuSaveAction({ option }: { option: MenuSaveOption }) {
             <select
               value={mealType}
               onChange={(event) => setMealType(event.target.value as MealType)}
-              className={cn(fieldClass, "appearance-none pr-10")}
+              className={cn(fieldClass, "appearance-none pr-11")}
             >
               {mealTypes.map((type) => (
                 <option key={type} value={type}>
@@ -89,7 +88,7 @@ export function MenuSaveAction({ option }: { option: MenuSaveOption }) {
             </select>
             <ChevronDown
               aria-hidden="true"
-              className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary-600"
+              className="pointer-events-none absolute right-4 top-1/2 mt-0.5 size-4 -translate-y-1/2 text-primary-700"
               strokeWidth={2}
             />
           </span>
@@ -99,8 +98,8 @@ export function MenuSaveAction({ option }: { option: MenuSaveOption }) {
         <NumberField label="Carb" unit="g" value={carbs} onChange={setCarbs} />
         <NumberField label="Fat" unit="g" value={fat} onChange={setFat} />
       </div>
-      <p className="mt-3 flex items-start gap-2 text-xs font-semibold leading-5 text-primary-900">
-        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary-600" strokeWidth={2} />
+      <p className="mt-3 flex items-start gap-2 text-xs leading-normal text-ink-muted">
+        <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-primary-700" strokeWidth={2} />
         <span className="min-w-0">
           {option.confidence} · {option.sourceNote}
         </span>
@@ -108,8 +107,6 @@ export function MenuSaveAction({ option }: { option: MenuSaveOption }) {
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button
           type="button"
-          size="sm"
-          className="rounded-full"
           onClick={() => {
             addMeal({
               mealType,
@@ -128,14 +125,12 @@ export function MenuSaveAction({ option }: { option: MenuSaveOption }) {
             setSaved(true);
           }}
         >
-          <Save className="h-4 w-4" strokeWidth={2} />
+          <Save aria-hidden="true" className="size-3.5" strokeWidth={2.4} />
           Save meal
         </Button>
         <Button
           type="button"
-          size="sm"
-          variant="ghost"
-          className="rounded-full"
+          variant="secondary"
           onClick={() => setOpen(false)}
         >
           Cancel
@@ -177,7 +172,7 @@ function NumberField({
             implied by an abbreviated label. */}
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[0.6875rem] font-bold text-ink-subtle"
+          className="pointer-events-none absolute right-4 top-1/2 mt-0.5 -translate-y-1/2 text-xs text-ink-muted"
         >
           {unit}
         </span>

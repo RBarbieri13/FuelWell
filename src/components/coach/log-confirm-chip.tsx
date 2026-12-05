@@ -43,60 +43,57 @@ export function LogConfirmChip({
   return (
     <div
       className={cn(
-        // Nested inside a message bubble, so this stays a ringed plate rather
-        // than stacking a second drop shadow on the bubble's elevation.
-        "mt-3 rounded-[1.25rem] p-3 ring-1 ring-inset transition-colors duration-200 ease-out-soft",
+        // Nested inside a message bubble, so this keeps an edge but no second
+        // drop shadow. Pending wears the coral confirm edge; confirmed becomes
+        // the mint receipt.
+        "mt-3 rounded-card border p-3.5 transition-colors duration-200 ease-out-soft",
         isConfirmed
-          ? "bg-primary-50/70 ring-primary-200"
+          ? "border-mint-line bg-mint-block"
           : isDismissed
             ? // Settled-and-declined used to be a blanket 70% opacity, which
               // dragged the numbers under the contrast floor. It now steps down
               // in colour instead, so the record stays readable.
-              "bg-surface-muted ring-hairline"
-            : "bg-surface ring-hairline-strong"
+              "border-hairline bg-page"
+            : "border-accent-200 bg-surface"
       )}
     >
       <div className="flex items-start gap-3">
         <span
           aria-hidden="true"
           className={cn(
-            "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.9rem] ring-1 ring-inset transition-colors duration-200 ease-out-soft",
+            "flex size-7 shrink-0 items-center justify-center rounded-full transition-colors duration-200 ease-out-soft",
             isConfirmed
-              ? "bg-primary-600 text-white ring-primary-600"
+              ? "bg-primary-700 text-white"
               : isDismissed
-                ? "bg-surface text-ink-subtle ring-hairline"
-                : "bg-primary-50 text-primary-700 ring-primary-100"
+                ? "text-ink-muted"
+                : "text-primary-700"
           )}
         >
-          <Icon className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
+          <Icon className={isConfirmed ? "size-4" : "size-5"} strokeWidth={isConfirmed ? 3 : 2} />
         </span>
         <div className="min-w-0 flex-1">
           {intent.kind === "meal" ? (
             <>
-              <p className="text-[0.6875rem] font-black uppercase tracking-[0.12em] text-ink-muted">
+              <p className={cn("type-eyebrow", status === "pending" ? "text-accent-700" : "text-ink-muted")}>
                 Confirm {intent.mealType}
               </p>
               {/* Hairline rules between rows give the kcal column something to
                   track against once a meal runs to four or five items. */}
-              <ul className="mt-1.5 divide-y divide-hairline">
+              <ul className="mt-2 divide-y divide-hairline-soft">
                 {intent.foods.map((f) => (
                   <li
                     key={f.food.id}
                     className="flex items-baseline justify-between gap-2 py-1 text-sm first:pt-0 last:pb-0"
                   >
-                    <span className="min-w-0 truncate font-bold text-ink">
-                      {f.quantity !== 1 ? (
-                        <span className="tabular-nums">{f.quantity}x </span>
-                      ) : (
-                        ""
-                      )}
+                    <span className="min-w-0 truncate font-semibold text-ink">
+                      {f.quantity !== 1 ? <span>{f.quantity}x </span> : ""}
                       {f.food.name}
-                      <span className="ml-1 font-semibold tabular-nums text-ink-muted">
+                      <span className="ml-1 font-normal text-ink-muted">
                         {f.amount}
                         {f.food.servingUnit}
                       </span>
                     </span>
-                    <span className="shrink-0 font-black tabular-nums text-ink-muted">
+                    <span className="shrink-0 font-semibold text-ink-muted">
                       {f.macros.kcal} kcal
                     </span>
                   </li>
@@ -104,12 +101,10 @@ export function LogConfirmChip({
               </ul>
               {/* Totals get their own sunken well and aligned columns so the
                   numbers being confirmed are scannable, not a run-on line. */}
-              <div className="mt-2.5 rounded-[0.9rem] bg-surface-muted px-3 py-2">
+              <div className="mt-2.5 rounded-inner bg-page px-3 py-2.5">
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-[0.6875rem] font-black uppercase tracking-[0.12em] text-ink-muted">
-                    Total
-                  </span>
-                  <span className="text-sm font-black tabular-nums text-ink">
+                  <span className="text-xs font-semibold text-ink-muted">Total</span>
+                  <span className="text-sm font-bold text-ink">
                     {totalMacro(intent.foods, "kcal")} kcal
                   </span>
                 </div>
@@ -121,10 +116,8 @@ export function LogConfirmChip({
                         className="h-1.5 w-1.5 shrink-0 rounded-full"
                         style={{ backgroundColor: row.swatch }}
                       />
-                      <dt className="text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-ink-muted">
-                        {row.label}
-                      </dt>
-                      <dd className="text-xs font-black tabular-nums text-ink">
+                      <dt className="text-xs text-ink-muted">{row.label}</dt>
+                      <dd className="text-xs font-bold text-ink">
                         {totalMacro(intent.foods, row.key)}g
                       </dd>
                     </div>
@@ -134,11 +127,11 @@ export function LogConfirmChip({
             </>
           ) : (
             <>
-              <p className="text-[0.6875rem] font-black uppercase tracking-[0.12em] text-ink-muted">
+              <p className={cn("type-eyebrow", status === "pending" ? "text-accent-700" : "text-ink-muted")}>
                 Confirm workout
               </p>
-              <p className="mt-1 text-sm font-black text-ink">{intent.label}</p>
-              <p className="mt-1 text-xs font-semibold leading-5 text-ink-muted">
+              <p className="mt-1.5 text-sm font-bold text-ink">{intent.label}</p>
+              <p className="mt-1 text-xs leading-normal text-ink-muted">
                 Logged for this session — a saved workout history is coming
                 soon.
               </p>
@@ -146,20 +139,14 @@ export function LogConfirmChip({
           )}
 
           {status === "pending" ? (
-            // One primary action, one step down to ghost — and both keep the
-            // 44px target the rest of the chat rows use.
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button size="sm" className="rounded-full px-4" onClick={onConfirm}>
-                <Check className="h-4 w-4 shrink-0" strokeWidth={2} />
+            // Two equal buttons, primary then secondary (README 8.9).
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <Button onClick={onConfirm}>
+                <Check aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2.4} />
                 Confirm
               </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="rounded-full px-4"
-                onClick={onDismiss}
-              >
-                <X className="h-4 w-4 shrink-0" strokeWidth={2} />
+              <Button variant="secondary" onClick={onDismiss}>
+                <X aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2.4} />
                 Not now
               </Button>
             </div>
