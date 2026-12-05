@@ -19,7 +19,7 @@ Source of the design: the Paper Lagoon handoff (README, tokens, screenshots 01 t
 | `npx eslint .` | clean for the repo. `npm run lint` also scans the untracked handoff folder and reports 3 errors inside `design_handoff_paper_lagoon/design_files`, which is reference material and not part of the app |
 | `npm run test:unit` | 183 files, 1943 tests pass |
 | `npm run build` | exit 0 |
-| Playwright `preview` suite | 44 of 45 in a parallel run. `smoke.spec.ts:35` passes alone (3 of 3 runs) and fails under parallel load, as it did before the redesign |
+| Playwright `preview` suite | 42 to 45 of 45 depending on the run. The only failures are `smoke.spec.ts` :35, :52, :69 and :120, in rotation: each loses its first click on `/app/log` before hydration finishes. The same four failed before the redesign (baseline run: 41 of 45), and each passes in most runs alone |
 | Playwright `mobile` suite | 19 of 19 |
 | Playwright `mock` suite | 5 of 5 with `TZ=UTC`. `coach.spec.ts:34` fails in other time zones, as it did before the redesign (the test seeds a UTC date) |
 | Playwright `staging`, `live`, `candidate` suites | not run: they need real credentials. Static check instead: every literal role name, label, placeholder, text and test id in those ten spec files that existed in `src` before the work still exists |
@@ -401,9 +401,13 @@ Seen in the final QA passes and left as they are. Each is small; none blocks a c
 - The desktop rail lights "Progress" on `/app/fitness`. README 8.15 would light Move; `tests/smoke.spec.ts:165`
   asserts Progress, so the real app's behaviour stays.
 
-- `src/lib/use-goal-context.ts:410`: the store's server snapshot differs from the client's first render, which
-  causes a hydration warning on `/app/log` and `/app/activity` and makes `smoke.spec.ts` :35, :52, :69 and :120
-  lose their first click under parallel load.
+- `src/lib/use-goal-context.ts:410`: the store's server snapshot is the live client store, so a component that
+  hydrates after the store is configured renders differently from the server HTML. That causes a hydration warning
+  on `/app/log` and `/app/activity` and makes `smoke.spec.ts` :35, :52, :69 and :120 lose their first click. A
+  two-line fix (a module-initial `serverSnapshot`, as `use-day-log.ts` does) was tried and removed the warning on
+  all 15 app routes, but `tests/unit/dat-01-07-log-page-targets-not-loaded.test.tsx` renders the page with
+  `renderToStaticMarkup` and relies on the current behaviour, so the fix was not kept. It needs that test moved to
+  a client render first.
 - `ios/FuelWellUITests/FuelWellCriticalPathUITests.swift` looks for "Daily detail" on the Review tab; the H1 has
   read "Daily review" since July.
 - `tests/coach.spec.ts:34` seeds a UTC date and fails after 6pm Central.
