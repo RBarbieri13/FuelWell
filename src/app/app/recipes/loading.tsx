@@ -1,62 +1,63 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
- * Recipes has no fw-page-header — it opens straight into a dark hero panel
- * inside a centred column. The generic PageSkeleton drew a header bar that
- * never arrives, so the page visibly jumped on hydration; this mirrors the
- * real layout instead.
+ * Mirrors the Recipes layout (README 8.12): verdict header, remaining-macro
+ * tags, search and filter rows, the summary column (stat tiles + best fit)
+ * and the recipe cards, in the same phone order and desktop two-column grid
+ * so the page does not reflow when data lands.
  */
 export default function RecipesLoading() {
   return (
-    <div className="fw-app-surface min-h-full">
-      <div className="mx-auto max-w-6xl space-y-6 p-4 pb-28 md:p-8">
-        {/* Dark library hero */}
-        <Skeleton className="h-64 rounded-[24px] bg-primary-950/80 md:h-56" />
+    <div className="space-y-4 px-4 pt-2 md:space-y-5 md:px-9 md:py-8">
+      <div>
+        <div className="flex items-center justify-between gap-3">
+          <Skeleton className="h-9 w-36 rounded-full md:h-11" />
+          <Skeleton className="h-11 w-40 rounded-full md:h-9" />
+        </div>
+        <Skeleton className="mt-3 h-5 w-56 rounded-full" />
+        <Skeleton className="mt-2 h-4 w-full max-w-xl rounded-full" />
+      </div>
 
-        {/* Search + meal filter + diet chips card */}
-        <div className="space-y-5 rounded-[24px] border border-hairline bg-surface p-6 shadow-e2">
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto]">
-            <Skeleton className="h-14 rounded-[1.3rem] bg-surface-muted" />
-            <Skeleton className="h-14 w-full rounded-[1.35rem] bg-surface-sunken lg:w-80" />
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_352px] lg:gap-x-10 lg:gap-y-5">
+        <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-1">
+          <div className="flex flex-wrap gap-1.5">
+            {Array.from({ length: 4 }, (_, i) => (
+              <Skeleton key={i} className="h-7 w-24 rounded-full" />
+            ))}
           </div>
-          <div className="flex flex-wrap gap-2">
+          <Skeleton className="h-[46px] rounded-full" />
+          <div className="flex gap-2 overflow-hidden">
             {Array.from({ length: 5 }, (_, i) => (
-              <Skeleton key={i} className="h-9 w-24 rounded-full bg-surface-muted" />
+              <Skeleton key={i} className="h-9 w-24 shrink-0 rounded-full" />
             ))}
           </div>
         </div>
 
-        {/* Result count row */}
-        <div className="flex items-center justify-between gap-3">
-          <Skeleton className="h-6 w-40 bg-primary-100/70" />
-          <Skeleton className="h-6 w-28 rounded-full bg-sky-100/70" />
+        <div className="min-w-0 space-y-3 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <div className="grid grid-cols-3 gap-2">
+            {Array.from({ length: 3 }, (_, i) => (
+              <Skeleton key={i} className="h-[74px] rounded-inner" />
+            ))}
+          </div>
+          <Skeleton className="h-28" />
         </div>
 
-        {/* Recipe grid — same 1 / 2 / 3 column rhythm as the real cards */}
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {Array.from({ length: 6 }, (_, i) => (
-            <div
-              key={i}
-              className="overflow-hidden rounded-[24px] border border-hairline bg-surface shadow-e2"
-            >
-              <div className="space-y-3 border-b border-hairline bg-surface-subtle px-5 py-4">
-                <div className="flex gap-1.5">
-                  <Skeleton className="h-6 w-20 rounded-full bg-primary-100/80" />
-                  <Skeleton className="h-6 w-16 rounded-full bg-surface-muted" />
+        <div className="min-w-0 space-y-3.5 lg:col-start-1 lg:row-start-2">
+          <Skeleton className="h-3 w-24 rounded-full" />
+          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+            {Array.from({ length: 4 }, (_, i) => (
+              <div key={i} className="space-y-3 rounded-card border border-hairline bg-surface p-4 shadow-e2">
+                <div className="flex justify-between">
+                  <Skeleton className="h-3 w-20 rounded-full" />
+                  <Skeleton className="h-3 w-12 rounded-full" />
                 </div>
-                <Skeleton className="h-6 w-3/4 bg-primary-100/60" />
+                <Skeleton className="h-6 w-3/4 rounded-full" />
+                <Skeleton className="h-2 rounded-full" />
+                <Skeleton className="h-5 w-2/3 rounded-full" />
+                <Skeleton className="h-11 rounded-full" />
               </div>
-              <div className="space-y-3 px-5 pb-5 pt-4">
-                <div className="grid grid-cols-2 gap-1.5 min-[400px]:grid-cols-4">
-                  {Array.from({ length: 4 }, (_, tile) => (
-                    <Skeleton key={tile} className="h-14 rounded-[1rem] bg-surface-muted" />
-                  ))}
-                </div>
-                <Skeleton className="h-1.5 rounded-full bg-surface-sunken" />
-                <Skeleton className="h-11 rounded-[1.1rem] bg-surface-muted" />
-              </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       </div>
     </div>

@@ -4,14 +4,19 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 
 const RECIPE_BATCH_SIZE = 12;
-import { ArrowRight, BookOpen, CalendarDays, CheckCircle2, ChefHat, Search, SlidersHorizontal, Sparkles, Timer } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { ArrowRight, CalendarDays, Check, CheckCircle2, ChevronDown, Search, Sparkles } from "lucide-react";
+import { Tag } from "@/components/ui/badge";
+import {
+  Button,
+  buttonBaseStyles,
+  buttonSizeStyles,
+  buttonVariantStyles,
+} from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ProgressMeter } from "@/components/ui/progress-meter";
-import { SectionHeader } from "@/components/ui/section-header";
-import { DietFilterChips } from "@/components/food/diet-filter-chips";
+import { StatTile } from "@/components/ui/stat-tile";
+import { cn } from "@/lib/utils/cn";
 import { RecipeCard, type RecipePlanStatus } from "@/components/recipes/recipe-card";
 import { RecipeDetail } from "@/components/recipes/recipe-detail";
 import {
@@ -20,7 +25,7 @@ import {
   applyRecipeFilters,
   type Recipe,
 } from "@/lib/recipes-data";
-import { usePreferences, rankByPreference } from "@/lib/use-preferences";
+import { usePreferences, rankByPreference, DIET_FILTERS } from "@/lib/use-preferences";
 import { useDayLog } from "@/lib/use-day-log";
 import { useMealPlan } from "@/lib/use-meal-plan";
 import { remaining, sumMeals } from "@/lib/fuelwell-data";
@@ -140,94 +145,61 @@ export default function RecipesPage() {
   const featured = results[0];
   const hasRecipeFilters = query.trim().length > 0 || mealFilter !== "All" || diets.length > 0;
 
+  const remainingTags = [
+    { label: "kcal", raw: leftToday.calories, value: leftToday.calories.toLocaleString(), variant: "default" as const },
+    { label: "protein", raw: leftToday.protein, value: `${leftToday.protein}g`, variant: "info" as const },
+    { label: "carbs", raw: leftToday.carbs, value: `${leftToday.carbs}g`, variant: "warning" as const },
+    { label: "fat", raw: leftToday.fat, value: `${leftToday.fat}g`, variant: "error" as const },
+  ];
+
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-4 pb-28 md:p-8">
-      <Card variant="elevated" className="fw-dark-panel text-white">
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-end">
+    <div className="space-y-4 px-4 pt-2 md:space-y-5 md:px-9 md:py-8">
+      <header>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="type-display min-w-0 text-ink">Recipes</h1>
+          <Link
+            href="/app/meal-plan"
+            className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.sm, "shrink-0 px-3.5")}
+          >
+            <CalendarDays aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2.4} />
+            Open meal plan
+            <ArrowRight aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2.4} />
+          </Link>
+        </div>
+        <p className="mt-2 type-verdict text-primary-700">Find food that fits today.</p>
+        <p className="mt-1 max-w-2xl text-sm leading-normal text-ink-muted">
+          Search meals, filter to your diet, and open a recipe for full
+          ingredients, prep steps, and per-serving nutrition.
+        </p>
+      </header>
+
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_352px] lg:gap-x-10 lg:gap-y-5">
+        <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-1">
           <div>
-            <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-black uppercase tracking-[0.16em] text-primary-100">
-              <BookOpen className="h-4 w-4" />
-              Recipe library
-            </p>
-            <h1 className="mt-4 text-2xl font-black leading-tight md:text-4xl">
-              Find food that fits today.
-            </h1>
-            <p className="mt-3 max-w-2xl text-sm font-semibold leading-6 text-white/70">
-              Search meals, filter to your diet, and open a recipe for full
-              ingredients, prep steps, and per-serving nutrition.
-            </p>
-            <Link
-              href="/app/meal-plan"
-              className="fw-press mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm font-black text-white ring-1 ring-inset ring-white/20 transition hover:bg-white/16 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-            >
-              <CalendarDays className="h-4 w-4 shrink-0" strokeWidth={2.25} />
-              Open meal plan
-              <ArrowRight className="h-4 w-4 shrink-0" strokeWidth={2.25} />
-            </Link>
-            <div className="mt-5 border-t border-white/10 pt-4">
-              <p className="text-[11px] font-black uppercase tracking-[0.14em] text-primary-200">
-                Left today
-              </p>
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                {[
-                  { label: "kcal", raw: leftToday.calories, value: leftToday.calories.toLocaleString() },
-                  { label: "protein", raw: leftToday.protein, value: `${leftToday.protein}g` },
-                  { label: "carbs", raw: leftToday.carbs, value: `${leftToday.carbs}g` },
-                  { label: "fat", raw: leftToday.fat, value: `${leftToday.fat}g` },
-                ].map((chip) => {
-                  // Nothing left is a different state from "still room" — it
-                  // should not render as just another neutral number.
-                  const met = chip.raw <= 0;
-                  return (
-                    <span
-                      key={chip.label}
-                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-black tabular-nums ring-1 ring-inset ${
-                        met
-                          ? "bg-primary-400/22 text-primary-100 ring-primary-300/40"
-                          : "bg-white/10 text-white ring-white/15"
-                      }`}
-                    >
-                      {met && (
-                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} aria-hidden="true" />
-                      )}
-                      {chip.value}
-                      <span className={`font-bold ${met ? "text-primary-100/75" : "text-white/70"}`}>
-                        {chip.label}
-                      </span>
+            <p className="type-eyebrow text-primary-700">Left today</p>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {remainingTags.map((chip) => {
+                // Nothing left is a different state from "still room" — it
+                // should not render as just another neutral number.
+                const met = chip.raw <= 0;
+                return (
+                  <Tag key={chip.label} size="lg" variant={chip.variant} className="whitespace-nowrap">
+                    {met && (
+                      <CheckCircle2 className="size-3.5 shrink-0" strokeWidth={2.5} aria-hidden="true" />
+                    )}
+                    <span>
+                      {chip.value} <span className="font-semibold">{chip.label}</span>
                     </span>
-                  );
-                })}
-              </div>
+                  </Tag>
+                );
+              })}
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-2 text-center">
-            {[
-              { value: results.length.toLocaleString(), label: "Matches" },
-              { value: quickCount.toLocaleString(), label: "Quick" },
-              { value: highProteinCount.toLocaleString(), label: "30g+ protein" },
-            ].map((stat) => (
-              <div
-                key={stat.label}
-                className="min-w-0 rounded-[1.15rem] bg-white/10 px-3 py-3 ring-1 ring-inset ring-white/15 sm:px-4"
-              >
-                <p className="font-heading text-2xl font-black tabular-nums leading-none">
-                  {stat.value}
-                </p>
-                <p className="mt-1.5 text-[11px] font-black uppercase tracking-[0.1em] text-white/72">
-                  {stat.label}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </Card>
 
-      <Card className="space-y-5 px-6 py-6 md:px-7">
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
           <div className="relative">
             <Search
-              className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-primary-600"
-              strokeWidth={2.25}
+              className="pointer-events-none absolute left-4 top-1/2 size-[17px] -translate-y-1/2 text-ink-muted"
+              strokeWidth={2}
               aria-hidden="true"
             />
             <input
@@ -235,9 +207,10 @@ export default function RecipesPage() {
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search recipes"
               aria-label="Search recipes"
-              className="min-h-14 w-full rounded-[1.3rem] bg-surface-muted py-4 pl-12 pr-4 text-sm font-semibold text-ink outline-none ring-1 ring-inset ring-hairline-strong transition placeholder:text-ink-faint hover:bg-surface-subtle focus:bg-surface focus:ring-2 focus:ring-primary-500"
+              className="h-[46px] w-full rounded-full bg-surface pl-11 pr-4 text-base text-ink ring-1 ring-inset ring-hairline-strong transition placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-primary-500"
             />
           </div>
+
           <div className="relative min-w-0">
             <label className="block sm:hidden">
               <span className="sr-only">Recipe meal type</span>
@@ -245,7 +218,7 @@ export default function RecipesPage() {
                 value={mealFilter}
                 onChange={(event) => setMealFilter(event.currentTarget.value as "All" | Recipe["meal"])}
                 aria-label="Recipe meal type"
-                className="min-h-12 w-full appearance-none rounded-[1.15rem] bg-surface-sunken px-4 py-3 pr-10 text-sm font-black text-ink outline-none ring-1 ring-inset ring-hairline-strong focus:bg-surface focus:ring-2 focus:ring-primary-500"
+                className="h-11 w-full appearance-none rounded-full bg-surface px-4 pr-10 text-base font-semibold text-ink ring-1 ring-inset ring-hairline-strong focus:outline-none focus:ring-2 focus:ring-primary-500"
               >
                 {mealFilters.map((meal) => (
                   <option key={meal} value={meal}>
@@ -253,175 +226,186 @@ export default function RecipesPage() {
                   </option>
                 ))}
               </select>
-              <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-primary-700">⌄</span>
+              <ChevronDown
+                aria-hidden="true"
+                className="pointer-events-none absolute right-4 top-1/2 size-4 -translate-y-1/2 text-primary-700"
+                strokeWidth={2.4}
+              />
             </label>
-            <div className="hidden gap-1 overflow-x-auto rounded-[1.35rem] bg-surface-sunken p-1 ring-1 ring-inset ring-hairline sm:flex">
+            <div className="no-scrollbar -mx-4 hidden gap-2 overflow-x-auto px-4 py-1 sm:flex md:-mx-9 md:px-9 lg:mx-0 lg:flex-wrap lg:px-0">
               {mealFilters.map((meal) => {
                 const count = mealCounts[meal] ?? 0;
                 const active = mealFilter === meal;
                 return (
-                  <button
+                  <Chip
                     key={meal}
-                    type="button"
+                    kind="filter"
+                    selected={active}
                     onClick={() => setMealFilter(meal)}
-                    aria-pressed={active}
-                    className={`fw-press inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 md:min-h-10 ${
-                      active
-                        ? "bg-primary-600 text-white shadow-e2"
-                        : count === 0
-                          ? "text-ink-faint hover:bg-surface"
-                          : "text-ink-muted hover:bg-surface hover:text-primary-800"
-                    }`}
+                    className={cn(!active && count === 0 && "text-ink-muted")}
                   >
                     {meal}
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
-                        active ? "bg-white/20" : "bg-surface text-ink-subtle"
-                      }`}
-                    >
+                    <span className={cn("text-xs font-semibold", active ? "text-white/80" : "text-ink-muted")}>
                       {count}
                     </span>
-                  </button>
+                  </Chip>
                 );
               })}
             </div>
           </div>
-        </div>
 
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.16em] text-ink-subtle">
-              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
-              Diet filters
+          <div>
+            <p className="type-eyebrow text-primary-700">Diet filters</p>
+            <div className="no-scrollbar -mx-4 mt-2 flex gap-2 overflow-x-auto px-4 py-1 md:-mx-9 md:px-9 lg:mx-0 lg:flex-wrap lg:px-0">
+              {DIET_FILTERS.map((filter) => {
+                const isOn = diets.includes(filter.id);
+                return (
+                  <Chip
+                    key={filter.id}
+                    kind="filter"
+                    selected={isOn}
+                    onClick={() => toggleDiet(filter.id)}
+                    title={
+                      isOn
+                        ? `${filter.label} filter on — tap to remove`
+                        : `Filter results to ${filter.label.toLowerCase()} foods`
+                    }
+                  >
+                    {isOn && <Check aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={3} />}
+                    {filter.label}
+                  </Chip>
+                );
+              })}
             </div>
-            <DietFilterChips active={diets} onToggle={toggleDiet} />
             {allergies.length > 0 && (
-              <p className="text-xs font-semibold text-ink-muted">
+              <p className="mt-2 text-xs text-ink-muted">
                 Hiding recipes with: {allergies.join(", ")}.
               </p>
             )}
             {(likes.length > 0 || dislikes.length > 0) && (
-              <p className="text-xs font-semibold text-ink-muted">
+              <p className="mt-1 text-xs text-ink-muted">
                 Your thumbs tune this list — liked recipes rank first, &ldquo;Not for
                 me&rdquo; sinks to the end.
               </p>
             )}
           </div>
 
+          {hasRecipeFilters && (
+            <div className="flex flex-col gap-3 rounded-inner border border-hairline bg-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm leading-normal text-ink-muted">
+                <span className="font-bold text-ink">{results.length}</span> match
+                {results.length === 1 ? "" : "es"} visible
+                {mealFilter !== "All" ? ` for ${mealFilter.toLowerCase()}` : ""}.
+                {highProteinCount > 0 ? ` ${highProteinCount} are 30g+ protein.` : " Try loosening filters for more protein options."}
+              </p>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="shrink-0 self-start sm:self-center"
+                onClick={() => {
+                  setQuery("");
+                  setMealFilter("All");
+                  diets.forEach((diet) => toggleDiet(diet));
+                }}
+              >
+                Clear filters
+              </Button>
+            </div>
+          )}
+        </div>
+
+        <aside className="min-w-0 space-y-3 lg:sticky lg:top-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
+          <div className="grid grid-cols-3 gap-2">
+            <StatTile label="Matches" value={results.length.toLocaleString()} />
+            <StatTile label="Quick" value={quickCount.toLocaleString()} />
+            <StatTile label="30g+ protein" value={highProteinCount.toLocaleString()} />
+          </div>
           {featured && (
             <button
               type="button"
               onClick={() => openRecipeDialog(featured)}
-              className="fw-press w-full rounded-[1.35rem] bg-gradient-to-br from-primary-50 to-surface-subtle p-4 text-left ring-1 ring-inset ring-primary-100 hover:ring-primary-200 hover:shadow-e1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+              className="fw-press block w-full rounded-card border border-mint-line bg-mint-block p-4 text-left transition-colors hover:border-primary-300 md:p-[18px]"
             >
-              <div className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.14em] text-primary-700">
-                <Sparkles className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
-                Best fit
-              </div>
-              <p className="mt-3 break-words font-heading text-base font-black leading-snug tracking-tight text-ink">
-                {featured.title}
-              </p>
-              <div className="mt-3 flex flex-wrap gap-1.5 text-xs font-black text-ink-muted">
-                <span className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 ring-1 ring-inset ring-hairline">
-                  <ChefHat className="h-3.5 w-3.5 shrink-0 text-primary-600" strokeWidth={2.25} />
-                  {featured.meal}
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 ring-1 ring-inset ring-hairline">
-                  <Timer className="h-3.5 w-3.5 shrink-0 text-primary-600" strokeWidth={2.25} />
-                  <span className="tabular-nums">{featured.minutes}</span> min
-                </span>
-              </div>
+              <span className="type-eyebrow block text-primary-700">Best fit</span>
+              <span className="mt-2 block break-words type-statement text-ink">{featured.title}</span>
+              <span className="mt-2 flex flex-wrap items-center gap-x-2 text-[13px] text-neutral-600">
+                <span>{featured.meal}</span>
+                <span aria-hidden="true">·</span>
+                <span>{featured.minutes} min</span>
+                <ArrowRight aria-hidden="true" className="ml-auto size-4 shrink-0 text-primary-700" strokeWidth={2.4} />
+              </span>
             </button>
           )}
-        </div>
-        {hasRecipeFilters && (
-          <div className="flex flex-col gap-3 rounded-[1.15rem] bg-primary-50/70 px-4 py-3 ring-1 ring-inset ring-primary-100 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm font-semibold leading-6 text-primary-900/75">
-              <span className="font-black tabular-nums">{results.length}</span> match
-              {results.length === 1 ? "" : "es"} visible
-              {mealFilter !== "All" ? ` for ${mealFilter.toLowerCase()}` : ""}.
-              {highProteinCount > 0 ? ` ${highProteinCount} are 30g+ protein.` : " Try loosening filters for more protein options."}
-            </p>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              className="shrink-0 self-start sm:self-center"
-              onClick={() => {
-                setQuery("");
-                setMealFilter("All");
-                diets.forEach((diet) => toggleDiet(diet));
-              }}
-            >
-              Clear filters
-            </Button>
-          </div>
-        )}
-      </Card>
+        </aside>
 
-      {results.length === 0 ? (
-        <Card variant="tinted" padding="none">
-          <EmptyState
-            icon={Sparkles}
-            title="No recipes match these filters yet."
-            description="Try a different search term or turn off a diet filter to see more."
-          />
-        </Card>
-      ) : (
-        <>
-          <SectionHeader
-            as="h2"
-            title={`${results.length.toLocaleString()} ${results.length === 1 ? "recipe" : "recipes"}`}
-            description={
-              results.length > visibleCount
-                ? `Showing the first ${visibleResults.length.toLocaleString()}.`
-                : undefined
-            }
-            action={
-              quickCount > 0 ? (
-                <Badge variant="info" size="sm" dot>
-                  {quickCount.toLocaleString()} under 15 min
-                </Badge>
-              ) : undefined
-            }
-          />
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {visibleResults.map((recipe) => (
-              <RecipeCard
-                key={recipe.id}
-                recipe={recipe}
-                onOpen={openRecipeDialog}
-                planStatus={planStatusFor(recipe)}
-              />
-            ))}
-          </div>
-          {results.length > visibleCount && (
-            <div className="mx-auto flex w-full max-w-sm flex-col items-center gap-3">
-              <ProgressMeter
-                className="w-full bg-surface-sunken"
-                size="sm"
-                value={visibleResults.length}
-                target={results.length}
-                color="var(--color-primary-500)"
-                label={`Showing ${visibleResults.length} of ${results.length} matching recipes`}
-              />
-              <p className="text-xs font-black uppercase tracking-[0.12em] text-ink-subtle">
-                <span className="tabular-nums">{visibleResults.length.toLocaleString()}</span> of{" "}
-                <span className="tabular-nums">{results.length.toLocaleString()}</span> shown
-              </p>
-              <Button type="button" variant="secondary" size="lg" onClick={showMore}>
-                Show {Math.min(RECIPE_BATCH_SIZE, results.length - visibleCount)} more of{" "}
-                {results.length - visibleCount} remaining
-              </Button>
-            </div>
+        <div className="min-w-0 space-y-3.5 lg:col-start-1 lg:row-start-2">
+          {results.length === 0 ? (
+            <EmptyState
+              icon={Sparkles}
+              title="No recipes match these filters yet."
+              description="Try a different search term or turn off a diet filter to see more."
+            />
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 pt-1">
+                <div className="min-w-0">
+                  <h2 className="type-eyebrow text-primary-700">
+                    {`${results.length.toLocaleString()} ${results.length === 1 ? "recipe" : "recipes"}`}
+                  </h2>
+                  {results.length > visibleCount && (
+                    <p className="mt-1.5 text-xs text-ink-muted">
+                      {`Showing the first ${visibleResults.length.toLocaleString()}.`}
+                    </p>
+                  )}
+                </div>
+                {quickCount > 0 && (
+                  <Tag variant="info" size="sm" dot>
+                    {quickCount.toLocaleString()} under 15 min
+                  </Tag>
+                )}
+              </div>
+              <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+                {visibleResults.map((recipe) => (
+                  <RecipeCard
+                    key={recipe.id}
+                    recipe={recipe}
+                    onOpen={openRecipeDialog}
+                    planStatus={planStatusFor(recipe)}
+                    fit={recipe.perServing.calories <= leftToday.calories ? "fits" : "over"}
+                  />
+                ))}
+              </div>
+              {results.length > visibleCount && (
+                <div className="mx-auto flex w-full max-w-sm flex-col items-center gap-3 pt-2">
+                  <ProgressMeter
+                    className="w-full"
+                    size="sm"
+                    value={visibleResults.length}
+                    target={results.length}
+                    color="var(--color-primary-500)"
+                    label={`Showing ${visibleResults.length} of ${results.length} matching recipes`}
+                  />
+                  <p className="text-xs text-ink-muted">
+                    <span className="font-bold text-ink">{visibleResults.length.toLocaleString()}</span> of{" "}
+                    <span className="font-bold text-ink">{results.length.toLocaleString()}</span> shown
+                  </p>
+                  <Button type="button" variant="secondary" size="lg" onClick={showMore}>
+                    Show {Math.min(RECIPE_BATCH_SIZE, results.length - visibleCount)} more of{" "}
+                    {results.length - visibleCount} remaining
+                  </Button>
+                </div>
+              )}
+            </>
           )}
-        </>
-      )}
+        </div>
+      </div>
 
       {openRecipe && (
         <RecipeDetail
           recipe={openRecipe}
           onClose={closeRecipeDialog}
+          remaining={{ calories: leftToday.calories, protein: leftToday.protein }}
         />
       )}
     </div>
