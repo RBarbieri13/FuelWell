@@ -59,6 +59,37 @@ export function LeftTodayCard({
   );
 }
 
+/** RCP-11 on desktop: the same four figures on one slim line, so recipes reach the first screen. */
+export function LeftTodayLine({ left, targets, toGo }: { left: MacrosLeft; targets: MacrosLeft; toGo: string }) {
+  const cells: Array<{ key: MacroKey; label: string; value: string }> = [
+    { key: "calories", label: "kcal", value: left.calories.toLocaleString() },
+    { key: "protein", label: "protein", value: `${left.protein}g` },
+    { key: "carbs", label: "carbs", value: `${left.carbs}g` },
+    { key: "fat", label: "fat", value: `${left.fat}g` },
+  ];
+  return (
+    <section aria-labelledby="left-today-line" className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
+      <h2 id="left-today-line" className="type-eyebrow text-primary-700">
+        Left today
+      </h2>
+      <dl className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
+        {cells.map((cell) => {
+          const target = targets[cell.key];
+          const used = target > 0 ? (target - left[cell.key]) / target : 0;
+          return (
+            <div key={cell.key} className="flex items-center gap-2">
+              <dd className="font-heading text-[17px] leading-none font-medium text-ink">{cell.value}</dd>
+              <dt className="text-xs text-ink-muted">{cell.label}</dt>
+              <MacroMeter macro={cell.key} ratio={Math.max(0, Math.min(used, 1))} className="w-10" />
+            </div>
+          );
+        })}
+      </dl>
+      <p className="type-meta text-ink-muted">{toGo}</p>
+    </section>
+  );
+}
+
 /* -------------------------------------------------------------- best fit -- */
 
 /** RCP-08: the best recipe for the next meal, logged in one tap. */
@@ -120,6 +151,21 @@ export function BestFitBlock({
   );
 }
 
+/** RCP-08 on desktop: the pane opens on the best fit and says why. */
+export function BestFitBanner({ pick }: { pick: BestFit }) {
+  const { recipe, slot } = pick;
+  const when = slot === "dinner" ? "dinner tonight" : slot === "snack" ? "a snack" : formatMealType(slot).toLowerCase();
+  return (
+    <div className="border-b border-hairline px-4 py-3">
+      <p className="type-eyebrow text-primary-700">Best fit for {when}</p>
+      <p className="type-meta mt-1 text-ink-muted">
+        {recipe.perServing.calories} kcal leaves {pick.kcalLeftAfter.toLocaleString()}, and {recipe.perServing.protein}g covers{" "}
+        {pct(pick.proteinShare)}% of the protein left. Skips what you logged today and what is already planned.
+      </p>
+    </div>
+  );
+}
+
 /* ----------------------------------------------------------- collections -- */
 
 export type CollectionTile = {
@@ -130,8 +176,32 @@ export type CollectionTile = {
   apply: () => void;
 };
 
-/** RCP-07: picture shortcuts, each setting the facets in one tap. */
-export function CollectionsGrid({ tiles }: { tiles: CollectionTile[] }) {
+/** RCP-07: picture shortcuts, each setting the facets in one tap. `compact` is one row of pills for desktop. */
+export function CollectionsGrid({ tiles, compact = false }: { tiles: CollectionTile[]; compact?: boolean }) {
+  const shown = tiles.filter((tile) => tile.count > 0);
+  if (compact) {
+    return (
+      <section aria-labelledby="start-here" className="flex min-w-0 items-center gap-3">
+        <h2 id="start-here" className="type-eyebrow shrink-0 text-primary-700">
+          Start here
+        </h2>
+        <div className="flex min-w-0 gap-2 overflow-x-auto py-0.5 [scrollbar-width:thin]">
+          {shown.map((tile) => (
+            <button
+              key={tile.id}
+              type="button"
+              onClick={tile.apply}
+              disabled={tile.count === 0}
+              className="fw-press inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-hairline-strong bg-surface px-4 text-sm font-bold text-primary-700 transition-colors hover:bg-primary-50 disabled:opacity-60"
+            >
+              {tile.label}
+              <span className="text-xs font-semibold text-ink-subtle">{tile.count.toLocaleString()}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+    );
+  }
   return (
     <section aria-labelledby="start-here" className="flex flex-col gap-2.5">
       <div className="flex items-baseline justify-between gap-3">
@@ -141,7 +211,7 @@ export function CollectionsGrid({ tiles }: { tiles: CollectionTile[] }) {
         <p className="type-meta text-ink-muted">Each one sets the filters</p>
       </div>
       <ul className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 2xl:grid-cols-3">
-        {tiles.map((tile) => (
+        {shown.map((tile) => (
           <li key={tile.id}>
             <button
               type="button"
@@ -248,8 +318,8 @@ export function DietFacetContent({
             const id = `${baseId}-${choice.value}`;
             const on = selected.includes(choice.value);
             return (
-              <div key={choice.value} className="flex min-h-11 items-center gap-1">
-                <Check id={`${id}-box`} size="sm" aria-labelledby={id} checked={on} onCheckedChange={() => onToggle(choice.value)} className="-ml-3" />
+              <div key={choice.value} className="flex min-h-9 items-center gap-3">
+                <Check id={`${id}-box`} size="sm" aria-labelledby={id} checked={on} onCheckedChange={() => onToggle(choice.value)} />
                 <label id={id} htmlFor={`${id}-box`} className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 text-sm font-semibold text-ink">
                   <span className="truncate">{choice.label}</span>
                   <span className="text-xs font-semibold text-ink-subtle">{choice.count.toLocaleString()}</span>

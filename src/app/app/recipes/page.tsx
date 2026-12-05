@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils/cn";
 import { RecipeCard, type RecipePlanStatus } from "@/components/recipes/recipe-card";
 import { RecipeDetail, RecipeDetailPane, RecipeQuickSheet } from "@/components/recipes/recipe-detail";
 import {
+  BestFitBanner,
   BestFitBlock,
   COLLECTION_SUBJECT,
   CollectionsGrid,
@@ -20,6 +21,7 @@ import {
   DietFacetContent,
   FitsToggleRow,
   LeftTodayCard,
+  LeftTodayLine,
   LikedEmpty,
   MealRadioRows,
   RecipesEmpty,
@@ -156,7 +158,7 @@ export default function RecipesPage() {
   const loggedTypes = useMemo(() => Array.from(new Set(meals.map((meal) => meal.mealType))), [meals]);
   const groceryNames = useMemo(() => groceryItems.map((item) => item.name), [groceryItems]);
   const ctx: BrowseContext = { diets, left, groceryNames };
-  const scoreCtx = { left, loggedTypes, likes };
+  const scoreCtx = { left, loggedTypes, likes, now };
 
   const basePool = useMemo(() => applyRecipeFilters(RECIPES, [], allergies), [allergies]);
   const searchPool = useMemo(() => applyRecipeFilters(searchRecipes(query), [], allergies), [query, allergies]);
@@ -249,6 +251,9 @@ export default function RecipesPage() {
       .filter(Boolean)
       .join(" · ") || undefined;
 
+  const dietNames = diets.map((diet) => DIET_FILTERS.find((filter) => filter.id === diet)?.label ?? diet);
+  const dietValueLabel = dietNames.length === 0 ? undefined : dietNames.length === 1 ? dietNames[0] : `${dietNames[0]} +${dietNames.length - 1}`;
+
   const facetList: Facet[] = [
     ...(facets.collection
       ? [
@@ -324,7 +329,7 @@ export default function RecipesPage() {
     {
       id: "diet",
       label: "Diet",
-      count: diets.length,
+      valueLabel: dietValueLabel,
       eyebrow: eyebrowExcept("diet"),
       onClear: () => diets.forEach((diet) => toggleDiet(diet)),
       content: <DietFacetContent choices={dietChoices} selected={diets} onToggle={toggleDiet} />,
@@ -431,7 +436,8 @@ export default function RecipesPage() {
   };
 
   const detailProps = { left, groceryNames, actions };
-  const paneRecipe = xl && view === "all" ? (openRecipe ?? results[0] ?? null) : null;
+  const paneShowsBestFit = xl && view === "all" && !openRecipe && !filtersActive && Boolean(bestFit);
+  const paneRecipe = xl && view === "all" ? (openRecipe ?? (paneShowsBestFit ? bestFit!.recipe : results[0]) ?? null) : null;
   const searchField = { value: query, onChange: setQuery, placeholder: "Search recipes" };
 
   const list = (
@@ -555,7 +561,7 @@ export default function RecipesPage() {
         <div className="flex items-center justify-between gap-3">
           <h1 className="type-display min-w-0 text-ink">Recipes</h1>
           <div className="flex shrink-0 items-center gap-3">
-            <div className="hidden w-[300px] md:block">{viewSwitch}</div>
+            {md && <div className="w-[300px]">{viewSwitch}</div>}
             <Link
               href="/app/meal-plan"
               className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.sm, "shrink-0 px-3.5")}
@@ -568,12 +574,14 @@ export default function RecipesPage() {
         <p className="type-verdict text-primary-700">Ranked against what&apos;s left today.</p>
       </header>
 
-      <div className="flex flex-col gap-3">
-        <div>
+      {md ? (
+        <LeftTodayLine left={left} targets={effectiveTargets} toGo={toGoLine(loggedTypes, now)} />
+      ) : (
+        <div className="flex flex-col gap-3">
           <LeftTodayCard left={left} targets={effectiveTargets} toGo={toGoLine(loggedTypes, now)} />
+          {viewSwitch}
         </div>
-        <div className="md:hidden">{viewSwitch}</div>
-      </div>
+      )}
 
       {view === "yours" ? (
         yoursView
@@ -584,25 +592,27 @@ export default function RecipesPage() {
             xl ? "md:grid-cols-[250px_minmax(0,1fr)_minmax(320px,370px)]" : "md:grid-cols-[250px_minmax(0,1fr)]",
           )}
         >
-          <FilterPanel
-            className="hidden md:flex"
-            title="Filters"
-            facets={panelFacets}
-            search={searchField}
-            onClearAll={clearAll}
-            footer={<FitsToggleRow checked={facets.fitsToday} onChange={(fitsToday) => patch({ fitsToday })} left={left} />}
-          />
-          <div className="flex min-w-0 flex-col gap-4">
-            <FacetBar
-              className="md:hidden"
-              bleed
+          {md && (
+            <FilterPanel
+              title="Filters"
+              facets={panelFacets}
               search={searchField}
-              facets={facetList}
-              resultCount={results.length}
-              resultNoun={RECIPE_NOUN}
-              sort={sortControl}
               onClearAll={clearAll}
+              footer={<FitsToggleRow checked={facets.fitsToday} onChange={(fitsToday) => patch({ fitsToday })} left={left} />}
             />
+          )}
+          <div className="flex min-w-0 flex-col gap-4">
+            {!md && (
+              <FacetBar
+                bleed
+                search={searchField}
+                facets={facetList}
+                resultCount={results.length}
+                resultNoun={RECIPE_NOUN}
+                sort={sortControl}
+                onClearAll={clearAll}
+              />
+            )}
             <div className="hidden min-h-9 items-center justify-between gap-3 text-[13px] text-ink-muted md:flex">
               <p className="min-w-0" aria-live="polite">
                 <b className="font-bold text-ink">
@@ -619,15 +629,21 @@ export default function RecipesPage() {
             </div>
             {!filtersActive && (
               <>
-                <BestFitBlock pick={bestFit} left={left} busy={bestBusy} onLog={logBest} onOpen={openRecipeDetail} />
-                <CollectionsGrid tiles={tiles} />
-                <h2 className="type-eyebrow text-primary-700">All recipes, best fit first</h2>
+                {!xl && <BestFitBlock pick={bestFit} left={left} busy={bestBusy} onLog={logBest} onOpen={openRecipeDetail} />}
+                <CollectionsGrid tiles={tiles} compact={md} />
+                {!md && <h2 className="type-eyebrow text-primary-700">All recipes, best fit first</h2>}
               </>
             )}
             {list}
           </div>
           {xl && paneRecipe && (
-            <RecipeDetailPane key={paneRecipe.id} recipe={paneRecipe} planStatus={planStatusFor(paneRecipe)} {...detailProps} />
+            <RecipeDetailPane
+              key={paneRecipe.id}
+              recipe={paneRecipe}
+              planStatus={planStatusFor(paneRecipe)}
+              banner={paneShowsBestFit && bestFit ? <BestFitBanner pick={bestFit} /> : undefined}
+              {...detailProps}
+            />
           )}
         </div>
       )}

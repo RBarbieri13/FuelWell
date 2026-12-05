@@ -628,8 +628,8 @@ function RecipeDetailSheet({ onClose, ...props }: DetailProps & { onClose: () =>
 /* ----------------------------------------------------------------- pane -- */
 
 /** Desktop pane (RCP-04): the selected recipe beside the grid, actions under the macros. */
-export function RecipeDetailPane(props: DetailProps & { className?: string }) {
-  const { recipe, actions, groceryNames, className } = props;
+export function RecipeDetailPane(props: DetailProps & { className?: string; banner?: React.ReactNode }) {
+  const { recipe, actions, groceryNames, className, banner } = props;
   const state = useDetailState(recipe);
   const missing = missingCount(recipe, state.servings, groceryNames);
   return (
@@ -641,6 +641,7 @@ export function RecipeDetailPane(props: DetailProps & { className?: string }) {
       )}
     >
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {banner}
         <div className="relative aspect-[2/1] bg-mint-block">{recipePlate(recipe)}</div>
         <div className="p-4">
           <DetailSections
