@@ -162,6 +162,24 @@ test("Workouts: the type filter narrows a family whose workouts span several typ
   await expectCardioConditioningResults(page);
 });
 
+test("Workouts: logging and deleting an activity each offer a working Undo", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/app/workouts");
+  const today = page.getByTestId("logged-workouts");
+
+  await page.getByRole("button", { name: "Walk 30 min" }).click();
+  await expect(today.getByText("Walking", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(today).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Walk 30 min" }).click();
+  await expect(today.getByText("Walking", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Delete Walking" }).click();
+  await expect(today).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(today.getByText("Walking", { exact: true })).toBeVisible();
+});
+
 test("Progress: owns fitness navigation and keeps the activity deep link", async ({ page }) => {
   await page.goto("/app/progress");
   const mainNavigation = page.getByRole("navigation", { name: "Main" });

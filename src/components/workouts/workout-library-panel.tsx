@@ -43,7 +43,7 @@ import {
 import { WorkoutGroupCard, WorkoutPlate, WorkoutPreview, WorkoutRow, workoutMeta } from "./workout-cards";
 
 const PAGE = 20;
-const LG_UP = "(min-width: 64rem)";
+const LG_UP = "(min-width: 80rem)";
 
 const SORTS: { value: WorkoutSort; label: string }[] = [
   { value: "best", label: "Best fit" },
@@ -328,7 +328,7 @@ export function WorkoutLibraryPanel({
         </div>
       </div>
 
-      <div className="mt-4 md:mt-6 md:grid md:grid-cols-[232px_minmax(0,1fr)] md:items-start md:gap-5 lg:grid-cols-[232px_minmax(0,1fr)_minmax(300px,340px)]">
+      <div className="mt-4 md:mt-6 md:grid md:grid-cols-[232px_minmax(0,1fr)] md:items-start md:gap-5 xl:grid-cols-[232px_minmax(0,1fr)_minmax(300px,340px)]">
         <FilterPanel className="hidden md:flex" facets={panelFacets} onClearAll={onClearAll} title="Filters" />
 
         <div className="flex min-w-0 flex-col gap-3">
@@ -376,7 +376,13 @@ export function WorkoutLibraryPanel({
                   const workout = card.kind === "single" ? card.workout : versionFor(card);
                   const selected = selectedCard?.key === card.key;
                   return (
-                    <li key={card.key} className="min-w-0" data-category={workout.category} data-type={workout.workoutType}>
+                    <li
+                      key={card.key}
+                      className="min-w-0"
+                      data-category={workout.category}
+                      data-type={workout.workoutType}
+                      data-versions={card.kind === "group" ? card.versions.length : 1}
+                    >
                       <MediaCard
                         className="h-full"
                         onOpen={() => setSelectedKey(card.key)}
@@ -404,6 +410,7 @@ export function WorkoutLibraryPanel({
                     className="min-w-0"
                     data-category={(card.kind === "single" ? card.workout : versionFor(card)).category}
                     data-type={(card.kind === "single" ? card.workout : versionFor(card)).workoutType}
+                    data-versions={card.kind === "group" ? card.versions.length : 1}
                   >
                     {card.kind === "single" ? (
                       <WorkoutRow workout={card.workout} />

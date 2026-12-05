@@ -41,5 +41,10 @@ export async function expectCardioConditioningResults(page: Page) {
   await showAllResults(page);
   const cards = await results(page).locator(":scope > li").all();
   expect(cards.length).toBeGreaterThan(0);
-  for (const card of cards) await expect(card).toHaveAttribute("data-type", "Conditioning");
+  let seen = 0;
+  for (const card of cards) {
+    await expect(card).toHaveAttribute("data-type", "Conditioning");
+    seen += Number(await card.getAttribute("data-versions"));
+  }
+  expect(seen).toBe(filteredTotal);
 }

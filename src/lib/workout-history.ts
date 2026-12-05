@@ -13,13 +13,11 @@ function shiftDate(day: string, delta: number) {
   return value.toISOString().slice(0, 10);
 }
 
-/** Monday to Sunday of the week that holds `today`. */
 export function weekDates(today: string) {
   const weekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
   return Array.from({ length: 7 }, (_, index) => shiftDate(today, index - weekday));
 }
 
-/** `count` days ending with `today`, oldest first. */
 export function recentDates(today: string, count: number) {
   return Array.from({ length: count }, (_, index) => shiftDate(today, index - count + 1));
 }
