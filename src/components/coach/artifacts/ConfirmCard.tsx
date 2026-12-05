@@ -22,6 +22,8 @@ export type ConfirmCardProps = {
   subject?: CoachConfirmSubject;
   day?: ConfirmDay;
   className?: string;
+  /** The earlier change this one replaced, so the member knows that one is gone. */
+  replaces?: string;
 };
 
 const MACROS = [
@@ -116,7 +118,7 @@ function macroSourceTitle(source: unknown) {
  * and shows each value going from old to new where it knows them, and lists every other field
  * the user approves in words. The coral edge means needs-your-OK.
  */
-export function ConfirmCard({ toolName, input, prompt, token, onAction, subject, day, className }: ConfirmCardProps) {
+export function ConfirmCard({ toolName, input, prompt, token, onAction, subject, day, className, replaces }: ConfirmCardProps) {
   const actionLabel = toolName.replaceAll("_", " ");
   const args = input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
   const patch = args.patch && typeof args.patch === "object" ? (args.patch as Record<string, unknown>) : {};
@@ -181,6 +183,11 @@ export function ConfirmCard({ toolName, input, prompt, token, onAction, subject,
             <p className="type-eyebrow text-accent-700">Needs your OK</p>
             <p className="type-card-title mt-1 text-[17px] text-ink [overflow-wrap:anywhere]">{title}</p>
             {meta && <p className="type-meta mt-1 text-ink-muted">{meta}</p>}
+            {replaces && (
+              <p className="type-meta mt-1 text-ink-muted [overflow-wrap:anywhere]">
+                Replaces the earlier change: {replaces}
+              </p>
+            )}
           </div>
         </div>
 
@@ -240,11 +247,11 @@ export function ConfirmCard({ toolName, input, prompt, token, onAction, subject,
           <Button
             type="button"
             variant="secondary"
-            aria-label="Cancel this action"
+            aria-label="Dismiss this change"
             onClick={() => onAction({ kind: "cancel_confirm", name: toolName, input, token })}
             className="w-full"
           >
-            Cancel
+            Dismiss
           </Button>
         </div>
       </div>

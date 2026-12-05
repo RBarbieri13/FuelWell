@@ -14,6 +14,7 @@ export type PendingConfirm = {
   prompt: string;
   token: string;
   subject?: CoachConfirmSubject;
+  replaces?: string;
 };
 
 const fmt = (n: number) => Math.round(n).toLocaleString();

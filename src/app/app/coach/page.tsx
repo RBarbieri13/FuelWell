@@ -100,9 +100,7 @@ const INTENT_PROMPT: Record<AttachIntent, string | null> = {
 function latestPending(items: ChatItem[]): PendingConfirm | null {
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index];
-    if (item.role !== "assistant") continue;
     if (item.confirm) return { id: `${item.id}-confirm`, ...item.confirm };
-    return null;
   }
   return null;
 }

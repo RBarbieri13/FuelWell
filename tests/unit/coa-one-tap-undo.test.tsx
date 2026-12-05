@@ -215,3 +215,45 @@ describe("COA-06 Undo on a card versus a typed undo", () => {
     expect(chat.result.current.items.at(-1)?.confirm).toMatchObject({ toolName: "delete_meal" });
   });
 });
+
+describe("COA-02 decision C: a change waiting for the member's OK", () => {
+  const EDIT = { type: "confirm_required", toolName: "edit_meal", input: { meal_id: "m1", patch: { kcal: 780 } }, prompt: "Update lunch?", token: "edit-token" };
+  const pendingOf = (items: { confirm?: unknown }[]) => items.filter((item) => item.confirm).map((item) => item.confirm);
+
+  async function chatWithPendingEdit() {
+    const opened = await openChat();
+    act(() => { void opened.chat.result.current.sendMessage("make lunch 780"); });
+    await settle();
+    await answer(opened.turns[0], [EDIT]);
+    expect(pendingOf(opened.chat.result.current.items)).toHaveLength(1);
+    return opened;
+  }
+
+  it("stays pending when the member sends another message, including Ask Coach about this", async () => {
+    const { turns, chat } = await chatWithPendingEdit();
+    act(() => { void chat.result.current.sendMessage("Why does this change matter?"); });
+    await settle();
+    await answer(turns[1], [{ type: "text_delta", text: "It brings lunch in line with what you ate." }]);
+    expect(pendingOf(chat.result.current.items)).toEqual([expect.objectContaining({ token: "edit-token" })]);
+  });
+
+  it("is replaced by a newer proposal, which says what it replaced", async () => {
+    const { turns, chat } = await chatWithPendingEdit();
+    act(() => { void chat.result.current.sendMessage("actually delete lunch"); });
+    await settle();
+    await answer(turns[1], [{ ...EDIT, toolName: "delete_meal", input: { meal_id: "m1" }, prompt: "Remove lunch?", token: "delete-token" }]);
+    expect(pendingOf(chat.result.current.items)).toEqual([
+      expect.objectContaining({ token: "delete-token", replaces: "Update lunch?" }),
+    ]);
+  });
+
+  it("settles only through its own Yes or an explicit Dismiss", async () => {
+    const { turns, chat } = await chatWithPendingEdit();
+    act(() => chat.result.current.handleCardAction({ kind: "cancel_confirm", name: "edit_meal", input: EDIT.input, token: "edit-token" }));
+    await settle();
+    expect(turns[1].body.confirmedTool).toMatchObject({ token: "edit-token", mode: "cancel" });
+    expect(pendingOf(chat.result.current.items)).toHaveLength(0);
+    await answer(turns[1], [{ type: "text_delta", text: "Dismissed, nothing changed." }]);
+    expect(chat.result.current.items.at(-1)?.text).toBe("Dismissed, nothing changed.");
+  });
+});

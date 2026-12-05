@@ -72,7 +72,7 @@ export type ChatItem = {
   text: string;
   attachments?: Array<Pick<CoachAttachment, "id" | "name" | "mediaType" | "size" | "kind">>;
   artifacts: ArtifactSpec[];
-  confirm?: { toolName: string; input: unknown; prompt: string; token: string; subject?: CoachConfirmSubject } | null;
+  confirm?: { toolName: string; input: unknown; prompt: string; token: string; subject?: CoachConfirmSubject; replaces?: string } | null;
   streaming?: boolean;
   error?: boolean;
   /** Tool names in the order Coach started them this turn, for the named progress steps. */
@@ -840,7 +840,10 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
           assistantItemId: assistantItem.id,
         },
         items: [
-          ...current.items.filter((i) => !replaced.has(i.id)).map((i) => ({ ...i, confirm: null })),
+          // A waiting change stays docked across new messages. Only its own Yes or Dismiss settles it.
+          ...current.items
+            .filter((i) => !replaced.has(i.id))
+            .map((i) => (i.confirm && confirmedTool?.token && i.confirm.token === confirmedTool.token ? { ...i, confirm: null } : i)),
           userItem,
           assistantItem,
         ],
@@ -997,14 +1000,26 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
                   }, undefined, undefined, quiet);
                   break;
                 }
-                patchAssistant({
-                  confirm: {
-                    toolName: event.toolName,
-                    input: event.input,
-                    prompt: event.prompt,
-                    token: event.token,
-                    ...(event.subject ? { subject: event.subject } : {}),
-                  },
+                transcriptRef.current.write(turnIdentity, (current) => {
+                  const earlier = current.items.find((i) => i.confirm && i.id !== assistantItem.id)?.confirm;
+                  return {
+                    items: current.items.map((i) => {
+                      if (i.id === assistantItem.id) {
+                        return {
+                          ...i,
+                          confirm: {
+                            toolName: event.toolName,
+                            input: event.input,
+                            prompt: event.prompt,
+                            token: event.token,
+                            ...(event.subject ? { subject: event.subject } : {}),
+                            ...(earlier ? { replaces: earlier.prompt } : {}),
+                          },
+                        };
+                      }
+                      return i.confirm ? { ...i, confirm: null } : i;
+                    }),
+                  };
                 });
                 break;
               case "turn_done": {
@@ -1195,7 +1210,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
           });
           break;
         case "cancel_confirm":
-          void runTurn("No, cancel that.", undefined, { name: action.name, input: action.input, token: action.token, mode: "cancel" });
+          void runTurn("Dismiss", undefined, { name: action.name, input: action.input, token: action.token, mode: "cancel" });
           break;
         case "open_route":
           window.location.href = action.route;

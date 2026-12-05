@@ -934,7 +934,7 @@ export async function POST(request: Request) {
                   } catch (error) {
                     failCommit(def.name, error);
                   }
-                  emit({ type: "text_delta", text: "Cancelled. Your saved data is unchanged." });
+                  emit({ type: "text_delta", text: "Dismissed, nothing changed." });
                   emit({ type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "deterministic-tool-action" }, conversationId: conversationId ?? undefined });
                   return;
                 }
