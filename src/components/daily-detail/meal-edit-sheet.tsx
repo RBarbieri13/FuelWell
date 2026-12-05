@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Copy, Plus, Trash2 } from "lucide-react";
 import { Stepper } from "@/components/patterns/stepper";
@@ -95,11 +95,15 @@ export function MealEditSheet({
   onDuplicate: (meal: MealRecord) => void;
   onDelete: (meal: MealRecord) => void;
 }) {
+  // The header follows the draft, so servings changes show in its kcal.
+  const [draft, setDraft] = useState<{ mealId: string; calories: number } | null>(null);
+  const calories =
+    target && draft?.mealId === target.meal.id ? draft.calories : target ? sumMealItems(target.meal.items).calories : 0;
   return (
     <Sheet
       open={target !== null}
       onOpenChange={onOpenChange}
-      eyebrow={target ? `Edit meal · ${sumMealItems(target.meal.items).calories.toLocaleString()} kcal` : "Edit meal"}
+      eyebrow={target ? `Edit meal · ${calories.toLocaleString()} kcal` : "Edit meal"}
       title={target?.meal.name ?? "Meal"}
       closeLabel="Close meal editor"
     >
@@ -111,6 +115,13 @@ export function MealEditSheet({
           onDuplicate={onDuplicate}
           onDelete={onDelete}
           onClose={() => onOpenChange(false)}
+          onDraftCalories={(value) =>
+            setDraft((current) =>
+              current?.mealId === target.meal.id && current.calories === value
+                ? current
+                : { mealId: target.meal.id, calories: value }
+            )
+          }
         />
       )}
     </Sheet>
@@ -123,12 +134,14 @@ function MealEditBody({
   onDuplicate,
   onDelete,
   onClose,
+  onDraftCalories,
 }: {
   target: MealEditTarget;
   onSave: (meal: MealRecord) => Promise<string | null>;
   onDuplicate: (meal: MealRecord) => void;
   onDelete: (meal: MealRecord) => void;
   onClose: () => void;
+  onDraftCalories: (calories: number) => void;
 }) {
   const { meal } = target;
   const [mealType, setMealType] = useState<MealType>(meal.mealType);
@@ -136,6 +149,11 @@ function MealEditBody({
   const [focused, setFocused] = useState<string | null>(target.focusItemId ?? meal.items[0]?.id ?? null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const draftCalories = sumMealItems(drafts.map(draftItem)).calories;
+  useEffect(() => {
+    onDraftCalories(draftCalories);
+  }, [draftCalories, onDraftCalories]);
 
   const update = (id: string, change: (draft: Draft) => Draft) =>
     setDrafts((list) => list.map((draft) => (draft.id === id ? change(draft) : draft)));
@@ -236,19 +254,19 @@ function MealEditBody({
         Save changes
       </Button>
 
-      <div className="flex flex-wrap items-center justify-between gap-1">
+      <div className="grid grid-cols-3 items-center gap-1">
         <button
           type="button"
           onClick={() => {
             onDuplicate(meal);
             onClose();
           }}
-          className={cn(buttonBaseStyles, buttonVariantStyles.ghost, buttonSizeStyles.md)}
+          className={cn(buttonBaseStyles, buttonVariantStyles.ghost, buttonSizeStyles.md, "justify-self-start whitespace-nowrap px-2 sm:px-4")}
         >
           <Copy className="size-4" strokeWidth={2.2} />
           Duplicate
         </button>
-        <Link href={`/app/log?meal=${mealType}`} className={cn(buttonBaseStyles, buttonVariantStyles.ghost, buttonSizeStyles.md)}>
+        <Link href={`/app/log?meal=${mealType}`} className={cn(buttonBaseStyles, buttonVariantStyles.ghost, buttonSizeStyles.md, "justify-self-center whitespace-nowrap px-2 sm:px-4")}>
           Full logger
           <ArrowRight className="size-4" strokeWidth={2.2} />
         </Link>
@@ -258,7 +276,7 @@ function MealEditBody({
             onDelete(meal);
             onClose();
           }}
-          className={cn(buttonBaseStyles, buttonVariantStyles.danger, buttonSizeStyles.md)}
+          className={cn(buttonBaseStyles, buttonVariantStyles.danger, buttonSizeStyles.md, "justify-self-end whitespace-nowrap px-2 sm:px-4")}
         >
           <Trash2 className="size-4" strokeWidth={2.2} />
           Delete
