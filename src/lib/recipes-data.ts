@@ -685,6 +685,17 @@ export function resolveRecipe(ref: string): Recipe | undefined {
 }
 
 /**
+ * Every recipe carries the "high-protein" diet tag, so that tag filters
+ * nothing. The High protein diet filter checks this per-serving threshold.
+ */
+export const HIGH_PROTEIN_GRAMS = 30;
+
+export function recipeMatchesDiet(recipe: Recipe, diet: DietFilter) {
+  if (diet === "high-protein") return recipe.perServing.protein >= HIGH_PROTEIN_GRAMS;
+  return recipe.diets.includes(diet);
+}
+
+/**
  * applyRecipeFilters — keep recipes matching ALL active diet filters and
  * excluding any selected allergen.
  */
@@ -699,7 +710,7 @@ export function applyRecipeFilters(
   };
   const blocked = allergies.flatMap(allergy => labels[norm(allergy)] ?? [norm(allergy)]);
   return recipes.filter((recipe) => {
-    const dietOk = diets.every((d) => recipe.diets.includes(d));
+    const dietOk = diets.every((d) => recipeMatchesDiet(recipe, d));
     const allergenOk = !recipe.allergens.some((a) => blocked.includes(norm(a)));
     return dietOk && allergenOk;
   });

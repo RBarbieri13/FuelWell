@@ -509,3 +509,42 @@ export function useDayLog() {
     resetDayLog,
   };
 }
+
+export type RecentDay = { date: string; meals: MealRecord[] };
+
+function shiftIsoDate(iso: string, days: number) {
+  const [year, month, day] = iso.split("-").map(Number);
+  const shifted = new Date(year, month - 1, day + days);
+  const mm = `${shifted.getMonth() + 1}`.padStart(2, "0");
+  const dd = `${shifted.getDate()}`.padStart(2, "0");
+  return `${shifted.getFullYear()}-${mm}-${dd}`;
+}
+
+/**
+ * Today plus the previous days, newest first. The store holds one date, so
+ * earlier days are read from the server for a signed-in user and from the
+ * device cache in preview. A day that fails to load is left out.
+ */
+export async function loadRecentDays(dayCount = 7): Promise<RecentDay[]> {
+  if (!(await initializeDayLog())) return [];
+  const { mode, userId } = snapshot.persistence;
+  const today = date;
+  const earlier = Array.from({ length: Math.max(0, dayCount - 1) }, (_, index) => shiftIsoDate(today, -(index + 1)));
+  const read = async (day: string): Promise<RecentDay | null> => {
+    if (mode === "preview") return { date: day, meals: readCache(previewCacheKey(day)) ?? [] };
+    if (mode !== "authenticated" || !userId) return null;
+    try {
+      const response = await fetch(`/api/day-log?date=${encodeURIComponent(day)}`, {
+        cache: "no-store",
+        headers: { [TIME_ZONE_HEADER]: zone },
+      });
+      const body = await readResponse(response);
+      if (!body.signedIn || body.userId !== userId) return null;
+      return { date: day, meals: body.meals };
+    } catch {
+      return null;
+    }
+  };
+  const rest = await Promise.all(earlier.map(read));
+  return [{ date: today, meals: snapshot.meals }, ...rest.filter((day): day is RecentDay => day !== null)];
+}
