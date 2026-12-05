@@ -7,7 +7,6 @@
  */
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, FileText, ImageIcon, SquarePen } from "lucide-react";
 import { usePreviewIdentity } from "@/components/auth/preview-identity";
@@ -110,7 +109,6 @@ type PastMessage = { role: "user" | "assistant"; content: string; artifacts: Art
 
 export default function CoachPage() {
   const preview = usePreviewIdentity();
-  const router = useRouter();
   const budget = useDayBudget();
   const { workouts } = useWorkoutLog();
   const grocery = useGroceryList();
@@ -371,7 +369,6 @@ export default function CoachPage() {
                     day={welcomeDay}
                     onSend={(text) => send(text)}
                     onLogMeal={() => setToolsOpen(true)}
-                    onScanMenu={() => router.push("/app/coach/menu-review")}
                   />
                 )}
 

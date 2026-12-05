@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { ArrowRight, BarChart3, Camera, ClipboardList, Dumbbell, ScanText, ShieldCheck, ShoppingBasket, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { MealType } from "@/lib/fuelwell-data";
@@ -26,26 +27,27 @@ export function welcomeStatement(day: WelcomeDay) {
   return `A lighter ${meal} fits what is left.`;
 }
 
+const TILE_CLASS =
+  "fw-press flex h-full min-h-[4.25rem] w-full items-center gap-2.5 rounded-card border border-hairline bg-surface px-3 py-2.5 text-left shadow-e2 transition-colors hover:border-primary-200 max-[359px]:flex-col max-[359px]:items-start";
+
 /** COA-01: today's real numbers, then six intent tiles. One mint block on the screen. */
 export function CoachWelcome({
   day,
   onSend,
   onLogMeal,
-  onScanMenu,
 }: {
   day: WelcomeDay;
   onSend: (text: string) => void;
   onLogMeal: () => void;
-  onScanMenu: () => void;
 }) {
   const meal = day.nextMeal;
-  const tiles: Array<{ icon: LucideIcon; title: string; detail: string; onClick: () => void }> = [
+  const tiles: Array<{ icon: LucideIcon; title: string; detail: string } & ({ onClick: () => void; href?: never } | { href: string; onClick?: never })> = [
     { icon: Camera, title: "Log a meal", detail: "Photo or words", onClick: onLogMeal },
     {
       icon: ScanText,
       title: "Scan a menu",
       detail: day.left ? `Picks for ${fmt(Math.max(0, day.left.calories))} kcal` : "Picks for what is left",
-      onClick: onScanMenu,
+      href: "/app/coach/menu-review",
     },
     {
       icon: ClipboardList,
@@ -98,19 +100,27 @@ export function CoachWelcome({
       <ul className="grid grid-cols-2 gap-2">
         {tiles.map((tile) => (
           <li key={tile.title} className="min-w-0">
-            <button
-              type="button"
-              onClick={tile.onClick}
-              className="fw-press flex h-full min-h-[4.25rem] w-full items-center gap-2.5 rounded-card border border-hairline bg-surface px-3 py-2.5 text-left shadow-e2 transition-colors hover:border-primary-200 max-[359px]:flex-col max-[359px]:items-start"
-            >
-              <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface text-primary-700 ring-1 ring-inset ring-hairline-strong">
-                <tile.icon className="size-4" strokeWidth={2} />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-[15px] font-bold leading-tight text-ink">{tile.title}</span>
-                <span className="mt-0.5 block text-[13px] leading-snug text-ink-muted">{tile.detail}</span>
-              </span>
-            </button>
+            {tile.href ? (
+              <Link href={tile.href} className={TILE_CLASS}>
+                <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface text-primary-700 ring-1 ring-inset ring-hairline-strong">
+                  <tile.icon className="size-4" strokeWidth={2} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[15px] font-bold leading-tight text-ink">{tile.title}</span>
+                  <span className="mt-0.5 block text-[13px] leading-snug text-ink-muted">{tile.detail}</span>
+                </span>
+              </Link>
+            ) : (
+              <button type="button" onClick={tile.onClick} className={TILE_CLASS}>
+                <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface text-primary-700 ring-1 ring-inset ring-hairline-strong">
+                  <tile.icon className="size-4" strokeWidth={2} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[15px] font-bold leading-tight text-ink">{tile.title}</span>
+                  <span className="mt-0.5 block text-[13px] leading-snug text-ink-muted">{tile.detail}</span>
+                </span>
+              </button>
+            )}
           </li>
         ))}
       </ul>

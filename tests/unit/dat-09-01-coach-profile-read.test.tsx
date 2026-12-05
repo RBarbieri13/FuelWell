@@ -46,6 +46,21 @@ vi.mock("@/lib/use-day-log", () => ({
     totals: { calories: 0, protein: 0, carbs: 0, fat: 0 },
     targets: { calories: 2000, protein: 150, carbs: 200, fat: 70 },
   }),
+  // The welcome reads kcal left from the one day-budget source (fault 12).
+  useDayBudget: () => ({
+    context: {
+      targets: { calories: 2000, protein: 150, carbs: 200, fat: 70 },
+      totals: { calories: 0, protein: 0, carbs: 0, fat: 0 },
+      remaining: { calories: 2000, protein: 150, carbs: 200, fat: 70 },
+      mealCount: 0,
+      dataSources: [],
+      guidance: { headline: "", nextMeal: "", sourceNote: "" },
+    },
+    loaded: true,
+    notice: null,
+    meals: [],
+    totals: { calories: 0, protein: 0, carbs: 0, fat: 0 },
+  }),
 }));
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a>,
@@ -111,7 +126,8 @@ describe("DAT-09.01 Coach profile read", () => {
     browser.row = () => row;
     await openCoach();
     expect(browser.profileReads).toEqual(["profiles:user-a"]);
-    expect(browser.profiles).toHaveLength(1);
-    expect(browser.profiles[0]).toEqual(UNLOADED);
+    // The page renders again for the clock, prompt and day stores; every render must keep the unloaded profile.
+    expect(browser.profiles.length).toBeGreaterThan(0);
+    for (const profile of browser.profiles) expect(profile).toEqual(UNLOADED);
   });
 });
