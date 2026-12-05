@@ -18,7 +18,7 @@ import {
 import { rankGapClosers, type GapCloser } from "@/lib/gap-closers";
 import { nextOpenMeal } from "@/lib/next-open-meal";
 import { MAIN_MEALS, MEAL_ORDER, slotProteinTarget } from "@/lib/nutrition-day";
-import { usePreferences } from "@/lib/use-preferences";
+import { usePreferences, usePreferencesStatus } from "@/lib/use-preferences";
 import { useLocalHour } from "./nutrition-detail";
 
 const primaryLg = cn(buttonBaseStyles, buttonVariantStyles.primary, buttonSizeStyles.lg, "mt-3.5 w-full md:w-auto md:px-6");
@@ -54,6 +54,7 @@ export function ScoreLever({
 }) {
   const hour = useLocalHour();
   const { allergies } = usePreferences();
+  const preferencesStatus = usePreferencesStatus();
   const slot: MealType = useMemo(() => {
     if (hour === null) return MAIN_MEALS.find((meal) => !loggedTypes.includes(meal)) ?? "snack";
     const now = new Date();
@@ -62,7 +63,7 @@ export function ScoreLever({
   }, [hour, loggedTypes]);
 
   const lever = useMemo(() => {
-    if (score === null) return null;
+    if (score === null || preferencesStatus !== "ready") return null;
     const left = {
       calories: remaining(totals.calories, targets.calories),
       protein: remaining(totals.protein, targets.protein),
@@ -78,7 +79,7 @@ export function ScoreLever({
       if (next !== null && next > score && (!best || next > best.next)) best = { closer, next };
     }
     return best;
-  }, [allergies, loggedTypes, mealCount, score, slot, targets, totals]);
+  }, [allergies, loggedTypes, mealCount, preferencesStatus, score, slot, targets, totals]);
 
   const word = formatMealType(slot).toLowerCase();
 
@@ -90,6 +91,20 @@ export function ScoreLever({
           Log {word}
         </Link>
       </MintBlock>
+    );
+  }
+
+  if (preferencesStatus !== "ready") {
+    return (
+      <MintBlock
+        as="section"
+        eyebrow="Biggest lever"
+        statement={
+          preferencesStatus === "loading"
+            ? "Checking your saved allergies before suggesting a meal."
+            : "Meal suggestions are off because your saved allergies could not load."
+        }
+      />
     );
   }
 

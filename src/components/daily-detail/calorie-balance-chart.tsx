@@ -277,6 +277,15 @@ export function CalorieBalanceChart({
           </div>
         </div>
 
+        {range === "30" && (
+          <AggregateThirtyDayCharts
+            days={visible}
+            showIntake={showIntake}
+            showOutput={showOutput}
+            shown={shown}
+          />
+        )}
+
         <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs font-semibold text-ink-muted">
           {showIntake && <LegendItem tone="protein" label="Protein" />}
           {showIntake && <LegendItem tone="carbs" label="Carbs" />}
@@ -404,9 +413,9 @@ function Bar({ segments, maxTotal }: { segments: Segment[]; maxTotal: number }) 
   if (height <= 0) return <span className="w-[38%] max-w-4" />;
   return (
     <span className="flex w-[38%] max-w-4 flex-col-reverse gap-[2px]" style={{ height }}>
-      {segments.map((segment) => (
+      {segments.map((segment, index) => (
         <span
-          key={segment.label}
+          key={index}
           className={cn(
             "w-full rounded-[3px]",
             segment.planned ? "bg-surface ring-[1.5px] ring-inset ring-teal-500" : TONE_FILL[segment.tone]
@@ -468,8 +477,8 @@ function BreakdownList({ title, segments, empty }: { title: string; segments: Se
         <p className="mt-2 text-sm text-ink-muted">{empty}</p>
       ) : (
         <ListCard as="ul" className="mt-2">
-          {segments.map((segment) => (
-            <li key={segment.label} className="flex min-w-0 items-center gap-3 px-4 py-3">
+          {segments.map((segment, index) => (
+            <li key={index} className="flex min-w-0 items-center gap-3 px-4 py-3">
               <span
                 aria-hidden="true"
                 className={cn(
@@ -509,6 +518,83 @@ function Average({ label, value }: { label: string; value: string }) {
     <div className="min-w-0 px-3 first:pl-0">
       <dt className="text-xs font-semibold text-ink-muted">{label}</dt>
       <dd className="mt-1 type-figure text-[22px] text-ink">{value}</dd>
+    </div>
+  );
+}
+
+function AggregateThirtyDayCharts({
+  days,
+  showIntake,
+  showOutput,
+  shown,
+}: {
+  days: BalanceDay[];
+  showIntake: boolean;
+  showOutput: boolean;
+  shown: (segment: Segment) => boolean;
+}) {
+  const intake = aggregateSegments(days.flatMap((day) => day.intake));
+  const output = aggregateSegments(days.flatMap((day) => day.output.filter((segment) => !segment.planned && shown(segment))));
+
+  return (
+    <div className={cn("mt-4 grid gap-3", showIntake && showOutput && "lg:grid-cols-2")}>
+      {showIntake && (
+        <AggregateChart title="30-day intake aggregate" detail="Protein, carbs, and fat across the full window." segments={intake} />
+      )}
+      {showOutput && (
+        <AggregateChart title="30-day output aggregate" detail="Base burn and completed movement across the full window." segments={output} />
+      )}
+    </div>
+  );
+}
+
+function aggregateSegments(segments: Segment[]): Segment[] {
+  const totals = new Map<string, Segment>();
+  segments.forEach((segment) => {
+    const current = totals.get(segment.label);
+    totals.set(segment.label, { ...segment, calories: (current?.calories ?? 0) + segment.calories });
+  });
+  return Array.from(totals.values());
+}
+
+function AggregateChart({ title, detail, segments }: { title: string; detail: string; segments: Segment[] }) {
+  const max = Math.max(1, ...segments.map((segment) => segment.calories));
+  return (
+    <div className="min-w-0 rounded-inner bg-page p-4">
+      <h3 className="font-sans text-[15px] font-bold text-ink">{title}</h3>
+      <p className="mt-1 text-xs leading-normal text-ink-muted">{detail}</p>
+      {segments.length === 0 ? (
+        <p className="mt-3 rounded-inner bg-surface px-4 py-5 text-center text-xs leading-normal text-ink-muted">
+          Nothing in this series over the visible window.
+        </p>
+      ) : (
+        <>
+          <p className="mt-2 text-xs text-ink-muted">Bars scaled 0 to {fmt(max)} kcal</p>
+          <div className="mt-3 grid gap-3">
+            {segments.map((segment) => (
+              <div key={`${title}-${segment.label}`} className="grid min-w-0 gap-1.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <span className="inline-flex items-center gap-2 text-[13px] font-bold text-ink">
+                    <span aria-hidden="true" className={cn("size-2.5 rounded-full", TONE_FILL[segment.tone])} />
+                    {segment.label}
+                  </span>
+                  <span className="text-[13px] text-ink-muted">{fmt(segment.calories)} kcal</span>
+                </div>
+                <div
+                  className="h-[9px] overflow-hidden rounded-full bg-track"
+                  role="img"
+                  aria-label={`${segment.label}: ${fmt(segment.calories)} kcal of a ${fmt(max)} kcal maximum`}
+                >
+                  <div
+                    className={cn("h-full rounded-full", TONE_FILL[segment.tone])}
+                    style={{ width: `${Math.max(4, (segment.calories / max) * 100)}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }

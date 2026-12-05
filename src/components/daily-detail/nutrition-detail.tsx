@@ -74,7 +74,7 @@ import {
   replaceMeal,
   useDayLog,
 } from "@/lib/use-day-log";
-import { usePreferences } from "@/lib/use-preferences";
+import { usePreferences, usePreferencesStatus } from "@/lib/use-preferences";
 import { MealEditSheet, type MealEditTarget } from "./meal-edit-sheet";
 import { QuickAddSheet } from "./nutrition-edit-panel";
 import { WeekStrip } from "./week-strip";
@@ -154,6 +154,7 @@ function TodayNutrition({
 }) {
   const { meals: live, hydrateDayLog, persistence } = useDayLog();
   const { allergies } = usePreferences();
+  const preferencesStatus = usePreferencesStatus();
   const { showUndo, undoToast } = useUndoToast();
   const hour = useLocalHour();
   const desktop = useMediaQuery("(min-width: 64rem)");
@@ -316,6 +317,7 @@ function TodayNutrition({
                         totals={totals}
                         targets={targets}
                         allergies={allergies}
+                        preferencesStatus={preferencesStatus}
                         pending={pending}
                         onLog={(closer) => void logCloser(closer, slot)}
                       />
@@ -884,6 +886,7 @@ function GapCloserBlock({
   totals,
   targets,
   allergies,
+  preferencesStatus,
   pending,
   onLog,
 }: {
@@ -892,6 +895,7 @@ function GapCloserBlock({
   totals: MacroTotals;
   targets: MacroTargets;
   allergies: string[];
+  preferencesStatus: "loading" | "failed" | "ready";
   pending: string | null;
   onLog: (closer: GapCloser) => void;
 }) {
@@ -908,9 +912,13 @@ function GapCloserBlock({
       : slotProteinTarget(left.protein, open.length);
   const closers = useMemo(
     () =>
-      rankGapClosers({ slot, left, proteinAim: Math.max(aim, 10), allergies }),
+      // An unloaded preference store reads as no allergies, so nothing is
+      // suggested until the account's saved allergies are known.
+      preferencesStatus === "ready"
+        ? rankGapClosers({ slot, left, proteinAim: Math.max(aim, 10), allergies })
+        : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- left is rebuilt each render from these numbers
-    [slot, left.calories, left.protein, left.carbs, left.fat, aim, allergies],
+    [slot, left.calories, left.protein, left.carbs, left.fat, aim, allergies, preferencesStatus],
   );
   const name = formatMealType(slot);
   const word = name.toLowerCase();
@@ -945,6 +953,13 @@ function GapCloserBlock({
         {fmt(left.calories)} kcal and {fmt(left.protein)}g protein left.
         {leftOut}
       </p>
+      {preferencesStatus !== "ready" && (
+        <p className="mt-1.5 text-[13px] leading-normal text-ink-muted" role="status">
+          {preferencesStatus === "loading"
+            ? "Suggestions appear once your saved allergies load."
+            : "Suggestions are off because your saved allergies could not load."}
+        </p>
+      )}
       {closers.length > 0 && (
         <ul className="mt-3 grid gap-2.5 xl:grid-cols-3">
           {closers.map((closer) => (
