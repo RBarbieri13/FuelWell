@@ -148,7 +148,7 @@ const CATEGORY_PHRASES: Array<[string, GroceryCategory]> = [
 const CATEGORY_WORDS: Array<[GroceryCategory, string[]]> = [
   ["Frozen", ["frozen", "ice"]],
   // A dressing or sauce is a jar on a shelf, whatever fruit or herb it is made with.
-  ["Pantry", ["dressing", "glaze", "sauce", "vinaigrette", "seasoning", "marinade", "broth", "stock"]],
+  ["Pantry", ["dressing", "glaze", "sauce", "vinaigrette", "seasoning", "marinade", "broth", "stock", "canned", "salsa"]],
   ["Protein", ["chicken", "turkey", "salmon", "beef", "pork", "shrimp", "tuna", "egg", "tofu", "tempeh", "protein", "steak", "cod", "tilapia", "lamb", "bison", "ham", "bacon", "sausage", "seitan", "prawn", "fish", "sirloin", "mince", "meatball"]],
   ["Produce", ["spinach", "broccoli", "berry", "apple", "banana", "greens", "potato", "tomato", "pepper", "lettuce", "orange", "carrot", "cucumber", "avocado", "onion", "garlic", "lemon", "lime", "zucchini", "kale", "cabbage", "mushroom", "celery", "cilantro", "parsley", "basil", "ginger", "mango", "pineapple", "grape", "pear", "peach", "squash", "asparagus", "cauliflower", "eggplant", "arugula", "romaine", "scallion", "jalapeno", "herb", "mint", "dill", "radish", "beet", "edamame", "corn", "pea", "slaw", "kiwi", "melon", "cherry", "plum", "date", "fig", "chive", "shallot", "leek", "fruit", "salsa", "vegetable", "veggie"]],
   ["Dairy", ["yogurt", "milk", "cheese", "cottage", "skyr", "kefir", "butter", "cream", "mozzarella", "parmesan", "feta", "ricotta", "cheddar"]],

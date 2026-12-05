@@ -59,6 +59,9 @@ describe("word-aware grocery category inference (fault 4)", () => {
     ["Chicken broth", "Pantry"],
     ["Teriyaki sauce", "Pantry"],
     ["Sweet potato", "Produce"],
+    ["Crushed tomatoes, canned", "Pantry"],
+    ["Salsa verde", "Pantry"],
+    ["Cherry tomatoes", "Produce"],
   ])("%s is %s", (name, category) => {
     expect(inferGroceryCategory(name)).toBe(category);
   });
