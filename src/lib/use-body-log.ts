@@ -124,6 +124,40 @@ function readCache(key: string): BodyLogEntry[] | null {
   }
 }
 
+/**
+ * The preview cache is keyed by day, but the entries are the whole history. A new day used to
+ * start from nothing, so every sample weigh-in vanished overnight; carry the latest day forward.
+ */
+export function latestPreviewEntries(storage: Pick<Storage, "length" | "key" | "getItem">, today: string) {
+  let latestDay = "";
+  for (let index = 0; index < storage.length; index += 1) {
+    const key = storage.key(index);
+    if (!key?.startsWith(`${PREVIEW_CACHE_PREFIX}:`)) continue;
+    const day = key.slice(PREVIEW_CACHE_PREFIX.length + 1);
+    if (day < today && day > latestDay) latestDay = day;
+  }
+  if (!latestDay) return null;
+  try {
+    const parsed = JSON.parse(storage.getItem(previewCacheKey(latestDay)) ?? "null") as
+      | BodyLogEntry[]
+      | { entries?: BodyLogEntry[] }
+      | null;
+    if (Array.isArray(parsed)) return parsed;
+    return parsed && Array.isArray(parsed.entries) ? parsed.entries : null;
+  } catch {
+    return null;
+  }
+}
+
+function readCarriedPreview(): BodyLogEntry[] | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return latestPreviewEntries(window.localStorage, date);
+  } catch {
+    return null;
+  }
+}
+
 function writeCache(key: string, entries: BodyLogEntry[]) {
   if (typeof window === "undefined") return;
   try {
@@ -198,7 +232,7 @@ export async function initializeBodyLog(refresh = false): Promise<boolean> {
       initializedIdentityKey = identityKey(activeIdentity);
       const isPreview = activeIdentity?.mode !== "anonymous";
       const signedOutEntries = isPreview
-        ? readCache(previewCacheKey(date)) ?? readCache(LEGACY_STORAGE_KEY) ?? EMPTY
+        ? readCache(previewCacheKey(date)) ?? readCarriedPreview() ?? readCache(LEGACY_STORAGE_KEY) ?? EMPTY
         : EMPTY;
       if (isPreview) writeCache(previewCacheKey(date), signedOutEntries);
       setEntries(signedOutEntries, {

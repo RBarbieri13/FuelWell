@@ -17,6 +17,8 @@ export interface MacroDay {
   protein: number;
   carbs: number;
   fat: number;
+  /** Logged calories for the day; macros times 4/4/9 drift from it. */
+  calories?: number;
   source: "logged" | "sample";
 }
 

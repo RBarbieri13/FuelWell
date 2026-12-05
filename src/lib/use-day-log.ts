@@ -462,6 +462,19 @@ export function hydrateDayLog(seedMeals: MealRecord[]) {
   }
 }
 
+/**
+ * TDY-04: a new sample user who just finished setup starts today empty instead of on the
+ * sample meals. Preview only; called once per setup run, so meals logged after it stay.
+ */
+export function startEmptyPreviewDay() {
+  if (activeIdentity?.mode === "authenticated" || snapshot.persistence.mode === "authenticated") return;
+  pendingSeed = [];
+  writeCache(previewCacheKey(todayIsoDate()), []);
+  if (snapshot.persistence.mode === "preview" || snapshot.persistence.mode === "unknown") {
+    setMeals([], { status: snapshot.persistence.status });
+  }
+}
+
 export function addMealRecord(input: MealRecord): Promise<MutationResult<MealRecord>> {
   const meal = normalizeMealIds(input);
   return mutate(
