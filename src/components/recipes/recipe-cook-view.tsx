@@ -91,7 +91,7 @@ export function RecipeCookView({ recipe, servings, onClose }: { recipe: Recipe; 
             <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-5 pb-6">
               <div className="flex flex-col gap-[18px]" aria-live="polite">
                 <p className="type-eyebrow text-primary-700">Step {index + 1}</p>
-                <p className="font-display text-[32px] leading-[1.15] font-[450] break-words text-ink md:text-[40px]">{step}</p>
+                <p className="font-heading text-[32px] leading-[1.15] font-[450] break-words text-ink md:text-[40px]">{step}</p>
 
                 {ingredients.length > 0 && (
                   <div className="rounded-card border border-hairline bg-surface p-4 shadow-e2">
@@ -115,7 +115,7 @@ export function RecipeCookView({ recipe, servings, onClose }: { recipe: Recipe; 
                       {done ? "Time is up" : running ? "Running" : "Paused"}
                     </p>
                     <div className="mt-1 flex items-center justify-between gap-3">
-                      <span className="font-display text-[34px] font-medium tabular-nums text-ink">{clock(remaining)}</span>
+                      <span className="font-heading text-[34px] font-medium tabular-nums text-ink">{clock(remaining)}</span>
                       {done ? (
                         <Button variant="secondary" size="sm" onClick={() => setTimer(null)}>
                           <Check aria-hidden="true" className="size-4" strokeWidth={2.4} />

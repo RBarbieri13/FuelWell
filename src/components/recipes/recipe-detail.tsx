@@ -74,11 +74,11 @@ function MacroRows({ recipe, left, boxed }: { recipe: Recipe; left: MacrosLeft; 
         </div>
       )}
       {rows.map((row) => (
-        <div key={row.key} className="grid grid-cols-[58px_minmax(0,1fr)_auto] items-center gap-2.5 text-[13px]">
+        <div key={row.key} className="grid grid-cols-[58px_minmax(0,1fr)_minmax(6.5rem,auto)] items-center gap-2.5 text-[13px]">
           <span className="font-semibold text-ink">{row.label}</span>
           <MacroMeter macro={row.key} ratio={row.of > 0 ? row.value / row.of : row.value > 0 ? 2 : 0} size="sm" />
           <span className="text-right whitespace-nowrap text-ink-muted">
-            <b className="font-display text-[17px] font-medium text-ink">
+            <b className="font-heading text-[17px] font-medium text-ink">
               {row.value.toLocaleString()}
               {row.unit}
             </b>{" "}

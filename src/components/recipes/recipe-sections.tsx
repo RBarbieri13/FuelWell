@@ -48,7 +48,7 @@ export function LeftTodayCard({
           const used = target > 0 ? (target - left[cell.key]) / target : 0;
           return (
             <div key={cell.key} className="min-w-0">
-              <dd className="font-display text-[19px] leading-[1.05] font-medium text-ink">{cell.value}</dd>
+              <dd className="font-heading text-[19px] leading-[1.05] font-medium text-ink">{cell.value}</dd>
               <dt className="mt-0.5 mb-1.5 text-xs text-ink-muted">{cell.label}</dt>
               <MacroMeter macro={cell.key} ratio={Math.max(0, Math.min(used, 1))} />
             </div>
