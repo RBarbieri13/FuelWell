@@ -50,7 +50,7 @@ export function UserMenu({ session = "anonymous" }: { session?: UserMenuSession 
   const { requestSignOut, signOutSheet } = useSignOut();
   const close = () => setOpen(false);
 
-  const detail = [email, session === "preview" ? "Sample mode" : null].filter(Boolean).join(" · ");
+  const sampleMode = session === "preview";
 
   return (
     <div className="relative -my-1.5 shrink-0">
@@ -81,11 +81,18 @@ export function UserMenu({ session = "anonymous" }: { session?: UserMenuSession 
         closeLabel="Close account menu"
         title={
           <span className="flex min-w-0 items-center gap-3">
-            <InitialsAvatar initials={initials} size="lg" className="size-12 text-base" />
+            <InitialsAvatar initials={initials} size="lg" className="size-12 bg-primary-100 text-base" />
             <span className="min-w-0 break-words">{name || "Your account"}</span>
           </span>
         }
-        description={detail ? <span className="block pl-15 [overflow-wrap:anywhere]">{detail}</span> : undefined}
+        description={
+          email || sampleMode ? (
+            <span className="block pl-15">
+              {email && <span className="block [overflow-wrap:anywhere]">{email}</span>}
+              {sampleMode && <span className="block whitespace-nowrap">Sample mode</span>}
+            </span>
+          ) : undefined
+        }
       >
         <div className="grid grid-cols-2 gap-2.5">
           {tiles.map((tile) => (
