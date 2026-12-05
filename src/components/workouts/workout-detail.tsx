@@ -61,7 +61,7 @@ function typeLabel(workout: WorkoutLibraryItem) {
 function SetsReps({ exercise, className }: { exercise: WorkoutExercise; className?: string }) {
   const timed = exercise.reps === "steady";
   return (
-    <span className={cn("whitespace-nowrap font-display text-[19px] leading-none text-ink", className)}>
+    <span className={cn("whitespace-nowrap font-heading text-[19px] leading-none text-ink", className)}>
       {timed ? (
         exercise.time
       ) : (
@@ -75,7 +75,7 @@ function SetsReps({ exercise, className }: { exercise: WorkoutExercise; classNam
   );
 }
 
-function MoveDetail({
+export function MoveDetail({
   exercise,
   name,
   index,
@@ -129,7 +129,7 @@ function MoveDetail({
         ).map(([label, value, unit]) => (
           <div key={label} className="min-w-0 rounded-inner border border-hairline bg-surface px-3 py-2.5">
             <dt className="text-xs font-semibold text-ink-muted">{label}</dt>
-            <dd className="mt-1 font-display text-[20px] leading-none text-ink lg:text-[22px]">
+            <dd className="mt-1 font-heading text-[20px] leading-none text-ink lg:text-[22px]">
               <span className="whitespace-nowrap">{value}</span>
               {unit && <span className="ml-1 whitespace-nowrap font-sans text-xs text-ink-muted">{unit}</span>}
             </dd>
@@ -379,7 +379,7 @@ export function WorkoutDetail({ id }: { id: string }) {
       ].map(([value, unit, label], index) => (
         <div key={label} className={cn("flex min-w-0 flex-col-reverse px-1.5 py-3 text-center lg:px-3.5 lg:py-3.5 lg:text-left", index > 0 && "border-l border-hairline-soft")}>
           <dt className="mt-1 text-xs text-ink-muted lg:text-sm">{label}</dt>
-          <dd className="whitespace-nowrap font-display text-[20px] leading-none text-ink lg:text-[24px]">
+          <dd className="whitespace-nowrap font-heading text-[20px] leading-none text-ink lg:text-[24px]">
             {value}
             {unit && <span className="ml-0.5 font-sans text-[11px] text-ink-muted lg:text-xs"> {unit}</span>}
           </dd>
