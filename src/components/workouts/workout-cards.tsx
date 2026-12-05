@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ArrowRight, ChevronRight, Play } from "lucide-react";
+import { ExercisePhoto } from "@/components/patterns/exercise-photo";
 import { Plate } from "@/components/patterns/plate";
 import { Tag } from "@/components/ui/badge";
 import { buttonBaseStyles, buttonSizeStyles, buttonVariantStyles } from "@/components/ui/button";
@@ -11,22 +12,48 @@ import { VARIANT_LABEL, isLowRecovery, minutesOf } from "@/lib/workout-filters";
 import {
   SETTING_LABEL,
   WORKOUT_SETTINGS,
+  getWorkoutExercisePlan,
   workoutHref,
+  type WorkoutExercise,
+  type WorkoutFamily,
   type WorkoutLibraryItem,
   type WorkoutSetting,
 } from "@/lib/workout-library";
+import { FAMILY_POSE, workoutPicture } from "@/lib/workout-picture";
 
 export function liveWorkoutHref(id: string) {
   return `${workoutHref(id)}/live`;
 }
 
 export function WorkoutPlate({ workout, label, className }: { workout: WorkoutLibraryItem; label?: string; className?: string }) {
+  const picture = workoutPicture(workout);
+  if (picture.kind === "photo") {
+    return (
+      <ExercisePhoto
+        name={picture.exercise}
+        hints={{ setting: picture.setting }}
+        label={label ?? ""}
+        className={cn("size-full", className)}
+      />
+    );
+  }
   return (
     <Plate
       kind="workout"
       subject={workout.title}
-      spec={{ kind: "movement", family: workout.family, setting: workout.setting, seed: workout.title, matched: true }}
+      spec={{ kind: "movement", family: picture.family, setting: picture.setting, seed: picture.pose, matched: true }}
       label={label}
+      className={className}
+    />
+  );
+}
+
+export function FamilyPlate({ family, className }: { family: WorkoutFamily; className?: string }) {
+  return (
+    <Plate
+      kind="workout"
+      subject={family}
+      spec={{ kind: "movement", family, setting: "none", seed: FAMILY_POSE[family], matched: true }}
       className={className}
     />
   );
@@ -90,11 +117,13 @@ export function VersionChooser({
   versions,
   selectedId,
   onSelect,
+  compact = false,
 }: {
   title: string;
   versions: readonly WorkoutLibraryItem[];
   selectedId: string;
   onSelect: (id: string) => void;
+  compact?: boolean;
 }) {
   const selected = versions.find((version) => version.id === selectedId) ?? versions[0];
   const settings = WORKOUT_SETTINGS.filter((setting) => versions.some((version) => version.setting === setting));
@@ -113,6 +142,7 @@ export function VersionChooser({
           options={settings.map((setting) => ({ value: setting, label: SETTING_LABEL[setting] }))}
           value={selected.setting}
           onValueChange={pickSetting}
+          className={compact ? "[&_button]:px-1 [&_button]:text-xs" : undefined}
         />
       )}
       <div role="group" aria-label={`${title} versions`} className="flex flex-wrap gap-2">
@@ -187,6 +217,13 @@ export function WorkoutGroupCard({
   );
 }
 
+const PREVIEW_EXERCISES = 4;
+
+function exerciseDose(exercise: WorkoutExercise) {
+  if (exercise.sets > 1 && exercise.reps) return `${exercise.sets} x ${exercise.reps}`;
+  return exercise.time || exercise.reps;
+}
+
 /** Desktop preview pane for the selected card (MOV-07). Stops at Open workout. */
 export function WorkoutPreview({
   workout,
@@ -197,12 +234,13 @@ export function WorkoutPreview({
   group?: { title: string; versions: readonly WorkoutLibraryItem[] };
   onSelect: (id: string) => void;
 }) {
+  const exercises = getWorkoutExercisePlan(workout).slice(0, PREVIEW_EXERCISES);
   return (
     <aside
       aria-label="Workout preview"
-      className="flex min-w-0 flex-col gap-4 rounded-card border border-hairline bg-surface p-4 shadow-e2 lg:sticky lg:top-6 lg:max-h-[calc(100dvh-48px)] lg:overflow-y-auto"
+      className="flex min-w-0 flex-col gap-4 rounded-card border border-hairline bg-surface p-4 pb-0 shadow-e2 lg:sticky lg:top-6 lg:max-h-[calc(100dvh-4.5rem-48px)] lg:overflow-y-auto"
     >
-      <div className="relative aspect-[16/10] w-full overflow-hidden rounded-inner bg-mint-block">
+      <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden rounded-inner bg-mint-block">
         <WorkoutPlate workout={workout} />
       </div>
       <div>
@@ -213,7 +251,7 @@ export function WorkoutPreview({
         <p className="mt-1 text-sm text-ink-muted">{workout.goal}</p>
       </div>
       {group && (
-        <VersionChooser title={group.title} versions={group.versions} selectedId={workout.id} onSelect={onSelect} />
+        <VersionChooser compact title={group.title} versions={group.versions} selectedId={workout.id} onSelect={onSelect} />
       )}
       <dl className="grid grid-cols-2 gap-2.5">
         <div className="rounded-inner border border-hairline px-3 py-2.5">
@@ -240,7 +278,7 @@ export function WorkoutPreview({
         </Tag>
         <Tag variant="recovery">{workout.recoveryCost} recovery cost</Tag>
       </div>
-      <ul className="divide-y divide-hairline-soft rounded-inner border border-hairline">
+      <ul className="shrink-0 divide-y divide-hairline-soft rounded-inner border border-hairline">
         {workout.blocks.map((block) => (
           <li key={block.name} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
             <span className="text-sm font-bold text-ink">{block.name}</span>
@@ -248,7 +286,28 @@ export function WorkoutPreview({
           </li>
         ))}
       </ul>
-      <div className="grid grid-cols-2 gap-2">
+      {exercises.length > 0 && (
+        <section aria-label="Exercises" className="shrink-0">
+          <h3 className="type-eyebrow text-ink-muted">Exercises</h3>
+          <ul className="mt-2 flex flex-col gap-2">
+            {exercises.map((exercise) => (
+              <li key={exercise.id} className="flex min-w-0 items-center gap-3">
+                <ExercisePhoto
+                  name={exercise.name}
+                  hints={{ setting: workout.setting }}
+                  label=""
+                  className="size-11 shrink-0 rounded-inner"
+                />
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold text-ink">{exercise.name}</span>
+                  <span className="block text-xs text-ink-muted">{exerciseDose(exercise)}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <div className="sticky bottom-0 -mx-4 mt-auto grid shrink-0 grid-cols-2 gap-2 border-t border-hairline-soft bg-surface px-4 pt-3 pb-4">
         <Link
           href={liveWorkoutHref(workout.id)}
           className={cn(buttonBaseStyles, buttonVariantStyles.primary, buttonSizeStyles.lg)}

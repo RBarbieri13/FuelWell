@@ -36,7 +36,7 @@ import {
   type WorkoutLibraryItem,
 } from "@/lib/workout-library";
 import { QUICK_PICKS } from "@/lib/workout-filters";
-import { WorkoutPlate, liveWorkoutHref } from "./workout-cards";
+import { FamilyPlate, WorkoutPlate, liveWorkoutHref } from "./workout-cards";
 
 const CUSTOMIZE_HREF =
   "/app/coach?prompt=Help%20me%20customize%20today%27s%20workout%20recommendation.";
@@ -373,12 +373,10 @@ const BROWSE_ORDER: WorkoutFamily[] = WORKOUT_FAMILIES;
 
 export function BrowseByMovement({
   counts,
-  sample,
   onFamily,
   onLibrary,
 }: {
   counts: Record<WorkoutFamily, number>;
-  sample: Record<WorkoutFamily, WorkoutLibraryItem>;
   onFamily: (family: WorkoutFamily) => void;
   onLibrary: () => void;
 }) {
@@ -410,7 +408,7 @@ export function BrowseByMovement({
               className="fw-press flex w-full min-w-0 flex-col overflow-hidden rounded-card border border-hairline bg-surface text-left shadow-e2 transition-colors hover:border-primary-200"
             >
               <span className="relative block aspect-[16/10] w-full overflow-hidden bg-mint-block">
-                <WorkoutPlate workout={sample[family]} />
+                <FamilyPlate family={family} />
               </span>
               <span className="flex min-w-0 items-baseline justify-between gap-1 px-2.5 py-2">
                 <span className="truncate text-[13px] font-bold text-ink">

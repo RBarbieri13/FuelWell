@@ -24,13 +24,7 @@ import {
   type WorkoutSort,
 } from "@/lib/workout-filters";
 import { movedSummary, repeatCandidates, useWorkoutHistory, weekStrip } from "@/lib/workout-history";
-import {
-  WORKOUT_FAMILIES,
-  workouts,
-  type WorkoutCategory as Category,
-  type WorkoutFamily,
-  type WorkoutLibraryItem,
-} from "@/lib/workout-library";
+import { workouts, type WorkoutCategory as Category } from "@/lib/workout-library";
 import { LogActivityCard } from "./log-activity-card";
 import { DoItAgain, TodayActivity } from "./today-activity";
 import { WorkoutLibraryPanel } from "./workout-library-panel";
@@ -95,14 +89,6 @@ function buildCoachRecommendation(logged: readonly WorkoutEntry[]) {
       : { label: `${CATEGORY_LABEL[undertrained]} least trained lately`, icon: Scale };
   return { pick, options, reason };
 }
-
-const FAMILY_SAMPLE = Object.fromEntries(
-  WORKOUT_FAMILIES.map((family) => [
-    family,
-    workouts.find((workout) => workout.family === family && !workout.templateId) ??
-      workouts.find((workout) => workout.family === family)!,
-  ]),
-) as Record<WorkoutFamily, WorkoutLibraryItem>;
 
 const WALKING = MANUAL_ACTIVITY_OPTIONS.find((option) => option.id === "walking") ?? MANUAL_ACTIVITY_OPTIONS[0];
 
@@ -310,7 +296,6 @@ export function WorkoutsView({
           <OtherOptions options={coach.options} />
           <BrowseByMovement
             counts={familyTotals}
-            sample={FAMILY_SAMPLE}
             onFamily={(family) => openLibrary({ families: [family] })}
             onLibrary={() => openLibrary()}
           />
