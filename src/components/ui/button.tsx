@@ -7,25 +7,26 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   loading?: boolean;
 }
 
-const variantStyles = {
-  primary:
-    "bg-gradient-to-b from-primary-500 to-teal-600 text-white shadow-glow hover:from-primary-400 hover:to-teal-500 hover:shadow-e3 active:from-primary-700 active:to-primary-800 active:shadow-e1 focus-visible:ring-primary-600",
+export const buttonVariantStyles = {
+  primary: "bg-primary-700 text-white hover:bg-primary-800 active:bg-primary-900",
   secondary:
-    "bg-surface/92 text-primary-800 border border-primary-100 shadow-e1 hover:border-primary-200 hover:bg-primary-50 active:bg-primary-100 focus-visible:ring-primary-600",
+    "bg-surface text-primary-800 ring-1 ring-inset ring-hairline-strong hover:bg-primary-50 active:bg-primary-100",
   tonal:
-    "bg-primary-50 text-primary-800 hover:bg-primary-100 active:bg-primary-200 focus-visible:ring-primary-600",
-  ghost:
-    "text-ink-muted hover:bg-primary-50 hover:text-primary-800 active:bg-primary-100 focus-visible:ring-primary-600",
-  danger:
-    "text-red-600 hover:bg-red-50 active:bg-red-100 focus-visible:ring-red-500",
+    "bg-surface text-primary-800 ring-1 ring-inset ring-hairline-strong hover:bg-primary-50 active:bg-primary-100",
+  ghost: "text-primary-700 hover:bg-primary-50 active:bg-primary-100",
+  danger: "text-accent-700 hover:bg-accent-50 active:bg-accent-100",
 };
 
-const sizeStyles = {
-  sm: "px-3 py-1.5 text-sm gap-1.5",
-  md: "px-4 py-3 text-sm gap-2",
-  lg: "px-6 py-3 text-base gap-2.5",
-  icon: "h-11 w-11 p-0 shrink-0",
+export const buttonSizeStyles = {
+  sm: "min-h-11 px-3.5 py-1.5 text-[13px] gap-1.5 md:min-h-9",
+  md: "min-h-11 px-[18px] py-2 text-sm gap-1.5",
+  lg: "min-h-11.5 px-[18px] py-2.5 text-[15px] gap-1.5",
+  icon: "size-11 p-0 shrink-0",
 };
+
+/** Shared base so links styled as buttons (EmptyState, Sheet) match exactly. */
+export const buttonBaseStyles =
+  "fw-press inline-flex select-none items-center justify-center rounded-full font-bold leading-tight transition-colors disabled:pointer-events-none disabled:opacity-50";
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   (
@@ -46,10 +47,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         disabled={disabled || loading}
         aria-busy={loading || undefined}
         className={cn(
-          "fw-press inline-flex min-h-11 select-none items-center justify-center rounded-[1.15rem] font-bold focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 md:min-h-0",
-          size === "icon" && "min-h-11 rounded-[1rem] md:min-h-11",
-          variantStyles[variant],
-          sizeStyles[size],
+          buttonBaseStyles,
+          buttonVariantStyles[variant],
+          buttonSizeStyles[size],
           className
         )}
         {...props}

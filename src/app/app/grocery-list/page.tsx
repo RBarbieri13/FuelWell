@@ -5,32 +5,24 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Chip } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeader } from "@/components/ui/page-header";
 import { ProgressMeter } from "@/components/ui/progress-meter";
 import { SectionHeader } from "@/components/ui/section-header";
 import { cn } from "@/lib/utils/cn";
 import Link from "next/link";
 import {
-  Beef,
-  Carrot,
+  Check,
   CheckCheck,
-  CheckCircle2,
   ChevronDown,
-  Circle,
   History,
-  ListPlus,
-  Milk,
   Minus,
   Plus,
   RotateCcw,
   ShoppingBasket,
-  Snowflake,
-  Sparkles,
-  SlidersHorizontal,
   Trash2,
-  Wheat,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
 import { RECIPES } from "@/lib/recipes-data";
 import { documentSaveTarget, usePreferences, type StoredDocumentMode } from "@/lib/use-preferences";
 import { useMealPlan } from "@/lib/use-meal-plan";
@@ -70,30 +62,6 @@ function loadGroceryHistory(): GroceryHistoryEntry[] {
     return [];
   }
 }
-
-/**
- * One tone + one glyph per aisle. Protein/Produce/Pantry/Dairy reuse the macro
- * hues the rest of the app already teaches (protein blue, carbs lemon, fat
- * coral), and every category carries an icon so the six groups stay separable
- * for anyone who cannot rely on hue alone.
- */
-const categoryTone: Record<GroceryCategory, string> = {
-  Protein: "bg-sky-50 text-sky-700 border-sky-100",
-  Produce: "bg-primary-50 text-primary-800 border-primary-100",
-  Pantry: "bg-lemon-50 text-lemon-700 border-lemon-200",
-  Dairy: "bg-accent-50 text-accent-700 border-accent-100",
-  Frozen: "bg-surface-sunken text-sky-700 border-hairline-strong",
-  Other: "bg-surface-muted text-ink-muted border-hairline-strong",
-};
-
-const categoryIcon: Record<GroceryCategory, LucideIcon> = {
-  Protein: Beef,
-  Produce: Carrot,
-  Pantry: Wheat,
-  Dairy: Milk,
-  Frozen: Snowflake,
-  Other: ShoppingBasket,
-};
 
 /** Aisle order — roughly how a store is walked, so the list reads as a route. */
 const CATEGORY_ORDER: GroceryCategory[] = [
@@ -478,326 +446,334 @@ export default function GroceryListPage() {
             }
           : null;
 
-  return (
-    <div className="fw-app-surface">
-      <header className="fw-page-header">
-        <div className="fw-page-inner flex min-w-0 flex-col gap-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:py-7">
-          <div className="min-w-0">
-            <h1 className="fw-heading text-2xl md:text-4xl">Grocery list</h1>
-            <p className="fw-muted mt-1 text-sm md:text-base">
-              Grouped from your planned meals — check off as you go.
-            </p>
-          </div>
-          <div className="grid min-w-0 grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-3">
-            <Button
-              type="button"
-              size="lg"
-              onClick={() => setConfirmAction({ type: "markAll" })}
-              disabled={!listLoaded || items.length === 0 || remainingCount === 0}
-              className="min-w-0 whitespace-nowrap rounded-full px-3 text-center text-sm sm:px-5 sm:text-base"
-            >
-              <CheckCheck className="hidden h-[1.125rem] w-[1.125rem] shrink-0 sm:block" strokeWidth={2.25} />
-              Mark all shopped
-            </Button>
-            <Button
-              type="button"
-              size="lg"
-              variant="secondary"
-              onClick={() => setConfirmAction({ type: "clear" })}
-              disabled={!listLoaded || items.length === 0}
-              className="min-w-0 whitespace-nowrap rounded-full px-3 text-center text-sm sm:px-5 sm:text-base"
-            >
-              <History className="hidden h-[1.125rem] w-[1.125rem] shrink-0 sm:block" strokeWidth={2.25} />
-              Clear list
-            </Button>
-          </div>
-        </div>
-      </header>
+  const statusHeading = listLoadFailed
+    ? "Your grocery list did not load."
+    : !listLoaded
+    ? "Loading your grocery list…"
+    : items.length === 0
+    ? "List cleared."
+    : remainingCount === 0
+      ? "All shopped for this week."
+      : `${remainingCount} items left for ${planDays.length} planned days`;
 
-      <div className="fw-page-inner grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_18rem] 2xl:grid-cols-[minmax(0,1fr)_20rem]">
-        {confirmAction && confirmCopy && (
-          <div
-            role="alertdialog"
-            aria-label={confirmCopy.title}
-            className={cn(
-              "min-w-0 rounded-[1.35rem] p-4 shadow-e1 ring-1 ring-inset lg:col-span-2",
-              confirmCopy.destructive
-                ? "bg-red-50/70 ring-red-200"
-                : "bg-primary-50/70 ring-primary-200"
-            )}
-          >
-            <p className="text-sm font-black text-ink">{confirmCopy.title}</p>
-            <p className="mt-1 text-sm font-semibold leading-6 text-ink-muted">{confirmCopy.detail}</p>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <Button
-                variant={confirmCopy.destructive ? "danger" : "primary"}
-                size="sm"
-                onClick={runConfirmedAction}
-              >
-                {confirmCopy.cta}
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => setConfirmAction(null)}>
-                Cancel
-              </Button>
-            </div>
-          </div>
-        )}
+  const fieldClass =
+    "min-h-11 w-full min-w-0 rounded-full bg-surface px-4 text-base text-ink outline-none ring-1 ring-inset ring-hairline-strong transition placeholder:text-ink-subtle focus:ring-2 focus:ring-primary-500";
+  const stepperClass =
+    "fw-press flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface text-primary-800 ring-1 ring-inset ring-hairline-strong transition-colors hover:bg-primary-50";
+  const removeClass =
+    "fw-press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-accent-50 hover:text-accent-700";
+
+  function checkbox(item: RichGroceryItem) {
+    return (
+      <button
+        type="button"
+        onClick={() => toggleItem(item.id)}
+        aria-label={item.checked ? `Uncheck ${item.name}` : `Check ${item.name}`}
+        className="fw-press group flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            "flex size-6 items-center justify-center rounded-check transition-colors",
+            item.checked
+              ? "bg-primary-700 text-white"
+              : "bg-surface ring-[1.5px] ring-inset ring-ink-subtle group-hover:ring-primary-700"
+          )}
+        >
+          {item.checked && <Check className="size-[13px]" strokeWidth={3} />}
+        </span>
+      </button>
+    );
+  }
+
+  // Rendered next to the control that asked, so the question is on screen
+  // where the tap happened (summary buttons vs. a past list's Restore).
+  const confirmPanel = confirmAction && confirmCopy && (
+    <div
+      role="alertdialog"
+      aria-label={confirmCopy.title}
+      className={cn(
+        "min-w-0 rounded-inner border p-3.5",
+        confirmCopy.destructive
+          ? "border-accent-200 bg-accent-50"
+          : "border-mint-line bg-mint-block"
+      )}
+    >
+      <p className="text-[15px] font-semibold leading-snug text-ink">{confirmCopy.title}</p>
+      <p className="mt-1 text-sm leading-normal text-ink-muted">{confirmCopy.detail}</p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button
+          size="sm"
+          className={confirmCopy.destructive ? "bg-accent-700 text-white hover:bg-accent-700/90 active:bg-accent-700" : undefined}
+          onClick={runConfirmedAction}
+        >
+          {confirmCopy.cta}
+        </Button>
+        <Button variant="secondary" size="sm" onClick={() => setConfirmAction(null)}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-w-0 px-4 pt-2 md:px-9 md:pt-8">
+      <PageHeader
+        title="Groceries"
+        description="Grouped by aisle. Check off as you go."
+      />
+
+      <div className="mt-4 grid min-w-0 gap-4 md:mt-6 md:grid-cols-[minmax(0,1fr)_352px] md:items-start md:gap-x-10 md:gap-y-6">
         <div className="min-w-0 space-y-4">
-          <Card className="fw-mint-panel min-w-0 border-primary-200/80 px-4 py-4 shadow-e1 sm:px-6 sm:py-6">
-            <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center md:gap-5">
-              <div className="min-w-0">
-                <div className="inline-flex min-h-8 items-center gap-2 rounded-full bg-surface px-3.5 py-1.5 text-sm font-black text-primary-700 ring-1 ring-inset ring-primary-100">
-                  <ShoppingBasket className="h-4 w-4 shrink-0" strokeWidth={2.25} />
-                  This week
-                </div>
-                <h2 className="mt-3 break-words font-heading text-[22px] font-black leading-snug tracking-tight text-ink md:text-2xl">
-                  {listLoadFailed
-                    ? "Your grocery list did not load."
-                    : !listLoaded
-                    ? "Loading your grocery list…"
-                    : items.length === 0
-                    ? "List cleared."
-                    : remainingCount === 0
-                      ? "All shopped for this week."
-                      : `${remainingCount} items left for ${planDays.length} planned days`}
-                </h2>
-                {listLoadFailed ? (
-                  <div role="alert" className="mt-3 max-w-xl">
-                    <p className="text-sm font-semibold leading-6 text-primary-900/75 md:text-[15px]">
-                      {persistence.error ?? "Grocery list request failed."} Nothing was changed. Adding
-                      and editing are paused so your saved list is not overwritten.
-                    </p>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      className="mt-3"
-                      onClick={() => { void initializeGroceryList(); }}
-                    >
-                      <RotateCcw className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
-                      Try again
-                    </Button>
-                  </div>
-                ) : !listLoaded ? null : items.length === 0 ? (
-                  <p className="mt-3 max-w-xl text-sm font-semibold leading-6 text-primary-900/75 md:text-[15px]">
-                    Restore a past list below, or add items manually.
-                  </p>
-                ) : remainingCount === 0 ? (
-                  <p className="mt-3 max-w-xl text-sm font-semibold leading-6 text-primary-900/75 md:text-[15px]">
-                    You&apos;re set — check back when new meals are planned.
-                  </p>
-                ) : null}
-                {allGroups.length > 0 && (
-                  <div className="mt-4 flex flex-wrap gap-1.5">
-                    {allGroups.map((group) => {
-                      const Icon = categoryIcon[group.category];
-                      const done = group.checked === group.items.length;
-                      return (
-                        <span
-                          key={group.category}
-                          className={cn(
-                            "inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-black ring-1 ring-inset",
-                            done
-                              ? "bg-surface/70 text-ink-faint ring-hairline"
-                              : `${categoryTone[group.category]} ring-hairline`
-                          )}
-                        >
-                          <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
-                          <span className="truncate">{group.category}</span>
-                          <span className="tabular-nums opacity-80">
-                            {group.checked}/{group.items.length}
-                          </span>
-                        </span>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-              {/* Nested inside a tinted panel, so this plate is held by a ring
-                  rather than a second drop shadow. */}
-              <div className="min-w-0 rounded-[1.25rem] bg-surface px-4 py-3.5 text-center ring-1 ring-inset ring-primary-100 sm:px-8 sm:py-6 md:px-5 md:py-5">
-                <p className="font-heading text-[2rem] font-black leading-none tabular-nums text-primary-600 md:text-[2.5rem]">
-                  {items.length === 0 ? "—" : `${checkedCount}/${items.length}`}
-                </p>
-                <p className="mt-1 text-sm font-bold text-ink-muted">
-                  {listLoadFailed ? "not loaded" : !listLoaded ? "loading" : items.length === 0 ? "no items yet" : "checked off"}
-                </p>
-                <ProgressMeter
-                  className="mt-2.5 w-full bg-primary-100"
-                  value={checkedCount}
-                  target={Math.max(items.length, 1)}
-                  color="var(--color-primary-500)"
-                  label={`${checkedCount} of ${items.length} grocery items checked off`}
-                />
-                <p className="mt-1.5 text-[11px] font-black uppercase tracking-[0.1em] text-ink-subtle">
-                  <span className="tabular-nums">{checkedPercent}%</span> done
-                </p>
-              </div>
+          <Card padding="none" className="min-w-0 p-[18px]">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+              <p className="type-hero-figure text-[34px] text-ink">
+                {items.length === 0 ? "—" : `${checkedCount}/${items.length}`}
+              </p>
+              <p className="text-sm text-ink-muted">
+                {listLoadFailed ? "not loaded" : !listLoaded ? "loading" : items.length === 0 ? "no items yet" : "checked off"}
+                {" · "}
+                <span>{checkedPercent}%</span> done
+              </p>
             </div>
+            <h2 className="mt-2 break-words font-sans text-[15px] font-semibold leading-snug text-ink">
+              {statusHeading}
+            </h2>
+            {listLoadFailed ? (
+              <div role="alert" className="mt-3 rounded-inner border border-accent-200 bg-accent-50 p-3.5">
+                <p className="text-sm leading-normal text-accent-700">
+                  {persistence.error ?? "Grocery list request failed."} Nothing was changed. Adding
+                  and editing are paused so your saved list is not overwritten.
+                </p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="mt-3"
+                  onClick={() => { void initializeGroceryList(); }}
+                >
+                  <RotateCcw className="size-3.5 shrink-0" strokeWidth={2.4} />
+                  Try again
+                </Button>
+              </div>
+            ) : !listLoaded ? null : items.length === 0 ? (
+              <p className="mt-1 text-sm leading-normal text-ink-muted">
+                Restore a past list below, or add items manually.
+              </p>
+            ) : remainingCount === 0 ? (
+              <p className="mt-1 text-sm leading-normal text-ink-muted">
+                You&apos;re set — check back when new meals are planned.
+              </p>
+            ) : null}
+            <ProgressMeter
+              className="mt-3 w-full"
+              value={checkedCount}
+              target={Math.max(items.length, 1)}
+              color="var(--color-primary-500)"
+              label={`${checkedCount} of ${items.length} grocery items checked off`}
+            />
+            {allGroups.length > 0 && (
+              <ul className="no-scrollbar -mx-[18px] mt-3 flex gap-1.5 overflow-x-auto px-[18px] md:mx-0 md:flex-wrap md:overflow-visible md:px-0" aria-label="Aisles">
+                {allGroups.map((group) => {
+                  const done = group.checked === group.items.length;
+                  return (
+                    <li
+                      key={group.category}
+                      className={cn(
+                        "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold",
+                        done ? "bg-mint-block text-primary-800" : "bg-page text-ink-muted"
+                      )}
+                    >
+                      <span>{group.category}</span>
+                      <span>
+                        {group.checked}/{group.items.length}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <div className="mt-4 grid min-w-0 grid-cols-2 gap-2">
+              <Button
+                type="button"
+                onClick={() => setConfirmAction({ type: "markAll" })}
+                disabled={!listLoaded || items.length === 0 || remainingCount === 0}
+                className="min-w-0 whitespace-nowrap px-3 max-[359px]:text-[13px]"
+              >
+                <CheckCheck className="hidden size-3.5 shrink-0 min-[400px]:block" strokeWidth={2.4} />
+                Mark all shopped
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setConfirmAction({ type: "clear" })}
+                disabled={!listLoaded || items.length === 0}
+                className="min-w-0 whitespace-nowrap px-3 text-accent-700 hover:bg-accent-50 max-[359px]:text-[13px]"
+              >
+                <History className="hidden size-3.5 shrink-0 min-[400px]:block" strokeWidth={2.4} />
+                Clear list
+              </Button>
+            </div>
+            {confirmAction?.type !== "restore" && confirmPanel && (
+              <div className="mt-3">{confirmPanel}</div>
+            )}
           </Card>
 
-          {remainingCount > 0 && (
-            <Card className="fw-dark-panel min-w-0 px-5 py-5 shadow-e3 sm:px-6">
-              <div className="flex min-w-0 items-start gap-4">
-                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[0.9rem] bg-gradient-to-br from-primary-500 to-teal-600 text-white ring-1 ring-inset ring-white/20">
-                  <Sparkles className="h-[1.125rem] w-[1.125rem]" strokeWidth={2.25} />
-                </span>
-                <div className="min-w-0">
-                  <h2 className="font-heading text-lg font-black tracking-tight text-white">
-                    Next best move
-                  </h2>
-                  <p className="mt-1 text-sm font-semibold leading-6 text-white/75">
-                    Shop protein first, then produce. If time is short, skip pantry
-                    items that are already marked as backup sides.
-                  </p>
-                </div>
-              </div>
-            </Card>
-          )}
-        </div>
-
-        <aside className="min-w-0 space-y-5 max-lg:order-3">
-          <Card className="min-w-0 px-4 py-5 sm:px-6 sm:py-6">
-            <SectionHeader as="h3" icon={ListPlus} title="Add custom item" />
+          <section className="min-w-0" aria-labelledby="add-item-heading">
+            <h3 id="add-item-heading" className="sr-only">Add custom item</h3>
             {!listLoaded ? (
-              <p className="mt-5 rounded-[1.15rem] bg-surface-muted px-4 py-3 text-sm font-semibold leading-6 text-ink-muted ring-1 ring-inset ring-hairline">
+              <p className="rounded-card border-[1.5px] border-dashed border-primary-200 p-[18px] text-center text-sm leading-normal text-ink-muted">
                 {listLoadFailed
                   ? "You can add items once your grocery list has loaded."
                   : "Loading your grocery list…"}
               </p>
             ) : (
-            <form onSubmit={addItem} className="mt-5 space-y-4">
-              <div>
-                <label htmlFor="item-name" className="text-sm font-black text-ink-muted">
-                  Item
-                </label>
-                <input
-                  id="item-name"
-                  value={newItemName}
-                  onChange={(event) => setNewItemName(event.target.value)}
-                  placeholder="e.g. sparkling water"
-                  className="mt-2 min-h-12 w-full rounded-[1.1rem] bg-surface-muted px-4 py-3 text-base font-semibold text-ink outline-none ring-1 ring-inset ring-hairline-strong transition placeholder:text-ink-faint hover:bg-surface-subtle focus:bg-surface focus:ring-2 focus:ring-primary-500"
-                />
-              </div>
-              <div>
-                <label htmlFor="item-amount" className="text-sm font-black text-ink-muted">
-                  Amount
-                </label>
-                <input
-                  id="item-amount"
-                  value={newItemAmount}
-                  onChange={(event) => setNewItemAmount(event.target.value)}
-                  placeholder="1 pack"
-                  className="mt-2 min-h-12 w-full rounded-[1.1rem] bg-surface-muted px-4 py-3 text-base font-semibold text-ink outline-none ring-1 ring-inset ring-hairline-strong transition placeholder:text-ink-faint hover:bg-surface-subtle focus:bg-surface focus:ring-2 focus:ring-primary-500"
-                />
-              </div>
+            // The pill's focus-within ring marks focus and a mint fill marks which
+            // field has it; the global :focus-visible outline would draw square
+            // boxes inside the pill.
+            <form
+              onSubmit={addItem}
+              className="flex min-w-0 items-center rounded-full bg-surface py-[5px] pl-[5px] pr-[5px] ring-1 ring-inset ring-hairline-strong focus-within:ring-2 focus-within:ring-primary-500"
+            >
+              <label htmlFor="item-name" className="sr-only">
+                Item
+              </label>
+              <input
+                id="item-name"
+                value={newItemName}
+                onChange={(event) => setNewItemName(event.target.value)}
+                placeholder="Add an item"
+                className="h-[38px] min-w-0 flex-1 rounded-full bg-transparent px-[11px] text-base text-ink outline-none transition-colors focus:bg-mint-block focus-visible:outline-none! placeholder:text-ink-subtle"
+              />
+              <label htmlFor="item-amount" className="sr-only">
+                Amount
+              </label>
+              <span aria-hidden="true" className="mx-0.5 h-6 w-px shrink-0 bg-hairline-strong" />
+              <input
+                id="item-amount"
+                value={newItemAmount}
+                onChange={(event) => setNewItemAmount(event.target.value)}
+                placeholder="1 pack"
+                className="mr-[5px] h-[38px] w-[4.75rem] shrink-0 rounded-full bg-transparent px-3 text-base text-ink outline-none transition-colors focus:bg-mint-block focus-visible:outline-none! placeholder:text-ink-subtle sm:w-28"
+              />
               <Button
                 type="submit"
-                size="lg"
-                className="w-full"
+                size="sm"
+                className="relative h-[38px] min-h-0 shrink-0 px-4 text-[13px] after:absolute after:inset-x-0 after:-inset-y-[3px] after:content-['']"
                 disabled={newItemName.trim().length === 0}
+                aria-label="Add item"
               >
-                <Plus className="h-[1.125rem] w-[1.125rem] shrink-0" strokeWidth={2.25} />
-                Add item
+                <Plus className="size-3.5 shrink-0" strokeWidth={2.4} />
+                Add
               </Button>
             </form>
             )}
-          </Card>
-        </aside>
+          </section>
 
-        <section className="order-3 grid min-w-0 gap-5 lg:col-span-2 lg:grid-cols-2">
-          <Card className="min-w-0 px-5 py-6 sm:px-6">
-            <SectionHeader
-              as="h3"
-              icon={History}
-              title="Past lists"
-              action={
-                history.length > 0 ? (
-                  <Badge variant="neutral" size="sm" className="tabular-nums">
-                    {history.length} saved
-                  </Badge>
-                ) : undefined
-              }
-            />
-            <div className="mt-4 space-y-2">
-              {historyError && (
-                <p role="alert" className="rounded-[1.15rem] bg-coral-50 px-4 py-3 text-sm font-bold leading-6 text-coral-800 ring-1 ring-inset ring-coral-200">
-                  {historyError}
+          <section className="min-w-0" aria-labelledby="recipe-filters-heading">
+            <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-3 gap-y-1">
+              <div className="min-w-0">
+                <h3 id="recipe-filters-heading" className="type-eyebrow text-primary-700">
+                  Recipe filters
+                </h3>
+                <p className="mt-1.5 text-xs text-ink-muted">
+                  Highlight a recipe source to show only the groceries needed for that meal.
                 </p>
-              )}
-              {historyMode === "failed" ? (
+              </div>
+              {selectedSources.length > 0 && (
                 <Button
                   type="button"
-                  variant="secondary"
+                  variant="ghost"
                   size="sm"
-                  onClick={() => setHistoryLoadAttempt((attempt) => attempt + 1)}
+                  className="px-2"
+                  onClick={() => setSelectedSources([])}
                 >
-                  <RotateCcw className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
-                  Try again
+                  Show all groceries
                 </Button>
-              ) : history.length === 0 ? (
-                <p className="rounded-[1.15rem] bg-surface-muted px-4 py-3 text-sm font-semibold leading-6 text-ink-muted ring-1 ring-inset ring-hairline">
-                  {historyMode === "loading"
-                    ? "Loading your saved grocery history…"
-                    : "Cleared lists will appear here so you can review or restore what you bought before."}
-                </p>
-              ) : (
-                history.map((entry) => {
-                  const shoppedPercent = entry.itemCount
-                    ? Math.round((entry.checkedCount / entry.itemCount) * 100)
-                    : 0;
-                  return (
-                    <div
-                      key={entry.id}
-                      className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-[1.15rem] bg-surface-subtle px-4 py-3 ring-1 ring-inset ring-hairline transition-colors hover:bg-primary-50/60 hover:ring-primary-100"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <span className="block text-sm font-black tabular-nums text-ink">
-                          {entry.itemCount} items · {entry.checkedCount} shopped
-                        </span>
-                        <span className="mt-1 block text-xs font-semibold text-ink-muted">
-                          {new Date(entry.savedAt).toLocaleDateString([], {
-                            month: "short",
-                            day: "numeric",
-                            hour: "numeric",
-                            minute: "2-digit",
-                          })}
-                        </span>
-                        <ProgressMeter
-                          className="mt-2 max-w-52 bg-surface-sunken"
-                          size="sm"
-                          value={entry.checkedCount}
-                          target={Math.max(entry.itemCount, 1)}
-                          color="var(--color-primary-400)"
-                          label={`${shoppedPercent} percent of that list was shopped`}
-                        />
-                      </div>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        className="shrink-0"
-                        disabled={!listLoaded}
-                        onClick={() => requestRestore(entry)}
-                        aria-label={`Restore list of ${entry.itemCount} items`}
-                      >
-                        <RotateCcw className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
-                        Restore
-                      </Button>
-                    </div>
-                  );
-                })
               )}
             </div>
-          </Card>
+            <div className="mt-2.5 sm:hidden">
+              <label htmlFor="mobile-recipe-filter" className="sr-only">
+                Add a recipe filter
+              </label>
+              {/* Same drawn chevron as the Recipes meal-type select, not the native arrow. */}
+              <div className="relative">
+                <select
+                  id="mobile-recipe-filter"
+                  value=""
+                  onChange={(event) => {
+                    if (event.target.value) toggleSource(event.target.value);
+                  }}
+                  className={cn(fieldClass, "appearance-none pr-10 font-semibold")}
+                >
+                  <option value="">Filter by recipe</option>
+                  {recipeOptions.map((option) => (
+                    <option key={option.source} value={option.source}>
+                      {option.source} ({option.count})
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-4 top-1/2 size-4 -translate-y-1/2 text-primary-700"
+                  strokeWidth={2.4}
+                />
+              </div>
+              {selectedSources.length > 0 && (
+                <div className="mt-2 flex min-w-0 flex-wrap gap-2" aria-label="Active recipe filters">
+                  {selectedSources.map((source) => (
+                    <Chip
+                      key={source}
+                      kind="filter"
+                      selected
+                      onClick={() => toggleSource(source)}
+                      className="max-w-full"
+                      aria-label={`Remove ${source} filter`}
+                    >
+                      <span className="block truncate">{source} ×</span>
+                    </Chip>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="no-scrollbar -mx-4 mt-2.5 hidden gap-2 overflow-x-auto px-4 py-1 sm:flex md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
+              {recipeOptions.map((option) => {
+                const selected = selectedSources.includes(option.source);
+                return (
+                  <Chip
+                    key={option.source}
+                    kind="filter"
+                    selected={selected}
+                    onClick={() => toggleSource(option.source)}
+                    className={cn(!selected && option.liked && "text-primary-800")}
+                  >
+                    {option.source}
+                    <span className={selected ? "text-white/78" : "text-ink-muted"}>
+                      {option.count}
+                    </span>
+                  </Chip>
+                );
+              })}
+            </div>
+          </section>
+        </div>
 
-          <Card className="min-w-0 px-5 py-6 sm:px-6">
-            <SectionHeader
-              as="h3"
-              icon={SlidersHorizontal}
-              title="Store mode"
-            />
-            <div className="mt-4 space-y-2">
+        <aside className="min-w-0 space-y-4 max-md:order-last">
+          {remainingCount > 0 && (
+            <section className="rounded-card border border-mint-line bg-mint-block p-4" aria-labelledby="next-move-heading">
+              <h2 id="next-move-heading" className="type-eyebrow text-primary-700">
+                Next best move
+              </h2>
+              <p className="mt-2 type-statement text-ink">Shop protein first, then produce.</p>
+              <p className="mt-1.5 text-sm leading-normal text-neutral-600">
+                If time is short, skip pantry items that are already marked as backup sides.
+              </p>
+            </section>
+          )}
+
+          <Card padding="none" className="min-w-0 p-4">
+            <SectionHeader as="h3" title="Store mode" />
+            <div className="mt-2 divide-y divide-hairline-soft">
               {[
                 ["hideChecked", "Hide checked"],
                 ["keepAwake", "Keep screen awake"],
@@ -816,33 +792,21 @@ export default function GroceryListPage() {
                       [settingKey]: !current[settingKey],
                     }))
                   }
-                  className={cn(
-                    "fw-press flex min-h-11 w-full items-center justify-between gap-3 rounded-[1.15rem] px-3.5 py-2 text-left ring-1 ring-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600",
-                    enabled
-                      ? "bg-primary-50 ring-primary-100"
-                      : "bg-surface-subtle ring-hairline hover:bg-surface-muted"
-                  )}
+                  className="flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left"
                 >
-                  <span
-                    className={cn(
-                      "min-w-0 break-words text-base font-bold",
-                      enabled ? "text-primary-800" : "text-ink-muted"
-                    )}
-                  >
+                  <span className="min-w-0 break-words text-[15px] font-semibold leading-snug text-ink">
                     {label}
                   </span>
                   <span
                     aria-hidden="true"
                     className={cn(
-                      "inline-flex h-7 w-12 shrink-0 items-center rounded-full ring-1 ring-inset transition-colors duration-200 ease-out-soft",
-                      enabled
-                        ? "bg-primary-600 ring-primary-700/40"
-                        : "bg-surface-sunken ring-hairline-strong"
+                      "inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors duration-200 ease-out-soft",
+                      enabled ? "bg-primary-700" : "bg-track ring-1 ring-inset ring-hairline-strong"
                     )}
                   >
                     <span
                       className={cn(
-                        "h-5 w-5 rounded-full bg-surface shadow-e1 transition-transform duration-200 ease-spring",
+                        "h-5 w-5 rounded-full bg-surface shadow-e1 transition-transform duration-200 ease-out-soft",
                         enabled ? "translate-x-6" : "translate-x-1"
                       )}
                     />
@@ -852,128 +816,110 @@ export default function GroceryListPage() {
               })}
             </div>
           </Card>
-        </section>
 
-        <section className="order-2 min-w-0 space-y-4 lg:col-span-2">
-          <Card variant="outlined" className="min-w-0 px-4 py-4 shadow-e1">
+          <Card padding="none" className="min-w-0 p-4">
             <SectionHeader
               as="h3"
-              title="Recipe filters"
-              description="Highlight a recipe source to show only the groceries needed for that meal."
+              title="Past lists"
               action={
-                selectedSources.length > 0 ? (
-                  <Button
-                    type="button"
-                    variant="tonal"
-                    size="sm"
-                    onClick={() => setSelectedSources([])}
-                  >
-                    Show all groceries
-                  </Button>
+                history.length > 0 ? (
+                  <Badge variant="neutral" size="sm">
+                    {history.length} saved
+                  </Badge>
                 ) : undefined
               }
             />
-            <div className="mt-3 sm:hidden">
-              <label htmlFor="mobile-recipe-filter" className="sr-only">
-                Add a recipe filter
-              </label>
-              <select
-                id="mobile-recipe-filter"
-                value=""
-                onChange={(event) => {
-                  if (event.target.value) toggleSource(event.target.value);
-                }}
-                className="min-h-12 w-full rounded-[1.1rem] bg-surface-subtle px-3 text-sm font-black text-ink outline-none ring-1 ring-inset ring-primary-100 transition focus:ring-2 focus:ring-primary-500"
-              >
-                <option value="">Filter by recipe</option>
-                {recipeOptions.map((option) => (
-                  <option key={option.source} value={option.source}>
-                    {option.source} ({option.count})
-                  </option>
-                ))}
-              </select>
-              {selectedSources.length > 0 && (
-                <div className="mt-2 flex min-w-0 flex-wrap gap-2" aria-label="Active recipe filters">
-                  {selectedSources.map((source) => (
-                    <button
-                      key={source}
-                      type="button"
-                      onClick={() => toggleSource(source)}
-                      className="fw-press min-h-11 max-w-full rounded-full bg-primary-600 px-3 py-2 text-left text-xs font-black text-white shadow-e1 ring-1 ring-inset ring-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
-                      aria-label={`Remove ${source} filter`}
-                    >
-                      <span className="block truncate">{source} ×</span>
-                    </button>
-                  ))}
-                </div>
+            <div className="mt-3 space-y-2">
+              {historyError && (
+                <p role="alert" className="rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-3 text-sm leading-normal text-accent-700">
+                  {historyError}
+                </p>
               )}
-            </div>
-            <div className="mt-3 hidden gap-2 overflow-x-auto pb-1 sm:flex">
-              {recipeOptions.map((option) => {
-                const selected = selectedSources.includes(option.source);
-                return (
-                  <button
-                    key={option.source}
-                    type="button"
-                    onClick={() => toggleSource(option.source)}
-                    className={cn(
-                      "fw-press inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full px-3.5 py-2 text-xs font-black ring-1 ring-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600",
-                      selected
-                        ? "bg-primary-600 text-white shadow-glow ring-primary-700"
-                        : option.liked
-                          ? "bg-primary-50 text-primary-800 ring-primary-200 hover:bg-primary-100"
-                          : "bg-surface text-ink-muted ring-hairline-strong hover:bg-primary-50 hover:text-primary-800 hover:ring-primary-100"
-                    )}
-                    aria-pressed={selected}
-                  >
-                    {option.source}
-                    <span
-                      className={cn(
-                        "rounded-full px-1.5 py-0.5 text-[10px] tabular-nums",
-                        selected ? "bg-white/20" : "bg-surface-muted text-ink-subtle"
-                      )}
+              {historyMode === "failed" ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setHistoryLoadAttempt((attempt) => attempt + 1)}
+                >
+                  <RotateCcw className="size-3.5 shrink-0" strokeWidth={2.4} />
+                  Try again
+                </Button>
+              ) : history.length === 0 ? (
+                <p className="rounded-inner bg-page px-3.5 py-3 text-sm leading-normal text-ink-muted">
+                  {historyMode === "loading"
+                    ? "Loading your saved grocery history…"
+                    : "Cleared lists will appear here so you can review or restore what you bought before."}
+                </p>
+              ) : (
+                <ul className="divide-y divide-hairline-soft">
+                  {history.map((entry) => {
+                  const shoppedPercent = entry.itemCount
+                    ? Math.round((entry.checkedCount / entry.itemCount) * 100)
+                    : 0;
+                  return (
+                    <li
+                      key={entry.id}
+                      className="flex min-w-0 flex-wrap items-center justify-between gap-3 py-3 first:pt-1 last:pb-0"
                     >
-                      {option.count}
-                    </span>
-                  </button>
-                );
-              })}
+                      <div className="min-w-0 flex-1">
+                        <span className="block text-sm font-semibold text-ink">
+                          {entry.itemCount} items · {entry.checkedCount} shopped
+                        </span>
+                        <span className="mt-0.5 block text-xs text-ink-muted">
+                          {new Date(entry.savedAt).toLocaleDateString([], {
+                            month: "short",
+                            day: "numeric",
+                            hour: "numeric",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                        <ProgressMeter
+                          className="mt-2 max-w-52"
+                          size="sm"
+                          value={entry.checkedCount}
+                          target={Math.max(entry.itemCount, 1)}
+                          color="var(--color-primary-500)"
+                          label={`${shoppedPercent} percent of that list was shopped`}
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="shrink-0"
+                        disabled={!listLoaded}
+                        onClick={() => requestRestore(entry)}
+                        aria-label={`Restore list of ${entry.itemCount} items`}
+                      >
+                        <RotateCcw className="size-3.5 shrink-0" strokeWidth={2.4} />
+                        Restore
+                      </Button>
+                    </li>
+                  );
+                  })}
+                </ul>
+              )}
+              {confirmAction?.type === "restore" && confirmPanel}
             </div>
           </Card>
+        </aside>
 
+        <section className="min-w-0 md:col-span-2" aria-label="Grocery list">
           {filteredItems.length > 0 && (
-          <Card padding="sm" className="min-w-0 overflow-hidden p-0 md:p-4">
-            <div className="space-y-5 p-2 md:hidden" data-testid="mobile-grocery-list">
-              {groupedItems.map((group) => {
-                const GroupIcon = categoryIcon[group.category];
-                const groupDone = group.checked === group.items.length;
-                return (
-                <section key={group.category} className="min-w-0 space-y-2">
-                  {/* Aisle header — the list is walked category by category, so
-                      the grouping needs a real heading, not just chip colour. */}
-                  <header className="flex min-w-0 items-center gap-2.5 rounded-[1rem] bg-surface-muted px-2.5 py-2 ring-1 ring-inset ring-hairline">
-                    <span
-                      className={cn(
-                        "flex h-8 w-8 shrink-0 items-center justify-center rounded-[0.75rem] ring-1 ring-inset ring-hairline",
-                        categoryTone[group.category]
-                      )}
-                    >
-                      <GroupIcon className="h-4 w-4" strokeWidth={2.25} />
-                    </span>
-                    <h3 className="min-w-0 flex-1 truncate text-sm font-black uppercase tracking-[0.1em] text-ink">
+          <>
+            <div className="space-y-4 md:hidden" data-testid="mobile-grocery-list">
+              {groupedItems.map((group) => (
+                <section key={group.category} className="min-w-0" aria-labelledby={`aisle-${group.category}`}>
+                  <header className="flex min-w-0 items-center justify-between gap-2 px-1 pb-2">
+                    <h3 id={`aisle-${group.category}`} className="type-eyebrow min-w-0 truncate text-primary-700">
                       {group.category}
                     </h3>
-                    <span
-                      className={cn(
-                        "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-black tabular-nums ring-1 ring-inset",
-                        groupDone
-                          ? "bg-primary-50 text-primary-700 ring-primary-100"
-                          : "bg-surface text-ink-muted ring-hairline"
-                      )}
-                    >
+                    <span className="shrink-0 text-xs font-semibold text-ink-muted">
                       {group.checked}/{group.items.length}
                     </span>
                   </header>
+                  <div className="divide-y divide-hairline-soft overflow-hidden rounded-card border border-hairline bg-surface shadow-e2">
               {group.items.map((item) => {
                 const details = inferGroceryDetails(item.name, item.amount, item.category);
                 const servingSize = item.servingSize ?? details.servingSize;
@@ -984,42 +930,18 @@ export default function GroceryListPage() {
                   <article
                     key={item.id}
                     data-testid="mobile-grocery-item"
-                    className={cn(
-                      "min-w-0 rounded-[1.15rem] p-3 ring-1 ring-inset transition-colors duration-200 ease-out-soft",
-                      item.checked
-                        ? "bg-primary-50/55 ring-primary-100"
-                        : "bg-surface ring-hairline-strong"
-                    )}
+                    className={cn("min-w-0 px-2 py-1.5", expanded && "bg-page")}
                   >
-                    <div className="grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => toggleItem(item.id)}
-                        aria-label={item.checked ? `Uncheck ${item.name}` : `Check ${item.name}`}
-                        className={cn(
-                          "fw-press flex h-11 w-11 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600",
-                          item.checked
-                            ? "bg-primary-100 text-primary-600"
-                            : "text-primary-400 hover:bg-primary-50 hover:text-primary-600"
-                        )}
-                      >
-                        {item.checked ? (
-                          <CheckCircle2
-                            className="h-6 w-6 motion-safe:animate-in motion-safe:zoom-in-75 motion-safe:duration-200"
-                            strokeWidth={2.25}
-                          />
-                        ) : (
-                          <Circle className="h-6 w-6" strokeWidth={2} />
-                        )}
-                      </button>
+                    <div className="flex min-w-0 items-start gap-1">
+                      {checkbox(item)}
                       <textarea
                         value={item.name}
                         onChange={(event) => updateItem(item.id, { name: event.target.value })}
                         rows={2}
                         data-testid="mobile-grocery-name"
                         className={cn(
-                          "min-h-12 min-w-0 w-full resize-none overflow-hidden whitespace-pre-wrap break-words rounded-[0.9rem] border border-transparent bg-transparent px-2 py-2 font-heading text-base font-black leading-6 text-ink outline-none transition focus:border-primary-200 focus:bg-surface-subtle focus:ring-2 focus:ring-primary-100",
-                          item.checked && "text-ink-faint line-through decoration-primary-300 decoration-2"
+                          "min-h-11 min-w-0 flex-1 resize-none overflow-hidden whitespace-pre-wrap break-words rounded-inner bg-transparent px-1.5 py-[11px] text-[15px] font-semibold leading-snug text-ink outline-none transition [field-sizing:content] focus:bg-surface focus:ring-2 focus:ring-primary-500",
+                          item.checked && "text-ink-subtle line-through"
                         )}
                         aria-label={`Edit item name for ${item.name}`}
                       />
@@ -1027,49 +949,19 @@ export default function GroceryListPage() {
                         type="button"
                         onClick={() => removeItem(item.id)}
                         aria-label={`Remove ${item.name}`}
-                        className="fw-press flex h-11 w-11 items-center justify-center rounded-[0.9rem] text-ink-faint transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                        className={removeClass}
                       >
-                        <Trash2 className="h-4 w-4" strokeWidth={2.25} />
+                        <Trash2 className="size-4" strokeWidth={2} />
                       </button>
                     </div>
 
-                    <div className="mt-2 min-w-0">
-                      <span className="text-[11px] font-black uppercase tracking-[0.1em] text-ink-subtle">Quantity</span>
-                      <div className="mt-1 grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => adjustAmount(item, -1)}
-                          className="fw-press flex h-11 w-11 items-center justify-center rounded-full bg-surface-muted text-ink-muted transition hover:bg-primary-50 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
-                          aria-label={`Reduce quantity for ${item.name}`}
-                        >
-                          <Minus className="h-4 w-4" strokeWidth={2.5} />
-                        </button>
-                        <input
-                          value={item.amount}
-                          onChange={(event) => updateItem(item.id, { amount: event.target.value })}
-                          className="min-h-11 min-w-0 w-full rounded-[0.9rem] bg-surface-subtle px-3 py-2 text-center text-sm font-black tabular-nums text-ink outline-none ring-1 ring-inset ring-primary-100 transition focus:bg-surface focus:ring-2 focus:ring-primary-500"
-                          aria-label={`Edit quantity for ${item.name}`}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => adjustAmount(item, 1)}
-                          className="fw-press flex h-11 w-11 items-center justify-center rounded-full bg-surface-muted text-ink-muted transition hover:bg-primary-50 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
-                          aria-label={`Increase quantity for ${item.name}`}
-                        >
-                          <Plus className="h-4 w-4" strokeWidth={2.5} />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Serving/category/benefit are planning-time edits — collapsed so
-                        in-store check-offs stay a short scroll. */}
-                    <div className="mt-2 flex min-w-0 items-center justify-between gap-2 border-t border-hairline pt-2 text-xs font-bold text-ink-muted">
-                      <p className="min-w-0 break-words">
-                        <span className="text-ink-subtle">Recipe:</span>{" "}
+                    <div className="min-w-0 pl-[54px] pr-1">
+                      <p className="min-w-0 break-words text-xs text-ink-muted">
+                        <span>Recipe:</span>{" "}
                         {recipeHrefBySource.has(item.source) ? (
                           <Link
                             href={recipeHrefBySource.get(item.source)!}
-                            className="rounded font-black text-primary-700 underline decoration-primary-300 underline-offset-2 transition hover:text-primary-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+                            className="font-semibold text-primary-700 underline decoration-primary-300 underline-offset-2 hover:text-primary-800"
                           >
                             {item.source}
                           </Link>
@@ -1077,44 +969,69 @@ export default function GroceryListPage() {
                           item.source
                         )}
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => setExpandedItemId(expanded ? null : item.id)}
-                        aria-expanded={expanded}
-                        aria-label={`${expanded ? "Hide" : "Show"} details for ${item.name}`}
-                        className="fw-press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-primary-600 transition hover:bg-primary-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
-                      >
-                        <ChevronDown
-                          className={cn(
-                            "h-5 w-5 transition-transform duration-200 ease-out-soft",
-                            expanded && "rotate-180"
-                          )}
-                          strokeWidth={2.25}
-                        />
-                      </button>
                     </div>
+                    <div className="min-w-0 pl-1 pr-1 min-[380px]:pl-[54px]">
+                      <div className="mt-1.5 flex min-w-0 items-center gap-1.5">
+                        <span className="sr-only">Quantity</span>
+                        <button
+                          type="button"
+                          onClick={() => adjustAmount(item, -1)}
+                          className={stepperClass}
+                          aria-label={`Reduce quantity for ${item.name}`}
+                        >
+                          <Minus className="size-4" strokeWidth={2.4} />
+                        </button>
+                        <input
+                          value={item.amount}
+                          onChange={(event) => updateItem(item.id, { amount: event.target.value })}
+                          className={cn(fieldClass, "flex-1 px-3 text-center font-semibold")}
+                          aria-label={`Edit quantity for ${item.name}`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => adjustAmount(item, 1)}
+                          className={stepperClass}
+                          aria-label={`Increase quantity for ${item.name}`}
+                        >
+                          <Plus className="size-4" strokeWidth={2.4} />
+                        </button>
+                        {/* Serving/category/benefit are planning-time edits — collapsed so
+                            in-store check-offs stay a short scroll. */}
+                        <button
+                          type="button"
+                          onClick={() => setExpandedItemId(expanded ? null : item.id)}
+                          aria-expanded={expanded}
+                          aria-label={`${expanded ? "Hide" : "Show"} details for ${item.name}`}
+                          className="fw-press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-primary-700 transition-colors hover:bg-primary-50"
+                        >
+                          <ChevronDown
+                            className={cn(
+                              "size-5 transition-transform duration-200 ease-out-soft",
+                              expanded && "rotate-180"
+                            )}
+                            strokeWidth={2}
+                          />
+                        </button>
+                      </div>
 
                     {expanded && (
-                      <>
-                        <div className="mt-1 grid min-w-0 gap-3 min-[360px]:grid-cols-2">
-                          <label className="min-w-0 text-[11px] font-black uppercase tracking-[0.1em] text-ink-subtle">
+                      <div className="pb-2">
+                        <div className="mt-2 grid min-w-0 gap-2.5 min-[360px]:grid-cols-2">
+                          <label className="min-w-0 text-xs font-semibold text-ink-muted">
                             Serving
                             <input
                               value={servingSize}
                               onChange={(event) => updateItem(item.id, { servingSize: event.target.value })}
-                              className="mt-1 min-h-11 min-w-0 w-full rounded-[0.9rem] bg-surface-subtle px-3 py-2 text-sm font-bold normal-case tracking-normal text-ink outline-none ring-1 ring-inset ring-primary-100 transition focus:bg-surface focus:ring-2 focus:ring-primary-500"
+                              className={cn(fieldClass, "mt-1 px-3 font-normal")}
                               aria-label={`Edit serving size for ${item.name}`}
                             />
                           </label>
-                          <label className="min-w-0 text-[11px] font-black uppercase tracking-[0.1em] text-ink-subtle">
+                          <label className="min-w-0 text-xs font-semibold text-ink-muted">
                             Category
                             <select
                               value={item.category}
                               onChange={(event) => updateItem(item.id, { category: event.target.value as GroceryCategory })}
-                              className={cn(
-                                "mt-1 min-h-11 min-w-0 w-full rounded-[0.9rem] border px-3 py-2 text-sm font-black normal-case tracking-normal outline-none transition focus:ring-2 focus:ring-primary-500",
-                                categoryTone[item.category]
-                              )}
+                              className={cn(fieldClass, "mt-1 px-3 font-semibold")}
                               aria-label={`Edit category for ${item.name}`}
                             >
                               {CATEGORY_OPTIONS.map((category) => (
@@ -1124,36 +1041,35 @@ export default function GroceryListPage() {
                           </label>
                         </div>
 
-                        <div className="mt-3 flex min-w-0 flex-wrap gap-1.5">
-                          <span className="max-w-full break-words rounded-full bg-surface-muted px-2.5 py-1 text-[11px] font-black text-ink-muted ring-1 ring-inset ring-hairline">{classification}</span>
-                          <span className="max-w-full break-words rounded-full bg-primary-50 px-2.5 py-1 text-[11px] font-black text-primary-800 ring-1 ring-inset ring-primary-100">{vitaminBenefit}</span>
+                        <div className="mt-2.5 flex min-w-0 flex-wrap gap-1.5">
+                          <span className="max-w-full break-words rounded-full bg-surface px-2.5 py-1 text-xs font-bold text-ink-muted">{classification}</span>
+                          <span className="max-w-full break-words rounded-full bg-mint-block px-2.5 py-1 text-xs font-bold text-primary-800">{vitaminBenefit}</span>
                         </div>
-                      </>
+                      </div>
                     )}
+                    </div>
                   </article>
                 );
               })}
+                  </div>
                 </section>
-                );
-              })}
+              ))}
             </div>
-            <div className="hidden overflow-x-auto md:block">
-              <table className="w-full min-w-[1080px] border-separate border-spacing-0 text-left">
+            <div className="hidden overflow-x-auto rounded-card border border-hairline bg-surface shadow-e2 md:block">
+              <table className="w-full min-w-[980px] border-separate border-spacing-0 text-left">
                 <thead>
-                  <tr className="bg-surface-muted text-[11px] font-black uppercase tracking-[0.12em] text-ink-subtle">
-                    <th scope="col" className="w-12 rounded-tl-[0.9rem] px-3 py-3">Done</th>
-                    <th scope="col" className="min-w-[11rem] px-3 py-3">Item</th>
-                    <th scope="col" className="px-3 py-3">Quantity</th>
-                    <th scope="col" className="px-3 py-3">Serving</th>
-                    <th scope="col" className="px-3 py-3">Category</th>
-                    <th scope="col" className="px-3 py-3">Recipe</th>
-                    <th scope="col" className="px-3 py-3">Benefit</th>
-                    <th scope="col" className="w-24 rounded-tr-[0.9rem] px-3 py-3 text-right">Actions</th>
+                  <tr className="bg-page">
+                    <th scope="col" className="type-eyebrow w-14 px-3 py-3 text-ink-muted">Done</th>
+                    <th scope="col" className="type-eyebrow min-w-[11rem] px-3 py-3 text-ink-muted">Item</th>
+                    <th scope="col" className="type-eyebrow px-3 py-3 text-ink-muted">Quantity</th>
+                    <th scope="col" className="type-eyebrow px-3 py-3 text-ink-muted">Serving</th>
+                    <th scope="col" className="type-eyebrow px-3 py-3 text-ink-muted">Category</th>
+                    <th scope="col" className="type-eyebrow px-3 py-3 text-ink-muted">Recipe</th>
+                    <th scope="col" className="type-eyebrow px-3 py-3 text-ink-muted">Benefit</th>
+                    <th scope="col" className="type-eyebrow w-20 px-3 py-3 text-right text-ink-muted">Actions</th>
                   </tr>
                 </thead>
-                {groupedItems.map((group) => {
-                  const GroupIcon = categoryIcon[group.category];
-                  return (
+                {groupedItems.map((group) => (
                 <tbody key={group.category}>
                   {/* Aisle band — the same grouping the phone list uses, so both
                       breakpoints teach the list the same way. */}
@@ -1161,21 +1077,13 @@ export default function GroceryListPage() {
                     <th
                       scope="colgroup"
                       colSpan={8}
-                      className="border-t border-hairline bg-surface-subtle px-3 py-2 text-left"
+                      className="border-t border-hairline px-4 pb-2 pt-4 text-left"
                     >
-                      <span className="flex items-center gap-2.5">
-                        <span
-                          className={cn(
-                            "flex h-7 w-7 shrink-0 items-center justify-center rounded-[0.65rem] ring-1 ring-inset ring-hairline",
-                            categoryTone[group.category]
-                          )}
-                        >
-                          <GroupIcon className="h-3.5 w-3.5" strokeWidth={2.25} />
-                        </span>
-                        <span className="text-xs font-black uppercase tracking-[0.12em] text-ink">
+                      <span className="flex items-center gap-3">
+                        <span className="type-eyebrow text-primary-700">
                           {group.category}
                         </span>
-                        <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-black tabular-nums text-ink-muted ring-1 ring-inset ring-hairline">
+                        <span className="text-xs font-semibold text-ink-muted">
                           {group.checked}/{group.items.length}
                         </span>
                       </span>
@@ -1189,88 +1097,61 @@ export default function GroceryListPage() {
                     return (
                       <tr
                         key={item.id}
-                        className={cn(
-                          "h-[4.25rem] text-sm font-semibold text-ink-muted transition-colors duration-200 ease-out-soft",
-                          item.checked
-                            ? "bg-primary-50/45 hover:bg-primary-50/70"
-                            : "bg-surface hover:bg-surface-subtle"
-                        )}
+                        className="text-sm text-ink-muted transition-colors hover:bg-page"
                       >
-                        <td className="border-t border-hairline px-3 py-2 align-middle">
-                          <button
-                            type="button"
-                            onClick={() => toggleItem(item.id)}
-                            aria-label={item.checked ? `Uncheck ${item.name}` : `Check ${item.name}`}
-                            className={cn(
-                              "fw-press flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600",
-                              item.checked
-                                ? "bg-primary-100 text-primary-600"
-                                : "text-primary-400 hover:bg-primary-50 hover:text-primary-600"
-                            )}
-                          >
-                            {item.checked ? (
-                              <CheckCircle2
-                                className="h-6 w-6 motion-safe:animate-in motion-safe:zoom-in-75 motion-safe:duration-200"
-                                strokeWidth={2.25}
-                              />
-                            ) : (
-                              <Circle className="h-6 w-6" strokeWidth={2} />
-                            )}
-                          </button>
+                        <td className="border-t border-hairline-soft px-2 py-1.5 align-middle">
+                          {checkbox(item)}
                         </td>
-                        <td className="min-w-[11rem] border-t border-hairline px-3 py-2 align-middle">
+                        <td className="min-w-[11rem] border-t border-hairline-soft px-3 py-1.5 align-middle">
                           <input
                             value={item.name}
                             onChange={(event) => updateItem(item.id, { name: event.target.value })}
                             className={cn(
-                              "w-full min-w-[11rem] rounded-[0.9rem] border border-transparent bg-transparent px-2 py-2 font-heading text-base font-black text-ink outline-none transition focus:border-primary-200 focus:bg-surface-subtle focus:ring-2 focus:ring-primary-100",
-                              item.checked && "text-ink-faint line-through decoration-primary-300 decoration-2"
+                              "min-h-11 w-full min-w-[11rem] rounded-full bg-transparent px-3 text-[15px] font-semibold text-ink outline-none transition focus:bg-surface focus:ring-2 focus:ring-primary-500",
+                              item.checked && "text-ink-subtle line-through"
                             )}
                             aria-label={`Edit item name for ${item.name}`}
                           />
                         </td>
-                        <td className="border-t border-hairline px-3 py-2 align-middle">
-                          <div className="flex items-center gap-1">
+                        <td className="border-t border-hairline-soft px-3 py-1.5 align-middle">
+                          <div className="flex items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => adjustAmount(item, -1)}
-                              className="fw-press flex h-8 w-8 items-center justify-center rounded-full bg-surface-muted text-ink-muted transition hover:bg-primary-50 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+                              className={stepperClass}
                               aria-label={`Reduce quantity for ${item.name}`}
                             >
-                              <Minus className="h-4 w-4" strokeWidth={2.5} />
+                              <Minus className="size-4" strokeWidth={2.4} />
                             </button>
                             <input
                               value={item.amount}
                               onChange={(event) => updateItem(item.id, { amount: event.target.value })}
-                              className="w-28 rounded-[0.9rem] bg-surface-subtle px-3 py-2 text-sm font-black tabular-nums text-ink outline-none ring-1 ring-inset ring-primary-100 transition focus:bg-surface focus:ring-2 focus:ring-primary-500"
+                              className={cn(fieldClass, "w-24 px-3 text-sm font-semibold")}
                               aria-label={`Edit quantity for ${item.name}`}
                             />
                             <button
                               type="button"
                               onClick={() => adjustAmount(item, 1)}
-                              className="fw-press flex h-8 w-8 items-center justify-center rounded-full bg-surface-muted text-ink-muted transition hover:bg-primary-50 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+                              className={stepperClass}
                               aria-label={`Increase quantity for ${item.name}`}
                             >
-                              <Plus className="h-4 w-4" strokeWidth={2.5} />
+                              <Plus className="size-4" strokeWidth={2.4} />
                             </button>
                           </div>
                         </td>
-                        <td className="border-t border-hairline px-3 py-2 align-middle">
+                        <td className="border-t border-hairline-soft px-3 py-1.5 align-middle">
                           <input
                             value={servingSize}
                             onChange={(event) => updateItem(item.id, { servingSize: event.target.value })}
-                            className="w-32 rounded-[0.9rem] bg-surface-subtle px-3 py-2 text-sm font-bold text-ink outline-none ring-1 ring-inset ring-primary-100 transition focus:bg-surface focus:ring-2 focus:ring-primary-500"
+                            className={cn(fieldClass, "w-32 px-3 text-sm")}
                             aria-label={`Edit serving size for ${item.name}`}
                           />
                         </td>
-                        <td className="border-t border-hairline px-3 py-2 align-middle">
+                        <td className="border-t border-hairline-soft px-3 py-1.5 align-middle">
                           <select
                             value={item.category}
                             onChange={(event) => updateItem(item.id, { category: event.target.value as GroceryCategory })}
-                            className={cn(
-                              "rounded-full border px-3 py-2 text-xs font-black outline-none transition focus:ring-2 focus:ring-primary-500",
-                              categoryTone[item.category]
-                            )}
+                            className={cn(fieldClass, "w-auto px-3 text-sm font-semibold")}
                             aria-label={`Edit category for ${item.name}`}
                           >
                             {CATEGORY_OPTIONS.map((category) => (
@@ -1280,58 +1161,53 @@ export default function GroceryListPage() {
                             ))}
                           </select>
                         </td>
-                        <td className="border-t border-hairline px-3 py-2 align-middle">
+                        <td className="border-t border-hairline-soft px-3 py-1.5 align-middle">
                           {recipeHrefBySource.has(item.source) ? (
                             <Link
                               href={recipeHrefBySource.get(item.source)!}
-                              className="inline-block rounded-full bg-primary-50 px-2.5 py-1 text-xs font-black text-primary-700 ring-1 ring-inset ring-primary-100 transition hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+                              className="font-semibold text-primary-700 underline decoration-primary-300 underline-offset-2 hover:text-primary-800"
                             >
                               {item.source}
                             </Link>
                           ) : (
-                            <span className="inline-block rounded-full bg-surface-muted px-2.5 py-1 text-xs font-black text-ink-muted ring-1 ring-inset ring-hairline">
-                              {item.source}
-                            </span>
+                            <span className="text-ink-muted">{item.source}</span>
                           )}
                         </td>
-                        <td className="border-t border-hairline px-3 py-2 align-middle">
+                        <td className="border-t border-hairline-soft px-3 py-1.5 align-middle">
                           <div className="flex flex-col items-start gap-1">
-                            <span className="max-w-[9rem] truncate rounded-full bg-surface-muted px-2.5 py-1 text-[11px] font-black text-ink-muted ring-1 ring-inset ring-hairline" title={classification}>
+                            <span className="max-w-[9rem] truncate rounded-full bg-page px-2.5 py-1 text-xs font-bold text-ink-muted" title={classification}>
                               {classification}
                             </span>
-                            <span className="max-w-[9rem] truncate rounded-full bg-primary-50 px-2.5 py-1 text-[11px] font-black text-primary-800 ring-1 ring-inset ring-primary-100" title={vitaminBenefit}>
+                            <span className="max-w-[9rem] truncate rounded-full bg-mint-block px-2.5 py-1 text-xs font-bold text-primary-800" title={vitaminBenefit}>
                               {vitaminBenefit}
                             </span>
                           </div>
                         </td>
-                        <td className="border-t border-hairline px-3 py-2 text-right align-middle">
+                        <td className="border-t border-hairline-soft px-3 py-1.5 text-right align-middle">
                           <button
                             type="button"
                             onClick={() => removeItem(item.id)}
                             aria-label={`Remove ${item.name}`}
-                            className="fw-press rounded-[0.9rem] p-2 text-ink-faint transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                            className={cn(removeClass, "ml-auto")}
                           >
-                            <Trash2 className="h-4 w-4" strokeWidth={2.25} />
+                            <Trash2 className="size-4" strokeWidth={2} />
                           </button>
                         </td>
                       </tr>
                     );
                   })}
                 </tbody>
-                  );
-                })}
+                ))}
               </table>
             </div>
-          </Card>
+          </>
           )}
           {listLoaded && filteredItems.length === 0 && (
-            <Card variant="tinted" padding="none">
-              <EmptyState
-                icon={ShoppingBasket}
-                title="Nothing to shop"
-                description="Items from your planned meals will appear here, or add one manually. Clear recipe filters if you expected more rows."
-              />
-            </Card>
+            <EmptyState
+              icon={ShoppingBasket}
+              title="Nothing to shop"
+              description="Items from your planned meals will appear here, or add one manually. Clear recipe filters if you expected more rows."
+            />
           )}
         </section>
       </div>

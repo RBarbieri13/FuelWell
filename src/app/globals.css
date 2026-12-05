@@ -75,38 +75,46 @@
   --color-ink-subtle: #6f8981;
   --color-ink-faint: #9db0aa;
   --color-surface: #ffffff;
-  --color-surface-subtle: #f8fbf9;
   --color-surface-muted: #f4f8f6;
-  --color-surface-sunken: #edf4f1;
-  --color-hairline: #e6efeb;
-  --color-hairline-strong: #d3e4dd;
+  --color-hairline: #e2ebe6;
+  --color-hairline-strong: #cfe0d8;
+  --color-hairline-soft: #eef3f0;
+
+  /* Paper Lagoon surfaces. Page is the flat app background; the mint block
+     marks the one next action or signal per screen; track is the empty part
+     of every meter, ring and segmented control. */
+  --color-page: #f1f6f3;
+  --color-mint-block: #e3f3ee;
+  --color-mint-line: #bfe3d6;
+  --color-track: #e0ece7;
 
   /* Neutral ramp is remapped onto the brand's sage axis at matched lightness,
      so the hundreds of existing neutral-* utilities read as one family with
      the greens instead of as flat grey. 900 and 500 are deliberately the same
      values as --color-ink and --color-ink-muted. */
-  --color-neutral-50: #f8fbf9;
-  --color-neutral-100: #f2f7f5;
-  --color-neutral-200: #e3ece8;
   --color-neutral-300: #cddcd7;
   --color-neutral-400: #9db0aa;
-  --color-neutral-500: #516b63;
   --color-neutral-600: #41564f;
-  --color-neutral-700: #2f443d;
   --color-neutral-800: #223b34;
   --color-neutral-900: #16302a;
   --color-neutral-950: #0b251f;
 
-  /* Elevation scale. Two-part shadows (contact + ambient) so cards read as
-     lifted rather than blurred, and so depth is comparable across surfaces. */
-  --shadow-e1: 0 1px 2px rgba(16, 48, 40, 0.05), 0 4px 12px rgba(20, 90, 75, 0.05);
-  --shadow-e2: 0 2px 4px rgba(16, 48, 40, 0.05), 0 12px 30px rgba(20, 90, 75, 0.07);
-  --shadow-e3: 0 4px 10px rgba(16, 48, 40, 0.06), 0 18px 44px rgba(20, 90, 75, 0.1);
-  --shadow-e4: 0 10px 20px rgba(16, 48, 40, 0.08), 0 30px 70px rgba(20, 90, 75, 0.14);
-  --shadow-glow: 0 14px 32px rgba(21, 145, 108, 0.24);
+  /* Elevation scale. e2 is the one card shadow; e3 floats pills and menu
+     rows; e4 lifts popovers, sheets and menus. */
+  --shadow-e1: 0 1px 2px rgba(16, 48, 40, 0.04);
+  --shadow-e2: 0 1px 2px rgba(16, 48, 40, 0.04), 0 8px 24px rgba(20, 90, 75, 0.06);
+  --shadow-e3: 0 4px 14px rgba(11, 37, 31, 0.18);
+  --shadow-e4: 0 18px 50px rgba(11, 37, 31, 0.28);
+  /* Single-purpose Paper Lagoon shadows, named by the component that owns them. */
+  --shadow-segment: 0 1px 3px rgba(16, 48, 40, 0.12);
+  --shadow-disc: 0 4px 14px rgba(11, 37, 31, 0.2);
+  --shadow-float: 0 10px 26px rgba(11, 37, 31, 0.2);
+  --shadow-composer: 0 8px 24px rgba(20, 90, 75, 0.12);
+  --shadow-toast: 0 10px 30px rgba(11, 37, 31, 0.3);
+  --shadow-nav: 0 -6px 24px rgba(11, 37, 31, 0.18);
+  --shadow-sheet: 0 -10px 40px rgba(11, 37, 31, 0.25);
 
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
   --animate-shimmer: shimmer 1.6s var(--ease-out-soft) infinite;
 
   --color-sidebar-ring: var(--sidebar-ring);
@@ -145,18 +153,56 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* Paper Lagoon radius scale. Pills use rounded-full. */
+  --radius-card: 18px;
+  --radius-inner: 14px;
+  --radius-popover: 22px;
+  --radius-nav: 24px;
+  --radius-sheet: 26px;
+  --radius-check: 8px;
+  --radius-tail: 6px;
+  --radius-foot: 3px;
 }
 
 /* Base styles */
 body {
+  color: var(--foreground);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  /* Digits share one height and width so figures line up in every column. */
+  font-variant-numeric: lining-nums tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Marketing (.fw-legacy-marketing) and the v2 preview (.v2) render under this
+   root layout and inherited the old product fonts, page wash, border colour
+   and figure settings. Pin those for their pages only so the Paper Lagoon
+   change stays inside the product scope. The legacy body font is loaded in
+   src/app/layout.tsx. Delete this block when those scopes stop inheriting. */
+:root:has(.fw-legacy-marketing),
+:root:has(.v2) {
+  --font-fw-body: var(--font-fw-legacy-body);
+  --background: #e8f5f1;
+  --border: #e6efeb;
+}
+
+:root:has(.fw-legacy-marketing) body,
+:root:has(.v2) body {
   background:
     radial-gradient(circle at top left, rgba(30, 174, 132, 0.14), transparent 34rem),
     radial-gradient(circle at bottom right, rgba(240, 121, 91, 0.08), transparent 30rem),
     linear-gradient(180deg, #f3faf7 0%, #e6f3ef 100%);
-  color: var(--foreground);
-  font-family: var(--font-sans), system-ui, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  font-variant-numeric: normal;
+}
+
+/* Navigation weave: 1px diagonal lines every 7px at 7.5% white. */
+:root {
+  --nav-weave: repeating-linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.075) 0 1px,
+    transparent 1px 7px
+  );
 }
 
 /* Smooth scrolling */
@@ -172,6 +218,10 @@ html {
 :focus-visible {
   outline: 3px solid var(--color-primary-600);
   outline-offset: 2px;
+}
+
+/* Marketing keeps its original focus shape; in the product a forced radius squares off pills. */
+:is(.fw-legacy-marketing, .v2) :focus-visible {
   border-radius: 12px;
 }
 
@@ -194,7 +244,7 @@ html {
 }
 
 :root {
-  --background: #e8f5f1;
+  --background: #f1f6f3;
   --foreground: #16302a;
   --card: #ffffff;
   --card-foreground: #16302a;
@@ -208,8 +258,8 @@ html {
   --muted-foreground: #516b63;
   --accent: #ffe0d8;
   --accent-foreground: #7d3828;
-  --destructive: #ef4444;
-  --border: #e6efeb;
+  --destructive: #9f3e28;
+  --border: #e2ebe6;
   --input: #dbece6;
   --ring: #1eae84;
   --chart-1: #1eae84;
@@ -272,10 +322,14 @@ html {
   html {
     @apply font-sans;
   }
+  /* Only h1-h3 take the serif; a heading under 18px is Onest 600-700. */
   h1,
   h2,
-  h3,
-  h4 {
+  h3 {
+    font-family: var(--font-heading), var(--font-sans), system-ui, sans-serif;
+  }
+  /* The old h1-h4 rule, kept for the marketing and v2 scopes, which relied on it. */
+  :where(:root:has(.fw-legacy-marketing, .v2)) :is(h1, h2, h3, h4) {
     font-family: var(--font-heading), var(--font-sans), system-ui, sans-serif;
     letter-spacing: -0.02em;
   }
@@ -284,6 +338,42 @@ html {
 @keyframes shimmer {
   100% {
     transform: translateX(100%);
+  }
+}
+
+@keyframes fw-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fw-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes fw-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes fw-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@keyframes fw-typing {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  40% {
+    opacity: 1;
   }
 }
 
@@ -318,7 +408,7 @@ html {
   /* Tactile press feedback for tappable cards and rows. */
   .fw-press {
     transition:
-      transform var(--duration-fast, 120ms) var(--ease-out-soft),
+      transform 120ms var(--ease-out-soft),
       box-shadow 200ms var(--ease-out-soft),
       border-color 200ms var(--ease-out-soft),
       background-color 200ms var(--ease-out-soft);
@@ -328,27 +418,6 @@ html {
     transform: scale(0.985);
   }
 
-  /* Hairline highlight along the top of raised surfaces — the detail that
-     separates a card from a plain rectangle at small sizes. */
-  .fw-lift-edge {
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.72),
-      var(--shadow-e2);
-  }
-
-  .fw-app-surface {
-    min-height: 100%;
-    background:
-      linear-gradient(180deg, rgba(232, 246, 242, 0.96), rgba(224, 241, 236, 0.98)),
-      radial-gradient(circle at 78% 6%, rgba(30, 174, 132, 0.12), transparent 22rem);
-  }
-
-  .fw-page-header {
-    border-bottom: 1px solid rgba(190, 218, 209, 0.6);
-    background: rgba(232, 246, 242, 0.9);
-    backdrop-filter: blur(18px);
-  }
-
   .fw-page-inner {
     width: 100%;
     max-width: 92rem;
@@ -356,54 +425,8 @@ html {
     padding: 2rem;
   }
 
-  .fw-heading {
-    color: #16302a;
-    font-weight: 900;
-    letter-spacing: -0.015em;
-  }
-
-  .fw-muted {
-    color: #516b63;
-    font-weight: 600;
-  }
-
-  .fw-icon-chip {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 2.5rem;
-    height: 2.5rem;
-    border-radius: 0.8125rem;
-    background: #d6f0e8;
-    color: #15916c;
-  }
-
-  .fw-dark-panel {
-    border-color: rgba(10, 68, 54, 0.9);
-    background:
-      radial-gradient(circle at 88% 0%, rgba(30, 174, 132, 0.28), transparent 18rem),
-      linear-gradient(135deg, #0b251f 0%, #123d32 54%, #0a4436 100%);
-    color: white;
-    box-shadow: 0 26px 70px rgba(12, 46, 38, 0.24);
-  }
-
-  .fw-mint-panel {
-    border-color: rgba(174, 226, 211, 0.78);
-    background:
-      radial-gradient(circle at 88% 10%, rgba(255, 255, 255, 0.65), transparent 15rem),
-      linear-gradient(135deg, rgba(214, 240, 232, 0.92), rgba(204, 238, 228, 0.72));
-  }
-
-  .fw-soft-row {
-    border: 1px solid rgba(214, 231, 225, 0.8);
-    background: rgba(247, 250, 248, 0.9);
-    border-radius: 1.25rem;
-  }
-
   .fw-coach-page {
-    background:
-      linear-gradient(180deg, rgba(232, 246, 242, 0.96), rgba(224, 241, 236, 0.98)),
-      radial-gradient(circle at 85% 4%, rgba(30, 174, 132, 0.12), transparent 22rem);
+    background: var(--color-page);
   }
 
   /* Fades scroll content out above the composer so rows are never sliced
@@ -413,17 +436,14 @@ html {
     mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5rem), transparent 100%);
   }
 
+  /* Keeps chat artifacts inside the transcript column. */
   .fw-artifact-scope > :is(div, article, section, button) {
     max-width: 100%;
     min-width: 0;
-    border-color: rgba(174, 226, 211, 0.82) !important;
-    border-radius: 1.45rem !important;
-    box-shadow: 0 18px 48px rgba(22, 48, 42, 0.08) !important;
   }
 
   .fw-artifact-scope :is(h1, h2, h3, h4, p, span, li) {
     max-width: 100%;
-    letter-spacing: 0;
     overflow-wrap: anywhere;
   }
 
@@ -439,20 +459,168 @@ html {
     overscroll-behavior-inline: contain;
   }
 
-  .fw-artifact-scope :is(h1, h2, h3, .text-neutral-900, .text-neutral-950) {
-    color: #16302a !important;
+  /* ---- Paper Lagoon type roles (README 6.3) ----------------------------
+     Component-layer classes, so a utility on the same element (a colour, or
+     text-[22px] inside a role's size range) overrides them. Colour is never
+     set here; add it per the role table. */
+  .type-display {
+    font-family: var(--font-heading), var(--font-sans), system-ui, serif;
+    font-size: 2rem;
+    font-weight: 450;
+    line-height: 1.1;
+    letter-spacing: -0.015em;
   }
 
-  .fw-artifact-scope :is(.text-neutral-400, .text-neutral-500, .text-neutral-600, .text-neutral-700) {
-    color: #516b63 !important;
+  .type-sheet-title {
+    font-family: var(--font-heading), var(--font-sans), system-ui, serif;
+    font-size: 1.625rem;
+    font-weight: 500;
+    line-height: 1.15;
   }
 
-  .fw-artifact-scope :is(.bg-neutral-50, .bg-neutral-100) {
-    background-color: rgba(242, 247, 245, 0.92) !important;
+  .type-statement {
+    font-family: var(--font-heading), var(--font-sans), system-ui, serif;
+    font-size: 1.1875rem;
+    font-weight: 500;
+    line-height: 1.25;
   }
 
-  .fw-artifact-scope :is(.border-neutral-100, .border-neutral-200, .border-neutral-300) {
-    border-color: rgba(214, 231, 225, 0.86) !important;
+  .type-card-title {
+    font-family: var(--font-heading), var(--font-sans), system-ui, serif;
+    font-size: 1.125rem;
+    font-weight: 500;
+    line-height: 1.25;
+  }
+
+  .type-hero-figure {
+    font-family: var(--font-heading), var(--font-sans), system-ui, serif;
+    font-size: 1.6875rem;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+
+  .type-figure {
+    font-family: var(--font-heading), var(--font-sans), system-ui, serif;
+    font-size: 1.3125rem;
+    font-weight: 500;
+    line-height: 1.05;
+  }
+
+  .type-verdict {
+    font-family: var(--font-sans), system-ui, sans-serif;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .type-eyebrow {
+    font-family: var(--font-sans), system-ui, sans-serif;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  .type-tab-label {
+    font-family: var(--font-sans), system-ui, sans-serif;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.01em;
+  }
+
+  @media (min-width: 48rem) {
+    .type-display {
+      font-size: 2.5rem;
+    }
+
+    .type-verdict {
+      font-size: 1.0625rem;
+    }
+  }
+
+  /* ---- Navigation surfaces (README 6.2, 8.15, 10) ----------------------
+     The only place dark green fills a large area. */
+  .fw-nav-bar {
+    background:
+      var(--nav-weave),
+      radial-gradient(120% 160% at 0% 0%, rgba(123, 209, 185, 0.26), transparent 60%),
+      linear-gradient(100deg, #117558 0%, #0e5d48 30%, #0a4436 62%, #0b251f 100%);
+  }
+
+  .fw-nav-rail {
+    background:
+      var(--nav-weave),
+      radial-gradient(140% 40% at 50% 0%, rgba(123, 209, 185, 0.26), transparent 70%),
+      linear-gradient(180deg, #117558 0%, #0e5d48 30%, #0a4436 62%, #0b251f 100%);
+  }
+
+  /* 44px fade from transparent to the page, set just above the tab bar so
+     content fades out under it. */
+  .fw-nav-fade {
+    height: 2.75rem;
+    pointer-events: none;
+    background: linear-gradient(to bottom, transparent, var(--color-page));
+  }
+
+  /* ---- Motion (README 6.6) -------------------------------------------- */
+  .fw-anim-scrim {
+    animation: fw-fade-in 260ms var(--ease-out-soft) both;
+  }
+
+  .fw-anim-sheet {
+    animation: fw-sheet-in 300ms var(--ease-out-soft) both;
+  }
+
+  .fw-anim-pop {
+    transform-origin: var(--fw-pop-origin, top right);
+    animation: fw-pop-in 260ms var(--ease-out-soft) both;
+  }
+
+  .fw-anim-toast {
+    animation: fw-toast-in 280ms var(--ease-out-soft) both;
+  }
+
+  /* Coach typing indicator: three dots at 100/60/30% that pulse in turn. */
+  .fw-typing-dot {
+    animation: fw-typing 1.2s var(--ease-out-soft) infinite;
+  }
+
+  .fw-typing-dot:nth-child(2) {
+    opacity: 0.6;
+    animation-delay: 150ms;
+  }
+
+  .fw-typing-dot:nth-child(3) {
+    opacity: 0.3;
+    animation-delay: 300ms;
+  }
+
+  /* Quick log "Ladder" rows (README 8.16). Set --fw-ladder-i (0 = nearest
+     the pill) and --fw-ladder-dir (1 opening upward, -1 downward) inline;
+     toggle data-open on the row. Closed rows sit 18px + 10px per row closer
+     to the pill, scaled .92 and transparent. */
+  .fw-ladder-row {
+    transition:
+      transform 300ms var(--ease-out-soft),
+      opacity 180ms var(--ease-out-soft);
+    transition-delay: calc(var(--fw-ladder-i, 0) * 22ms);
+    transform: translateY(calc((18px + var(--fw-ladder-i, 0) * 10px) * var(--fw-ladder-dir, 1)))
+      scale(0.92);
+    opacity: 0;
+  }
+
+  .fw-ladder-row[data-open="true"] {
+    transform: none;
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fw-typing-dot {
+      animation: none;
+    }
   }
 }
 
@@ -463,10 +631,6 @@ html {
 }
 
 @media (max-width: 430px) {
-  .fw-artifact-scope > :is(div, article, section, button) {
-    padding: 0.75rem !important;
-  }
-
   .fw-artifact-scope :is(.fw-artifact-actions, .fw-artifact-mobile-stack) {
     align-items: stretch;
     flex-direction: column;

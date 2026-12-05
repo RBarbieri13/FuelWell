@@ -3,7 +3,6 @@
 import { FormEvent, useState } from "react";
 import {
   ArrowLeft,
-  Check,
   Compass,
   ExternalLink,
   LocateFixed,
@@ -19,6 +18,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionHeader } from "@/components/ui/section-header";
@@ -147,7 +147,7 @@ function FitScore({ result }: { result: RestaurantMenuSearchResult }) {
       <span
         role="img"
         aria-label={`Fit score ${score} out of 100`}
-        className="block h-1 w-16 overflow-hidden rounded-full bg-surface-sunken"
+        className="block h-1 w-16 overflow-hidden rounded-full bg-track"
       >
         <span
           className={cn(
@@ -174,7 +174,7 @@ function BrandLogo({
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-full text-[10px] font-black",
+        "inline-flex shrink-0 items-center justify-center rounded-full text-xs font-bold",
         className
       )}
       style={{
@@ -341,13 +341,12 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
   const previewPins = fallbackRestaurantIds.length > 0 ? fallbackRestaurantIds : FEATURED_LOCAL_PINS.map((pin) => pin.id);
 
   const mapControlButton =
-    "fw-press flex h-11 w-11 items-center justify-center text-ink-muted hover:bg-primary-50 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-primary-600 md:h-9 md:w-9";
+    "fw-press flex h-11 w-11 items-center justify-center text-ink-muted hover:bg-primary-50 hover:text-primary-700 md:h-9 md:w-9";
 
   return (
     <Card className="space-y-5">
       <SectionHeader
         as="h2"
-        icon={Store}
         title="Restaurants nearby"
         description="Browse nearby restaurants and fast food, search menu items, and preview how each order fits today's macro plan."
         action={
@@ -362,12 +361,12 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
         <div className="min-w-0 space-y-4">
           <form
             onSubmit={lookupZip}
-            className="flex flex-col gap-2 rounded-[1.35rem] bg-surface-muted p-3 ring-1 ring-inset ring-hairline sm:flex-row"
+            className="flex flex-col gap-2 rounded-card bg-page p-3 sm:flex-row"
           >
             <div className="relative min-w-0 flex-1">
               <MapPin
                 aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary-600"
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted"
                 strokeWidth={2}
               />
               <input
@@ -375,7 +374,7 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
                 onChange={(event) => setZipQuery(event.target.value)}
                 placeholder="ZIP or city"
                 aria-label="Search restaurants by ZIP or city"
-                className="min-h-11 w-full min-w-0 rounded-[1.15rem] bg-surface pl-10 pr-4 text-sm font-bold text-ink ring-1 ring-inset ring-hairline-strong transition placeholder:font-semibold placeholder:text-ink-faint hover:ring-primary-200 focus:outline-none focus:ring-[3px] focus:ring-primary-500"
+                className="h-12 w-full min-w-0 rounded-full bg-surface pl-10 pr-4 text-base text-ink ring-1 ring-inset ring-hairline-strong transition-shadow placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none! focus:ring-2 focus:ring-primary-500"
               />
             </div>
             <Button type="submit" variant="secondary" loading={locationStatus === "loading"} className="shrink-0 sm:min-w-28">
@@ -385,7 +384,7 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
           </form>
 
           <div
-            className="relative min-h-80 overflow-hidden rounded-[1.5rem] bg-surface-sunken ring-1 ring-inset ring-hairline-strong"
+            className="relative min-h-80 overflow-hidden rounded-card bg-track ring-1 ring-inset ring-hairline-strong"
             role="region"
             aria-label="Restaurant map with current location, nearby places, and FuelWell menu database picks"
             aria-busy={locationStatus === "loading" || undefined}
@@ -400,7 +399,7 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
               <div className="absolute bottom-8 right-10 h-28 w-36 rounded-full bg-sky-100/30 ring-1 ring-inset ring-sky-200/60" />
             </div>
 
-            <div className="absolute right-3 top-3 z-20 flex flex-col divide-y divide-hairline overflow-hidden rounded-[0.9rem] bg-surface shadow-e2 ring-1 ring-inset ring-hairline">
+            <div className="absolute right-3 top-3 z-20 flex flex-col divide-y divide-hairline overflow-hidden rounded-inner bg-surface shadow-e2 ring-1 ring-inset ring-hairline">
               <button
                 type="button"
                 onClick={() => setZoom((value) => Math.min(16, value + 1))}
@@ -428,7 +427,7 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
             </div>
 
             <div
-              className="absolute left-1/2 top-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-full bg-ink px-3 py-2 text-xs font-black text-white shadow-e3"
+              className="absolute left-1/2 top-1/2 z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-full bg-ink px-3 py-2 text-xs font-bold text-white shadow-e3"
               aria-label={mapCenter ? `Current location: ${mapCenter.label}` : "Current location preview"}
             >
               <Navigation className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
@@ -449,12 +448,12 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
                       data-testid={`restaurant-map-pin-${place.id}`}
                       onClick={() => pickPlace(place)}
                       className={cn(
-                        "fw-press absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-full px-1.5 py-1 text-[10px] font-black shadow-e2 ring-1 ring-inset hover:z-20 hover:scale-105 hover:shadow-e3 focus-visible:z-30 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600",
+                        "fw-press absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-full px-1.5 py-1 text-xs font-bold shadow-e2 ring-1 ring-inset hover:z-20 focus-visible:z-30",
                         selectedPlaceId === place.id
-                          ? "bg-surface text-ink ring-2 ring-ink"
+                          ? "bg-surface text-ink ring-2 ring-primary-950"
                           : matched
                             ? "bg-surface text-ink-muted ring-hairline-strong"
-                            : "bg-surface/90 text-ink-subtle ring-hairline"
+                            : "bg-surface/90 text-ink-muted ring-hairline"
                       )}
                       style={{ left: `${position.left}%`, top: `${position.top}%` }}
                     >
@@ -463,7 +462,7 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
                       ) : (
                         <span
                           aria-hidden="true"
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-surface-muted text-ink-subtle"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-page text-ink-muted"
                         >
                           <Store className="h-3.5 w-3.5" strokeWidth={2} />
                         </span>
@@ -482,8 +481,8 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
                       onClick={() => pickRestaurant(pin.id)}
                       aria-label={`Open ${restaurant.name} menu page`}
                       className={cn(
-                        "fw-press absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-full bg-surface px-1.5 py-1 text-[10px] font-black text-ink-muted shadow-e2 ring-1 ring-inset ring-hairline-strong hover:z-20 hover:scale-105 hover:bg-primary-50 hover:shadow-e3 focus-visible:z-30 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600",
-                        selectedRestaurantId === restaurant.id && "ring-2 ring-ink"
+                        "fw-press absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-full bg-surface px-1.5 py-1 text-xs font-bold text-ink-muted shadow-e2 ring-1 ring-inset ring-hairline-strong hover:z-20 hover:bg-primary-50 focus-visible:z-30",
+                        selectedRestaurantId === restaurant.id && "ring-2 ring-primary-950"
                       )}
                       style={{ left: `${pin.left}%`, top: `${pin.top}%` }}
                     >
@@ -511,7 +510,7 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
                     type="button"
                     onClick={() => pickRestaurant(id)}
                     aria-label={`Open ${restaurant.name} FuelWell database pick`}
-                    className="fw-press absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-full bg-surface px-1.5 py-1 text-[10px] font-black text-ink-muted shadow-e2 ring-1 ring-inset ring-hairline-strong hover:z-20 hover:scale-105 hover:shadow-e3 focus-visible:z-30 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600"
+                    className="fw-press absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-full bg-surface px-1.5 py-1 text-xs font-bold text-ink-muted shadow-e2 ring-1 ring-inset ring-hairline-strong hover:z-20 focus-visible:z-30"
                     style={{ left: `${position.left}%`, top: `${position.top}%` }}
                   >
                     <BrandLogo restaurant={restaurant} className="h-7 w-7" />
@@ -520,7 +519,7 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
                 );
               })}
 
-            <div className="absolute bottom-3 left-3 right-3 z-20 rounded-[1.25rem] bg-surface/92 p-3 shadow-e2 ring-1 ring-inset ring-hairline backdrop-blur">
+            <div className="absolute bottom-3 left-3 right-3 z-20 rounded-inner bg-surface p-3 shadow-e2 ring-1 ring-inset ring-hairline">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   {/* Preview vs live is the single most important thing to be
@@ -534,7 +533,7 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
                       Preview map · not your location
                     </Badge>
                   )}
-                  <p className="mt-1.5 text-sm font-black text-ink">
+                  <p className="mt-1.5 text-sm font-bold text-ink">
                     {matchedPlaces.length > 0 ? (
                       <>
                         <span className="tabular-nums">{matchedPlaces.length}</span>{" "}
@@ -567,7 +566,7 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
 
           {/* Legend: a pin map with two pin states needs a key, or the muted
               pins read as broken rather than as "no menu match yet". */}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-1 text-[0.6875rem] font-bold text-ink-muted">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-1 text-xs text-ink-muted">
             <span className="inline-flex items-center gap-1.5">
               <span
                 aria-hidden="true"
@@ -589,7 +588,7 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
           </div>
 
           <div
-            className="rounded-[1.25rem] bg-primary-50/55 p-3 ring-1 ring-inset ring-primary-100"
+            className="rounded-inner bg-page p-3"
             role="status"
             aria-live="polite"
             data-testid="restaurant-source-note"
@@ -597,7 +596,7 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
             <p className="text-xs font-bold leading-5 text-ink-muted">{sourceNote}</p>
           </div>
 
-          <div className="grid max-h-80 gap-2 overflow-y-auto overscroll-contain pr-1">
+          <div className="grid max-h-80 grid-cols-1 gap-2 overflow-y-auto overscroll-contain pr-1">
             {places.length > 0 ? (
               places.slice(0, 18).map((place) => {
                 const restaurant = restaurantById(place.matchedRestaurantId);
@@ -608,11 +607,11 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
                     onClick={() => pickPlace(place)}
                     data-testid={`nearby-place-${place.id}`}
                     className={cn(
-                      "fw-press flex min-h-14 items-center justify-between gap-3 rounded-[1.15rem] px-3 py-2 text-left ring-1 ring-inset focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2",
+                      "fw-press flex min-h-14 items-center justify-between gap-3 rounded-inner px-3 py-2 text-left ring-1 ring-inset",
                       selectedPlaceId === place.id
-                        ? "bg-primary-50 shadow-e1 ring-2 ring-primary-400"
+                        ? "bg-mint-block ring-1 ring-mint-line"
                         : restaurant
-                          ? "bg-surface ring-hairline hover:bg-primary-50/60 hover:ring-primary-200"
+                          ? "bg-surface ring-hairline hover:border-primary-200 hover:bg-primary-50"
                           : "bg-surface/70 ring-hairline hover:ring-hairline-strong"
                     )}
                   >
@@ -622,13 +621,13 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
                       ) : (
                         <span
                           aria-hidden="true"
-                          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-muted text-ink-subtle"
+                          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-page text-ink-muted"
                         >
                           <Store className="h-4 w-4" strokeWidth={2} />
                         </span>
                       )}
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-black text-ink">{place.name}</p>
+                        <p className="truncate text-sm font-bold text-ink">{place.name}</p>
                         <p className="mt-0.5 text-xs font-semibold text-ink-muted">
                           <span className="tabular-nums">{place.distanceMiles}</span> mi ·{" "}
                           {restaurant?.name ?? "Local place; use database picks below"}
@@ -651,10 +650,10 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
                     type="button"
                     onClick={() => pickRestaurant(restaurant.id)}
                     className={cn(
-                      "fw-press flex min-h-12 items-center gap-2 rounded-[1.15rem] px-3 py-2 text-left text-sm font-black ring-1 ring-inset focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2",
+                      "fw-press flex min-h-12 items-center gap-2 rounded-inner px-3 py-2 text-left text-sm font-bold ring-1 ring-inset",
                       selectedRestaurantId === restaurant.id
-                        ? "bg-primary-50 text-primary-800 shadow-e1 ring-2 ring-primary-400"
-                        : "bg-surface text-ink-muted ring-hairline hover:bg-primary-50/50 hover:ring-primary-200"
+                        ? "bg-mint-block text-primary-800 ring-1 ring-mint-line"
+                        : "bg-surface text-ink-muted ring-hairline hover:bg-primary-50"
                     )}
                   >
                     <BrandLogo restaurant={restaurant} className="h-7 w-7" />
@@ -665,8 +664,8 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
             )}
 
             {fallbackRestaurants.length > 0 && (
-              <div className="mt-1 rounded-[1.35rem] bg-primary-50/50 p-3 ring-1 ring-inset ring-primary-100">
-                <p className="text-xs font-black uppercase tracking-[0.12em] text-primary-700">
+              <div className="mt-1 rounded-inner bg-page p-3">
+                <p className="text-xs type-eyebrow text-primary-700">
                   Always actionable
                 </p>
                 <div className="mt-2 grid grid-cols-2 gap-2">
@@ -675,7 +674,7 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
                       key={restaurant.id}
                       type="button"
                       onClick={() => pickRestaurant(restaurant.id)}
-                      className="fw-press flex min-h-11 items-center gap-2 rounded-[0.9rem] bg-surface px-2.5 py-2 text-left text-xs font-black text-ink ring-1 ring-inset ring-hairline hover:bg-primary-50/60 hover:ring-primary-200 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2"
+                      className="fw-press flex min-h-11 items-center gap-2 rounded-inner bg-surface px-2.5 py-2 text-left text-xs font-bold text-ink ring-1 ring-inset ring-hairline hover:border-primary-200 hover:bg-primary-50"
                     >
                       <BrandLogo restaurant={restaurant} className="h-7 w-7" />
                       <span className="min-w-0 truncate">{restaurant.name}</span>
@@ -689,7 +688,7 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
 
         <div className="min-w-0 space-y-4">
           {(selectedRestaurant || selectedPlace) && (
-            <div className="rounded-[1.35rem] bg-surface-subtle p-4 ring-1 ring-inset ring-hairline-strong">
+            <div className="rounded-card bg-page p-4 ring-1 ring-inset ring-hairline-strong">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-3">
                   {selectedRestaurant ? (
@@ -697,16 +696,16 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
                   ) : (
                     <span
                       aria-hidden="true"
-                      className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface-muted text-ink-subtle"
+                      className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-page text-ink-muted"
                     >
                       <Store className="h-5 w-5" strokeWidth={2} />
                     </span>
                   )}
                   <div className="min-w-0">
-                    <p className="text-xs font-black uppercase tracking-[0.12em] text-primary-700">
+                    <p className="text-xs type-eyebrow text-primary-700">
                       Restaurant page
                     </p>
-                    <h3 className="truncate text-lg font-black text-ink">
+                    <h3 className="truncate type-card-title text-ink">
                       {selectedRestaurant?.name ?? selectedPlace?.name}
                     </h3>
                     <p className="text-xs font-semibold text-ink-muted">
@@ -719,7 +718,7 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
                 <button
                   type="button"
                   onClick={() => pickRestaurant(null)}
-                  className="fw-press inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[0.9rem] text-ink-subtle ring-1 ring-inset ring-transparent hover:bg-surface-muted hover:text-ink hover:ring-hairline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2 md:h-9 md:w-9"
+                  className="fw-press inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-inner text-ink-muted ring-1 ring-inset ring-transparent hover:bg-page hover:text-ink hover:ring-hairline md:h-9 md:w-9"
                   aria-label="Close restaurant page"
                 >
                   <ArrowLeft className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
@@ -731,11 +730,11 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
                   {detailResults.map((result) => (
                     <div
                       key={result.item.id}
-                      className="rounded-[1.15rem] bg-surface p-3 ring-1 ring-inset ring-hairline"
+                      className="rounded-inner bg-surface p-3 ring-1 ring-inset ring-hairline"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="text-sm font-black text-ink">{result.item.name}</p>
+                          <p className="text-sm font-bold text-ink">{result.item.name}</p>
                           <p className="mt-0.5 text-xs font-bold tabular-nums text-ink-muted">
                             {resultMacros(result)}
                           </p>
@@ -749,7 +748,7 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
                   ))}
                 </div>
               ) : (
-                <div className="mt-4 rounded-[1.15rem] border border-dashed border-hairline-strong bg-surface-muted p-3">
+                <div className="mt-4 rounded-inner border border-dashed border-hairline-strong bg-page p-3">
                   <p className="text-sm font-bold text-ink">FuelWell has this local place on the map, but no published menu match yet.</p>
                   <p className="mt-1 text-xs font-semibold leading-5 text-ink-muted">
                     Use the database picks below for exact macros, or search a similar chain/item and log it with lower confidence later.
@@ -759,11 +758,11 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
             </div>
           )}
 
-          <div className="flex flex-col gap-3 rounded-[1.35rem] bg-surface-muted p-3 ring-1 ring-inset ring-hairline">
+          <div className="flex flex-col gap-3 rounded-card bg-page p-3">
             <div className="relative">
               <Search
                 aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary-600"
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted"
                 strokeWidth={2}
               />
               <input
@@ -771,7 +770,7 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search menu items or restaurants"
                 aria-label="Search restaurant menu items"
-                className="min-h-12 w-full min-w-0 rounded-[1.15rem] bg-surface pl-10 pr-4 text-base font-bold text-ink ring-1 ring-inset ring-hairline-strong transition placeholder:font-semibold placeholder:text-ink-faint hover:ring-primary-200 focus:outline-none focus:ring-[3px] focus:ring-primary-500"
+                className="h-12 w-full min-w-0 rounded-full bg-surface pl-10 pr-4 text-base text-ink ring-1 ring-inset ring-hairline-strong transition-shadow placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none! focus:ring-2 focus:ring-primary-500"
               />
             </div>
 
@@ -779,29 +778,20 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
               {QUICK_FILTERS.map((filter) => {
                 const isOn = preference === filter.value;
                 return (
-                  <button
+                  <Chip
                     key={filter.value}
-                    type="button"
+                    kind="filter"
+                    selected={isOn}
                     onClick={() => setPreference(isOn ? "" : filter.value)}
-                    aria-pressed={isOn}
-                    className={cn(
-                      "fw-press inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-black ring-1 ring-inset focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2 md:min-h-9",
-                      isOn
-                        ? "bg-primary-700 text-white shadow-e1 ring-primary-800"
-                        : "bg-surface text-ink-muted ring-hairline hover:bg-primary-50 hover:text-primary-700 hover:ring-primary-200"
-                    )}
                   >
-                    {isOn && (
-                      <Check aria-hidden="true" className="h-3 w-3" strokeWidth={3} />
-                    )}
                     {filter.label}
-                  </button>
+                  </Chip>
                 );
               })}
             </div>
 
             <div className="flex items-center justify-between gap-3">
-              <p className="min-w-0 truncate text-sm font-black text-ink-muted">
+              <p className="min-w-0 truncate text-sm font-bold text-ink-muted">
                 {selectedRestaurant ? selectedRestaurant.name : "Searching all restaurants"}
               </p>
               {selectedRestaurant && (
@@ -818,9 +808,9 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
             </div>
           </div>
 
-          <div className="grid max-h-[34rem] gap-3 overflow-y-auto overscroll-contain pr-1">
+          <div className="grid max-h-[34rem] grid-cols-1 gap-3 overflow-y-auto overscroll-contain pr-1">
             {results.length === 0 ? (
-              <div className="rounded-[1.35rem] border border-dashed border-primary-200 bg-primary-50/60">
+              <div>
                 <EmptyState
                   size="inline"
                   icon={SearchX}
@@ -834,17 +824,17 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
                   key={result.item.id}
                   // Sits inside the finder Card, so it steps down to the tinted
                   // face rather than repeating the card's own white.
-                  className="rounded-[1.35rem] bg-surface-subtle p-4 ring-1 ring-inset ring-hairline-strong"
+                  className="rounded-card bg-page p-4 ring-1 ring-inset ring-hairline-strong"
                   data-testid={`restaurant-menu-result-${result.item.id}`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 gap-3">
                       <BrandLogo restaurant={result.restaurant} className="mt-0.5 h-9 w-9" />
                       <div className="min-w-0">
-                        <p className="truncate text-xs font-black uppercase tracking-[0.12em] text-primary-700">
+                        <p className="truncate text-xs type-eyebrow text-primary-700">
                           {result.restaurant.name}
                         </p>
-                        <h3 className="mt-1 text-base font-black leading-5 text-ink">
+                        <h3 className="mt-1 font-sans text-[15px] font-semibold leading-snug text-ink">
                           {result.item.name}
                         </h3>
                         <p className="mt-1 text-xs font-bold tabular-nums text-ink-muted">
@@ -855,7 +845,7 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
                     <FitScore result={result} />
                   </div>
 
-                  <div className="mt-3 grid gap-2 rounded-[1.15rem] bg-surface px-3 py-2.5 ring-1 ring-inset ring-hairline sm:grid-cols-2">
+                  <div className="mt-3 grid gap-2 rounded-inner bg-surface px-3 py-2.5 ring-1 ring-inset ring-hairline sm:grid-cols-2">
                     <p className="text-xs font-bold leading-5 text-ink">
                       {result.insight.headline}
                     </p>
@@ -873,7 +863,7 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
                     </p>
                   </div>
 
-                  <p className="mt-2 text-xs font-semibold leading-5 text-ink-subtle">
+                  <p className="mt-2 text-xs font-semibold leading-5 text-ink-muted">
                     {result.sourceLabel}
                   </p>
 
@@ -882,7 +872,7 @@ export function RestaurantFinder({ totals, targets, onLogItem }: Props) {
                       href={result.item.sourceUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex min-h-11 items-center gap-1.5 rounded-full text-xs font-bold text-ink-subtle underline-offset-2 hover:text-ink hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2 md:min-h-0"
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-full text-xs font-bold text-ink-muted underline-offset-2 hover:text-ink hover:underline md:min-h-0"
                     >
                       Nutrition source
                       <ExternalLink className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />

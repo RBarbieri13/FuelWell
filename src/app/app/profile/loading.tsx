@@ -1,80 +1,60 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
- * Route-shaped pending state. The generic page skeleton stacked three equal
- * cards, which did not match this page and made the hand-off to the real
- * content jump; this mirrors the profile grid so the layout stays still.
+ * Route-shaped pending state that mirrors ProfileClient: header, account card
+ * with its three tiles, the targets card with four stat tiles, then body
+ * context and account actions (the 352px column on desktop).
  */
 export default function ProfileLoading() {
   return (
-    <div className="fw-app-surface min-h-full">
-      <header className="fw-page-header">
-        <div className="fw-page-inner flex flex-col gap-4 py-5 md:py-7 md:flex-row md:items-center md:justify-between">
-          <div className="min-w-0">
-            <Skeleton className="h-8 w-40 bg-primary-100/80 md:h-10" />
-            <Skeleton className="mt-2 h-4 w-72 max-w-full bg-primary-50" />
-          </div>
-          <Skeleton className="h-11 w-32 rounded-full bg-primary-50" />
+    <div className="flex flex-col gap-4 px-4 pt-2 md:gap-6 md:px-9 md:py-8" aria-busy="true">
+      <div className="flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <Skeleton className="h-9 w-36 rounded-full md:h-11 md:w-44" />
+          <Skeleton className="mt-2 h-4 w-72 max-w-full rounded-full" />
         </div>
-      </header>
+        <Skeleton className="h-11 w-28 shrink-0 rounded-full md:h-9" />
+      </div>
 
-      {/* Matches ProfileClient's container exactly — the app shell already
-          reserves room for the mobile tab bar, so an extra pb here made the
-          skeleton taller than the page it stands in for. */}
-      <div className="fw-page-inner space-y-4 md:space-y-6">
-        <section className="grid min-w-0 gap-6 xl:grid-cols-[1.08fr_0.92fr]">
-          <div className="fw-dark-panel min-w-0 rounded-[24px] border px-5 py-5 sm:px-8 sm:py-8">
-            <div className="flex flex-col gap-4 md:flex-row md:items-center md:gap-6">
-              <Skeleton className="h-16 w-16 shrink-0 rounded-[1.35rem] bg-white/12 md:h-24 md:w-24 md:rounded-[2rem]" />
+      <div className="grid min-w-0 gap-4 md:gap-6 lg:grid-cols-[minmax(0,1fr)_352px] lg:items-start lg:gap-10">
+        <div className="flex min-w-0 flex-col gap-4 md:gap-6">
+          <div className="rounded-card border border-hairline bg-surface p-4 shadow-e2 md:p-[18px]">
+            <div className="flex items-start gap-3.5">
+              <Skeleton className="size-12 shrink-0 rounded-full" />
               <div className="min-w-0 flex-1">
-                <Skeleton className="h-3 w-28 bg-white/12" />
-                <Skeleton className="mt-3 h-8 w-56 max-w-full bg-white/15 md:h-10" />
-                <Skeleton className="mt-3 h-4 w-44 max-w-full bg-white/10" />
+                <Skeleton className="h-3 w-28 rounded-full" />
+                <Skeleton className="mt-2.5 h-7 w-48 max-w-full rounded-full" />
+                <Skeleton className="mt-2 h-4 w-40 max-w-full rounded-full" />
               </div>
             </div>
-            <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 md:mt-8 md:gap-3">
-              {Array.from({ length: 3 }, (_, index) => (
-                <Skeleton key={index} className="h-[4.5rem] rounded-[1.25rem] bg-white/10" />
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {[0, 1, 2].map((tile) => (
+                <Skeleton key={tile} className="h-16 rounded-inner" />
               ))}
             </div>
           </div>
-
-          <div className="min-w-0 space-y-5 rounded-[24px] border border-hairline bg-surface p-5 shadow-e3 md:p-6">
-            <div className="flex items-start gap-3">
-              <Skeleton className="h-9 w-9 shrink-0 rounded-[0.9rem] bg-primary-100/70" />
-              <div className="min-w-0 flex-1">
-                <Skeleton className="h-6 w-40 bg-primary-100/60" />
-                <Skeleton className="mt-2 h-4 w-full max-w-sm bg-surface-sunken" />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              {Array.from({ length: 4 }, (_, index) => (
-                <Skeleton key={index} className="h-[5.5rem] rounded-[1.35rem] bg-surface-sunken" />
+          <div className="rounded-card border border-hairline bg-surface p-4 shadow-e2 md:p-[18px]">
+            <Skeleton className="h-5 w-36 rounded-full" />
+            <Skeleton className="mt-2 h-4 w-full max-w-sm rounded-full" />
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              {[0, 1, 2, 3].map((tile) => (
+                <Skeleton key={tile} className="h-[76px] rounded-inner" />
               ))}
             </div>
-            <Skeleton className="h-[6.5rem] rounded-[1.35rem] bg-surface-muted" />
-            <div className="space-y-2">
-              <Skeleton className="h-11 rounded-[1.15rem] bg-surface-sunken" />
-              <Skeleton className="h-11 rounded-[1.15rem] bg-surface-muted" />
+            <Skeleton className="mt-2 h-20 rounded-inner" />
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+              <Skeleton className="h-11 flex-1 rounded-full" />
+              <Skeleton className="h-11 flex-1 rounded-full" />
             </div>
           </div>
-        </section>
-
-        <section className="grid min-w-0 gap-4 xl:grid-cols-[1fr_0.85fr]">
-          <div className="min-w-0 rounded-[24px] border border-hairline bg-surface px-5 py-6 shadow-e2 sm:px-6">
-            <Skeleton className="h-6 w-36 bg-primary-100/60" />
-            <div className="mt-4 space-y-2">
-              {Array.from({ length: 4 }, (_, index) => (
-                <Skeleton key={index} className="h-14 rounded-[1rem] bg-surface-sunken" />
-              ))}
-            </div>
+        </div>
+        <div className="flex min-w-0 flex-col gap-4 md:gap-6">
+          <div>
+            <Skeleton className="h-6 w-36 rounded-full" />
+            <Skeleton className="mt-3 h-56 rounded-card" />
           </div>
-          <div className="min-w-0 self-start rounded-[24px] border border-hairline bg-surface p-5 shadow-e2 md:p-6">
-            <Skeleton className="h-5 w-40 bg-primary-100/60" />
-            <Skeleton className="mt-2 h-4 w-52 max-w-full bg-surface-sunken" />
-            <Skeleton className="mt-4 h-11 w-32 rounded-[1.15rem] bg-surface-muted" />
-          </div>
-        </section>
+          <Skeleton className="h-28 rounded-card" />
+        </div>
       </div>
     </div>
   );

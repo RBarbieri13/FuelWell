@@ -18,9 +18,9 @@ interface ProgressMeterProps {
 }
 
 const trackHeights = {
-  sm: "h-1.5",
-  md: "h-2.5",
-  lg: "h-4",
+  sm: "h-[9px]",
+  md: "h-[9px]",
+  lg: "h-3",
 };
 
 /**
@@ -51,7 +51,7 @@ export function ProgressMeter({
   return (
     <div
       className={cn(
-        "relative overflow-hidden rounded-full bg-primary-100/70",
+        "relative overflow-hidden rounded-full bg-track",
         trackHeights[size],
         className
       )}
@@ -62,7 +62,7 @@ export function ProgressMeter({
       aria-label={label}
     >
       <div
-        className="h-full rounded-full transition-[width] duration-700 ease-out-soft"
+        className="h-full rounded-full transition-[width] duration-600 ease-out-soft"
         style={{
           width: `${animatedWidth}%`,
           backgroundColor: isOver ? "var(--color-accent-400)" : color,

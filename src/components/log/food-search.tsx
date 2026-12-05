@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, Plus, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
+import { Check, Plus, Search, SearchX, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
+import { Chip } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ListCard } from "@/components/ui/list-card";
 import { cn } from "@/lib/utils/cn";
 import {
   FOOD_DATABASE,
@@ -89,11 +90,11 @@ export function FoodSearch({
   const activeFilterCount = diets.length + (preferenceFilter === "all" ? 0 : 1);
 
   return (
-    <Card className="space-y-3 md:space-y-4">
+    <div className="space-y-3">
       <div className="relative">
         <Search
           aria-hidden="true"
-          className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-primary-600"
+          className="pointer-events-none absolute left-4 top-1/2 size-[17px] -translate-y-1/2 text-ink-muted"
           strokeWidth={2}
         />
         <input
@@ -103,10 +104,10 @@ export function FoodSearch({
           placeholder="Search 1,000+ foods by name"
           aria-label="Search 1,000+ foods by name"
           className={cn(
-            "min-h-12 w-full rounded-[1.35rem] border bg-primary-50/55 py-3 pl-12 text-base font-semibold text-ink shadow-e1 transition duration-200 ease-out-soft placeholder:text-ink-faint hover:border-primary-200 focus:border-primary-500 focus:bg-surface focus:outline-none focus:ring-[3px] focus:ring-primary-500/35",
+            "h-12 w-full min-w-0 rounded-full bg-surface pl-11 text-base text-ink ring-1 ring-inset ring-hairline-strong transition-shadow placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none! focus:ring-2 focus:ring-primary-500",
             // Reserve the trailing gutter only when the clear control is there,
             // so short queries never sit under a floating button.
-            query ? "border-primary-200 pr-14" : "border-primary-100 pr-4"
+            query ? "pr-14" : "pr-4"
           )}
           autoFocus
         />
@@ -115,9 +116,9 @@ export function FoodSearch({
             type="button"
             onClick={() => setQuery("")}
             aria-label="Clear search"
-            className="fw-press absolute right-2 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-ink-subtle ring-1 ring-inset ring-transparent hover:bg-surface hover:text-ink hover:ring-hairline-strong focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600"
+            className="fw-press absolute right-0.5 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-ink-muted hover:bg-page hover:text-ink"
           >
-            <X className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
+            <X className="size-4" strokeWidth={2.4} aria-hidden="true" />
           </button>
         )}
       </div>
@@ -129,45 +130,32 @@ export function FoodSearch({
         role="group"
         aria-label="Filter foods by your preferences"
       >
-        {PREFERENCE_FILTERS.map((filter) => {
-          const isOn = preferenceFilter === filter.id;
-          return (
-            <button
-              key={filter.id}
-              type="button"
-              aria-pressed={isOn}
-              onClick={() => setPreferenceFilter(filter.id)}
-              className={cn(
-                "fw-press inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-bold ring-1 ring-inset focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2 md:min-h-9",
-                isOn
-                  ? "bg-primary-700 text-white shadow-e1 ring-primary-800"
-                  : "bg-surface-muted text-ink-muted ring-hairline hover:bg-primary-50 hover:text-primary-800 hover:ring-primary-100 active:bg-primary-100"
-              )}
-            >
-              {isOn && (
-                <Check aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={3} />
-              )}
-              {filter.label}
-            </button>
-          );
-        })}
+        {PREFERENCE_FILTERS.map((filter) => (
+          <Chip
+            key={filter.id}
+            kind="filter"
+            selected={preferenceFilter === filter.id}
+            onClick={() => setPreferenceFilter(filter.id)}
+          >
+            {filter.label}
+          </Chip>
+        ))}
       </div>
 
       {query.trim().length === 0 && (
-        <p className="rounded-[1.15rem] bg-primary-50/70 px-4 py-3 text-sm font-semibold text-primary-900/70 ring-1 ring-inset ring-primary-100">
+        <p className="text-sm leading-normal text-ink-muted">
           Showing common foods first. Type to narrow the list.
         </p>
       )}
 
       {!tooShort && results.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1">
-          <p className="text-xs font-black uppercase tracking-[0.12em] text-ink-subtle">
-            <span className="tabular-nums">{results.length}</span>{" "}
-            {results.length === 1 ? "match" : "matches"}
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <p className="type-eyebrow text-primary-700">
+            {results.length} {results.length === 1 ? "match" : "matches"}
           </p>
           {activeFilterCount > 0 && (
             <Badge variant="info" size="sm" dot>
-              <span className="tabular-nums">{activeFilterCount}</span> filter
+              {activeFilterCount} filter
               {activeFilterCount === 1 ? "" : "s"} on
             </Badge>
           )}
@@ -183,24 +171,22 @@ export function FoodSearch({
           body="Type at least two characters to see ranked matches."
         />
       ) : results.length === 0 ? (
-        <div className="rounded-[1.35rem] bg-surface-muted ring-1 ring-inset ring-hairline">
-          <EmptyState
-            size="inline"
-            icon={SearchX}
-            title="No matches yet."
-            description={
-              diets.length > 0
-                ? "Try removing a diet filter or a different search term."
-                : "Try a different search term, or add your own meal below."
-            }
-          />
-        </div>
+        <EmptyState
+          size="inline"
+          icon={SearchX}
+          title="No matches yet."
+          description={
+            diets.length > 0
+              ? "Try removing a diet filter or a different search term."
+              : "Try a different search term, or add your own meal below."
+          }
+        />
       ) : (
-        <div
+        <ListCard
           role="list"
           aria-label="Food search results"
           className={cn(
-            "grid gap-1.5 overflow-y-auto overscroll-contain pr-1",
+            "overflow-y-auto overscroll-contain",
             // With a selection active the list shrinks so the portion card
             // below stays in view instead of a long spatial jump (audit L2).
             selectedId ? "max-h-56" : "max-h-[34rem]"
@@ -214,32 +200,17 @@ export function FoodSearch({
                 role="listitem"
                 key={food.id}
                 className={cn(
-                  "fw-press relative grid min-h-[4.25rem] min-w-0 items-center gap-2 overflow-hidden rounded-[1rem] py-2.5 pl-4 pr-3 ring-1 ring-inset md:grid-cols-[minmax(0,1fr)_auto]",
-                  isSelected
-                    ? "bg-primary-50 shadow-e2 ring-2 ring-primary-400"
-                    : justAdded
-                      ? "bg-primary-50/60 ring-primary-200"
-                      : "bg-surface-muted ring-hairline hover:-translate-y-0.5 hover:bg-surface hover:shadow-e2 hover:ring-primary-200"
+                  "grid min-w-0 items-center gap-x-2 gap-y-1 py-2 pl-4 pr-2 transition-colors md:grid-cols-[minmax(0,1fr)_auto]",
+                  isSelected ? "bg-mint-block" : "hover:bg-page"
                 )}
               >
-                {/* Full-height selection rail. A ring alone is easy to lose in a
-                    dense list; an edge marker survives peripheral vision. */}
-                {(isSelected || justAdded) && (
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "absolute inset-y-0 left-0 w-1",
-                      isSelected ? "bg-primary-500" : "bg-primary-300"
-                    )}
-                  />
-                )}
                 <button
                   type="button"
                   onClick={() => onSelect(food)}
-                  className="flex min-h-11 min-w-0 flex-col justify-center rounded-[0.75rem] text-left focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2 md:min-h-0"
+                  className="flex min-h-11 min-w-0 flex-col justify-center rounded-inner py-1 text-left"
                 >
                   <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="min-w-0 truncate font-black text-ink">
+                    <span className="min-w-0 truncate text-[15px] font-semibold leading-snug text-ink">
                       {food.name}
                     </span>
                     {isSelected ? (
@@ -252,21 +223,17 @@ export function FoodSearch({
                       </Badge>
                     ) : null}
                   </span>
-                  <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold text-ink-muted">
+                  <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-ink-muted">
                     <span className="min-w-0 truncate">{food.categoryLabel}</span>
-                    <span aria-hidden="true" className="text-ink-faint">
-                      &middot;
-                    </span>
+                    <span aria-hidden="true">&middot;</span>
                     <span className="whitespace-nowrap">
-                      <span className="tabular-nums">{food.per100.kcal}</span> kcal
+                      {food.per100.kcal} kcal
                       /100
                       {food.servingUnit}
                     </span>
-                    <span aria-hidden="true" className="text-ink-faint">
-                      &middot;
-                    </span>
+                    <span aria-hidden="true">&middot;</span>
                     <span className="whitespace-nowrap">
-                      <span className="tabular-nums">{food.per100.protein}</span>g
+                      {food.per100.protein}g
                       protein
                     </span>
                   </span>
@@ -278,36 +245,33 @@ export function FoodSearch({
                     onClick={() => onSelect(food)}
                     aria-label={`Choose ${food.name}`}
                     className={cn(
-                      "fw-press inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[1rem] ring-1 ring-inset focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2",
+                      "fw-press inline-flex size-11 shrink-0 items-center justify-center rounded-full transition-colors",
                       isSelected
-                        ? "bg-primary-700 text-white shadow-e1 ring-primary-800"
-                        : "bg-primary-100 text-primary-700 ring-primary-200/70 hover:bg-primary-200 active:bg-primary-300"
+                        ? "bg-primary-700 text-white"
+                        : "bg-surface text-primary-700 ring-1 ring-inset ring-hairline-strong hover:bg-primary-50"
                     )}
                   >
                     {isSelected ? (
-                      <Check className="h-5 w-5" strokeWidth={2.5} />
+                      <Check className="size-[18px]" strokeWidth={2.6} />
                     ) : (
-                      <Plus className="h-5 w-5" strokeWidth={2.5} />
+                      <Plus className="size-[18px]" strokeWidth={2.6} />
                     )}
                   </button>
                 </div>
               </div>
             );
           })}
-        </div>
+        </ListCard>
       )}
-    </Card>
+    </div>
   );
 }
 
 function SearchState({ title, body }: { title: string; body: string }) {
   return (
-    <div className="rounded-[1.35rem] border border-dashed border-primary-200 bg-primary-50/60 p-5">
-      <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-[1rem] bg-surface text-primary-700 shadow-e1 ring-1 ring-inset ring-primary-100">
-        <SlidersHorizontal className="h-5 w-5" strokeWidth={2} />
-      </div>
-      <p className="mt-3 text-center font-black text-ink">{title}</p>
-      <p className="mt-1 text-center text-sm font-semibold text-ink-muted">{body}</p>
+    <div className="rounded-card border-[1.5px] border-dashed border-primary-200 p-[18px] text-center">
+      <p className="text-[15px] font-semibold text-ink">{title}</p>
+      <p className="mt-1 text-sm leading-normal text-ink-muted">{body}</p>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { HelpCircle } from "lucide-react";
 import {
@@ -11,8 +11,10 @@ export const metadata: Metadata = {
   description: "FuelWell account help, troubleshooting, privacy support, and issue-reporting guidance.",
 };
 
+export const viewport: Viewport = { themeColor: "#f1f6f3" };
+
 const actionClass =
-  "fw-press inline-flex min-h-11 items-center justify-center rounded-2xl bg-primary-50 px-4 py-2 text-sm font-black text-primary-800 ring-1 ring-inset ring-primary-100 hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600";
+  "fw-press inline-flex min-h-11 items-center justify-center rounded-full bg-surface px-4 py-2 text-sm font-bold text-primary-700 ring-1 ring-inset ring-hairline-strong hover:bg-primary-50";
 
 export default function SupportPage() {
   return (

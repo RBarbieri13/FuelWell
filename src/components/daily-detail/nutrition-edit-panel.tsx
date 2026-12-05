@@ -2,8 +2,13 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Copy, Pencil, Plus, Save, Trash2, UtensilsCrossed } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ArrowRight, Copy, Pencil, Plus, Save, Trash2 } from "lucide-react";
+import {
+  Button,
+  buttonBaseStyles,
+  buttonSizeStyles,
+  buttonVariantStyles,
+} from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { SectionHeader } from "@/components/ui/section-header";
 import { cn } from "@/lib/utils/cn";
@@ -12,17 +17,14 @@ import { useDayLog } from "@/lib/use-day-log";
 
 const mealTypes: MealType[] = ["breakfast", "lunch", "dinner", "snack"];
 
-/** One field recipe for every control in this panel — sunken well, hairline
- *  ring, one focus treatment. They used to drift on background and focus. */
+/** One field recipe for every control in this panel (README 8.6). */
 const FIELD_CLASS =
-  "w-full min-w-0 rounded-2xl bg-surface-muted px-4 py-3 text-sm font-bold text-ink ring-1 ring-inset ring-hairline-strong outline-none transition-shadow duration-200 ease-out-soft placeholder:font-semibold placeholder:text-ink-faint focus-visible:ring-[3px] focus-visible:ring-primary-600";
+  "h-12 w-full min-w-0 rounded-full bg-surface px-4 text-base text-ink ring-1 ring-inset ring-hairline-strong outline-none transition-shadow duration-200 ease-out-soft placeholder:text-ink-subtle focus-visible:ring-2 focus-visible:ring-primary-500";
 
-const FIELD_LABEL_CLASS =
-  "mb-1.5 block text-[11px] font-black uppercase tracking-[0.12em] text-ink-subtle";
+const FIELD_LABEL_CLASS = "mb-1.5 block text-[13px] font-semibold text-ink";
 
 /** Small pill button shared by the row-level actions below. */
-const ROW_ACTION_CLASS =
-  "fw-press inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-surface px-3.5 py-2 text-xs font-black shadow-e1 ring-1 ring-inset ring-hairline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 md:min-h-0";
+const ROW_ACTION_CLASS = cn(buttonBaseStyles, buttonSizeStyles.sm, "ring-1 ring-inset ring-hairline-strong");
 
 /** Returns a number within [0, max], or null when the string is not valid. */
 function parseMacro(value: string, max: number): number | null {
@@ -75,25 +77,24 @@ export function NutritionEditPanel() {
   }
 
   return (
-    <Card padding="none" className="min-w-0 space-y-5 rounded-[1.5rem] px-5 py-5 md:px-6 md:py-6">
+    <Card className="min-w-0 space-y-4">
       <SectionHeader
         as="h2"
-        icon={UtensilsCrossed}
         title="Add or edit meals"
         description="Correct the daily score here, or jump to the full meal logger for barcode and guided entry."
         action={
           <Link
             href="/app/log"
-            className="fw-press inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-primary-50 px-4 py-2 text-sm font-black text-primary-700 ring-1 ring-inset ring-primary-100 hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 md:min-h-0"
+            className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.sm)}
           >
             Log meal page
-            <ArrowRight className="h-4 w-4" strokeWidth={2.25} />
+            <ArrowRight className="size-3.5" strokeWidth={2.4} />
           </Link>
         }
       />
 
-      <div className="grid gap-3 xl:grid-cols-[0.8fr_1fr_repeat(4,0.52fr)_auto] xl:items-end">
-        <label className="block min-w-0">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-[0.8fr_1fr_repeat(4,0.52fr)_auto] xl:items-end">
+        <label className="col-span-2 block min-w-0 sm:col-span-2 xl:col-span-1">
           <span className={FIELD_LABEL_CLASS}>Meal</span>
           <select
             value={mealType}
@@ -108,7 +109,7 @@ export function NutritionEditPanel() {
             ))}
           </select>
         </label>
-        <label className="block min-w-0">
+        <label className="col-span-2 block min-w-0 sm:col-span-2 xl:col-span-1">
           <span className={FIELD_LABEL_CLASS}>Food</span>
           <input
             value={itemName}
@@ -121,8 +122,13 @@ export function NutritionEditPanel() {
         <MacroInput label="Protein g" value={protein} onChange={setProtein} />
         <MacroInput label="Carbs g" value={carbs} onChange={setCarbs} />
         <MacroInput label="Fat g" value={fat} onChange={setFat} />
-        <Button type="button" onClick={addQuickMeal} disabled={!canSubmit} className="rounded-2xl">
-          <Plus className="h-4 w-4" strokeWidth={2.25} />
+        <Button
+          type="button"
+          onClick={addQuickMeal}
+          disabled={!canSubmit}
+          className="col-span-2 sm:col-span-4 xl:col-span-1 xl:min-h-12"
+        >
+          <Plus className="size-3.5" strokeWidth={2.4} />
           Add
         </Button>
       </div>
@@ -130,8 +136,8 @@ export function NutritionEditPanel() {
       {/* Says why Add is unavailable instead of leaving a dead disabled button. */}
       <p
         className={cn(
-          "text-xs font-semibold leading-5",
-          canSubmit ? "text-primary-700" : "text-ink-subtle"
+          "text-xs leading-normal",
+          canSubmit ? "font-semibold text-primary-700" : "text-ink-muted"
         )}
         aria-live="polite"
       >
@@ -147,37 +153,36 @@ export function NutritionEditPanel() {
             variant="secondary"
             aria-expanded={showLoggedItems}
             onClick={() => setShowLoggedItems((open) => !open)}
-            className="min-h-12 w-full rounded-[1.2rem]"
+            className="w-full"
           >
-            <Pencil className="h-4 w-4" />
+            <Pencil className="size-3.5" strokeWidth={2.4} />
             {showLoggedItems ? "Hide logged items" : "Edit logged items"}
           </Button>
           {showLoggedItems && (
-            // Inset well inside an already-raised card: sunken surface, one
-            // hairline, no second drop shadow.
-            <div className="min-w-0 divide-y divide-hairline rounded-[1.25rem] bg-surface-subtle px-4 ring-1 ring-inset ring-hairline">
+            // Rows inside the card: one hairline edge, soft dividers, no second shadow.
+            <div className="min-w-0 divide-y divide-hairline-soft overflow-hidden rounded-inner border border-hairline">
               {meals.map((meal) => (
-                <div key={meal.id} className="py-4">
+                <div key={meal.id} className="px-4 py-3.5">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-base font-black text-ink">{formatMealType(meal.mealType)}</p>
-                      <p className="break-words text-sm font-semibold text-ink-muted">{meal.name}</p>
+                      <p className="text-[15px] font-semibold leading-snug text-ink">{formatMealType(meal.mealType)}</p>
+                      <p className="mt-0.5 break-words text-xs text-ink-muted">{meal.name}</p>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
                         onClick={() => duplicateMeal(meal.id)}
-                        className={cn(ROW_ACTION_CLASS, "text-primary-700 hover:bg-primary-50")}
+                        className={cn(ROW_ACTION_CLASS, buttonVariantStyles.secondary)}
                       >
-                        <Copy className="h-3.5 w-3.5" strokeWidth={2.25} />
+                        <Copy className="size-3.5" strokeWidth={2.4} />
                         Duplicate
                       </button>
                       <button
                         type="button"
                         onClick={() => removeMeal(meal.id)}
-                        className={cn(ROW_ACTION_CLASS, "text-accent-700 hover:bg-accent-50")}
+                        className={cn(ROW_ACTION_CLASS, buttonVariantStyles.danger)}
                       >
-                        <Trash2 className="h-3.5 w-3.5" strokeWidth={2.25} />
+                        <Trash2 className="size-3.5" strokeWidth={2.4} />
                         Delete meal
                       </button>
                     </div>
@@ -190,18 +195,18 @@ export function NutritionEditPanel() {
                         <div
                           key={item.id}
                           className={cn(
-                            "grid min-w-0 gap-2 rounded-[1rem] bg-surface px-4 py-3 ring-1 ring-inset lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center",
-                            isEditing ? "ring-primary-300" : "ring-hairline"
+                            "grid min-w-0 gap-2 rounded-inner bg-page px-3.5 py-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center",
+                            isEditing && "ring-1 ring-inset ring-primary-300"
                           )}
                         >
                           <div className="min-w-0">
-                            <p className="break-words text-sm font-black text-ink">{item.name}</p>
-                            <p className="text-xs font-semibold tabular-nums text-ink-muted">
+                            <p className="break-words text-sm font-semibold text-ink">{item.name}</p>
+                            <p className="mt-0.5 text-xs text-ink-muted">
                               {item.calories} kcal · {item.protein}g protein · {item.carbs}g carbs · {item.fat}g fat
                             </p>
                           </div>
                           {isEditing ? (
-                            <div className="grid gap-2 sm:grid-cols-[5rem_5rem_5rem_5rem_auto]">
+                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-[5.5rem_5.5rem_5.5rem_5.5rem_auto] sm:items-end">
                               <MacroInput label="Calories" value={editValues.calories} onChange={(value) => setEditValues((current) => ({ ...current, calories: value }))} compact />
                               <MacroInput label="Protein g" value={editValues.protein} onChange={(value) => setEditValues((current) => ({ ...current, protein: value }))} compact />
                               <MacroInput label="Carbs g" value={editValues.carbs} onChange={(value) => setEditValues((current) => ({ ...current, carbs: value }))} compact />
@@ -218,9 +223,9 @@ export function NutritionEditPanel() {
                                   });
                                   setEditingItem(null);
                                 }}
-                                className="rounded-full"
+                                className="col-span-2 sm:col-span-1"
                               >
-                                <Save className="h-4 w-4" strokeWidth={2.25} />
+                                <Save className="size-3.5" strokeWidth={2.4} />
                                 Save
                               </Button>
                             </div>
@@ -237,9 +242,9 @@ export function NutritionEditPanel() {
                                 });
                               }}
                               aria-label={`Edit ${item.name}`}
-                              className="fw-press inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-primary-50 px-3.5 py-2 text-xs font-black text-primary-700 ring-1 ring-inset ring-primary-100 hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 md:min-h-0"
+                              className={cn(ROW_ACTION_CLASS, buttonVariantStyles.secondary, "justify-self-start")}
                             >
-                              <Pencil className="h-3.5 w-3.5" strokeWidth={2.25} />
+                              <Pencil className="size-3.5" strokeWidth={2.4} />
                               Edit item
                             </button>
                           )}
@@ -272,8 +277,8 @@ function MacroInput({
     <label className="block min-w-0">
       <span
         className={cn(
-          "mb-1 block font-black uppercase tracking-[0.12em] text-ink-subtle",
-          compact ? "text-[9px]" : "text-[11px]"
+          "mb-1.5 block text-ink",
+          compact ? "text-xs font-semibold" : "text-[13px] font-semibold"
         )}
       >
         {label}
@@ -285,13 +290,7 @@ function MacroInput({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder="0"
-        // Numbers are edited in place and compared column-to-column, so the
-        // field itself is tabular — digits stop shifting as you type.
-        className={cn(
-          FIELD_CLASS,
-          "px-3 tabular-nums",
-          compact ? "py-2 text-xs" : "py-3"
-        )}
+        className={cn(FIELD_CLASS, "px-3.5", compact && "h-11")}
         aria-label={label}
       />
     </label>

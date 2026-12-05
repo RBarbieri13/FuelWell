@@ -1,6 +1,6 @@
 "use client";
 
-import { Trash2, Undo2 } from "lucide-react";
+import { Check, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ArtifactCardProps } from "./contract";
 
@@ -12,8 +12,8 @@ type MealDeletedArtifact = {
 };
 
 /**
- * A removal receipt, not a success receipt. The red plate, the struck name and
- * the always-present undo are what keep it from reading like "logged".
+ * A removal receipt (README 8.9). The struck name and the always-present undo
+ * are what keep it from reading like "logged".
  */
 export function MealDeletedCard({
   artifact,
@@ -25,23 +25,20 @@ export function MealDeletedCard({
     <div
       role="group"
       aria-label={`Deleted: ${name}`}
-      className="fw-artifact-mobile-stack flex max-w-full items-center justify-between gap-3 rounded-[24px] border border-hairline bg-surface px-4 py-3 shadow-e1"
+      data-own-edge
+      className="flex max-w-full items-center gap-3 rounded-card border border-mint-line bg-mint-block px-3.5 py-3"
     >
-      <div className="flex min-w-0 items-center gap-3">
-        <span
-          aria-hidden="true"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[1rem] bg-red-50 text-red-600 ring-1 ring-inset ring-red-100"
-        >
-          <Trash2 className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
-        </span>
-        <div className="min-w-0">
-          <div className="text-[0.6875rem] font-black uppercase tracking-[0.14em] text-red-700">
-            Deleted
-          </div>
-          <p className="mt-0.5 text-sm font-black leading-5 text-ink-muted line-through decoration-red-300 decoration-2 [overflow-wrap:anywhere]">
-            {name}
-          </p>
-        </div>
+      <span
+        aria-hidden="true"
+        className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-700 text-white"
+      >
+        <Check className="size-3.5" strokeWidth={3} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-bold leading-snug text-ink">Deleted</p>
+        <p className="mt-0.5 text-xs text-neutral-600 line-through [overflow-wrap:anywhere]">
+          {name}
+        </p>
       </div>
       <Button
         type="button"
@@ -51,9 +48,9 @@ export function MealDeletedCard({
         onClick={() =>
           onAction({ kind: "invoke_tool", name: "undo_last_action", input: {} })
         }
-        className="shrink-0 text-xs"
+        className="relative min-h-8 px-3 py-0 text-xs md:min-h-8 before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[''] shrink-0"
       >
-        <Undo2 className="h-3.5 w-3.5" strokeWidth={2.25} />
+        <Undo2 className="size-3.5" strokeWidth={2.4} />
         Undo
       </Button>
     </div>

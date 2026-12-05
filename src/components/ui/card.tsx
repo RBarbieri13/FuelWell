@@ -5,7 +5,7 @@ interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
   children: React.ReactNode;
   variant?: "default" | "outlined" | "elevated" | "tinted" | "sunken";
   padding?: "none" | "sm" | "md" | "lg";
-  /** Hover lift + press feedback. Only when the whole card is one target. */
+  /** Hover edge + press feedback. Only when the whole card is one target. */
   interactive?: boolean;
   /**
    * Tints the whole card to a semantic tone. Use only when the card's subject
@@ -18,16 +18,18 @@ interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
 const paddingMap = {
   none: "",
   sm: "p-4",
-  md: "p-5 md:p-6",
-  lg: "p-6 md:p-8",
+  md: "p-4 md:p-[18px]",
+  lg: "p-[18px] md:p-[22px]",
 };
 
+// Paper Lagoon has one card; the old variant names all map onto it so callers
+// keep compiling. "sunken" is the tile: page fill, no edge, inner radius.
 const variantMap = {
-  default: "bg-surface border-hairline shadow-e2",
-  outlined: "bg-surface/72 border-hairline",
-  elevated: "bg-surface border-hairline shadow-e3",
-  tinted: "bg-surface-subtle border-hairline-strong shadow-e1",
-  sunken: "bg-surface-muted border-hairline",
+  default: "rounded-card border border-hairline bg-surface shadow-e2",
+  outlined: "rounded-card border border-hairline bg-surface shadow-e2",
+  elevated: "rounded-card border border-hairline bg-surface shadow-e2",
+  tinted: "rounded-card border border-hairline bg-surface shadow-e2",
+  sunken: "rounded-inner bg-page",
 };
 
 export function Card({
@@ -42,11 +44,10 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-[24px]",
-        tone ? toneStyles[tone].surface : cn("border", variantMap[variant]),
+        tone ? cn("rounded-card", toneStyles[tone].surface) : variantMap[variant],
         paddingMap[padding],
         interactive &&
-          "fw-press cursor-pointer hover:-translate-y-0.5 hover:border-primary-200 hover:shadow-e3",
+          "fw-press cursor-pointer transition-colors hover:border-primary-200",
         className
       )}
       {...props}

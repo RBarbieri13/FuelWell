@@ -2,23 +2,22 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import {
-  ArrowRight,
-  Activity,
-  BarChart3,
-  CalendarCheck,
-  CheckCircle2,
-  Flame,
-  Scale,
-  Sparkles,
-  TrendingUp,
-  Utensils,
-} from "lucide-react";
+import { ArrowRight, Activity } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import {
+  Button,
+  buttonBaseStyles,
+  buttonSizeStyles,
+  buttonVariantStyles,
+} from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { MintBlock } from "@/components/ui/mint-block";
+import { PageHeader } from "@/components/ui/page-header";
 import { ProgressMeter } from "@/components/ui/progress-meter";
 import { SectionHeader } from "@/components/ui/section-header";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { StatTile } from "@/components/ui/stat-tile";
+import { SEMANTIC_TONES, toneStyles } from "@/lib/design/tones";
 import { cn } from "@/lib/utils/cn";
 import {
   MacroStackedBars,
@@ -52,7 +51,6 @@ interface MacroStat {
   unit: "g" | "kcal";
   /** CSS colour for the meter fill — the shared --color-macro-* roles. */
   color: string;
-  textClass: string;
 }
 
 type WindowKey = "7d" | "30d";
@@ -150,8 +148,7 @@ export function ProgressClient({
       consumed: totals.calories,
       target: targets.calories,
       unit: "kcal",
-      color: "var(--color-macro-calories)",
-      textClass: "text-primary-700",
+      color: toneStyles[SEMANTIC_TONES.calories].meter,
     },
     {
       key: "protein",
@@ -159,8 +156,7 @@ export function ProgressClient({
       consumed: totals.protein,
       target: targets.protein,
       unit: "g",
-      color: "var(--color-macro-protein)",
-      textClass: "text-sky-700",
+      color: toneStyles[SEMANTIC_TONES.protein].meter,
     },
     {
       key: "carbs",
@@ -168,8 +164,7 @@ export function ProgressClient({
       consumed: totals.carbs,
       target: targets.carbs,
       unit: "g",
-      color: "var(--color-macro-carbs)",
-      textClass: "text-lemon-700",
+      color: toneStyles[SEMANTIC_TONES.carbs].meter,
     },
     {
       key: "fat",
@@ -177,8 +172,7 @@ export function ProgressClient({
       consumed: totals.fat,
       target: targets.fat,
       unit: "g",
-      color: "var(--color-macro-fat)",
-      textClass: "text-accent-600",
+      color: toneStyles[SEMANTIC_TONES.fat].meter,
     },
   ];
 
@@ -265,135 +259,82 @@ export function ProgressClient({
   };
 
   return (
-    <div className="fw-app-surface">
-      <header className="fw-page-header">
-        <div className="fw-page-inner py-5 md:py-7">
-          <h1 className="fw-heading text-2xl md:text-4xl">Progress</h1>
-          <p className="fw-muted mt-1 text-sm md:text-base">
-            Trends and direction over time.
-          </p>
-        </div>
-      </header>
+    <div className="flex flex-col gap-4 px-4 pt-2 md:px-9 md:py-8 lg:grid lg:grid-cols-[minmax(0,1fr)_352px] lg:items-start lg:gap-x-10 lg:gap-y-4">
+      <PageHeader
+        title="Progress"
+        description={`Trends and direction over time. ${verdict.dataNote}`}
+        className="lg:col-span-2"
+      />
 
-      <div className="fw-page-inner max-w-[1120px] space-y-4 pb-28 md:space-y-6 md:pb-8">
-
-      <Card
-        variant="tinted"
-        padding="none"
-        className="fw-mint-panel border-primary-200/80 p-4 md:p-6"
-      >
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-6">
-          <div className="min-w-0 space-y-4">
-            <span className="inline-flex max-w-full items-center gap-2 rounded-full bg-surface px-3 py-1.5 text-xs font-black text-primary-700 ring-1 ring-inset ring-primary-100 md:text-sm">
-              <Sparkles className="h-4 w-4 shrink-0" strokeWidth={2} />
-              <span className="min-w-0">{verdict.dataNote}</span>
-            </span>
-            <div>
-              <p className="text-[0.6875rem] font-black uppercase tracking-[0.14em] text-primary-700">
-                {verdict.title}
-              </p>
-              <h2 className="mt-2 font-heading text-[22px] font-black tracking-tight text-ink md:text-3xl">
-                {verdict.headline}
-              </h2>
-              <p className="mt-3 max-w-2xl text-sm font-semibold leading-7 text-ink-muted md:text-base">
-                {verdict.detail}
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2 sm:gap-3">
-            <StatTile label="Meals today" value={`${loggedMealCount} of 4`} icon={CalendarCheck} />
-            <StatTile
-              label="Calories today"
-              value={hasLoggedToday ? totals.calories.toLocaleString() : "—"}
-              icon={Flame}
-            />
-            <StatTile
-              label="Protein today"
-              value={hasLoggedToday ? `${totals.protein}g` : "—"}
-              icon={Utensils}
-            />
-          </div>
-        </div>
-      </Card>
-
-      <Card variant="elevated" className="fw-dark-panel">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 items-start gap-4">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[0.9rem] bg-white/12 text-primary-200 ring-1 ring-inset ring-white/20">
-              <TrendingUp className="h-5 w-5" strokeWidth={2} />
-            </span>
-            <div className="min-w-0">
-              <p className="text-[0.6875rem] font-black uppercase tracking-[0.14em] text-primary-200">
-                One next step
-              </p>
-              <p className="mt-1 text-sm font-semibold leading-relaxed text-white/80">
-                {nextAction.detail}
-              </p>
-            </div>
+      <MintBlock eyebrow={verdict.title} className="lg:col-start-1 lg:row-start-2">
+        <h2 className="mt-2 type-statement text-[22px] text-ink">{verdict.headline}</h2>
+        <p className="mt-1.5 max-w-2xl text-sm leading-normal text-neutral-600">
+          {verdict.detail}
+        </p>
+        <div className="mt-3.5 flex flex-col gap-3 rounded-inner bg-surface p-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <p className="type-eyebrow text-primary-700">One next step</p>
+            <p className="mt-1.5 text-sm leading-normal text-ink">{nextAction.detail}</p>
           </div>
           <Link
             href={nextAction.href}
-            className="fw-press inline-flex min-h-11 w-full shrink-0 select-none items-center justify-center gap-2.5 rounded-[1.15rem] border border-primary-100 bg-surface/92 px-6 py-3 text-base font-bold text-primary-800 shadow-e1 hover:border-primary-200 hover:bg-primary-50 active:bg-primary-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2 sm:w-auto"
+            className={cn(
+              buttonBaseStyles,
+              buttonVariantStyles.primary,
+              buttonSizeStyles.md,
+              "w-full shrink-0 sm:w-auto"
+            )}
           >
             {nextAction.label}
-            <ArrowRight className="h-4 w-4" strokeWidth={2.25} />
+            <ArrowRight className="size-4" strokeWidth={2.25} aria-hidden="true" />
           </Link>
         </div>
-      </Card>
+      </MintBlock>
 
-      <Card className="space-y-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+      <Card className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-3">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <SectionHeader
             as="h2"
-            icon={BarChart3}
             title="Calories and macro split per day"
             description="Each bar is a day. Calories can be shown as totals, with protein, carbs, and fat stacked underneath."
             className="min-w-0 flex-1"
           />
-          <div
-            role="group"
-            aria-label="Chart window"
-            className="flex shrink-0 gap-1 self-start rounded-full bg-surface-sunken p-1 ring-1 ring-inset ring-hairline"
-          >
-            {windowOptions.map((option) => {
-              const selected = windowKey === option.key;
-              return (
-                <button
-                  key={option.key}
-                  type="button"
-                  onClick={() => setWindowKey(option.key)}
-                  aria-pressed={selected}
-                  className={cn(
-                    "fw-press min-h-11 rounded-full px-4 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-1 md:min-h-9",
-                    selected
-                      ? "bg-surface text-ink shadow-e1 ring-1 ring-inset ring-hairline-strong"
-                      : "text-ink-muted hover:bg-surface/60 hover:text-primary-800"
-                  )}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
-          </div>
+          <SegmentedControl
+            label="Chart window"
+            value={windowKey}
+            onValueChange={setWindowKey}
+            options={windowOptions.map((option) => ({ value: option.key, label: option.label }))}
+            className="w-full shrink-0 sm:w-56"
+          />
         </div>
 
         <SeriesToggle active={activeMacros} onToggle={toggleMacro} />
 
         <MacroStackedBars days={series} active={activeMacros} />
 
-        <p className="text-xs font-semibold leading-5 text-ink-subtle">
+        <p className="text-xs leading-normal text-ink-muted">
           {loggedInWindow > 0
             ? `${loggedInWindow} logged ${loggedInWindow === 1 ? "day" : "days"} in this window — older bars are sample history.`
             : "Sample history shown until you start logging. None of these bars are measured intake yet."}
         </p>
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
-        <Card className="space-y-5">
+      <div className="flex min-w-0 flex-col gap-4 lg:col-start-2 lg:row-span-4 lg:row-start-2">
+        <div className="grid grid-cols-3 gap-2">
+          <StatTile label="Meals today" value={`${loggedMealCount} of 4`} />
+          <StatTile
+            label="Calories today"
+            value={hasLoggedToday ? totals.calories.toLocaleString() : "—"}
+          />
+          <StatTile
+            label="Protein today"
+            value={hasLoggedToday ? `${totals.protein}g` : "—"}
+          />
+        </div>
+
+        <Card className="space-y-4">
           <SectionHeader
             as="h2"
-            icon={CheckCircle2}
             title="Where calories and macros lean"
             description={
               hasLoggedToday
@@ -408,22 +349,20 @@ export function ProgressClient({
 
               return (
                 <div key={macro.key}>
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
-                    <span className={cn("font-black", macro.textClass)}>{macro.label}</span>
-                    <span
-                      className={cn(
-                        "tabular-nums",
-                        over ? "font-black text-accent-600" : "font-semibold text-ink-muted"
-                      )}
-                    >
-                      {macro.consumed.toLocaleString()}
-                      {suffix} / {macro.target.toLocaleString()}
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[13px]">
+                    <span className="font-bold text-ink">{macro.label}</span>
+                    <span className={cn(over ? "font-bold text-accent-700" : "text-ink-muted")}>
+                      <span className={cn("font-bold", over ? "text-accent-700" : "text-ink")}>
+                        {macro.consumed.toLocaleString()}
+                        {suffix}
+                      </span>{" "}
+                      / {macro.target.toLocaleString()}
                       {suffix}
                       {over ? " · over" : ""}
                     </span>
                   </div>
                   <ProgressMeter
-                    className="mt-2"
+                    className="mt-1.5"
                     value={macro.consumed}
                     target={macro.target}
                     color={macro.color}
@@ -435,10 +374,9 @@ export function ProgressClient({
           </div>
         </Card>
 
-        <Card className="space-y-5">
+        <Card className="space-y-4">
           <SectionHeader
             as="h2"
-            icon={Utensils}
             title="Meal consistency"
             description={`${loggedMealCount} of ${mealSlots.length} meals represented today`}
             action={
@@ -447,7 +385,7 @@ export function ProgressClient({
               </Badge>
             }
           />
-          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+          <div className="grid grid-cols-2 gap-2">
             {mealSlots.map((slot) => (
               <Link
                 key={slot.mealType}
@@ -457,32 +395,26 @@ export function ProgressClient({
                     ? `${slot.label} logged — open nutrition detail`
                     : `${slot.label} not logged yet — log it now`
                 }
-                className={cn(
-                  "fw-press group block min-h-[76px] rounded-2xl p-3.5 ring-1 ring-inset focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 sm:p-4",
-                  slot.logged
-                    ? "bg-primary-50 ring-primary-200 hover:bg-primary-100/70"
-                    : "bg-surface-muted ring-hairline-strong hover:bg-primary-50/60"
-                )}
+                className="fw-press group block min-h-19 rounded-inner bg-page p-3 hover:bg-primary-50 sm:p-3.5"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2">
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
                     <span
                       aria-hidden="true"
                       className={cn(
-                        "h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-inset",
-                        slot.logged
-                          ? "bg-primary-500 ring-primary-500/25"
-                          : "bg-ink-faint ring-ink-faint/25"
+                        "size-2.5 shrink-0 rounded-full",
+                        slot.logged ? "bg-primary-500" : "bg-ink-faint"
                       )}
                     />
-                    <p className="truncate text-sm font-black text-ink">{slot.label}</p>
+                    <p className="truncate text-[13px] font-semibold text-ink sm:text-sm">{slot.label}</p>
                   </div>
                   <ArrowRight
-                    className="h-3.5 w-3.5 shrink-0 text-primary-500 transition-transform duration-200 ease-out-soft group-hover:translate-x-0.5"
+                    className="size-3.5 shrink-0 text-primary-700"
                     strokeWidth={2.25}
+                    aria-hidden="true"
                   />
                 </div>
-                <p className="mt-2 text-xs font-semibold leading-5 text-ink-muted">
+                <p className="mt-1.5 text-xs leading-snug text-ink-muted">
                   {slot.logged ? "Logged · view detail" : "Not logged yet · log it"}
                 </p>
               </Link>
@@ -491,38 +423,29 @@ export function ProgressClient({
         </Card>
       </div>
 
-      <WeightTrendCard />
+      <WeightTrendCard className="lg:col-start-1 lg:row-start-4" />
 
       <Link
         href="/app/fitness"
         aria-label="Open Fitness and Activity"
-        className="fw-press group flex min-h-24 items-center justify-between gap-4 rounded-[24px] border border-hairline bg-surface p-5 shadow-e2 hover:-translate-y-0.5 hover:border-primary-200 hover:shadow-e3 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2 md:px-6"
+        className="fw-press group flex items-center justify-between gap-4 rounded-card border border-hairline bg-surface p-4 shadow-e2 hover:border-primary-200 md:p-[18px] lg:col-start-1 lg:row-start-5"
       >
-        <div className="flex min-w-0 items-start gap-4">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[0.9rem] bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100">
-            <Activity className="h-5 w-5" strokeWidth={2} />
-          </span>
+        <div className="flex min-w-0 items-start gap-3">
+          <Activity className="mt-0.5 size-5 shrink-0 text-primary-700" strokeWidth={2} aria-hidden="true" />
           <div className="min-w-0">
-            <h2 className="font-heading text-lg font-black text-ink">
-              Fitness &amp; Activity
-            </h2>
-            <p className="mt-1 text-sm font-semibold leading-6 text-ink-muted">
+            <h2 className="type-card-title text-ink">Fitness &amp; Activity</h2>
+            <p className="mt-1 text-sm leading-normal text-ink-muted">
               Review workouts, active calories, steps, and readiness alongside your progress.
             </p>
           </div>
         </div>
-        <ArrowRight
-          className="h-5 w-5 shrink-0 text-primary-600 transition-transform duration-200 ease-out-soft group-hover:translate-x-1"
-          strokeWidth={2.25}
-        />
+        <ArrowRight className="size-5 shrink-0 text-primary-700" strokeWidth={2.25} aria-hidden="true" />
       </Link>
-
-      </div>
     </div>
   );
 }
 
-function WeightTrendCard() {
+function WeightTrendCard({ className }: { className?: string }) {
   const { entries, addBodyLogEntry, persistence } = useBodyLog();
   const [weightEntry, setWeightEntry] = useState("");
   const [weightTouched, setWeightTouched] = useState(false);
@@ -575,10 +498,9 @@ function WeightTrendCard() {
   const changeIsFlat = Math.abs(change) < 0.05;
 
   return (
-    <Card className="space-y-5">
+    <Card className={cn("min-w-0 space-y-4", className)}>
       <SectionHeader
         as="h2"
-        icon={Scale}
         title="Weight trend"
         description="Logged weigh-ins over time — saved to your log"
         action={
@@ -589,18 +511,18 @@ function WeightTrendCard() {
           ) : undefined
         }
       />
-      <div className="grid gap-4 sm:grid-cols-[0.85fr_1.15fr]">
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
         <div className="min-w-0">
           <label className="block">
-            <span className="text-[0.6875rem] font-black uppercase tracking-[0.14em] text-ink-subtle">
+            <span className="text-[13px] font-semibold text-ink">
               Today&apos;s weight
             </span>
             <span
               className={cn(
-                "mt-2 flex items-center gap-2 rounded-[1rem] px-4 py-3 ring-1 ring-inset transition-shadow duration-200 ease-out-soft focus-within:ring-[3px]",
+                "mt-1.5 flex h-12 items-center gap-2 rounded-full bg-surface px-4 ring-1 ring-inset transition-shadow duration-200 ease-out-soft focus-within:ring-2",
                 weightError
-                  ? "bg-red-50/60 ring-red-300 focus-within:ring-red-500"
-                  : "bg-surface-muted ring-hairline-strong focus-within:ring-primary-600"
+                  ? "ring-accent-400 focus-within:ring-accent-400"
+                  : "ring-hairline-strong focus-within:ring-primary-500"
               )}
             >
               <input
@@ -613,31 +535,34 @@ function WeightTrendCard() {
                 inputMode="decimal"
                 placeholder={latest ? latest.lb.toFixed(1) : "176.5"}
                 aria-invalid={weightError ? "true" : undefined}
-                className="w-full min-w-0 bg-transparent text-lg font-black tabular-nums text-ink placeholder:text-ink-faint focus:outline-none"
+                className="w-full min-w-0 bg-transparent text-base text-ink placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none!"
               />
-              <span className="shrink-0 text-sm font-bold text-ink-subtle">lb</span>
+              <span className="shrink-0 text-sm font-semibold text-ink-muted">lb</span>
             </span>
           </label>
           {weightError ? (
-            <p className="mt-2 text-xs font-bold text-red-600" role="alert">
+            <p className="mt-1.5 text-[13px] text-accent-700" role="alert">
               {weightError}
             </p>
           ) : saveState === "error" && saveError ? (
-            <p className="mt-2 text-xs font-bold text-red-600" role="alert">
+            <p
+              className="mt-1.5 rounded-inner border border-accent-200 bg-accent-50 px-3 py-2 text-sm text-accent-700"
+              role="alert"
+            >
               {saveError}
             </p>
           ) : saveState === "saved" ? (
-            <p className="mt-2 text-xs font-bold text-primary-700" role="status">
+            <p className="mt-1.5 text-[13px] font-semibold text-primary-700" role="status">
               Saved to today&apos;s log.
             </p>
           ) : (
-            <p className="mt-2 text-xs font-semibold text-ink-subtle">
+            <p className="mt-1.5 text-xs text-ink-muted">
               Saves to your body log{persistence.mode === "preview" ? " on this device" : ""}.
             </p>
           )}
           <Button
             size="sm"
-            className="mt-3 rounded-full"
+            className="mt-3"
             onClick={saveWeight}
             loading={saveState === "saving"}
           >
@@ -645,25 +570,25 @@ function WeightTrendCard() {
           </Button>
         </div>
 
-        <div className="min-w-0 space-y-3 rounded-[18px] bg-surface-subtle p-4 ring-1 ring-inset ring-hairline sm:p-5">
+        <div className="min-w-0 space-y-3 rounded-inner bg-page p-3.5 sm:p-4">
           {weightPoints.length >= 2 && first && latest ? (
             <>
               <WeightTrendChart points={weightPoints} />
               <dl className="space-y-1.5 text-sm">
                 <div className="flex items-baseline justify-between gap-3">
-                  <dt className="font-semibold text-ink-muted">Start</dt>
-                  <dd className="font-black tabular-nums text-ink">{formatPounds(first.lb)}</dd>
+                  <dt className="text-ink-muted">Start</dt>
+                  <dd className="font-bold text-ink">{formatPounds(first.lb)}</dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-3">
-                  <dt className="font-semibold text-ink-muted">Latest</dt>
-                  <dd className="font-black tabular-nums text-ink">{formatPounds(latest.lb)}</dd>
+                  <dt className="text-ink-muted">Latest</dt>
+                  <dd className="font-bold text-ink">{formatPounds(latest.lb)}</dd>
                 </div>
-                <div className="flex items-baseline justify-between gap-3 border-t border-hairline pt-2">
-                  <dt className="font-semibold text-ink-muted">Change</dt>
+                <div className="flex items-baseline justify-between gap-3 border-t border-hairline-strong pt-2">
+                  <dt className="text-ink-muted">Change</dt>
                   <dd
                     className={cn(
-                      "font-black tabular-nums",
-                      changeIsFlat ? "text-ink" : change < 0 ? "text-primary-700" : "text-accent-600"
+                      "font-bold",
+                      changeIsFlat ? "text-ink" : change < 0 ? "text-primary-700" : "text-accent-700"
                     )}
                   >
                     {changeIsFlat
@@ -676,21 +601,19 @@ function WeightTrendCard() {
           ) : weightPoints.length === 1 && latest ? (
             <>
               <div className="flex items-baseline justify-between gap-3 text-sm">
-                <span className="font-semibold text-ink-muted">Latest</span>
-                <span className="font-black tabular-nums text-ink">{formatPounds(latest.lb)}</span>
+                <span className="text-ink-muted">Latest</span>
+                <span className="font-bold text-ink">{formatPounds(latest.lb)}</span>
               </div>
-              <div className="rounded-[14px] bg-surface-sunken px-3 py-6 text-center">
-                <Scale className="mx-auto h-6 w-6 text-ink-faint" strokeWidth={1.75} />
-                <p className="mt-2 text-xs font-semibold leading-5 text-ink-muted">
+              <div className="border-t border-hairline-strong px-2 pt-4 pb-2 text-center">
+                <p className="text-sm leading-normal text-ink-muted">
                   One weigh-in logged. Weigh in again another day and the trend line starts here.
                 </p>
               </div>
             </>
           ) : (
-            <div className="rounded-[14px] bg-surface-sunken px-3 py-8 text-center">
-              <Scale className="mx-auto h-7 w-7 text-ink-faint" strokeWidth={1.75} />
-              <p className="mt-2 text-sm font-black text-ink">No weights logged yet</p>
-              <p className="mx-auto mt-1 max-w-xs text-xs font-semibold leading-5 text-ink-muted">
+            <div className="px-2 py-5 text-center">
+              <p className="text-sm font-semibold text-ink">No weights logged yet</p>
+              <p className="mx-auto mt-1 max-w-xs text-sm leading-normal text-ink-muted">
                 Save today&apos;s weight and this panel becomes your weight-over-time trend — no
                 sample numbers, only what you log.
               </p>
@@ -777,13 +700,13 @@ function WeightTrendChart({ points }: { points: { date: string; lb: number }[] }
     <div className="min-w-0">
       <div className="flex min-h-[2.25rem] items-start justify-between gap-2">
         {active ? (
-          <p className="text-xs font-black tabular-nums text-ink" role="status">
+          <p className="text-xs font-bold text-ink" role="status">
             {shortDate(active.date)} · {active.lb.toFixed(1)} lb
             {delta !== null && Math.abs(delta) >= 0.05 ? (
               <span
                 className={cn(
-                  "ml-1.5 font-black",
-                  delta < 0 ? "text-primary-700" : "text-accent-600"
+                  "ml-1.5 font-bold",
+                  delta < 0 ? "text-primary-700" : "text-accent-700"
                 )}
               >
                 {delta < 0 ? "−" : "+"}
@@ -792,9 +715,9 @@ function WeightTrendChart({ points }: { points: { date: string; lb: number }[] }
             ) : null}
           </p>
         ) : (
-          <p className="text-xs font-semibold text-ink-subtle">
+          <p className="text-xs text-ink-muted">
             Tap a point for that weigh-in. Dashed line is the{" "}
-            <span className="tabular-nums">{mean.toFixed(1)} lb</span> average.
+            <span>{mean.toFixed(1)} lb</span> average.
           </p>
         )}
       </div>
@@ -802,7 +725,7 @@ function WeightTrendChart({ points }: { points: { date: string; lb: number }[] }
       <div className="flex gap-2">
         <div
           aria-hidden="true"
-          className="flex w-9 shrink-0 flex-col justify-between py-px text-right text-[10px] font-bold tabular-nums leading-none text-ink-faint"
+          className="flex w-9 shrink-0 flex-col justify-between py-px text-right text-[11px] font-semibold leading-none text-ink-muted"
         >
           <span>{hi.toFixed(0)}</span>
           <span>{((hi + lo) / 2).toFixed(0)}</span>
@@ -863,7 +786,7 @@ function WeightTrendChart({ points }: { points: { date: string; lb: number }[] }
               x2={PLOT_W}
               y1={PLOT_H - ((mean - lo) / (hi - lo || 1)) * PLOT_H}
               y2={PLOT_H - ((mean - lo) / (hi - lo || 1)) * PLOT_H}
-              stroke="var(--color-primary-400)"
+              stroke="var(--color-primary-300)"
               strokeWidth="1"
               strokeDasharray="4 4"
               vectorEffect="non-scaling-stroke"
@@ -900,7 +823,7 @@ function WeightTrendChart({ points }: { points: { date: string; lb: number }[] }
                   onBlur={() => setHoverIndex(null)}
                   aria-pressed={pinnedIndex === index}
                   aria-label={`${shortDate(tick.date)}: ${tick.lb.toFixed(1)} pounds`}
-                  className="absolute top-0 h-full -translate-x-1/2 rounded-md focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
+                  className="absolute top-0 h-full -translate-x-1/2 rounded-inner"
                   style={{
                     left: `${tick.x}%`,
                     // 2.75rem = the 44px minimum touch target; a dense series
@@ -913,8 +836,8 @@ function WeightTrendChart({ points }: { points: { date: string; lb: number }[] }
                     className={cn(
                       "absolute left-1/2 block -translate-x-1/2 -translate-y-1/2 rounded-full transition-all duration-200 ease-out-soft",
                       isActive
-                        ? "h-3 w-3 bg-primary-600 ring-4 ring-primary-500/25"
-                        : "h-1.5 w-1.5 bg-primary-500/70"
+                        ? "size-3 bg-primary-700 ring-4 ring-primary-500/25"
+                        : "size-1.5 bg-primary-500"
                     )}
                     style={{ top: `${(tick.y / PLOT_H) * 100}%` }}
                   />
@@ -925,38 +848,10 @@ function WeightTrendChart({ points }: { points: { date: string; lb: number }[] }
         </div>
       </div>
 
-      <div className="mt-1.5 flex justify-between pl-11 text-[10px] font-bold tabular-nums text-ink-faint">
+      <div className="mt-1.5 flex justify-between pl-11 text-[11px] font-semibold text-ink-muted">
         <span>{shortDate(points[0].date)}</span>
         <span>{shortDate(points[points.length - 1].date)}</span>
       </div>
-    </div>
-  );
-}
-
-function StatTile({
-  label,
-  value,
-  icon: Icon,
-}: {
-  label: string;
-  value: string;
-  icon: typeof CalendarCheck;
-}) {
-  return (
-    // Sits on the tinted verdict panel, which is already e1. The tile ascends a
-    // full tier to e2 so the two depths read as a hierarchy rather than the same
-    // shadow printed twice, and keeps its own hairline edge because a shadow
-    // alone disappears against a tinted ground.
-    <div className="min-w-0 rounded-2xl bg-surface px-2 py-3 text-center shadow-e2 ring-1 ring-inset ring-hairline sm:px-3 sm:py-4">
-      <span className="mx-auto mb-2 flex h-7 w-7 items-center justify-center rounded-[0.7rem] bg-primary-50 text-primary-600 ring-1 ring-inset ring-primary-100">
-        <Icon className="h-4 w-4" strokeWidth={2} />
-      </span>
-      <p className="truncate font-heading text-lg font-black leading-none tabular-nums text-ink sm:text-2xl">
-        {value}
-      </p>
-      <p className="mt-1.5 text-[10px] font-semibold leading-tight text-ink-subtle sm:text-[11px]">
-        {label}
-      </p>
     </div>
   );
 }

@@ -1,11 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Plus, ShoppingBasket } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ProgressMeter } from "@/components/ui/progress-meter";
-import { SectionHeader } from "@/components/ui/section-header";
 import type { ArtifactSpec, GroceryItem } from "@/lib/coach/types";
 import { groceryItemKey, normalizeGroceryInput } from "@/lib/grocery-normalization";
 import { cn } from "@/lib/utils/cn";
@@ -48,19 +47,15 @@ export function GroceryListCard({ artifact, onAction }: ArtifactCardProps<Grocer
   }
 
   return (
-    <div className="min-w-0 max-w-full rounded-[24px] border border-hairline bg-surface p-3 shadow-e2 sm:p-4">
-      <SectionHeader
-        as="h3"
-        icon={ShoppingBasket}
-        title="Grocery list"
-        action={
-          items.length > 0 ? (
-            <Badge variant="neutral" size="sm" className="tabular-nums">
-              {boughtCount}/{items.length} bought
-            </Badge>
-          ) : undefined
-        }
-      />
+    <div className="min-w-0 max-w-full rounded-card border border-hairline bg-surface p-4 shadow-e2">
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <h3 className="type-card-title min-w-0 text-ink">Grocery list</h3>
+        {items.length > 0 && (
+          <Badge variant="neutral" size="sm" className="shrink-0">
+            {boughtCount}/{items.length} bought
+          </Badge>
+        )}
+      </div>
 
       {items.length > 0 && (
         <ProgressMeter
@@ -76,16 +71,14 @@ export function GroceryListCard({ artifact, onAction }: ArtifactCardProps<Grocer
       {contextLine && (
         <p
           className={cn(
-            "mt-2.5 flex max-w-full items-start gap-1.5 rounded-[0.9rem] px-2.5 py-1.5 text-xs font-black ring-1 ring-inset",
-            contextIsRemoval
-              ? "bg-lemon-50 text-lemon-700 ring-lemon-200"
-              : "bg-primary-50 text-primary-800 ring-primary-100"
+            "mt-2.5 flex max-w-full items-start gap-1.5 rounded-inner px-2.5 py-1.5 text-xs font-bold",
+            contextIsRemoval ? "bg-lemon-50 text-lemon-700" : "bg-mint-block text-primary-800"
           )}
         >
           <span
             aria-hidden="true"
             className={cn(
-              "mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full",
+              "mt-1 size-1.5 shrink-0 rounded-full",
               contextIsRemoval ? "bg-lemon-500" : "bg-primary-500"
             )}
           />
@@ -94,23 +87,15 @@ export function GroceryListCard({ artifact, onAction }: ArtifactCardProps<Grocer
       )}
 
       {items.length === 0 ? (
-        <div className="mt-3 flex items-center gap-3 rounded-[1.25rem] bg-surface-muted px-3 py-4 ring-1 ring-inset ring-hairline">
-          <span
-            aria-hidden="true"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[1rem] bg-surface text-ink-subtle ring-1 ring-inset ring-hairline-strong"
-          >
-            <ShoppingBasket className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
-          </span>
-          <div className="min-w-0">
-            <p className="text-sm font-black text-ink">Nothing on the list</p>
-            <p className="mt-0.5 text-xs font-semibold leading-5 text-ink-muted">
-              Add an item below and it lands on the Groceries page too.
-            </p>
-          </div>
+        <div className="mt-3 rounded-card border-[1.5px] border-dashed border-primary-200 p-[18px] text-center">
+          <p className="text-[15px] font-semibold text-ink">Nothing on the list</p>
+          <p className="mt-1 text-sm leading-normal text-ink-muted">
+            Add an item below and it lands on the Groceries page too.
+          </p>
         </div>
       ) : (
-        <div className="mt-3 max-h-72 min-w-0 max-w-full overflow-y-auto overflow-x-hidden rounded-[1.25rem] ring-1 ring-inset ring-hairline">
-          <div className="grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] bg-surface-sunken px-2 py-2 text-[10px] font-black uppercase tracking-[0.12em] text-ink-muted sm:grid-cols-[3.75rem_minmax(0,1fr)_7.25rem] sm:px-3">
+        <div className="mt-3 max-h-72 min-w-0 max-w-full overflow-y-auto overflow-x-hidden rounded-inner border border-hairline">
+          <div className="grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] bg-page px-2 py-2 text-xs font-semibold text-ink-muted sm:grid-cols-[3.75rem_minmax(0,1fr)_7.25rem] sm:px-3">
             <div aria-hidden="true" />
             <div>Item</div>
             <div className="hidden sm:block">Quantity</div>
@@ -121,8 +106,8 @@ export function GroceryListCard({ artifact, onAction }: ArtifactCardProps<Grocer
               <div
                 key={item.id}
                 className={cn(
-                  "relative grid min-h-12 min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-center border-t border-hairline px-2 py-1.5 sm:grid-cols-[3.75rem_minmax(0,1fr)_7.25rem] sm:px-3",
-                  changed ? "bg-primary-50/80" : "bg-surface"
+                  "relative grid min-h-12 min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-center border-t border-hairline-soft px-2 py-1.5 sm:grid-cols-[3.75rem_minmax(0,1fr)_7.25rem] sm:px-3",
+                  changed ? "bg-mint-block" : "bg-surface"
                 )}
               >
                 {changed && (
@@ -144,35 +129,33 @@ export function GroceryListCard({ artifact, onAction }: ArtifactCardProps<Grocer
                       input: { item: item.id },
                     })
                   }
-                  className="fw-press flex h-11 w-11 items-center justify-center rounded-full hover:bg-primary-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 active:bg-primary-100"
+                  className="fw-press flex size-11 items-center justify-center rounded-full hover:bg-page"
                 >
                   <span
                     className={cn(
-                      "flex h-6 w-6 shrink-0 items-center justify-center rounded-full ring-1 ring-inset transition-colors duration-200 ease-out-soft",
+                      "flex size-6 shrink-0 items-center justify-center rounded-check transition-colors duration-200 ease-out-soft",
                       item.checked
-                        ? "bg-primary-600 text-white ring-primary-700/20"
-                        : "bg-surface ring-hairline-strong"
+                        ? "bg-primary-700 text-white"
+                        : "bg-surface ring-[1.5px] ring-inset ring-ink-subtle"
                     )}
                   >
-                    {item.checked && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+                    {item.checked && <Check className="size-[13px]" strokeWidth={3} />}
                   </span>
                 </button>
                 <div className="min-w-0 py-1">
                   <span
                     className={cn(
-                      "block min-w-0 break-words text-sm font-black transition-colors duration-200 ease-out-soft",
-                      item.checked
-                        ? "text-ink-muted line-through decoration-ink-faint"
-                        : "text-ink"
+                      "block min-w-0 break-words text-[15px] font-semibold leading-snug transition-colors duration-200 ease-out-soft",
+                      item.checked ? "text-ink-subtle line-through" : "text-ink"
                     )}
                   >
                     {item.name}
                   </span>
-                  <span className="mt-1 inline-flex max-w-full break-words rounded-full bg-surface-muted px-2.5 py-1 text-xs font-bold tabular-nums text-ink-muted ring-1 ring-inset ring-hairline sm:hidden">
+                  <span className="mt-1 inline-flex max-w-full break-words rounded-full bg-page px-2.5 py-1 text-xs font-bold text-ink-muted sm:hidden">
                     {item.quantity ?? "1 item"}
                   </span>
                 </div>
-                <span className="hidden min-w-0 break-words rounded-full bg-surface-muted px-3 py-1.5 text-center text-xs font-bold tabular-nums text-ink-muted ring-1 ring-inset ring-hairline sm:block">
+                <span className="hidden min-w-0 break-words rounded-full bg-page px-3 py-1.5 text-center text-xs font-bold text-ink-muted sm:block">
                   {item.quantity ?? "1 item"}
                 </span>
               </div>
@@ -181,7 +164,7 @@ export function GroceryListCard({ artifact, onAction }: ArtifactCardProps<Grocer
         </div>
       )}
 
-      <div className="mt-3 flex items-center gap-2 border-t border-dashed border-hairline-strong pt-3">
+      <div className="mt-3 flex items-center gap-2 border-t border-hairline-soft pt-3">
         <input
           type="text"
           value={draft}
@@ -194,7 +177,7 @@ export function GroceryListCard({ artifact, onAction }: ArtifactCardProps<Grocer
           }}
           placeholder="Add an item"
           aria-label="New grocery item"
-          className="min-h-11 min-w-0 flex-1 rounded-[1rem] bg-surface-muted px-3 py-2.5 text-sm font-semibold text-ink ring-1 ring-inset ring-hairline placeholder:font-medium placeholder:text-ink-subtle focus:bg-surface focus:outline-none focus:ring-2 focus:ring-primary-600"
+          className="h-12 min-w-0 flex-1 rounded-full bg-surface px-4 text-base text-ink ring-1 ring-inset ring-hairline-strong placeholder:text-ink-subtle focus-visible:outline-none! focus-visible:ring-2 focus-visible:ring-primary-500"
         />
         <Button
           type="button"
@@ -203,7 +186,7 @@ export function GroceryListCard({ artifact, onAction }: ArtifactCardProps<Grocer
           onClick={submitAdd}
           disabled={!draft.trim()}
         >
-          <Plus className="h-4 w-4" strokeWidth={2.5} />
+          <Plus className="size-4" strokeWidth={2.5} />
         </Button>
       </div>
     </div>

@@ -4,9 +4,8 @@ import { useRef, useState } from "react";
 import { AlertCircle, Camera, ImageOff, Info, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { SectionHeader } from "@/components/ui/section-header";
+import { ListCard } from "@/components/ui/list-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PhotoEstimateCandidate, PhotoEstimateResult } from "@/lib/food/photo-estimate";
 
@@ -89,28 +88,32 @@ export function PhotoEstimateReview({
   }
 
   return (
-    <Card className="space-y-4">
-      <SectionHeader
-        as="h2"
-        icon={Camera}
-        title="Photo review draft"
-        description="Upload a meal photo and review candidates before saving. FuelWell never auto-logs a photo estimate."
-      />
-
-      <input
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        aria-label="Meal photo"
-        onChange={(event) => void handleFile(event.target.files?.[0])}
-        className="block w-full cursor-pointer rounded-[1.25rem] border border-dashed border-primary-200 bg-primary-50/55 px-4 py-4 text-sm font-semibold text-ink-muted transition duration-200 ease-out-soft hover:border-primary-300 hover:bg-primary-50 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2 file:mr-3 file:cursor-pointer file:rounded-full file:border-0 file:bg-primary-700 file:px-4 file:py-2 file:text-xs file:font-black file:text-white hover:file:bg-primary-800"
-      />
+    <section className="space-y-3">
+      {/* Empty-with-action panel (README 8.12) on white rather than mint: the
+          mint block on this screen is the "Add to Today's Plate" step. */}
+      <div className="flex flex-col items-center gap-2.5 rounded-card border-[1.5px] border-dashed border-primary-200 bg-surface px-5 py-[26px] text-center">
+        <span className="flex size-12 items-center justify-center rounded-full bg-surface text-primary-700 ring-1 ring-inset ring-hairline">
+          <Camera aria-hidden="true" className="size-[22px]" strokeWidth={2} />
+        </span>
+        <h2 className="type-card-title text-[20px] text-ink">Photo review draft</h2>
+        <p className="max-w-sm text-sm leading-normal text-ink-muted">
+          Upload a meal photo and review candidates before saving. FuelWell never auto-logs a photo estimate.
+        </p>
+        <input
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          aria-label="Meal photo"
+          onChange={(event) => void handleFile(event.target.files?.[0])}
+          className="mt-1.5 block w-full max-w-md cursor-pointer rounded-full bg-page py-1.5 pl-1.5 pr-4 text-left text-sm text-ink-muted file:mr-3 file:min-h-10 file:cursor-pointer file:rounded-full file:border-0 file:bg-primary-700 file:px-4 file:text-[13px] file:font-bold file:text-white hover:file:bg-primary-800"
+        />
+      </div>
 
       {imageDataUrl && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={imageDataUrl}
           alt="Selected meal preview"
-          className="max-h-56 w-full rounded-[1.25rem] object-cover shadow-e1 ring-1 ring-inset ring-hairline"
+          className="max-h-56 w-full rounded-card border border-hairline object-cover"
         />
       )}
 
@@ -120,7 +123,7 @@ export function PhotoEstimateReview({
         onChange={(event) => { requestKey.current = null; setDescription(event.target.value); }}
         placeholder="Optional: describe visible foods, e.g. chicken, rice, broccoli"
         aria-label="Describe visible foods"
-        className="min-h-24 w-full min-w-0 rounded-[1.25rem] bg-surface px-4 py-3 text-base font-semibold leading-6 text-ink ring-1 ring-inset ring-hairline-strong transition duration-200 ease-out-soft placeholder:font-semibold placeholder:text-ink-faint hover:ring-primary-200 focus:outline-none focus:ring-[3px] focus:ring-primary-500"
+        className="min-h-24 w-full min-w-0 rounded-inner bg-surface px-4 py-3 text-base leading-normal text-ink ring-1 ring-inset ring-hairline-strong transition-shadow placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none! focus:ring-2 focus:ring-primary-500"
       />
 
       <Button
@@ -129,7 +132,7 @@ export function PhotoEstimateReview({
         disabled={!imageDataUrl && description.trim().length < 2}
         className="w-full sm:w-auto"
       >
-        <Search className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
+        <Search className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
         Estimate draft
       </Button>
 
@@ -139,9 +142,9 @@ export function PhotoEstimateReview({
           role="status"
           aria-label="Building estimate candidates"
         >
-          <Skeleton className="h-12 rounded-[1.25rem] bg-lemon-50" />
+          <Skeleton className="h-12 rounded-inner" />
           {[0, 1].map((i) => (
-            <Skeleton key={i} className="h-[5.5rem] rounded-[1.25rem] bg-surface-muted" />
+            <Skeleton key={i} className="h-[5.5rem] rounded-inner" />
           ))}
         </div>
       )}
@@ -149,10 +152,10 @@ export function PhotoEstimateReview({
       {error && (
         <p
           role="alert"
-          className="flex items-start gap-2 rounded-[1.15rem] bg-red-50 px-4 py-3 text-sm font-bold leading-5 text-red-700 ring-1 ring-inset ring-red-100"
+          className="flex items-start gap-2 rounded-inner border border-accent-200 bg-accent-50 px-4 py-3 text-sm leading-5 text-accent-700"
         >
           <AlertCircle
-            className="mt-0.5 h-4 w-4 shrink-0"
+            className="mt-0.5 size-4 shrink-0"
             strokeWidth={2}
             aria-hidden="true"
           />
@@ -162,52 +165,47 @@ export function PhotoEstimateReview({
 
       {result && (
         <div className="space-y-3">
-          <div className="flex items-start gap-2 rounded-[1.25rem] bg-lemon-50 px-4 py-3 ring-1 ring-inset ring-lemon-200">
+          <div className="flex items-start gap-2 rounded-inner bg-lemon-50 px-4 py-3">
             <Info
-              className="mt-0.5 h-4 w-4 shrink-0 text-lemon-700"
+              className="mt-0.5 size-4 shrink-0 text-lemon-700"
               strokeWidth={2}
               aria-hidden="true"
             />
-            <p className="text-sm font-bold leading-5 text-lemon-700">
+            <p className="text-sm font-semibold leading-5 text-lemon-700">
               {result.sourceNote} Review is required before anything is saved.
             </p>
           </div>
 
           {result.candidates.length === 0 ? (
-            <div className="rounded-[1.35rem] border border-dashed border-primary-200 bg-primary-50/60">
-              <EmptyState
-                size="inline"
-                icon={ImageOff}
-                title="No useful draft yet."
-                description="Add a short description or use Search so macros stay truthful."
-              />
-            </div>
+            <EmptyState
+              size="inline"
+              icon={ImageOff}
+              title="No useful draft yet."
+              description="Add a short description or use Search so macros stay truthful."
+            />
           ) : (
-            <ul className="space-y-2">
+            <ListCard as="ul">
               {result.candidates.map((candidate) => (
                 <li
                   key={`${candidate.name}-${candidate.portionLabel}`}
-                  className="rounded-[1.25rem] bg-surface-muted p-3 ring-1 ring-inset ring-hairline"
+                  className="px-4 py-3"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <p className="min-w-0 truncate text-sm font-black text-ink">
+                        <p className="min-w-0 truncate text-[15px] font-semibold leading-snug text-ink">
                           {candidate.name}
                         </p>
                         <Badge variant="warning" size="sm" dot>
                           Assumed portion
                         </Badge>
                       </div>
-                      <p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs font-bold text-ink-muted">
+                      <p className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-ink-muted">
                         <span className="min-w-0 truncate">
                           {candidate.portionLabel}
                         </span>
-                        <span className="whitespace-nowrap font-black text-ink">
-                          <span className="tabular-nums">
-                            {candidate.totals.calories.toLocaleString()}
-                          </span>{" "}
-                          kcal
+                        <span className="whitespace-nowrap font-bold text-ink">
+                          {candidate.totals.calories.toLocaleString()} kcal
                         </span>
                         {CANDIDATE_MACROS.map((macro) => (
                           <span
@@ -216,17 +214,15 @@ export function PhotoEstimateReview({
                           >
                             <span
                               aria-hidden="true"
-                              className="h-1.5 w-1.5 shrink-0 rounded-full"
+                              className="size-1.5 shrink-0 rounded-full"
                               style={{ backgroundColor: macro.color }}
                             />
-                            <span className="tabular-nums">
-                              {candidate.totals[macro.key]}
-                            </span>
+                            {candidate.totals[macro.key]}
                             g {macro.label}
                           </span>
                         ))}
                       </p>
-                      <p className="mt-1.5 text-xs font-semibold leading-5 text-ink-subtle">
+                      <p className="mt-1.5 text-xs leading-5 text-ink-muted">
                         {candidate.sourceNote}
                       </p>
                     </div>
@@ -242,10 +238,10 @@ export function PhotoEstimateReview({
                   </div>
                 </li>
               ))}
-            </ul>
+            </ListCard>
           )}
         </div>
       )}
-    </Card>
+    </section>
   );
 }

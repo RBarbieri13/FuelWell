@@ -12,7 +12,7 @@ export default function manifest(): MetadataRoute.Manifest {
       "Your personal AI-powered nutrition coach. Track meals, hit macros, and reach your goals.",
     start_url: "/app/dashboard",
     display: "standalone",
-    background_color: "#f6f7f4",
+    background_color: "#f1f6f3",
     theme_color: "#073b2f",
     icons: [
       { src: "/icon-192.png", sizes: "192x192", type: "image/png" },

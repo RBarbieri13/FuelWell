@@ -85,12 +85,12 @@ export function OAuthButtons({ next }: { next: string }) {
             // justify-start + a fixed glyph slot keeps all three labels on the
             // same optical baseline instead of re-centring per icon width.
             className={cn(
-              "w-full justify-start gap-3 px-4 min-[360px]:gap-4 min-[360px]:px-5 text-[0.9375rem]",
+              "w-full justify-start gap-3 px-4 min-[360px]:gap-4 min-[360px]:px-5",
               // The button that is actually working must not look as inert as
               // the two it just switched off — it keeps full opacity and gains
               // the selected ring; only its peers recede.
               isPending
-                ? "border-primary-300 bg-primary-50 ring-1 ring-inset ring-primary-200 disabled:opacity-100"
+                ? "bg-primary-50 ring-primary-300 disabled:opacity-100"
                 : "disabled:opacity-40"
             )}
             onClick={() => signIn(id)}
@@ -110,7 +110,7 @@ export function OAuthButtons({ next }: { next: string }) {
       })}
       {error && (
         <p
-          className="flex items-start gap-2 rounded-2xl bg-red-50 px-3.5 py-2.5 text-sm font-bold leading-5 text-red-700 ring-1 ring-inset ring-red-100"
+          className="flex items-start gap-2 rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-2.5 text-sm leading-5 text-accent-700"
           role="alert"
         >
           <AlertCircle

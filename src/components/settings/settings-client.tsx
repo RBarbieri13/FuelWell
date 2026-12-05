@@ -8,7 +8,16 @@ import { useRouter } from "next/navigation";
 import { confirmSessionOwner, IDENTITY_UNAVAILABLE_MESSAGE } from "@/lib/client-identity";
 import { createClient } from "@/lib/supabase/client";
 import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import {
+  Button,
+  buttonBaseStyles,
+  buttonSizeStyles,
+  buttonVariantStyles,
+} from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
+import { ListCard } from "@/components/ui/list-card";
+import { MintBlock } from "@/components/ui/mint-block";
+import { PageHeader } from "@/components/ui/page-header";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
@@ -69,7 +78,7 @@ import {
   Watch,
   Dumbbell,
   Activity,
-  UserCog,
+  ChevronDown,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -757,145 +766,128 @@ export function SettingsClient({
     : null;
 
   return (
-    <div className="fw-app-surface">
-      <header className="fw-page-header">
-        <div className="fw-page-inner flex flex-col gap-4 py-5 md:py-7 md:flex-row md:items-center md:justify-between">
-          <div>
-            <h1 className="fw-heading text-2xl md:text-4xl">Settings</h1>
-            <p className="fw-muted mt-1 text-sm md:text-base">Account, preferences, integrations, and data controls</p>
-            <label className="relative mt-3 block md:hidden">
-              <span className="sr-only">Jump to a settings section</span>
-              <select
-                defaultValue=""
-                aria-label="Settings sections"
-                onChange={(event) => {
-                  const target = document.querySelector(event.currentTarget.value);
-                  target?.scrollIntoView({
-                    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-                      ? "auto"
-                      : "smooth",
-                    block: "start",
-                  });
-                }}
-                className="min-h-11 w-full appearance-none rounded-[1rem] bg-surface/90 px-4 py-2.5 pr-10 text-sm font-black text-primary-800 outline-none ring-1 ring-inset ring-primary-100 focus:ring-2 focus:ring-primary-500"
-              >
-                <option value="" disabled>Jump to a section</option>
-                <option value="#account">Account</option>
-                <option value="#preferences">Preferences</option>
-                <option value="#health-profile">Health profile</option>
-                <option value="#coach-preferences">Coach intake</option>
-                <option value="#data">Data and privacy</option>
-                <option value="#session">Session</option>
-              </select>
-              <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-primary-700">⌄</span>
-            </label>
-          </div>
-          <Badge className="shrink-0 px-4 py-2 text-sm tabular-nums">v{appVersion}</Badge>
+    // relative: sr-only labels are absolutely positioned; without a positioned
+    // ancestor inside the scrolling main they grew the document and the section
+    // picker's scrollIntoView then scrolled the whole page, hiding the header.
+    <div className="relative space-y-4 px-4 pt-2 md:space-y-6 md:px-9 md:pt-8">
+      <div>
+        <PageHeader
+          title="Settings"
+          description="Account, preferences, integrations, and data controls"
+          actions={<Badge className="whitespace-nowrap">v{appVersion}</Badge>}
+        />
+        <label className="relative mt-3 block md:hidden">
+          <span className="sr-only">Jump to a settings section</span>
+          <select
+            defaultValue=""
+            aria-label="Settings sections"
+            onChange={(event) => {
+              const target = document.querySelector(event.currentTarget.value);
+              target?.scrollIntoView({
+                behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+                  ? "auto"
+                  : "smooth",
+                block: "start",
+              });
+            }}
+            className="h-12 w-full appearance-none rounded-full bg-surface px-4 pr-11 text-base font-semibold text-ink ring-1 ring-inset ring-hairline-strong focus-visible:ring-2 focus-visible:ring-primary-500"
+          >
+            <option value="" disabled>Jump to a section</option>
+            <option value="#account">Account</option>
+            <option value="#preferences">Preferences</option>
+            <option value="#health-profile">Health profile</option>
+            <option value="#coach-preferences">Coach intake</option>
+            <option value="#data">Data and privacy</option>
+            <option value="#session">Session</option>
+          </select>
+          <ChevronDown
+            aria-hidden="true"
+            className="pointer-events-none absolute right-4 top-1/2 size-[18px] -translate-y-1/2 text-primary-700"
+            strokeWidth={2}
+          />
+        </label>
+      </div>
+
+      {isPreview && (
+        <div className="flex gap-3 rounded-inner bg-lemon-50 px-4 py-3">
+          <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-lemon-700" strokeWidth={2} />
+          <p className="min-w-0 text-sm leading-normal text-lemon-700">
+            Preview mode is using a sample account. Account details below are placeholder values, not a real signed-in user.
+          </p>
         </div>
-      </header>
+      )}
 
-      <div className="fw-page-inner space-y-4 md:space-y-6">
-        {isPreview && (
-          <Card variant="tinted" padding="sm" className="flex gap-3 bg-primary-50/80">
-            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[0.8rem] bg-surface text-primary-700 ring-1 ring-inset ring-primary-100">
-              <Info className="h-4 w-4" strokeWidth={2} />
-            </span>
-            <p className="min-w-0 text-sm font-bold leading-6 text-primary-900">
-              Preview mode is using a sample account. Account details below are placeholder values, not a real signed-in user.
-            </p>
-          </Card>
-        )}
-
-        <section className="grid min-w-0 gap-6 xl:grid-cols-[0.95fr_1.05fr]">
-          {/* Deliberately not <Card>: fw-dark-panel supplies its own background
-              and shadow, so Card's bg-surface/shadow-e2 utilities would stack a
-              second elevation onto the same element. */}
-          <div className="fw-dark-panel min-w-0 rounded-[24px] border px-5 py-6 sm:px-8 sm:py-8">
-            <p className="text-[0.6875rem] font-black uppercase tracking-[0.18em] text-primary-200">
-              Account control center
-            </p>
-            <h2 className="mt-2 text-2xl font-black leading-tight break-words text-white md:mt-4 md:text-5xl">
-              {displayNameValue || "FuelWell preview account"}
-            </h2>
-            <p className="mt-2 truncate text-sm font-semibold text-white/70 md:mt-3 md:text-base">
-              {email || "No email set"}
-            </p>
-            <div className="mt-5 grid grid-cols-3 gap-2 md:mt-8 md:gap-3">
-              <HeroStat label="Units" value={units} />
-              <HeroStat
-                label="Diets"
-                value={dietLabels.length > 0 ? `${dietLabels.length}` : "None"}
-                numeric={dietLabels.length > 0}
-              />
-              <HeroStat label="Garmin" value={formatIntegrationShort(integrationSummary.status)} />
-            </div>
+      <section className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_352px] lg:items-start lg:gap-6">
+        <Card className="min-w-0">
+          <p className="type-eyebrow text-primary-700">Account control center</p>
+          <h2 className="type-sheet-title mt-2 break-words text-ink">
+            {displayNameValue || "FuelWell preview account"}
+          </h2>
+          <p className="mt-1 truncate text-sm text-ink-muted">{email || "No email set"}</p>
+          <div className="mt-4 grid grid-cols-3 gap-2">
+            <HeroStat label="Units" value={units} />
+            <HeroStat label="Diets" value={dietLabels.length > 0 ? `${dietLabels.length}` : "None"} />
+            <HeroStat label="Garmin" value={formatIntegrationShort(integrationSummary.status)} />
           </div>
+        </Card>
 
-          <Card variant="elevated" className="min-w-0 space-y-5">
-            <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-              <div className="flex min-w-0 items-start gap-3">
-                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.9rem] bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100">
-                  <Watch className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
-                </span>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-xl font-black text-ink">Garmin Connect</h2>
-                    <Badge size="sm" variant="neutral">
-                      Coming soon
-                    </Badge>
-                  </div>
-                  <p className="mt-1 text-sm font-semibold leading-6 text-ink-muted">
-                    Top priority for active calories, steps, sleep, recovery, and planned workouts.
-                  </p>
+        <Card className="min-w-0 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+            <div className="flex min-w-0 items-start gap-3">
+              <Watch aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary-700" strokeWidth={2} />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="type-card-title text-ink">Garmin Connect</h2>
+                  <Badge size="sm" variant="neutral">
+                    Coming soon
+                  </Badge>
                 </div>
+                <p className="mt-1 text-sm leading-normal text-ink-muted">
+                  Top priority for active calories, steps, sleep, recovery, and planned workouts.
+                </p>
               </div>
-              <Badge
-                dot
-                variant={
-                  integrationSummary.status === "connected" ||
-                  integrationSummary.status === "preview_sample"
-                    ? "success"
-                    : "neutral"
-                }
-              >
-                {integrationSummary.status === "preview_sample"
-                  ? "Preview sample"
-                  : integrationSummary.status === "connected"
-                    ? "Connected"
-                    : "Disconnected"}
-              </Badge>
             </div>
-            <div className="rounded-[1.25rem] bg-surface-muted p-4 ring-1 ring-inset ring-hairline">
-              <p className="text-sm font-semibold leading-6 text-ink-muted">
-                {integrationSummary.note ??
-                  "Connect Garmin to bring goal context into meal guidance. Nutrition remains saved in FuelWell."}
-              </p>
-              {/* Three grouped readings instead of one dot-separated sentence:
-                  the figures line up and wrap cleanly at 320px. Each reading
-                  keeps its unit noun beside the figure ("430 active calories")
-                  so the value is never a bare number stranded from what it
-                  measures. */}
-              {integrationSummary.activeCalories !== undefined && (
-                <dl className="mt-3 grid gap-2 sm:grid-cols-3">
-                  <IntegrationStat
-                    label="Energy"
-                    value={integrationSummary.activeCalories?.toLocaleString() ?? "—"}
-                    unit="active calories"
-                    numeric
-                  />
-                  <IntegrationStat
-                    label="Movement"
-                    value={integrationSummary.steps?.toLocaleString() ?? "—"}
-                    unit="steps"
-                    numeric
-                  />
-                  <IntegrationStat
-                    label="Recovery"
-                    value={integrationSummary.recoveryLabel ?? "—"}
-                  />
-                </dl>
-              )}
-            </div>
+            <Badge
+              dot
+              variant={
+                integrationSummary.status === "connected" ||
+                integrationSummary.status === "preview_sample"
+                  ? "success"
+                  : "neutral"
+              }
+            >
+              {integrationSummary.status === "preview_sample"
+                ? "Preview sample"
+                : integrationSummary.status === "connected"
+                  ? "Connected"
+                  : "Disconnected"}
+            </Badge>
+          </div>
+          <div className="rounded-inner bg-page p-4">
+            <p className="text-sm leading-normal text-ink-muted">
+              {integrationSummary.note ??
+                "Connect Garmin to bring goal context into meal guidance. Nutrition remains saved in FuelWell."}
+            </p>
+            {/* Three grouped readings instead of one dot-separated sentence:
+                each keeps its unit noun beside the figure ("430 active calories")
+                so the value is never a bare number stranded from what it measures. */}
+            {integrationSummary.activeCalories !== undefined && (
+              <dl className="mt-3 grid gap-2 sm:grid-cols-3 lg:grid-cols-1">
+                <IntegrationStat
+                  label="Energy"
+                  value={integrationSummary.activeCalories?.toLocaleString() ?? "—"}
+                  unit="active calories"
+                />
+                <IntegrationStat
+                  label="Movement"
+                  value={integrationSummary.steps?.toLocaleString() ?? "—"}
+                  unit="steps"
+                />
+                <IntegrationStat label="Recovery" value={integrationSummary.recoveryLabel ?? "—"} />
+              </dl>
+            )}
+          </div>
+          {(isPreview || integrationSummary.status === "preview_sample") && (
             <div className="flex flex-wrap gap-2">
               {isPreview && integrationSummary.status !== "preview_sample" && (
                 <Button variant="secondary" size="sm" onClick={enablePreviewGarminSummary}>
@@ -908,573 +900,544 @@ export function SettingsClient({
                 </Button>
               )}
             </div>
-          </Card>
-        </section>
+          )}
+        </Card>
+      </section>
 
-        <section className="grid min-w-0 gap-4 xl:grid-cols-[0.9fr_1.1fr]">
-          <Section id="account" title="Account">
-            <Card padding="none" className="divide-y divide-hairline px-5 py-1.5 md:px-6">
-              <Row icon={User} label="Display name">
-                {displayNameValue ? (
-                  <span className="text-sm font-black text-ink">{displayNameValue}</span>
-                ) : (
-                  <span className="text-sm font-bold text-ink-muted">Not set</span>
-                )}
-              </Row>
-              <Row icon={Mail} label="Email">
-                {email ? (
-                  <span className="block min-w-0 truncate text-sm font-black text-ink">
-                    {email}
-                  </span>
-                ) : (
-                  <span className="text-sm font-bold text-ink-muted">Not set</span>
-                )}
-              </Row>
-            </Card>
-            {isPreview && (
-              <p className="mt-2 px-1 text-xs font-semibold text-ink-muted">
-                Sign in to manage your real account details.
-              </p>
-            )}
-          </Section>
+      <section className="grid min-w-0 gap-4 lg:grid-cols-2 lg:gap-6">
+        <Section id="account" title="Account">
+          <ListCard>
+            <Row icon={User} label="Display name">
+              {displayNameValue ? (
+                <span className="text-[15px] font-semibold text-ink">{displayNameValue}</span>
+              ) : (
+                <span className="text-sm text-ink-muted">Not set</span>
+              )}
+            </Row>
+            <Row icon={Mail} label="Email">
+              {email ? (
+                <span className="block min-w-0 truncate text-[15px] font-semibold text-ink">{email}</span>
+              ) : (
+                <span className="text-sm text-ink-muted">Not set</span>
+              )}
+            </Row>
+          </ListCard>
+          {isPreview && (
+            <p className="mt-2 px-1 text-xs text-ink-muted">
+              Sign in to manage your real account details.
+            </p>
+          )}
+        </Section>
 
-          <Section id="preferences" title="Preferences">
-            <Card padding="none" className="space-y-5 p-5 md:p-6">
-              <PreferenceBlock icon={Ruler} title="Units" divided={false}>
-                <SegmentedField
-                  label="Units"
-                  value={units}
-                  onChange={(value) => updateUnits(value as UnitSystem)}
-                  options={[
-                    ["imperial", "Imperial"],
-                    ["metric", "Metric"],
-                  ]}
-                />
-              </PreferenceBlock>
+        <Section id="preferences" title="Preferences">
+          <ListCard>
+            <PreferenceBlock icon={Ruler} title="Units">
+              <SegmentedField
+                label="Units"
+                value={units}
+                onChange={(value) => updateUnits(value as UnitSystem)}
+                options={[
+                  ["imperial", "Imperial"],
+                  ["metric", "Metric"],
+                ]}
+              />
+            </PreferenceBlock>
 
-              <PreferenceBlock icon={Salad} title="Dietary preferences">
-                {dietLabels.length > 0 ? (
-                  <div className="flex flex-wrap gap-2">
-                    {dietLabels.map((label) => (
-                      <Badge key={label} variant="success">
-                        {label}
-                      </Badge>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-sm font-semibold text-ink-muted">
-                    No dietary filters selected. Choose some in Log or Recipes.
-                  </p>
-                )}
-              </PreferenceBlock>
-
-              <PreferenceBlock icon={ShieldAlert} title="Allergies">
-                {allergies.length > 0 ? (
-                  <div className="flex flex-wrap gap-2">
-                    {allergies.map((a) => (
-                      <Badge key={a} variant="warning">
-                        {a}
-                      </Badge>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-sm font-semibold text-ink-muted">No allergies recorded.</p>
-                )}
-              </PreferenceBlock>
-            </Card>
-          </Section>
-        </section>
-
-        <Section id="health-profile" title="Health profile">
-          <Card padding="none" className="space-y-5 p-5 md:p-6">
-            <SectionHeader
-              icon={UserCog}
-              title="Edit your health profile"
-              description="These rows drive calorie targets, macro targets, workout estimates, and coach recommendations."
-              action={
-                // Confirmation moved off the button: a control labelled "Saved"
-                // misstates what pressing it does, and the badge is announced
-                // by its live region on both breakpoints.
-                <div className="flex items-center gap-2">
-                  <span aria-live="polite">
-                    {savedHealth && (
-                      <Badge dot variant="success">
-                        Saved
-                      </Badge>
-                    )}
-                  </span>
-                  <Button
-                    onClick={() => saveHealthProfile()}
-                    loading={savingHealth}
-                    className="hidden rounded-full md:inline-flex"
-                  >
-                    <Save className="h-4 w-4" />
-                    Save health profile
-                  </Button>
-                </div>
-              }
-            />
-            {healthError && (
-              <p
-                role="alert"
-                className="flex gap-3 rounded-[1.15rem] bg-red-50 px-4 py-3 ring-1 ring-inset ring-red-200"
-              >
-                <ShieldAlert
-                  aria-hidden="true"
-                  className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
-                  strokeWidth={2}
-                />
-                <span className="min-w-0 text-sm font-bold leading-6 text-red-700">{healthError}</span>
-              </p>
-            )}
-
-            <div className="divide-y divide-hairline rounded-[1.35rem] bg-surface-muted ring-1 ring-inset ring-hairline">
-              <HealthProfileRow
-                icon={User}
-                label="Display name"
-                detail="The name shown across Profile, Settings, and Coach."
-              >
-                <TextField
-                  label="Display name"
-                  hideLabel
-                  value={displayNameValue}
-                  onChange={(value) => {
-                    setDisplayNameValue(value);
-                    setSavedHealth(false);
-                    setHealthError(null);
-                  }}
-                  placeholder="Your name"
-                />
-              </HealthProfileRow>
-              <HealthProfileRow
-                icon={Scale}
-                label="Weight"
-                detail="Used for energy targets and workout burn estimates."
-              >
-                {units === "metric" ? (
-                  <NumberField
-                    label="Weight in kilograms"
-                    hideLabel
-                    suffix="kg"
-                    value={lbToKg(profileInputs.weightLb)}
-                    onChange={(value) => updateProfileInput("weightLb", kgToLb(value))}
-                  />
-                ) : (
-                  <NumberField
-                    label="Weight in pounds"
-                    hideLabel
-                    suffix="lb"
-                    value={profileInputs.weightLb}
-                    onChange={(value) => updateProfileInput("weightLb", value)}
-                  />
-                )}
-              </HealthProfileRow>
-              <HealthProfileRow
-                icon={Ruler}
-                label="Height"
-                detail="Used with weight, age, activity, and goal to calculate targets."
-              >
-                {units === "metric" ? (
-                  <NumberField
-                    label="Height in centimeters"
-                    hideLabel
-                    suffix="cm"
-                    value={inchesToCm(profileInputs.heightIn)}
-                    onChange={(value) => updateProfileInput("heightIn", cmToInches(value))}
-                  />
-                ) : (
-                  <div className="grid grid-cols-2 gap-2">
-                    <NumberField
-                      label="Feet"
-                      suffix="ft"
-                      value={splitHeightInches(profileInputs.heightIn).feet || 0}
-                      onChange={(value) =>
-                        updateProfileInput(
-                          "heightIn",
-                          Number(combineHeightParts(value, splitHeightInches(profileInputs.heightIn).inches))
-                        )
-                      }
-                    />
-                    <NumberField
-                      label="Inches"
-                      suffix="in"
-                      value={Number(splitHeightInches(profileInputs.heightIn).inches)}
-                      onChange={(value) =>
-                        updateProfileInput(
-                          "heightIn",
-                          Number(combineHeightParts(splitHeightInches(profileInputs.heightIn).feet, value))
-                        )
-                      }
-                    />
-                  </div>
-                )}
-              </HealthProfileRow>
-              <HealthProfileRow
-                icon={Target}
-                label="Goal"
-                detail="Primary body-composition direction for daily planning."
-              >
-                <SelectField
-                  label="Goal"
-                  hideLabel
-                  value={profileInputs.goal}
-                  onChange={(value) => updateProfileInput("goal", value as Goal)}
-                  options={[
-                    ["lose", "Lose fat"],
-                    ["maintain", "Maintain"],
-                    ["gain", "Gain muscle"],
-                  ]}
-                />
-              </HealthProfileRow>
-              <HealthProfileRow
-                icon={ShieldAlert}
-                label="Restrictions"
-                detail="Allergies or foods FuelWell should avoid in suggestions."
-              >
+            <PreferenceBlock icon={Salad} title="Dietary preferences">
+              {dietLabels.length > 0 ? (
                 <div className="flex flex-wrap gap-2">
-                  {ALLERGY_CHIP_OPTIONS.map((option) => {
-                    const currentList = normalizeAllergies(parseCommaList(profileInputs.allergies));
-                    const selected =
-                      option === "None"
-                        ? currentList.length === 0
-                        : currentList.some(
-                            (allergy) => allergy.toLocaleLowerCase() === option.toLocaleLowerCase()
-                          );
-                    return (
-                      <button
-                        key={option}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() =>
-                          updateProfileInput(
-                            "allergies",
-                            toggleAllergySelection(currentList, option).join(", ")
-                          )
-                        }
-                        className={choiceChipClass(selected)}
-                      >
-                        {option}
-                      </button>
-                    );
-                  })}
+                  {dietLabels.map((label) => (
+                    <Badge key={label} variant="success">
+                      {label}
+                    </Badge>
+                  ))}
                 </div>
-                <div className="mt-2">
-                  <TextField
-                    label="Food restrictions and allergies"
-                    hideLabel
-                    value={profileInputs.allergies}
-                    onChange={(value) => updateProfileInput("allergies", value)}
-                    placeholder="Add others, separated by commas"
+              ) : (
+                <p className="text-sm leading-normal text-ink-muted">
+                  No dietary filters selected. Choose some in Log or Recipes.
+                </p>
+              )}
+            </PreferenceBlock>
+
+            <PreferenceBlock icon={ShieldAlert} title="Allergies">
+              {allergies.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {allergies.map((a) => (
+                    <Badge key={a} variant="warning">
+                      {a}
+                    </Badge>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm leading-normal text-ink-muted">No allergies recorded.</p>
+              )}
+            </PreferenceBlock>
+          </ListCard>
+        </Section>
+      </section>
+
+      <Section id="health-profile" title="Health profile">
+        <Card className="space-y-4">
+          <SectionHeader
+            title="Edit your health profile"
+            description="These rows drive calorie targets, macro targets, workout estimates, and coach recommendations."
+            action={
+              // Confirmation moved off the button: a control labelled "Saved"
+              // misstates what pressing it does, and the badge is announced
+              // by its live region on both breakpoints.
+              <div className="flex items-center gap-2">
+                <span aria-live="polite">
+                  {savedHealth && (
+                    <Badge dot variant="success">
+                      Saved
+                    </Badge>
+                  )}
+                </span>
+                <Button
+                  onClick={() => saveHealthProfile()}
+                  loading={savingHealth}
+                  className="hidden md:inline-flex"
+                >
+                  <Save className="size-3.5" strokeWidth={2.4} />
+                  Save health profile
+                </Button>
+              </div>
+            }
+          />
+          {healthError && <InlineError message={healthError} />}
+
+          <div className="divide-y divide-hairline-soft overflow-hidden rounded-inner border border-hairline">
+            <HealthProfileRow
+              icon={User}
+              label="Display name"
+              detail="The name shown across Profile, Settings, and Coach."
+            >
+              <TextField
+                label="Display name"
+                hideLabel
+                value={displayNameValue}
+                onChange={(value) => {
+                  setDisplayNameValue(value);
+                  setSavedHealth(false);
+                  setHealthError(null);
+                }}
+                placeholder="Your name"
+              />
+            </HealthProfileRow>
+            <HealthProfileRow
+              icon={Scale}
+              label="Weight"
+              detail="Used for energy targets and workout burn estimates."
+            >
+              {units === "metric" ? (
+                <NumberField
+                  label="Weight in kilograms"
+                  hideLabel
+                  suffix="kg"
+                  value={lbToKg(profileInputs.weightLb)}
+                  onChange={(value) => updateProfileInput("weightLb", kgToLb(value))}
+                />
+              ) : (
+                <NumberField
+                  label="Weight in pounds"
+                  hideLabel
+                  suffix="lb"
+                  value={profileInputs.weightLb}
+                  onChange={(value) => updateProfileInput("weightLb", value)}
+                />
+              )}
+            </HealthProfileRow>
+            <HealthProfileRow
+              icon={Ruler}
+              label="Height"
+              detail="Used with weight, age, activity, and goal to calculate targets."
+            >
+              {units === "metric" ? (
+                <NumberField
+                  label="Height in centimeters"
+                  hideLabel
+                  suffix="cm"
+                  value={inchesToCm(profileInputs.heightIn)}
+                  onChange={(value) => updateProfileInput("heightIn", cmToInches(value))}
+                />
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <NumberField
+                    label="Feet"
+                    suffix="ft"
+                    value={splitHeightInches(profileInputs.heightIn).feet || 0}
+                    onChange={(value) =>
+                      updateProfileInput(
+                        "heightIn",
+                        Number(combineHeightParts(value, splitHeightInches(profileInputs.heightIn).inches))
+                      )
+                    }
+                  />
+                  <NumberField
+                    label="Inches"
+                    suffix="in"
+                    value={Number(splitHeightInches(profileInputs.heightIn).inches)}
+                    onChange={(value) =>
+                      updateProfileInput(
+                        "heightIn",
+                        Number(combineHeightParts(splitHeightInches(profileInputs.heightIn).feet, value))
+                      )
+                    }
                   />
                 </div>
-              </HealthProfileRow>
-              <HealthProfileRow
-                icon={Activity}
+              )}
+            </HealthProfileRow>
+            <HealthProfileRow
+              icon={Target}
+              label="Goal"
+              detail="Primary body-composition direction for daily planning."
+            >
+              <SelectField
+                label="Goal"
+                hideLabel
+                value={profileInputs.goal}
+                onChange={(value) => updateProfileInput("goal", value as Goal)}
+                options={[
+                  ["lose", "Lose fat"],
+                  ["maintain", "Maintain"],
+                  ["gain", "Gain muscle"],
+                ]}
+              />
+            </HealthProfileRow>
+            <HealthProfileRow
+              icon={ShieldAlert}
+              label="Restrictions"
+              detail="Allergies or foods FuelWell should avoid in suggestions."
+            >
+              <div className="flex flex-wrap gap-2">
+                {ALLERGY_CHIP_OPTIONS.map((option) => {
+                  const currentList = normalizeAllergies(parseCommaList(profileInputs.allergies));
+                  const selected =
+                    option === "None"
+                      ? currentList.length === 0
+                      : currentList.some(
+                          (allergy) => allergy.toLocaleLowerCase() === option.toLocaleLowerCase()
+                        );
+                  return (
+                    <Chip
+                      key={option}
+                      selected={selected}
+                      onClick={() =>
+                        updateProfileInput(
+                          "allergies",
+                          toggleAllergySelection(currentList, option).join(", ")
+                        )
+                      }
+                    >
+                      {option}
+                    </Chip>
+                  );
+                })}
+              </div>
+              <div className="mt-3">
+                <TextField
+                  label="Food restrictions and allergies"
+                  hideLabel
+                  value={profileInputs.allergies}
+                  onChange={(value) => updateProfileInput("allergies", value)}
+                  placeholder="Add others, separated by commas"
+                />
+              </div>
+            </HealthProfileRow>
+            <HealthProfileRow
+              icon={Activity}
+              label="Activity level"
+              detail="Baseline movement level before specific workouts are logged."
+            >
+              <SelectField
                 label="Activity level"
-                detail="Baseline movement level before specific workouts are logged."
-              >
-                <SelectField
-                  label="Activity level"
-                  hideLabel
-                  value={profileInputs.activityLevel}
-                  onChange={(value) => updateProfileInput("activityLevel", value as ActivityLevel)}
-                  options={[
-                    ["sedentary", "Sedentary"],
-                    ["light", "Light"],
-                    ["moderate", "Moderate"],
-                    ["active", "Active"],
-                    ["very_active", "Very active"],
-                  ]}
-                />
-              </HealthProfileRow>
-              <HealthProfileRow
-                icon={Dumbbell}
-                label="Equipment"
-                detail="Available workout equipment saved with intake context."
-              >
-                <SelectField
-                  label="Available equipment"
-                  hideLabel
-                  value={intakePrefs.equipmentAccess}
-                  onChange={(value) => updateIntakePreference("equipmentAccess", value)}
-                  options={EQUIPMENT_ACCESS_OPTIONS.map((option) => [
-                    option.value,
-                    option.label,
-                  ])}
-                />
-              </HealthProfileRow>
-            </div>
+                hideLabel
+                value={profileInputs.activityLevel}
+                onChange={(value) => updateProfileInput("activityLevel", value as ActivityLevel)}
+                options={[
+                  ["sedentary", "Sedentary"],
+                  ["light", "Light"],
+                  ["moderate", "Moderate"],
+                  ["active", "Active"],
+                  ["very_active", "Very active"],
+                ]}
+              />
+            </HealthProfileRow>
+            <HealthProfileRow
+              icon={Dumbbell}
+              label="Equipment"
+              detail="Available workout equipment saved with intake context."
+            >
+              <SelectField
+                label="Available equipment"
+                hideLabel
+                value={intakePrefs.equipmentAccess}
+                onChange={(value) => updateIntakePreference("equipmentAccess", value)}
+                options={EQUIPMENT_ACCESS_OPTIONS.map((option) => [
+                  option.value,
+                  option.label,
+                ])}
+              />
+            </HealthProfileRow>
+          </div>
 
-            <div className="grid gap-4 rounded-[1.35rem] bg-surface-muted p-4 ring-1 ring-inset ring-hairline md:grid-cols-2 xl:grid-cols-5">
-              <TextField
-                label="Date of birth"
-                type="date"
-                value={profileInputs.dateOfBirth}
-                onChange={(value) => updateProfileInput("dateOfBirth", value)}
-              />
-              <SelectField
-                label="Gender"
-                value={profileInputs.gender}
-                onChange={(value) => updateProfileInput("gender", value as Gender)}
-                options={[
-                  ["male", "Male"],
-                  ["female", "Female"],
-                  ["other", "Other"],
-                ]}
-              />
-              <SelectField
-                label="Diet"
-                value={profileInputs.dietaryPreference}
-                onChange={(value) => updateProfileInput("dietaryPreference", value)}
-                options={[
-                  ["none", "No preference"],
-                  ["vegetarian", "Vegetarian"],
-                  ["vegan", "Vegan"],
-                  ["pescatarian", "Pescatarian"],
-                  ["keto", "Keto"],
-                  ["paleo", "Paleo"],
-                ]}
-              />
-              <SelectField
-                label="Training level"
-                value={profileInputs.experienceLevel}
-                onChange={(value) => updateProfileInput("experienceLevel", value)}
-                options={[
-                  ["beginner", "Beginner"],
-                  ["intermediate", "Intermediate"],
-                  ["advanced", "Advanced"],
-                ]}
-              />
-              <NumberField
-                label="Meals per day"
-                value={profileInputs.mealsPerDay}
-                onChange={(value) => updateProfileInput("mealsPerDay", value)}
-              />
-            </div>
+          <div className="grid gap-4 rounded-inner bg-page p-4 sm:grid-cols-2 xl:grid-cols-5">
+            <TextField
+              label="Date of birth"
+              type="date"
+              value={profileInputs.dateOfBirth}
+              onChange={(value) => updateProfileInput("dateOfBirth", value)}
+            />
+            <SelectField
+              label="Gender"
+              value={profileInputs.gender}
+              onChange={(value) => updateProfileInput("gender", value as Gender)}
+              options={[
+                ["male", "Male"],
+                ["female", "Female"],
+                ["other", "Other"],
+              ]}
+            />
+            <SelectField
+              label="Diet"
+              value={profileInputs.dietaryPreference}
+              onChange={(value) => updateProfileInput("dietaryPreference", value)}
+              options={[
+                ["none", "No preference"],
+                ["vegetarian", "Vegetarian"],
+                ["vegan", "Vegan"],
+                ["pescatarian", "Pescatarian"],
+                ["keto", "Keto"],
+                ["paleo", "Paleo"],
+              ]}
+            />
+            <SelectField
+              label="Training level"
+              value={profileInputs.experienceLevel}
+              onChange={(value) => updateProfileInput("experienceLevel", value)}
+              options={[
+                ["beginner", "Beginner"],
+                ["intermediate", "Intermediate"],
+                ["advanced", "Advanced"],
+              ]}
+            />
+            <NumberField
+              label="Meals per day"
+              value={profileInputs.mealsPerDay}
+              onChange={(value) => updateProfileInput("mealsPerDay", value)}
+            />
+          </div>
 
-            <div className="rounded-[1.15rem] bg-primary-50/70 px-4 py-3 ring-1 ring-inset ring-primary-100">
-              <div className="flex items-start gap-3">
-                <Info
-                  className="mt-0.5 h-4 w-4 shrink-0 text-primary-700"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-                <p className="min-w-0 text-sm font-semibold leading-6 text-primary-900/75">
-                  Preview saves stay on this device. Signed-in saves update your profile inputs and stored preference context.
+          <div className="flex items-start gap-3 px-1">
+            <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary-700" strokeWidth={2} />
+            <p className="min-w-0 text-sm leading-normal text-ink-muted">
+              Preview saves stay on this device. Signed-in saves update your profile inputs and stored preference context.
+            </p>
+          </div>
+
+          <Button
+            size="lg"
+            onClick={() => saveHealthProfile()}
+            loading={savingHealth}
+            className="w-full md:hidden"
+          >
+            <Save className="size-3.5" strokeWidth={2.4} />
+            Save health profile
+          </Button>
+        </Card>
+      </Section>
+
+      <Section id="coach-preferences" title="Intake preferences">
+        <Card className="space-y-4">
+          <SectionHeader
+            title="Edit your signup answers"
+            description="These preferences guide coaching, meal flexibility, grocery suggestions, and workout recommendations."
+            action={
+              <div className="flex items-center gap-2">
+                <span aria-live="polite">
+                  {savedIntake && (
+                    <Badge dot variant="success">
+                      Saved
+                    </Badge>
+                  )}
+                </span>
+                <Button
+                  onClick={saveIntakePreferences}
+                  loading={savingIntake}
+                  className="hidden md:inline-flex"
+                >
+                  <Save className="size-3.5" strokeWidth={2.4} />
+                  Save changes
+                </Button>
+              </div>
+            }
+          />
+          {intakeError && <InlineError message={intakeError} />}
+          <MintBlock className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="min-w-0 text-sm leading-normal text-neutral-600">
+              Re-run the full intake when you want the guided setup flow to rebuild these answers from scratch.
+            </p>
+            <Link
+              href="/app/onboarding"
+              className={cn(
+                buttonBaseStyles,
+                buttonVariantStyles.secondary,
+                buttonSizeStyles.sm,
+                "shrink-0 self-start sm:self-center"
+              )}
+            >
+              Retake the setup quiz
+            </Link>
+          </MintBlock>
+          <div className="grid gap-3 lg:grid-cols-2">
+            {INTAKE_GROUPS.map((group) => (
+              <IntakePreferenceGroup
+                key={group.key}
+                group={group}
+                value={intakePrefs[group.key]}
+                onChange={(value) => updateIntakePreference(group.key, value)}
+              />
+            ))}
+          </div>
+
+          <Button
+            size="lg"
+            onClick={saveIntakePreferences}
+            loading={savingIntake}
+            className="w-full md:hidden"
+          >
+            <Save className="size-3.5" strokeWidth={2.4} />
+            Save changes
+          </Button>
+        </Card>
+      </Section>
+
+      <Section title="Notifications">
+        <ActionCard
+          icon={Bell}
+          title="Coach nudge preference"
+          detail={`Current cadence: ${formatOptionLabel(CHECK_IN_OPTIONS, intakePrefs.checkInPreference)}. This saves preference context only.`}
+        >
+          <Badge dot variant={savedIntake ? "success" : "neutral"}>
+            {savedIntake ? "Saved" : "Editable"}
+          </Badge>
+        </ActionCard>
+      </Section>
+
+      <Section title="Coming with public release">
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div id="data" className="min-w-0 scroll-mt-24">
+            <ActionCard icon={Download} title="Export your data" detail="Download your logs and preferences as a file.">
+              <div className="flex max-w-56 flex-col items-end gap-2 text-right">
+                <Badge variant={isPreview ? "neutral" : exportMessage ? "success" : "info"}>
+                  {isPreview ? "Sign in required" : "JSON download"}
+                </Badge>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleExportData}
+                  loading={exportingData}
+                  disabled={isPreview}
+                >
+                  Export data
+                </Button>
+                {exportMessage && (
+                  <p className="text-xs font-semibold leading-5 text-primary-800">{exportMessage}</p>
+                )}
+                {exportError && (
+                  <p className="text-xs font-semibold leading-5 text-accent-700">{exportError}</p>
+                )}
+              </div>
+            </ActionCard>
+          </div>
+          <div id="privacy" className="min-w-0 scroll-mt-24">
+            <ActionCard icon={Shield} title="Privacy controls" detail="Review what Coach can remember, what files are attached, and what data is used for guidance.">
+              <Badge variant="info">Preview</Badge>
+            </ActionCard>
+          </div>
+          <div id="subscription" className="min-w-0 scroll-mt-24">
+            <ActionCard icon={CreditCard} title="Plan and billing" detail="Manage your FuelWell plan, invoices, and subscription status.">
+              <Badge variant="neutral">Coming soon</Badge>
+            </ActionCard>
+          </div>
+          <div id="support" className="min-w-0 scroll-mt-24">
+            <ActionCard icon={HelpCircle} title="Get help" detail="Troubleshoot account, Coach, logging, privacy, or access problems and prepare a useful issue report.">
+              <Link
+                href="/support"
+                className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.md)}
+              >
+                Open support
+              </Link>
+            </ActionCard>
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Coach activity">
+        <CoachActivity />
+      </Section>
+
+      <section className="grid gap-4 lg:grid-cols-2 lg:gap-6">
+        <Section id="session" title="Session">
+          <Card padding="sm" className="flex flex-wrap items-center justify-between gap-3">
+            <p className="min-w-0 text-sm leading-normal text-ink-muted">
+              Ends this session on this device.
+            </p>
+            <Button variant="danger" onClick={handleSignOut} loading={signingOut}>
+              <LogOut className="size-3.5" strokeWidth={2.4} />
+              Sign out
+            </Button>
+          </Card>
+        </Section>
+
+        <Section title="About">
+          <ListCard>
+            <Row icon={Info} label="App">
+              <span className="text-[15px] font-semibold text-ink">
+                FuelWell — AI Nutrition Coach
+              </span>
+            </Row>
+            <Row icon={Info} label="Version">
+              <span className="type-figure text-[19px] text-ink">{appVersion}</span>
+            </Row>
+          </ListCard>
+        </Section>
+      </section>
+
+      <Section id="delete-account" title="Danger zone" danger>
+        <Card className="border-accent-200">
+          <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-3">
+            <div className="flex min-w-0 items-start gap-3">
+              <Trash2 aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-accent-700" strokeWidth={2} />
+              <div className="min-w-0">
+                <p className="text-base font-bold text-accent-700">Delete account</p>
+                <p className="mt-1 text-sm leading-normal text-ink-muted">
+                  Permanently removes your account, logs, preferences, coach history,
+                  connected integrations, and private coach attachments.
                 </p>
               </div>
             </div>
-
-            <Button
-              onClick={() => saveHealthProfile()}
-              loading={savingHealth}
-              className="w-full rounded-full md:hidden"
-            >
-              <Save className="h-4 w-4" />
-              Save health profile
-            </Button>
-          </Card>
-        </Section>
-
-        <Section id="coach-preferences" title="Intake preferences">
-          <Card padding="none" className="space-y-5 p-5 md:p-6">
-            <SectionHeader
-              icon={SlidersHorizontal}
-              title="Edit your signup answers"
-              description="These preferences guide coaching, meal flexibility, grocery suggestions, and workout recommendations."
-              action={
-                <div className="flex items-center gap-2">
-                  <span aria-live="polite">
-                    {savedIntake && (
-                      <Badge dot variant="success">
-                        Saved
-                      </Badge>
-                    )}
-                  </span>
-                  <Button
-                    onClick={saveIntakePreferences}
-                    loading={savingIntake}
-                    className="hidden rounded-full md:inline-flex"
-                  >
-                    <Save className="h-4 w-4" />
-                    Save changes
-                  </Button>
-                </div>
-              }
-            />
-            {intakeError && (
-              <p
-                role="alert"
-                className="flex gap-3 rounded-[1.15rem] bg-red-50 px-4 py-3 ring-1 ring-inset ring-red-200"
+            <div className="flex max-w-56 flex-col items-end gap-2 text-right">
+              <Badge variant={isPreview ? "neutral" : "error"}>
+                {isPreview ? "Sign in required" : "Destructive"}
+              </Badge>
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={openDeleteDialog}
+                disabled={isPreview}
+                className="ring-1 ring-inset ring-accent-200"
               >
-                <ShieldAlert
-                  aria-hidden="true"
-                  className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
-                  strokeWidth={2}
-                />
-                <span className="min-w-0 text-sm font-bold leading-6 text-red-700">{intakeError}</span>
-              </p>
-            )}
-            <div className="flex flex-col gap-3 rounded-[1.15rem] bg-primary-50/70 px-4 py-3 ring-1 ring-inset ring-primary-100 sm:flex-row sm:items-center sm:justify-between">
-              <p className="min-w-0 text-sm font-semibold leading-6 text-primary-900/75">
-                Re-run the full intake when you want the guided setup flow to rebuild these answers from scratch.
-              </p>
-              <Link
-                href="/app/onboarding"
-                className="fw-press inline-flex min-h-11 shrink-0 items-center self-start rounded-full bg-surface px-3.5 py-1.5 text-xs font-black text-primary-800 shadow-e1 ring-1 ring-inset ring-primary-100 hover:bg-primary-100 sm:self-center md:min-h-9"
-              >
-                Retake the setup quiz
-              </Link>
-            </div>
-            <div className="grid gap-4 lg:grid-cols-2">
-              {INTAKE_GROUPS.map((group) => (
-                <IntakePreferenceGroup
-                  key={group.key}
-                  group={group}
-                  value={intakePrefs[group.key]}
-                  onChange={(value) => updateIntakePreference(group.key, value)}
-                />
-              ))}
-            </div>
-
-            <Button
-              onClick={saveIntakePreferences}
-              loading={savingIntake}
-              className="w-full rounded-full md:hidden"
-            >
-              <Save className="h-4 w-4" />
-              Save changes
-            </Button>
-          </Card>
-        </Section>
-
-        <Section title="Notifications">
-          <ActionCard
-            icon={Bell}
-            title="Coach nudge preference"
-            detail={`Current cadence: ${formatOptionLabel(CHECK_IN_OPTIONS, intakePrefs.checkInPreference)}. This saves preference context only.`}
-          >
-            <Badge dot variant={savedIntake ? "success" : "neutral"}>
-              {savedIntake ? "Saved" : "Editable"}
-            </Badge>
-          </ActionCard>
-        </Section>
-
-        <Section title="Coming with public release">
-          <div className="grid gap-4 xl:grid-cols-2">
-            <div id="data" className="min-w-0 scroll-mt-24">
-              <ActionCard icon={Download} title="Export your data" detail="Download your logs and preferences as a file.">
-                <div className="flex max-w-[14rem] flex-col items-end gap-2 text-right">
-                  <Badge variant={isPreview ? "neutral" : exportMessage ? "success" : "info"}>
-                    {isPreview ? "Sign in required" : "JSON download"}
-                  </Badge>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={handleExportData}
-                    loading={exportingData}
-                    disabled={isPreview}
-                  >
-                    Export data
-                  </Button>
-                  {exportMessage && (
-                    <p className="text-xs font-semibold leading-5 text-primary-800">{exportMessage}</p>
-                  )}
-                  {exportError && (
-                    <p className="text-xs font-semibold leading-5 text-red-700">{exportError}</p>
-                  )}
-                </div>
-              </ActionCard>
-            </div>
-            <div id="privacy" className="min-w-0 scroll-mt-24">
-              <ActionCard icon={Shield} title="Privacy controls" detail="Review what Coach can remember, what files are attached, and what data is used for guidance.">
-                <Badge variant="info">Preview</Badge>
-              </ActionCard>
-            </div>
-            <div id="subscription" className="min-w-0 scroll-mt-24">
-              <ActionCard icon={CreditCard} title="Plan and billing" detail="Manage your FuelWell plan, invoices, and subscription status.">
-                <Badge variant="neutral">Coming soon</Badge>
-              </ActionCard>
-            </div>
-            <div id="support" className="min-w-0 scroll-mt-24">
-              <ActionCard icon={HelpCircle} title="Get help" detail="Troubleshoot account, Coach, logging, privacy, or access problems and prepare a useful issue report.">
-                <Link
-                  href="/support"
-                  className="fw-press inline-flex min-h-11 items-center justify-center rounded-2xl bg-primary-50 px-4 py-2 text-sm font-black text-primary-800 ring-1 ring-inset ring-primary-100 hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600"
-                >
-                  Open support
-                </Link>
-              </ActionCard>
+                <Trash2 className="size-3.5" strokeWidth={2.4} />
+                Delete account
+              </Button>
+              {deleteError && !deleteDialogOpen && (
+                <p className="text-xs font-semibold leading-5 text-accent-700">{deleteError}</p>
+              )}
             </div>
           </div>
-        </Section>
-
-        <Section title="Coach activity">
-          <CoachActivity />
-        </Section>
-
-        <section className="grid gap-4 xl:grid-cols-[0.8fr_1.2fr]">
-          <Section id="session" title="Session">
-            <Card className="flex flex-wrap items-center justify-between gap-3">
-              <p className="min-w-0 text-sm font-semibold leading-6 text-ink-muted">
-                Ends this session on this device.
-              </p>
-              <Button variant="danger" onClick={handleSignOut} loading={signingOut}>
-                <LogOut className="h-4 w-4" />
-                Sign out
-              </Button>
-            </Card>
-          </Section>
-
-          <Section title="About">
-            <Card padding="none" className="divide-y divide-hairline px-5 py-1.5 md:px-6">
-              <Row icon={Info} label="App">
-                <span className="text-sm font-black text-ink">
-                  FuelWell — AI Nutrition Coach
-                </span>
-              </Row>
-              <Row icon={Info} label="Version">
-                <span className="text-sm font-black tabular-nums text-ink">
-                  {appVersion}
-                </span>
-              </Row>
-            </Card>
-          </Section>
-        </section>
-
-        <Section id="delete-account" title="Danger zone">
-          {/* One edge, not two: the previous border + inset ring read as a 2px
-              border, which this system reserves for selection. */}
-          <Card className="border-red-200">
-            <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-              <div className="flex min-w-0 items-start gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[1rem] bg-red-50 text-red-600 ring-1 ring-inset ring-red-100">
-                  <Trash2 className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-base font-black text-red-700">Delete account</p>
-                  <p className="mt-1 text-sm font-semibold leading-6 text-ink-muted">
-                    Permanently removes your account, logs, preferences, coach history,
-                    connected integrations, and private coach attachments.
-                  </p>
-                </div>
-              </div>
-              <div className="flex max-w-[14rem] flex-col items-end gap-2 text-right">
-                <Badge variant={isPreview ? "neutral" : "error"}>
-                  {isPreview ? "Sign in required" : "Destructive"}
-                </Badge>
-                <Button variant="danger" size="sm" onClick={openDeleteDialog} disabled={isPreview}>
-                  <Trash2 className="h-4 w-4" />
-                  Delete account
-                </Button>
-                {deleteError && !deleteDialogOpen && (
-                  <p className="text-xs font-semibold leading-5 text-red-700">{deleteError}</p>
-                )}
-              </div>
-            </div>
-          </Card>
-        </Section>
-      </div>
+        </Card>
+      </Section>
 
       <Dialog
         open={deleteDialogOpen}
@@ -1489,66 +1452,46 @@ export function SettingsClient({
           }
         }}
       >
-        <DialogContent
-          aria-label="Delete FuelWell account"
-          className="max-w-lg rounded-[1.75rem] bg-surface p-0 text-ink shadow-e4 ring-1 ring-inset ring-hairline"
-        >
-          <div className="p-5 md:p-6">
-            <DialogHeader className="gap-3">
-              <div className="flex items-start gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[1rem] bg-red-50 text-red-600 ring-1 ring-inset ring-red-100">
-                  <Trash2 className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
-                </span>
-                <div className="min-w-0">
-                  <DialogTitle className="text-lg font-black text-red-700">
-                    Delete account
-                  </DialogTitle>
-                  <DialogDescription className="mt-1 text-sm font-semibold leading-6 text-ink-muted">
-                    This permanently removes your FuelWell account, stored logs, goals,
-                    coach history, and private coach attachments.
-                  </DialogDescription>
-                </div>
-              </div>
-            </DialogHeader>
+        <DialogContent aria-label="Delete FuelWell account" className="sm:max-w-lg">
+          <DialogHeader className="pr-12">
+            <p className="type-eyebrow text-accent-700">Cannot be undone</p>
+            <DialogTitle className="text-accent-700">Delete account</DialogTitle>
+            <DialogDescription>
+              This permanently removes your FuelWell account, stored logs, goals,
+              coach history, and private coach attachments.
+            </DialogDescription>
+          </DialogHeader>
 
-            <div className="mt-5 space-y-4">
-              <div className="rounded-[1.15rem] bg-red-50 px-4 py-3 ring-1 ring-inset ring-red-100">
-                <p className="text-sm font-semibold leading-6 text-red-700">
-                  Type the exact phrase below to confirm deletion. This confirmation expires
-                  at {deleteExpiresLabel ?? " shortly"}.
-                </p>
-                <p className="mt-2 rounded-[0.95rem] bg-surface px-3 py-2 text-sm font-black text-red-700 ring-1 ring-inset ring-red-100">
-                  {deleteChallenge?.confirmationPhrase ?? "Preparing confirmation…"}
-                </p>
-              </div>
-
-              <TextField
-                label="Delete confirmation phrase"
-                value={deleteConfirmation}
-                onChange={setDeleteConfirmation}
-                placeholder="Type the phrase exactly"
-                disabled={deletePreparing || deleteSubmitting || !deleteChallenge}
-              />
-
-              {deleteError && (
-                <p
-                  role="alert"
-                  className="rounded-[1rem] bg-red-50 px-4 py-3 text-sm font-semibold leading-6 text-red-700 ring-1 ring-inset ring-red-100"
-                >
-                  {deleteError}
-                </p>
-              )}
+          <div className="space-y-4">
+            <div className="rounded-inner border border-accent-200 bg-accent-50 px-4 py-3">
+              <p className="text-sm leading-normal text-accent-700">
+                Type the exact phrase below to confirm deletion. This confirmation expires
+                at {deleteExpiresLabel ?? " shortly"}.
+              </p>
+              <p className="mt-2 rounded-inner bg-surface px-3 py-2 text-sm font-bold break-words text-accent-700">
+                {deleteChallenge?.confirmationPhrase ?? "Preparing confirmation…"}
+              </p>
             </div>
+
+            <TextField
+              label="Delete confirmation phrase"
+              value={deleteConfirmation}
+              onChange={setDeleteConfirmation}
+              placeholder="Type the phrase exactly"
+              disabled={deletePreparing || deleteSubmitting || !deleteChallenge}
+            />
+
+            {deleteError && <InlineError message={deleteError} />}
           </div>
 
-          <DialogFooter className="rounded-b-[1.75rem] border-hairline bg-surface-muted/80">
+          <DialogFooter>
             <Button
-              variant="danger"
               onClick={confirmDeleteAccount}
               loading={deleteSubmitting}
               disabled={deletePreparing || !deletePhraseMatches}
+              className="bg-accent-700 text-white hover:bg-accent-700/90 active:bg-accent-700/90"
             >
-              <Trash2 className="h-4 w-4" />
+              <Trash2 className="size-3.5" strokeWidth={2.4} />
               Permanently delete
             </Button>
             <Button
@@ -1568,48 +1511,34 @@ export function SettingsClient({
           if (!open && !savingHealth) cancelGoalChange();
         }}
       >
-        <DialogContent
-          aria-label="Confirm target change"
-          className="rounded-[1.75rem] bg-surface p-0 text-ink shadow-e4 ring-1 ring-inset ring-hairline sm:max-w-lg"
-        >
-          <div className="p-5 md:p-6">
-            <DialogHeader className="gap-3">
-              <div className="flex items-start gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[1rem] bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100">
-                  <Target className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
-                </span>
-                <div className="min-w-0">
-                  <DialogTitle className="text-lg font-black text-ink">
-                    Confirm target change
-                  </DialogTitle>
-                  <DialogDescription className="mt-1 text-sm font-semibold leading-6 text-ink-muted">
-                    Saving this health profile makes a large change to your daily targets.
-                    Nothing is saved until you confirm.
-                  </DialogDescription>
-                </div>
-              </div>
-            </DialogHeader>
+        <DialogContent aria-label="Confirm target change" className="sm:max-w-lg">
+          <DialogHeader className="pr-12">
+            <p className="type-eyebrow text-accent-700">Needs your confirmation</p>
+            <DialogTitle>Confirm target change</DialogTitle>
+            <DialogDescription>
+              Saving this health profile makes a large change to your daily targets.
+              Nothing is saved until you confirm.
+            </DialogDescription>
+          </DialogHeader>
 
-            <ul className="mt-5 divide-y divide-hairline rounded-[1.15rem] bg-surface-muted ring-1 ring-inset ring-hairline">
-              {(goalConfirmation?.changes ?? []).map((change) => {
-                const [label, value] = change.split(": ");
-                return (
-                  <li key={change} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
-                    <span className="text-sm font-bold text-ink-muted">{label}</span>
-                    <span className="text-sm font-black tabular-nums text-ink">{value}</span>
-                  </li>
-                );
-              })}
-            </ul>
-            {goalConfirmationRenewed && (
-              <p role="status" className="mt-4 text-sm font-semibold leading-6 text-ink-muted">
-                That confirmation is no longer valid. Review the change again.
-              </p>
-            )}
-          </div>
+          <ul className="divide-y divide-hairline-soft overflow-hidden rounded-inner border border-hairline">
+            {(goalConfirmation?.changes ?? []).map((change) => {
+              const [label, value] = change.split(": ");
+              return (
+                <li key={change} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
+                  <span className="text-sm text-ink-muted">{label}</span>
+                  <span className="text-[15px] font-semibold text-ink">{value}</span>
+                </li>
+              );
+            })}
+          </ul>
+          {goalConfirmationRenewed && (
+            <p role="status" className="text-sm leading-normal text-ink-muted">
+              That confirmation is no longer valid. Review the change again.
+            </p>
+          )}
 
-          {/* The shared footer bleeds past padded content; this dialog has none. */}
-          <DialogFooter className="mx-0 mb-0 rounded-b-[1.75rem] border-hairline bg-surface-muted/80">
+          <DialogFooter>
             <Button
               onClick={() => goalConfirmation && saveHealthProfile(goalConfirmation)}
               loading={savingHealth}
@@ -1626,28 +1555,11 @@ export function SettingsClient({
   );
 }
 
-function HeroStat({
-  label,
-  value,
-  numeric = false,
-}: {
-  label: string;
-  value: string;
-  numeric?: boolean;
-}) {
+function HeroStat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-[1.25rem] bg-white/10 px-3 py-3 ring-1 ring-inset ring-white/15 backdrop-blur md:px-4 md:py-4">
-      <p
-        className={cn(
-          "truncate text-base font-black capitalize text-white md:text-lg",
-          numeric && "tabular-nums"
-        )}
-      >
-        {value}
-      </p>
-      <p className="mt-1 text-[0.6875rem] font-black uppercase tracking-[0.12em] text-white/65">
-        {label}
-      </p>
+    <div className="min-w-0 rounded-inner bg-page px-3 py-3">
+      <p className="type-figure break-words text-[19px] capitalize text-ink">{value}</p>
+      <p className="mt-1 text-xs font-semibold text-ink-muted">{label}</p>
     </div>
   );
 }
@@ -1656,25 +1568,21 @@ function IntegrationStat({
   label,
   value,
   unit,
-  numeric = false,
 }: {
   label: string;
   value: string;
   /** Unit noun kept in the same line of text as the figure. */
   unit?: string;
-  numeric?: boolean;
 }) {
   return (
-    <div className="min-w-0 rounded-[0.9rem] bg-surface px-3 py-2.5 ring-1 ring-inset ring-hairline">
-      <dt className="truncate text-[0.6875rem] font-black uppercase tracking-[0.12em] text-ink-muted">
-        {label}
-      </dt>
-      <dd className="mt-0.5 break-words text-base font-black leading-6 text-ink">
-        <span className={cn(numeric && "tabular-nums")}>{value}</span>
+    <div className="min-w-0 rounded-inner border border-hairline bg-surface px-3 py-2.5">
+      <dt className="truncate text-xs font-semibold text-ink-muted">{label}</dt>
+      <dd className="mt-0.5 break-words text-ink">
+        <span className="type-figure text-[19px]">{value}</span>
         {unit ? (
           <>
             {" "}
-            <span className="text-sm font-bold text-ink-muted">{unit}</span>
+            <span className="text-sm text-ink-muted">{unit}</span>
           </>
         ) : null}
       </dd>
@@ -1682,16 +1590,15 @@ function IntegrationStat({
   );
 }
 
-/**
- * Single source of truth for the selectable pills used by the allergy row and
- * every intake group — they had drifted into two near-identical class strings.
- */
-function choiceChipClass(selected: boolean) {
-  return cn(
-    "fw-press min-h-11 rounded-full px-3.5 py-2 text-xs font-black ring-1 ring-inset md:min-h-9",
-    selected
-      ? "bg-primary-600 text-white shadow-e1 ring-primary-700"
-      : "bg-surface text-ink-muted ring-hairline-strong hover:bg-primary-50 hover:text-primary-800 hover:ring-primary-200"
+function InlineError({ message }: { message: string }) {
+  return (
+    <p
+      role="alert"
+      className="flex gap-3 rounded-inner border border-accent-200 bg-accent-50 px-4 py-3"
+    >
+      <ShieldAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent-700" strokeWidth={2} />
+      <span className="min-w-0 text-sm leading-normal text-accent-700">{message}</span>
+    </p>
   );
 }
 
@@ -1709,24 +1616,16 @@ function PreferenceBlock({
   icon: Icon,
   title,
   children,
-  divided = true,
 }: {
   icon: LucideIcon;
   title: string;
   children: React.ReactNode;
-  /** First block in a card sits flush; the rest get a hairline separator. */
-  divided?: boolean;
 }) {
   return (
-    <div className={cn(divided && "border-t border-hairline pt-4")}>
-      {/* Row anatomy is fixed across Settings: 36px tinted plate, 16px glyph,
-          stroke 2, then the label. Three plate sizes used to appear on one
-          screen. */}
-      <div className="mb-3 flex items-center gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.9rem] bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100">
-          <Icon className="h-4 w-4" strokeWidth={2} />
-        </span>
-        <span className="min-w-0 text-sm font-black text-ink">{title}</span>
+    <div className="px-4 py-3.5">
+      <div className="mb-2.5 flex items-center gap-2.5">
+        <Icon aria-hidden="true" className="size-5 shrink-0 text-primary-700" strokeWidth={2} />
+        <span className="min-w-0 text-[15px] font-semibold text-ink">{title}</span>
       </div>
       {children}
     </div>
@@ -1745,14 +1644,12 @@ function HealthProfileRow({
   children: React.ReactNode;
 }) {
   return (
-    <div className="grid gap-3 p-4 md:grid-cols-[minmax(0,1fr)_minmax(15rem,22rem)] md:items-center">
-      <div className="flex min-w-0 items-start gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.9rem] bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100">
-          <Icon className="h-4 w-4" strokeWidth={2} />
-        </span>
+    <div className="grid gap-3 px-4 py-3.5 md:grid-cols-[minmax(0,1fr)_minmax(15rem,22rem)] md:items-center">
+      <div className="flex min-w-0 items-start gap-2.5">
+        <Icon aria-hidden="true" className="mt-px size-5 shrink-0 text-primary-700" strokeWidth={2} />
         <div className="min-w-0">
-          <p className="text-sm font-black text-ink">{label}</p>
-          <p className="mt-1 text-sm font-semibold leading-6 text-ink-muted">{detail}</p>
+          <p className="text-[15px] font-semibold leading-snug text-ink">{label}</p>
+          <p className="mt-0.5 text-xs leading-normal text-ink-muted">{detail}</p>
         </div>
       </div>
       <div className="min-w-0">{children}</div>
@@ -1772,31 +1669,27 @@ function IntakePreferenceGroup({
   const Icon = group.icon;
 
   return (
-    <div className="flex h-full flex-col rounded-[1.35rem] bg-surface-muted p-4 ring-1 ring-inset ring-hairline">
+    <div className="flex h-full flex-col rounded-inner bg-page p-4">
       <div className="mb-3 flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.9rem] bg-surface text-primary-700 ring-1 ring-inset ring-hairline">
-            <Icon className="h-4 w-4" strokeWidth={2} />
-          </span>
-          <p className="min-w-0 text-sm font-black text-ink">{group.label}</p>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Icon aria-hidden="true" className="size-5 shrink-0 text-primary-700" strokeWidth={2} />
+          <p className="min-w-0 text-[15px] font-semibold text-ink">{group.label}</p>
         </div>
         {/* The chosen option is repeated as text so the card is readable
             without decoding which pill is filled. */}
-        <p className="hidden min-w-0 shrink truncate text-xs font-bold text-ink-muted sm:block">
+        <p className="hidden min-w-0 shrink truncate text-xs font-semibold text-ink-muted sm:block">
           {formatOptionLabel(group.options, value)}
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
         {group.options.map((option) => (
-          <button
+          <Chip
             key={option.value}
-            type="button"
             onClick={() => onChange(option.value)}
-            aria-pressed={value === option.value}
-            className={choiceChipClass(value === option.value)}
+            selected={value === option.value}
           >
             {option.label}
-          </button>
+          </Chip>
         ))}
       </div>
     </div>
@@ -1828,11 +1721,11 @@ function SegmentedField({
   return (
     <fieldset
       aria-label={label}
-      className="relative inline-flex max-w-full rounded-full bg-surface-sunken p-1 ring-1 ring-inset ring-hairline"
+      className="relative flex w-full max-w-xs rounded-full bg-track p-1"
     >
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-y-1 left-1 rounded-full bg-surface shadow-e1 ring-1 ring-inset ring-hairline-strong transition-transform duration-300 ease-spring"
+        className="pointer-events-none absolute inset-y-1 left-1 rounded-full bg-surface shadow-segment transition-transform duration-300 ease-out-soft"
         style={{
           width: `calc((100% - 0.5rem) / ${options.length})`,
           transform: `translateX(${activeIndex * 100}%)`,
@@ -1846,8 +1739,8 @@ function SegmentedField({
             type="button"
             onClick={() => onChange(optionValue)}
             className={cn(
-              "fw-press relative z-10 min-h-11 flex-1 basis-0 rounded-full px-5 py-2 text-sm font-black transition-colors duration-200 ease-out-soft md:min-h-9",
-              selected ? "text-ink" : "text-ink-muted hover:text-ink"
+              "fw-press relative z-10 min-h-11 flex-1 basis-0 rounded-full px-4 py-2 text-[13px] font-bold transition-colors duration-200 ease-out-soft md:min-h-9",
+              selected ? "text-primary-950" : "text-ink-muted hover:text-ink"
             )}
             aria-pressed={selected}
           >
@@ -1858,6 +1751,10 @@ function SegmentedField({
     </fieldset>
   );
 }
+
+const fieldLabelClass = "block text-[13px] font-semibold text-ink";
+const fieldShellClass =
+  "w-full rounded-full bg-surface px-4 text-base text-ink ring-1 ring-inset ring-hairline-strong transition-shadow duration-150 ease-out-soft";
 
 function TextField({
   label,
@@ -1877,15 +1774,8 @@ function TextField({
   disabled?: boolean;
 }) {
   return (
-    <label className="block">
-      <span
-        className={cn(
-          "block text-[0.6875rem] font-black uppercase tracking-[0.14em] text-ink-muted",
-          hideLabel && "sr-only"
-        )}
-      >
-        {label}
-      </span>
+    <label className="block min-w-0">
+      <span className={cn(fieldLabelClass, hideLabel && "sr-only")}>{label}</span>
       <input
         type={type}
         value={value}
@@ -1893,8 +1783,9 @@ function TextField({
         placeholder={placeholder}
         disabled={disabled}
         className={cn(
-          "w-full rounded-2xl border border-hairline-strong bg-surface px-4 py-3 text-sm font-bold text-ink outline-none transition-colors duration-200 ease-out-soft placeholder:text-ink-faint hover:border-primary-200 focus:border-primary-300 focus:ring-2 focus:ring-primary-200",
-          !hideLabel && "mt-2"
+          fieldShellClass,
+          "h-12 min-w-0 outline-none placeholder:text-ink-subtle focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-50",
+          !hideLabel && "mt-1.5"
         )}
       />
     </label>
@@ -1915,19 +1806,13 @@ function NumberField({
   hideLabel?: boolean;
 }) {
   return (
-    <label className="block">
-      <span
-        className={cn(
-          "block text-[0.6875rem] font-black uppercase tracking-[0.14em] text-ink-muted",
-          hideLabel && "sr-only"
-        )}
-      >
-        {label}
-      </span>
+    <label className="block min-w-0">
+      <span className={cn(fieldLabelClass, hideLabel && "sr-only")}>{label}</span>
       <div
         className={cn(
-          "flex items-center gap-2 rounded-2xl border border-hairline-strong bg-surface px-4 py-3 transition-colors duration-200 ease-out-soft hover:border-primary-200 focus-within:border-primary-300 focus-within:ring-2 focus-within:ring-primary-200",
-          !hideLabel && "mt-2"
+          fieldShellClass,
+          "flex h-12 items-center gap-2 focus-within:ring-2 focus-within:ring-primary-500",
+          !hideLabel && "mt-1.5"
         )}
       >
         <input
@@ -1935,11 +1820,9 @@ function NumberField({
           min={0}
           value={value}
           onChange={(event) => onChange(Number(event.target.value))}
-          className="min-w-0 flex-1 bg-transparent text-sm font-bold tabular-nums text-ink outline-none"
+          className="h-full min-w-0 flex-1 bg-transparent text-base text-ink outline-none"
         />
-        {suffix && (
-          <span className="shrink-0 text-xs font-black uppercase text-ink-muted">{suffix}</span>
-        )}
+        {suffix && <span className="shrink-0 text-[13px] font-semibold text-ink-muted">{suffix}</span>}
       </div>
     </label>
   );
@@ -1959,21 +1842,15 @@ function SelectField({
   hideLabel?: boolean;
 }) {
   return (
-    <label className="block">
-      <span
-        className={cn(
-          "block text-[0.6875rem] font-black uppercase tracking-[0.14em] text-ink-muted",
-          hideLabel && "sr-only"
-        )}
-      >
-        {label}
-      </span>
+    <label className="block min-w-0">
+      <span className={cn(fieldLabelClass, hideLabel && "sr-only")}>{label}</span>
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className={cn(
-          "w-full rounded-2xl border border-hairline-strong bg-surface px-4 py-3 text-sm font-bold text-ink outline-none transition-colors duration-200 ease-out-soft hover:border-primary-200 focus:border-primary-300 focus:ring-2 focus:ring-primary-200",
-          !hideLabel && "mt-2"
+          fieldShellClass,
+          "h-12 min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-primary-500",
+          !hideLabel && "mt-1.5"
         )}
       >
         {options.map(([optionValue, optionLabel]) => (
@@ -1998,15 +1875,13 @@ function ActionCard({
   children: React.ReactNode;
 }) {
   return (
-    <Card className="h-full">
-      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-        <div className="flex min-w-0 items-start gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[1rem] bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100">
-            <Icon className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
-          </span>
+    <Card padding="sm" className="h-full">
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-3">
+        <div className="flex min-w-0 flex-1 basis-56 items-start gap-2.5">
+          <Icon aria-hidden="true" className="mt-px size-5 shrink-0 text-primary-700" strokeWidth={2} />
           <div className="min-w-0">
-            <p className="text-base font-black text-ink">{title}</p>
-            <p className="mt-1 text-sm font-semibold leading-6 text-ink-muted">{detail}</p>
+            <p className="text-[15px] font-semibold leading-snug text-ink">{title}</p>
+            <p className="mt-1 text-sm leading-normal text-ink-muted">{detail}</p>
           </div>
         </div>
         <div className="shrink-0">{children}</div>
@@ -2018,20 +1893,19 @@ function ActionCard({
 function Section({
   id,
   title,
+  danger = false,
   children,
 }: {
   id?: string;
   title: string;
+  danger?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <div id={id} className="min-w-0 scroll-mt-24">
-      <div className="mb-3 flex items-center gap-3">
-        <h2 className="shrink-0 text-[0.6875rem] font-black uppercase tracking-[0.18em] text-ink-muted">
-          {title}
-        </h2>
-        <span aria-hidden="true" className="h-px min-w-0 flex-1 bg-hairline" />
-      </div>
+      <h2 className={cn("type-eyebrow mb-2.5 px-1", danger ? "text-accent-700" : "text-primary-700")}>
+        {title}
+      </h2>
       {children}
     </div>
   );
@@ -2047,12 +1921,10 @@ function Row({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-h-14 items-center justify-between gap-4 py-4">
-      <div className="flex shrink-0 items-center gap-3">
-        <span className="flex h-9 w-9 items-center justify-center rounded-[0.9rem] bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100">
-          <Icon className="h-4 w-4" strokeWidth={2} />
-        </span>
-        <span className="text-sm font-bold text-ink-muted">{label}</span>
+    <div className="flex min-h-14 items-center justify-between gap-4 px-4 py-3">
+      <div className="flex shrink-0 items-center gap-2.5">
+        <Icon aria-hidden="true" className="size-5 text-primary-700" strokeWidth={2} />
+        <span className="text-sm text-ink-muted">{label}</span>
       </div>
       <div className="min-w-0 text-right">{children}</div>
     </div>

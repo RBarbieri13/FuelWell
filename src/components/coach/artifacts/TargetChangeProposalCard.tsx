@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowRight, Check, Target, X } from "lucide-react";
+import { ArrowRight, Check, X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { MacroTargets } from "@/lib/fuelwell-data";
 import type { ArtifactCardProps } from "./contract";
@@ -40,33 +41,22 @@ export function TargetChangeProposalCard({
     : 0;
   const axisLabel = Math.max(Math.round(maxShift * 100), 1);
 
+  // High-impact change waiting on the user's answer: the coral confirm-card
+  // edge (README 8.9), so data-own-edge keeps the artifact scope off it.
   return (
-    <div className="max-w-full rounded-[24px] border border-sky-100 bg-sky-50/60 p-4 shadow-e2">
-      <div className="flex items-start gap-3">
-        <span
-          aria-hidden="true"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[1rem] bg-sky-100 text-sky-700 ring-1 ring-inset ring-sky-200"
-        >
-          <Target className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
-        </span>
-        <div className="min-w-0">
-          <div className="text-[0.6875rem] font-black uppercase tracking-[0.14em] text-sky-700">
-            Target change proposal
-          </div>
-          <p className="mt-1 text-sm font-bold leading-6 text-ink [overflow-wrap:anywhere]">
-            {artifact.reason}
-          </p>
-        </div>
-      </div>
+    <div
+      data-own-edge
+      className="max-w-full rounded-card border border-accent-200 bg-surface p-3.5"
+    >
+      <div className="type-eyebrow tracking-[0.14em] text-accent-700">Target change proposal</div>
+      <p className="type-card-title mt-1.5 text-[19px] text-ink [overflow-wrap:anywhere]">
+        {artifact.reason}
+      </p>
 
-      <ul className="mt-3 overflow-hidden rounded-[1rem] bg-surface ring-1 ring-inset ring-hairline">
-        <li className="flex items-center justify-between gap-2 bg-surface-muted px-3 py-2">
-          <div className="text-[10px] font-black uppercase tracking-[0.1em] text-ink-muted">
-            Target
-          </div>
-          <div className="text-[10px] font-black uppercase tracking-[0.1em] text-ink-muted">
-            Current → Proposed
-          </div>
+      <ul className="mt-3 divide-y divide-hairline-soft overflow-hidden rounded-inner border border-hairline">
+        <li className="flex items-center justify-between gap-2 bg-page px-3.5 py-2 text-xs font-semibold text-ink-muted">
+          <div>Target</div>
+          <div>Current → Proposed</div>
         </li>
         {rows.map((row) => {
           const shift = scalable ? Math.abs(row.delta) / row.current : 0;
@@ -76,36 +66,23 @@ export function TargetChangeProposalCard({
           const up = row.delta > 0;
 
           return (
-            <li
-              key={row.key}
-              className="border-t border-hairline px-3 py-2.5"
-            >
+            <li key={row.key} className="px-3.5 py-3">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                <div className="min-w-0 text-xs font-black uppercase tracking-[0.08em] text-ink-muted">
-                  {row.label}
-                </div>
+                <div className="min-w-0 text-sm font-semibold text-ink">{row.label}</div>
                 <span
                   className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1"
                   role="img"
                   aria-label={`${row.label}: ${row.current} ${row.unit} now, ${row.proposed} ${row.unit} proposed`}
                 >
-                  <span className="text-sm font-bold tabular-nums text-ink-muted">
-                    {row.current}
-                  </span>
-                  <ArrowRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
-                  <span className="text-sm font-black tabular-nums text-ink">{row.proposed}</span>
-                  <span className="text-[0.6875rem] font-bold text-ink-muted">{row.unit}</span>
+                  <span className="text-sm text-ink-muted">{row.current}</span>
+                  <ArrowRight aria-hidden="true" className="size-3.5 shrink-0 self-center text-ink-muted" />
+                  <span className="type-figure text-[19px] text-ink">{row.proposed}</span>
+                  <span className="text-xs text-ink-muted">{row.unit}</span>
                   {row.delta !== 0 && (
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 text-[0.6875rem] font-black tabular-nums ring-1 ring-inset ${
-                        up
-                          ? "bg-primary-50 text-primary-700 ring-primary-100"
-                          : "bg-accent-50 text-accent-700 ring-accent-100"
-                      }`}
-                    >
+                    <Badge variant={up ? "success" : "error"} size="sm">
                       {up ? "+" : "−"}
                       {Math.abs(row.delta)}
-                    </span>
+                    </Badge>
                   )}
                 </span>
               </div>
@@ -113,12 +90,12 @@ export function TargetChangeProposalCard({
               {scalable && (
                 <div
                   aria-hidden="true"
-                  className="relative mt-2 h-1.5 w-full rounded-full bg-surface-sunken"
+                  className="relative mt-2 h-2 w-full rounded-full bg-track"
                 >
-                  <span className="absolute inset-y-[-2px] left-1/2 w-px -translate-x-1/2 bg-ink/20" />
+                  <span className="absolute -inset-y-0.5 left-1/2 w-px -translate-x-1/2 bg-ink-subtle" />
                   {row.delta !== 0 && (
                     <span
-                      className="absolute inset-y-0 rounded-full transition-[width] duration-500 ease-out-soft"
+                      className="absolute inset-y-0 rounded-full transition-[width] duration-600 ease-out-soft"
                       style={{
                         width: `${width}%`,
                         left: up ? "50%" : `${50 - width}%`,
@@ -134,24 +111,24 @@ export function TargetChangeProposalCard({
           );
         })}
         {scalable && (
-          <li className="flex items-center justify-between gap-2 border-t border-hairline bg-surface-muted px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.08em] text-ink-subtle">
-            <span className="tabular-nums">−{axisLabel}%</span>
+          <li className="flex items-center justify-between gap-2 bg-page px-3.5 py-2 text-xs font-semibold text-ink-muted">
+            <span>−{axisLabel}%</span>
             <span>No change</span>
-            <span className="tabular-nums">+{axisLabel}%</span>
+            <span>+{axisLabel}%</span>
           </li>
         )}
       </ul>
 
       {artifact.evidence.length > 0 && (
-        <ul className="mt-3 space-y-1.5 border-t border-dashed border-sky-200 pt-3">
+        <ul className="mt-3 space-y-1.5">
           {artifact.evidence.map((item) => (
             <li
               key={item}
-              className="flex gap-2 text-xs font-semibold leading-5 text-ink-muted"
+              className="flex gap-2 text-[13px] leading-normal text-ink-muted"
             >
               <span
                 aria-hidden="true"
-                className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-sky-500"
+                className="mt-2 size-1.5 shrink-0 rounded-full bg-ink-subtle"
               />
               <span className="min-w-0">{item}</span>
             </li>
@@ -159,10 +136,10 @@ export function TargetChangeProposalCard({
         </ul>
       )}
 
-      <div className="fw-artifact-actions mt-4 flex flex-wrap gap-2">
+      <div className="fw-artifact-actions mt-4 grid grid-cols-2 gap-2">
         <Button
           type="button"
-          size="sm"
+          size="md"
           onClick={() =>
             onAction({
               kind: "invoke_tool",
@@ -177,13 +154,13 @@ export function TargetChangeProposalCard({
             })
           }
         >
-          <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
+          <Check className="size-3.5" strokeWidth={2.4} />
           Accept
         </Button>
         <Button
           type="button"
           variant="secondary"
-          size="sm"
+          size="md"
           onClick={() =>
             onAction({
               kind: "send_message",
@@ -191,7 +168,7 @@ export function TargetChangeProposalCard({
             })
           }
         >
-          <X className="h-3.5 w-3.5" strokeWidth={2.5} />
+          <X className="size-3.5" strokeWidth={2.4} />
           Decline
         </Button>
       </div>

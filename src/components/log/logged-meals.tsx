@@ -5,7 +5,6 @@ import Link from "next/link";
 import {
   ArrowRight,
   Check,
-  ClipboardList,
   Moon,
   Pencil,
   Salad,
@@ -16,7 +15,6 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionHeader } from "@/components/ui/section-header";
 import { cn } from "@/lib/utils/cn";
@@ -80,17 +78,15 @@ export function LoggedMeals({
 }) {
   if (meals.length === 0) {
     return (
-      <Card className="space-y-3">
-        <SectionHeader as="h2" icon={ClipboardList} title="Logged today" />
-        <div className="rounded-[1.35rem] border border-dashed border-primary-200 bg-primary-50/60">
-          <EmptyState
-            size="inline"
-            icon={UtensilsCrossed}
-            title="Nothing logged yet."
-            description="Add a food from search or your own meal. It will appear here, and totals update as you go."
-          />
-        </div>
-      </Card>
+      <section className="space-y-2.5">
+        <SectionHeader as="h2" title="Logged today" />
+        <EmptyState
+          size="inline"
+          icon={UtensilsCrossed}
+          title="Nothing logged yet."
+          description="Add a food from search or your own meal. It will appear here, and totals update as you go."
+        />
+      </section>
     );
   }
 
@@ -98,10 +94,9 @@ export function LoggedMeals({
   const itemCount = meals.reduce((sum, meal) => sum + meal.items.length, 0);
 
   return (
-    <Card className="space-y-4">
+    <section className="space-y-2.5">
       <SectionHeader
         as="h2"
-        icon={ClipboardList}
         title="Logged today"
         description={`${mealCount} ${mealCount === 1 ? "meal" : "meals"} · ${itemCount} ${
           itemCount === 1 ? "item" : "items"
@@ -109,10 +104,10 @@ export function LoggedMeals({
         action={
           <Link
             href="/app/nutrition"
-            className="fw-press inline-flex min-h-11 items-center gap-1 rounded-full bg-primary-50 px-3.5 py-1.5 text-xs font-black text-primary-700 ring-1 ring-inset ring-primary-100 hover:bg-primary-100 hover:ring-primary-200 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2 md:min-h-9"
+            className="fw-press inline-flex min-h-11 items-center gap-1 rounded-full bg-surface px-3.5 text-[13px] font-bold text-primary-800 ring-1 ring-inset ring-hairline-strong transition-colors hover:bg-primary-50 md:min-h-9"
           >
             Nutrition detail
-            <ArrowRight className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
+            <ArrowRight className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
           </Link>
         }
       />
@@ -124,32 +119,28 @@ export function LoggedMeals({
           );
           const MealIcon = MEAL_ICONS[meal.mealType];
           return (
-            // Nested one level inside the card — inset ring, no second shadow.
             <div
               key={meal.id}
-              className="rounded-[1.35rem] bg-surface-subtle p-3 ring-1 ring-inset ring-hairline"
+              className="overflow-hidden rounded-card border border-hairline bg-surface shadow-e2"
             >
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start justify-between gap-2 py-3 pl-4 pr-2">
                 <div className="flex min-w-0 items-start gap-2.5">
-                  <span
+                  <MealIcon
                     aria-hidden="true"
-                    className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.9rem] bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100"
-                  >
-                    <MealIcon className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
-                  </span>
+                    className="mt-0.5 size-5 shrink-0 text-primary-700"
+                    strokeWidth={2}
+                  />
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <p className="text-xs font-black uppercase tracking-[0.14em] text-primary-700">
+                      <p className="type-eyebrow text-primary-700">
                         {formatMealType(meal.mealType)}
                       </p>
                       <Badge variant="neutral" size="sm">
-                        <span className="tabular-nums">
-                          {Math.round(mealCalories).toLocaleString()}
-                        </span>{" "}
+                        {Math.round(mealCalories).toLocaleString()}{" "}
                         kcal
                       </Badge>
                     </div>
-                    <p className="mt-0.5 truncate text-sm font-black text-ink">
+                    <p className="mt-1 break-words type-card-title text-ink">
                       {meal.name}
                     </p>
                   </div>
@@ -162,11 +153,11 @@ export function LoggedMeals({
                   aria-label={`Remove ${meal.name}`}
                   className="shrink-0"
                 >
-                  <Trash2 className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                  <Trash2 className="size-3.5" strokeWidth={2} aria-hidden="true" />
                   Remove
                 </Button>
               </div>
-              <div className="mt-3 space-y-2">
+              <div className="divide-y divide-hairline-soft border-t border-hairline-soft">
                 {meal.items.map((item) => (
                   <LoggedItem
                     key={item.id}
@@ -179,7 +170,7 @@ export function LoggedMeals({
           );
         })}
       </div>
-    </Card>
+    </section>
   );
 }
 
@@ -234,17 +225,15 @@ function LoggedItem({
 
   if (!editing) {
     return (
-      <div className="flex min-h-14 items-center justify-between gap-2 rounded-[1.15rem] bg-surface px-3 py-2.5 ring-1 ring-inset ring-hairline">
+      <div className="flex min-h-14 items-center justify-between gap-2 py-3 pl-4 pr-2">
         <div className="min-w-0">
-          <p className="truncate font-black text-ink">{item.name}</p>
+          <p className="break-words text-[15px] font-semibold leading-snug text-ink">{item.name}</p>
           {item.nutritionSource && <p className="text-xs text-ink-muted">{nutritionSourceLabel[item.nutritionSource]}</p>}
           {/* "12p · 30c · 5f" is only legible to someone who already knows the
               order. Colour-coded dots plus the unit spell it out. */}
-          <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs font-bold text-ink-muted">
-            <span className="whitespace-nowrap font-black text-ink">
-              <span className="tabular-nums">
-                {Math.round(item.calories).toLocaleString()}
-              </span>{" "}
+          <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-ink-muted">
+            <span className="whitespace-nowrap font-bold text-ink">
+              {Math.round(item.calories).toLocaleString()}{" "}
               kcal
             </span>
             {ITEM_MACROS.map((macro) => (
@@ -254,10 +243,10 @@ function LoggedItem({
               >
                 <span
                   aria-hidden="true"
-                  className="h-1.5 w-1.5 shrink-0 rounded-full"
+                  className="size-1.5 shrink-0 rounded-full"
                   style={{ backgroundColor: macro.color }}
                 />
-                <span className="tabular-nums">{Math.round(item[macro.key])}</span>g{" "}
+                {Math.round(item[macro.key])}g{" "}
                 {macro.label}
               </span>
             ))}
@@ -267,16 +256,16 @@ function LoggedItem({
           type="button"
           onClick={startEdit}
           aria-label={`Edit ${item.name}`}
-          className="fw-press inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[0.9rem] text-ink-subtle ring-1 ring-inset ring-transparent hover:bg-primary-50 hover:text-primary-700 hover:ring-primary-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2 md:h-9 md:w-9"
+          className="fw-press inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-primary-50 hover:text-primary-700 md:size-9"
         >
-          <Pencil className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+          <Pencil className="size-4" strokeWidth={2} aria-hidden="true" />
         </button>
       </div>
     );
   }
 
   return (
-    <div className="space-y-2.5 rounded-[1.15rem] bg-primary-50/60 p-3 ring-2 ring-inset ring-primary-300">
+    <div className="space-y-2.5 bg-mint-block px-4 py-3">
       <input
         type="text"
         value={name}
@@ -284,14 +273,14 @@ function LoggedItem({
         aria-label="Item name"
         aria-invalid={!nameValid ? "true" : undefined}
         className={cn(
-          "w-full rounded-[0.9rem] bg-surface px-3 py-2.5 text-sm font-bold text-ink ring-1 ring-inset transition focus:outline-none focus:ring-[3px] focus:ring-primary-500",
-          !nameValid ? "ring-red-400" : "ring-hairline-strong"
+          "h-11 w-full rounded-full bg-surface px-4 text-base text-ink ring-1 ring-inset transition-shadow focus:outline-none focus-visible:outline-none! focus:ring-2",
+          !nameValid ? "ring-accent-400 focus:ring-accent-400" : "ring-hairline-strong focus:ring-primary-500"
         )}
       />
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 gap-2 min-[400px]:grid-cols-4">
         {MACRO_FIELDS.map((field) => (
           <div key={field.key} className="min-w-0">
-            <label className="mb-1 block text-[0.625rem] font-black uppercase tracking-[0.12em] text-ink-subtle">
+            <label className="mb-1 block px-1 text-xs font-semibold text-ink-muted">
               {field.label}
             </label>
             <input
@@ -308,15 +297,15 @@ function LoggedItem({
                 }))
               }
               className={cn(
-                "w-full min-w-0 rounded-[0.9rem] bg-surface px-2 py-2.5 text-sm font-semibold tabular-nums text-ink ring-1 ring-inset transition focus:outline-none focus:ring-[3px] focus:ring-primary-500",
-                parsed[field.key] === null ? "ring-red-400" : "ring-hairline-strong"
+                "h-11 w-full min-w-0 rounded-full bg-surface px-3 text-base text-ink ring-1 ring-inset transition-shadow focus:outline-none focus-visible:outline-none! focus:ring-2",
+                parsed[field.key] === null ? "ring-accent-400 focus:ring-accent-400" : "ring-hairline-strong focus:ring-primary-500"
               )}
             />
           </div>
         ))}
       </div>
       {!canSave && (
-        <p className="text-xs font-bold text-red-600" role="alert">
+        <p className="text-[13px] text-accent-700" role="alert">
           {!nameValid
             ? "Add an item name."
             : "Enter a number of 0 or more in every macro field."}
@@ -330,7 +319,7 @@ function LoggedItem({
           disabled={!canSave}
           onClick={handleSave}
         >
-          <Check className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
+          <Check className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
           Save
         </Button>
         <Button
@@ -339,7 +328,7 @@ function LoggedItem({
           variant="secondary"
           onClick={() => setEditing(false)}
         >
-          <X className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
+          <X className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
           Cancel
         </Button>
       </div>

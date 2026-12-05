@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { ShieldCheck } from "lucide-react";
 import {
   PublicInfoPage,
@@ -9,6 +9,8 @@ export const metadata: Metadata = {
   title: "Privacy | FuelWell",
   description: "How FuelWell handles account, health, fitness, meal, Coach, and attachment data.",
 };
+
+export const viewport: Viewport = { themeColor: "#f1f6f3" };
 
 export default function PrivacyPage() {
   return (

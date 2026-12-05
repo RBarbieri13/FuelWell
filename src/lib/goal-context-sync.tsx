@@ -214,7 +214,7 @@ export function GoalContextSync() {
   return (
     <div
       role="alert"
-      className="fixed bottom-40 right-4 z-50 max-w-sm rounded-xl border border-coral-200 bg-coral-50 px-4 py-3 text-sm font-bold text-coral-800 shadow-e3"
+      className="fixed bottom-40 right-4 z-50 max-w-sm rounded-inner border border-accent-200 bg-accent-50 px-4 py-3 text-sm font-semibold text-accent-700 shadow-e3"
     >
       {persistenceError}
     </div>

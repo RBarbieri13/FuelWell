@@ -25,13 +25,11 @@ import {
   Scale,
   ShoppingBasket,
   SlidersHorizontal,
-  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Target,
   UserRound,
   Utensils,
-  WheatOff,
   type LucideIcon,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -66,8 +64,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Chip } from "@/components/ui/chip";
 import { Input } from "@/components/ui/input";
-import { Logo } from "@/components/ui/logo";
+import { ListCard, ListRow, ListRowButton, listRowClassName } from "@/components/ui/list-card";
+import { Ring } from "@/components/ui/ring";
+import { StatTile } from "@/components/ui/stat-tile";
+import { toneFor, toneStyles } from "@/lib/design/tones";
 import { cn } from "@/lib/utils/cn";
 import {
   readPreviewOnboardingOverride,
@@ -89,6 +91,19 @@ import {
 } from "@/lib/profile-preferences";
 
 const LEGACY_STORAGE_KEY = "fuelwell:onboarding:v1";
+
+// The pinned action bar rests on the phone tab bar when the shell draws one
+// (58px + its safe-area padding, measured from mobile-nav) and on the screen
+// edge when it does not. Sticky offsets are measured inside the shell main's
+// bottom padding (--onb-shell-pad, sized for the quick log pill that
+// onboarding hides), so the bar subtracts it, and the page pulls it back so
+// the bar's resting place and its stuck place are the same.
+const PINNED_BAR_VARS =
+  "[--onb-bar-bottom:0px] [--onb-bar-safe:env(safe-area-inset-bottom,0px)] [--onb-shell-pad:calc(9rem+env(safe-area-inset-bottom,0px))] max-md:[body:has(.fw-nav-bar)_&]:[--onb-bar-bottom:calc(3.625rem+max(env(safe-area-inset-bottom,0px),0.5rem))] max-md:[body:has(.fw-nav-bar)_&]:[--onb-bar-safe:0px] md:[--onb-bar-safe:0px] md:[--onb-shell-pad:6rem]";
+const PINNED_BAR_PULL = "-mb-[calc(var(--onb-shell-pad)-var(--onb-bar-bottom))]";
+const PINNED_BAR_OFFSET = "bottom-[calc(var(--onb-bar-bottom)-var(--onb-shell-pad))]";
+// Keeps a focused field clear of the pinned bar when focus scrolls it into view.
+const FIELD_CLEARANCE = "scroll-mb-[calc(var(--onb-bar-bottom)+8.5rem)]";
 const PREVIEW_KIND_STORAGE_KEY = "fuelwell:preview-user-kind";
 
 interface PersistedProgress {
@@ -333,7 +348,6 @@ export default function OnboardingPage() {
   const progress = ((step + 1) / totalSteps) * 100;
   const currentStep = STEP_META[step];
   const stepId: StepId = currentStep.id;
-  const CurrentStepIcon = currentStep.icon;
   const [celebration, setCelebration] = useState<{
     macros: { calories: number; protein: number; carbs: number; fat: number };
   } | null>(null);
@@ -802,21 +816,20 @@ export default function OnboardingPage() {
 
   if (draftMode === "failed") {
     return (
-      <main className="fw-app-surface min-h-full">
-        <div className="fw-page-inner flex min-h-full max-w-3xl flex-col items-stretch justify-center gap-5 py-10">
-          <section
-            role="alert"
-            className="rounded-[2rem] border border-hairline bg-surface/95 p-6 text-center shadow-e4 md:p-10"
-          >
-            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-red-50 text-red-600 ring-1 ring-inset ring-red-200">
-              <ShieldAlert className="h-8 w-8" strokeWidth={2} aria-hidden="true" />
-            </span>
-            <h1 className="fw-heading mt-5 text-2xl md:text-4xl">Your setup progress did not load</h1>
-            <p className="mx-auto mt-3 max-w-md text-base font-semibold leading-7 text-ink-muted">
+      <main className="min-h-full">
+        <div className="px-4 pt-2 md:px-9 md:pt-8">
+          <section role="alert" className="max-w-2xl">
+            <h1 className="type-display text-ink">Your setup progress did not load</h1>
+            <p className="mt-1.5 text-sm leading-normal text-ink-muted md:text-[15px]">
               {error ?? "Unable to load onboarding progress."} Setup is paused so nothing saved to
               your account is overwritten.
             </p>
-            <Button size="lg" className="mt-8 w-full sm:w-auto" onClick={() => setDraftLoadAttempt((attempt) => attempt + 1)}>
+            <Button
+              variant="secondary"
+              size="lg"
+              className="mt-6 w-full sm:w-auto"
+              onClick={() => setDraftLoadAttempt((attempt) => attempt + 1)}
+            >
               Try again
             </Button>
           </section>
@@ -827,85 +840,39 @@ export default function OnboardingPage() {
 
   if (celebration) {
     return (
-      <main className="fw-app-surface min-h-full">
-        <div className="fw-page-inner flex min-h-full max-w-3xl flex-col items-stretch justify-center gap-5 py-10">
+      <main className="min-h-full">
+        <div className="max-w-2xl px-4 pt-2 md:px-9 md:pt-8">
           {/* The payoff screen. Content lands in sequence — seal, headline,
-              target, macros — so it reads as a reveal rather than a form that
+              target — so it reads as a reveal rather than a form that
               happened to change. All delays are transitions/animations, which
               the global prefers-reduced-motion rule collapses to ~0ms. */}
-          <section className="animate-in fade-in slide-in-from-bottom-3 relative overflow-hidden rounded-[2rem] border border-hairline bg-surface/95 p-6 text-center shadow-e4 duration-500 ease-out-soft md:p-10">
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute -top-24 left-1/2 h-56 w-[28rem] max-w-[140%] -translate-x-1/2 rounded-full bg-primary-100/55 blur-3xl"
+          <section className="animate-in fade-in slide-in-from-bottom-3 duration-500 ease-out-soft">
+            <span className="animate-in zoom-in flex size-12 items-center justify-center rounded-full bg-primary-700 text-white duration-700 ease-out-soft">
+              <Check className="size-6" strokeWidth={2.5} />
+            </span>
+            <p className="type-eyebrow animate-in fade-in mt-5 text-primary-700 delay-150 duration-500 fill-mode-both">
+              Setup complete
+            </p>
+            <h1 className="type-display animate-in fade-in slide-in-from-bottom-2 mt-2 text-ink delay-200 duration-500 ease-out-soft fill-mode-both">
+              {data.displayName ? `You're set, ${data.displayName}.` : "You're all set."}
+            </h1>
+            <p className="animate-in fade-in mt-1.5 max-w-xl text-sm leading-normal text-ink-muted delay-300 duration-500 fill-mode-both md:text-[15px]">
+              Your plan is live. The dashboard, coach, and meal suggestions now
+              use these targets.
+            </p>
+            <FuelCard
+              eyebrow="Daily calorie target"
+              macros={celebration.macros}
+              className="animate-in fade-in slide-in-from-bottom-2 mt-6 delay-300 duration-500 ease-out-soft fill-mode-both"
             />
-            <div className="relative">
-              <span className="relative mx-auto flex h-24 w-24 items-center justify-center">
-                <span
-                  aria-hidden="true"
-                  className="animate-in zoom-in absolute inset-0 rounded-full bg-primary-100/60 duration-700 ease-out-soft"
-                />
-                <span
-                  aria-hidden="true"
-                  className="animate-in zoom-in absolute inset-2 rounded-full ring-1 ring-inset ring-primary-200 delay-100 duration-700 ease-out-soft"
-                />
-                <span className="animate-in zoom-in relative flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-b from-primary-500 to-teal-600 text-white shadow-glow duration-700 ease-spring">
-                  <Check className="h-8 w-8" strokeWidth={2.5} />
-                </span>
-              </span>
-              <p className="animate-in fade-in mt-5 text-[0.6875rem] font-black uppercase tracking-[0.18em] text-primary-700 delay-150 duration-500 fill-mode-both">
-                Setup complete
-              </p>
-              <h1 className="fw-heading animate-in fade-in slide-in-from-bottom-2 mt-1.5 text-2xl delay-200 duration-500 ease-out-soft fill-mode-both md:text-4xl">
-                {data.displayName ? `You're set, ${data.displayName}.` : "You're all set."}
-              </h1>
-              <p className="animate-in fade-in mx-auto mt-3 max-w-md text-base font-semibold leading-7 text-ink-muted delay-300 duration-500 fill-mode-both">
-                Your plan is live. The dashboard, coach, and meal suggestions now
-                use these targets.
-              </p>
-              <div className="fw-mint-panel animate-in fade-in slide-in-from-bottom-2 mt-6 rounded-[1.75rem] border p-5 delay-300 duration-500 ease-out-soft fill-mode-both">
-                <p className="text-sm font-black uppercase tracking-[0.16em] text-primary-700">
-                  Daily calorie target
-                </p>
-                <div className="mt-2 flex flex-wrap items-end justify-center gap-x-2 gap-y-1">
-                  <p className="text-5xl font-black leading-none tabular-nums text-ink">
-                    {celebration.macros.calories}
-                  </p>
-                  <p className="pb-1 text-sm font-black uppercase tracking-[0.1em] text-primary-700">
-                    kcal/day
-                  </p>
-                </div>
-              </div>
-              <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                {(
-                  [
-                    ["protein", "Protein", celebration.macros.protein],
-                    ["carbs", "Carbs", celebration.macros.carbs],
-                    ["fat", "Fat", celebration.macros.fat],
-                  ] as const
-                ).map(([color, label, value], index) => (
-                  <MacroTile
-                    key={label}
-                    color={color}
-                    label={label}
-                    value={value}
-                    className="animate-in fade-in slide-in-from-bottom-2 duration-500 ease-out-soft fill-mode-both"
-                    style={{ animationDelay: `${380 + index * 90}ms` }}
-                  />
-                ))}
-              </div>
-              <MacroSplitMeter
-                className="animate-in fade-in mt-4 delay-700 duration-500 fill-mode-both"
-                macros={celebration.macros}
-              />
-              <Button
-                size="lg"
-                className="mt-8 w-full sm:w-auto"
-                onClick={() => router.push("/app/dashboard?setup=complete")}
-              >
-                Open your dashboard
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            </div>
+            <Button
+              size="lg"
+              className="mt-6 w-full sm:w-auto"
+              onClick={() => router.push("/app/dashboard?setup=complete")}
+            >
+              Open your dashboard
+              <ArrowRight className="h-4 w-4" />
+            </Button>
           </section>
         </div>
       </main>
@@ -913,732 +880,652 @@ export default function OnboardingPage() {
   }
 
   return (
-    <main className="fw-app-surface min-h-full">
-      <div className="fw-page-inner flex min-h-full max-w-7xl flex-col gap-5">
-        <header className="flex items-center justify-between gap-4">
-          <div>
-            <div className="hidden md:block">
-              <Logo href="/app/dashboard" size="lg" />
+    <main className={cn(PINNED_BAR_VARS, "min-h-full")}>
+      {/* One grid so the pinned bar's sticky range is the whole page: on the
+          phone it stays put while the question and the plan summary below it
+          scroll; on desktop it sits under the question column. */}
+      <div
+        onFocus={keepFocusedFieldClear}
+        className={cn("grid gap-x-10 gap-y-6 px-4 pt-2 md:grid-cols-[minmax(0,1fr)_352px] md:grid-rows-[auto_1fr] md:px-9 md:pt-8", PINNED_BAR_PULL)}
+      >
+        <div className="min-w-0 md:col-start-1 md:row-start-1">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="type-eyebrow text-primary-700">Setup FuelWell</p>
+              <p className="mt-1.5 text-sm leading-normal text-ink-muted">Daily decision setup</p>
             </div>
-            <h1 className="fw-heading text-2xl md:hidden">Setup FuelWell</h1>
-            <p className="mt-1 text-sm font-semibold text-ink-muted">
-              Daily decision setup
-            </p>
+            <Button variant="secondary" size="sm" onClick={handleSkip} className="shrink-0">
+              Skip for now
+            </Button>
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleSkip}
-            className="shrink-0 rounded-full px-4"
-          >
-            Skip for now
-          </Button>
-        </header>
 
-        {isNewUserPreview && (
-          <div className="flex gap-3 rounded-[1.5rem] border border-hairline bg-surface/85 px-4 py-3 shadow-e1">
-            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[0.8rem] bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100">
-              <ShieldCheck className="h-4 w-4" strokeWidth={2} />
-            </span>
-            <p className="min-w-0 text-sm font-semibold leading-6 text-ink-muted">
-              New-user preview mode: complete the intake exactly like a first-time
-              user. Answers stay in this browser only and never write to
-              production accounts.
-            </p>
+          <div className="mt-5">
+            <div className="mb-1.5 flex items-baseline justify-between gap-3 text-[13px]">
+              <p className="min-w-0 truncate font-bold text-ink">
+                Step <span>{step + 1}</span> of <span>{totalSteps}</span>
+                <span className="font-normal text-ink-muted"> · {currentStep.title}</span>
+              </p>
+              <p className="shrink-0 text-ink-muted">{Math.round(progress)}% complete</p>
+            </div>
+            <StepProgress current={step} total={totalSteps} />
           </div>
-        )}
 
-        <section className="grid flex-1 gap-4 lg:grid-cols-[0.72fr_1fr] lg:gap-5">
-          <aside className="fw-dark-panel order-2 flex flex-col justify-between rounded-[2rem] border p-6 lg:order-1 lg:p-8">
-            <div className="space-y-8">
-              <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-black uppercase tracking-[0.18em] text-primary-100">
-                <Sparkles className="h-4 w-4" />
-                Setup that becomes your daily plan
-              </div>
+          {/* Four states, not three: answered steps carry a check so the
+              jump-back targets are distinguishable from steps that are
+              merely unlocked but still ahead of the cursor. */}
+          <div className="mt-3 hidden flex-wrap gap-1.5 md:flex">
+            {STEP_META.map((meta, index) => {
+              const isCurrent = index === step;
+              const isUnlocked = index <= maxStepReached;
+              const isAnswered = isUnlocked && index < step;
+              return (
+                <button
+                  key={meta.short}
+                  type="button"
+                  onClick={() => setStep(index)}
+                  disabled={!isUnlocked}
+                  title={meta.title}
+                  aria-current={isCurrent ? "step" : undefined}
+                  className={cn(
+                    "fw-press inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-bold ring-1 ring-inset transition-colors",
+                    isCurrent
+                      ? "bg-primary-700 text-white ring-primary-700"
+                      : isAnswered
+                        ? "bg-mint-block text-primary-800 ring-mint-line hover:bg-primary-50"
+                        : isUnlocked
+                          ? "bg-surface text-primary-800 ring-hairline-strong hover:bg-primary-50"
+                          : "cursor-default bg-transparent text-ink-subtle ring-hairline"
+                  )}
+                >
+                  {isAnswered && (
+                    <Check aria-hidden="true" className="size-3 shrink-0 text-primary-700" strokeWidth={3} />
+                  )}
+                  {meta.short}
+                </button>
+              );
+            })}
+          </div>
 
-              <div>
-                <h1 className="max-w-xl text-4xl font-black leading-[1.03] tracking-tight text-white md:text-5xl">
-                  Build the nutrition system around your real day.
-                </h1>
-                <p className="mt-4 max-w-lg text-base font-semibold leading-7 text-white/70">
-                  FuelWell uses these basics to size your targets, shape meal
-                  suggestions, and keep the coach honest.
-                </p>
-              </div>
+          {isNewUserPreview && (
+            <p className="mt-4 flex items-start gap-2.5 rounded-inner border border-hairline bg-surface px-4 py-3 text-sm leading-normal text-ink-muted">
+              <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary-700" strokeWidth={2} />
+              <span className="min-w-0">
+                New-user preview mode: complete the intake exactly like a first-time
+                user. Answers stay in this browser only and never write to
+                production accounts.
+              </span>
+            </p>
+          )}
 
-              <div>
-                <div className="mb-3 flex items-baseline justify-between gap-3">
-                  <p className="text-[0.6875rem] font-black uppercase tracking-[0.16em] text-primary-100/80">
-                    What we have so far
-                  </p>
-                  <p className="text-xs font-black tabular-nums text-white/70">
-                    {completedCount}/{completionItems.length} ready
-                  </p>
-                </div>
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-                  {completionItems.map((item) => (
-                    <div
-                      key={item.label}
-                      className={cn(
-                        "flex min-h-14 items-center gap-3 rounded-[1.25rem] p-3 ring-1 ring-inset transition-colors duration-300 ease-out-soft",
-                        item.done
-                          ? "bg-white/[0.12] ring-primary-300/40"
-                          : "bg-white/[0.05] ring-white/10"
-                      )}
+          {resumed && (
+            <p
+              role="status"
+              className="mt-4 flex items-start gap-2.5 rounded-inner border border-hairline bg-surface px-4 py-3 text-sm leading-normal text-ink-muted"
+            >
+              <Clock3 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary-700" strokeWidth={2} />
+              <span className="min-w-0">
+                Picked up where you left off. Your progress is saved on this device.
+              </span>
+            </p>
+          )}
+
+          <div className="mt-7">
+            {stepId === "welcome" && <WelcomeStep />}
+            {stepId === "name" && (
+              <StepWrapper
+                title="What should your coach call you?"
+                subtitle="This is optional, but it makes the app feel more personal."
+              >
+                <Input
+                  type="text"
+                  value={data.displayName}
+                  onChange={(event) => update("displayName", event.target.value)}
+                  placeholder="Maya"
+                  autoFocus
+                  className={FIELD_CLEARANCE}
+                />
+                <InsightRow icon={UserRound} title="Coach tone" body="Your name only personalizes in-app guidance. You can change it later in Profile." />
+              </StepWrapper>
+            )}
+            {stepId === "birthday" && (
+              <StepWrapper
+                title="When were you born?"
+                subtitle="Age helps estimate your resting burn without asking you to do math."
+              >
+                <BirthdaySelector
+                  value={data.dateOfBirth}
+                  onChange={(value) => update("dateOfBirth", value)}
+                />
+                <InsightRow icon={CalendarDays} title="Why it matters" body="This feeds the same metabolism estimate used for your dashboard targets." />
+              </StepWrapper>
+            )}
+            {stepId === "biology" && (
+              <StepWrapper
+                title="Which biology should targets use?"
+                subtitle="FuelWell uses this only for calorie math and keeps the plan adjustable."
+              >
+                <div className="grid grid-cols-3 gap-2">
+                  {(["male", "female", "other"] as Gender[]).map((gender) => (
+                    <Chip
+                      key={gender}
+                      selected={data.gender === gender}
+                      onClick={() => update("gender", gender)}
+                      className="w-full"
                     >
-                      <span
-                        className={cn(
-                          "flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors duration-300 ease-out-soft",
-                          item.done ? "bg-primary-300 text-primary-950" : "bg-white/10 text-white/50"
-                        )}
-                      >
-                        {item.done ? (
-                          <Check className="h-[1.125rem] w-[1.125rem]" strokeWidth={2.5} />
-                        ) : (
-                          <item.icon className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
-                        )}
-                      </span>
-                      <span
-                        className={cn(
-                          "min-w-0 text-sm font-black",
-                          item.done ? "text-white" : "text-white/60"
-                        )}
-                      >
-                        {item.label}
-                      </span>
-                    </div>
+                      {capitalize(gender)}
+                    </Chip>
                   ))}
                 </div>
-              </div>
-            </div>
-
-            <PlanPreview macros={previewMacros} data={data} />
-          </aside>
-
-          <section className="order-1 flex flex-col rounded-[2rem] border border-hairline bg-surface/90 shadow-e4 backdrop-blur lg:order-2">
-            <div className="border-b border-hairline p-4 md:p-7">
-              <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-                <div className="flex min-w-0 items-center gap-4">
-                  <div className="fw-icon-chip shrink-0 ring-1 ring-inset ring-primary-200/70">
-                    <CurrentStepIcon className="h-[1.375rem] w-[1.375rem]" strokeWidth={2} />
+              </StepWrapper>
+            )}
+            {stepId === "body" && (
+              <StepWrapper
+                title="Add body context"
+                subtitle="Height and weight set the baseline. Targets stay editable."
+              >
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid grid-cols-2 gap-3">
+                    <Input
+                      label="Height (ft)"
+                      type="number"
+                      min={3}
+                      max={8}
+                      value={splitHeightInches(data.heightIn).feet}
+                      onChange={(event) =>
+                        update(
+                          "heightIn",
+                          combineHeightParts(
+                            event.target.value ? Number(event.target.value) : "",
+                            splitHeightInches(data.heightIn).inches
+                          )
+                        )
+                      }
+                      placeholder="5"
+                      className={FIELD_CLEARANCE}
+                    />
+                    <Input
+                      label="Height (in)"
+                      type="number"
+                      min={0}
+                      max={11}
+                      value={splitHeightInches(data.heightIn).inches}
+                      onChange={(event) =>
+                        update(
+                          "heightIn",
+                          combineHeightParts(
+                            splitHeightInches(data.heightIn).feet,
+                            event.target.value ? Number(event.target.value) : 0
+                          )
+                        )
+                      }
+                      placeholder="11"
+                      className={FIELD_CLEARANCE}
+                    />
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-black uppercase tracking-[0.18em] text-primary-700">
-                      Step <span className="tabular-nums">{step + 1}</span> of{" "}
-                      <span className="tabular-nums">{totalSteps}</span>
-                    </p>
-                    <h2 className="fw-heading text-2xl md:text-3xl">{currentStep.title}</h2>
+                  <Input
+                    label="Weight (lb)"
+                    type="number"
+                    value={data.weightLb}
+                    onChange={(event) => update("weightLb", event.target.value ? Number(event.target.value) : "")}
+                    placeholder="180"
+                    className={FIELD_CLEARANCE}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <MiniMetric
+                    icon={Ruler}
+                    label="Height"
+                    value={
+                      data.heightIn
+                        ? `${splitHeightInches(data.heightIn).feet} ft ${splitHeightInches(data.heightIn).inches} in`
+                        : "Needed"
+                    }
+                  />
+                  <MiniMetric icon={Scale} label="Weight" value={data.weightLb ? `${data.weightLb} lb` : "Needed"} />
+                </div>
+              </StepWrapper>
+            )}
+            {stepId === "activity" && (
+              <StepWrapper
+                title="How active is a normal week?"
+                subtitle="Choose the closest pattern. The coach can refine from logged behavior later."
+              >
+                <ListCard>
+                  {ACTIVITY_OPTIONS.map((option) => (
+                    <OptionRow
+                      key={option.value}
+                      selected={data.activityLevel === option.value}
+                      onClick={() => update("activityLevel", option.value)}
+                      title={option.label}
+                      description={option.desc}
+                    />
+                  ))}
+                </ListCard>
+              </StepWrapper>
+            )}
+            {stepId === "goal" && (
+              <StepWrapper
+                title="What is the main direction?"
+                subtitle="This changes the calorie target, not your ability to make flexible choices."
+              >
+                <ListCard>
+                  {GOAL_OPTIONS.map((option) => (
+                    <OptionRow
+                      key={option.value}
+                      selected={data.goal === option.value}
+                      onClick={() => update("goal", option.value)}
+                      title={option.label}
+                      description={option.desc}
+                    />
+                  ))}
+                </ListCard>
+              </StepWrapper>
+            )}
+            {stepId === "pace" && (
+              <StepWrapper
+                title="How quickly would you like to reach it?"
+                subtitle="This sets the pace. The coach should always make clear that you can change it later."
+              >
+                <ListCard>
+                  {TIMELINE_OPTIONS.map((option) => (
+                    <OptionRow
+                      key={option.value}
+                      selected={data.goalTimeline === option.value}
+                      onClick={() => update("goalTimeline", option.value)}
+                      title={option.label}
+                      description={option.desc}
+                    />
+                  ))}
+                </ListCard>
+              </StepWrapper>
+            )}
+            {stepId === "style" && (
+              <StepWrapper
+                title="How should nutrition feel?"
+                subtitle="Pick both the deficit intensity and how much flexibility should be preserved."
+              >
+                <div className="space-y-5">
+                  <div>
+                    <p className="type-eyebrow mb-2.5 text-primary-700">Goal aggressiveness</p>
+                    <ListCard>
+                      {AGGRESSION_OPTIONS.map((option) => (
+                        <OptionRow
+                          key={option.value}
+                          selected={data.nutritionAggressiveness === option.value}
+                          onClick={() => update("nutritionAggressiveness", option.value)}
+                          title={option.label}
+                          description={option.desc}
+                        />
+                      ))}
+                    </ListCard>
+                  </div>
+                  <div>
+                    <p className="type-eyebrow mb-2.5 text-primary-700">Diet flexibility</p>
+                    <ListCard>
+                      {FLEXIBILITY_OPTIONS.map((option) => (
+                        <OptionRow
+                          key={option.value}
+                          selected={data.dietFlexibility === option.value}
+                          onClick={() => update("dietFlexibility", option.value)}
+                          title={option.label}
+                          description={option.desc}
+                        />
+                      ))}
+                    </ListCard>
                   </div>
                 </div>
-                <p className="shrink-0 text-sm font-black tabular-nums text-ink-muted md:text-right">
-                  {Math.round(progress)}% complete
-                </p>
-              </div>
-
-              <StepProgress current={step} total={totalSteps} className="mt-4 md:mt-5" />
-
-              {/* Four states, not three: answered steps carry a check so the
-                  jump-back targets are distinguishable from steps that are
-                  merely unlocked but still ahead of the cursor. */}
-              <div className="mt-4 hidden flex-wrap gap-1.5 md:flex">
-                {STEP_META.map((meta, index) => {
-                  const isCurrent = index === step;
-                  const isUnlocked = index <= maxStepReached;
-                  const isAnswered = isUnlocked && index < step;
-                  return (
-                    <button
-                      key={meta.short}
-                      type="button"
-                      onClick={() => setStep(index)}
-                      disabled={!isUnlocked}
-                      title={meta.title}
-                      aria-current={isCurrent ? "step" : undefined}
-                      className={cn(
-                        "fw-press inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-black ring-1 ring-inset",
-                        isCurrent
-                          ? "bg-primary-600 text-white ring-primary-700 shadow-e1"
-                          : isAnswered
-                            ? "bg-primary-50 text-primary-800 ring-primary-200 hover:bg-primary-100"
-                            : isUnlocked
-                              ? "bg-surface text-ink-muted ring-hairline-strong hover:bg-primary-50 hover:text-primary-800 hover:ring-primary-200"
-                              : "cursor-default bg-surface-muted text-ink-faint ring-hairline"
-                      )}
+              </StepWrapper>
+            )}
+            {stepId === "diet" && (
+              <StepWrapper
+                title="Any food style to respect?"
+                subtitle="This tunes recipes and coach suggestions without hiding manual logging."
+              >
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {DIET_OPTIONS.map((option) => (
+                    <Chip
+                      key={option.value}
+                      selected={data.dietaryPreference === option.value}
+                      onClick={() => update("dietaryPreference", option.value)}
+                      className="w-full"
                     >
-                      {isAnswered && (
-                        <Check
-                          aria-hidden="true"
-                          className="h-3 w-3 shrink-0 text-primary-600"
-                          strokeWidth={3}
-                        />
-                      )}
-                      {meta.short}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {resumed && (
-                <p
-                  role="status"
-                  className="mt-4 flex items-start gap-2.5 rounded-2xl bg-primary-50 px-4 py-3 text-sm font-bold leading-6 text-primary-800 ring-1 ring-inset ring-primary-100"
-                >
-                  <Clock3
-                    aria-hidden="true"
-                    className="mt-0.5 h-4 w-4 shrink-0 text-primary-600"
-                    strokeWidth={2}
-                  />
-                  <span className="min-w-0">
-                    Picked up where you left off. Your progress is saved on this device.
-                  </span>
-                </p>
-              )}
-            </div>
-
-            <div className="flex-1 p-4 md:p-8">
-              {stepId === "welcome" && <WelcomeStep />}
-              {stepId === "name" && (
-                <StepWrapper
-                  title="What should your coach call you?"
-                  subtitle="This is optional, but it makes the app feel more personal."
-                >
+                      {option.label}
+                    </Chip>
+                  ))}
+                </div>
+              </StepWrapper>
+            )}
+            {stepId === "tastes" && (
+              <StepWrapper
+                title="What do you actually like eating?"
+                subtitle="Pick every style that sounds good. Meal and recipe suggestions lead with these."
+              >
+                <div className="flex flex-wrap gap-2">
+                  {DIET_TASTE_OPTIONS.map((option) => (
+                    <Chip
+                      key={option.value}
+                      selected={data.dietTastes.includes(option.value)}
+                      onClick={() => toggleListValue("dietTastes", option.value)}
+                      className="px-4"
+                    >
+                      {option.label}
+                    </Chip>
+                  ))}
+                </div>
+                <InsightRow
+                  icon={Salad}
+                  title="Optional but powerful"
+                  body="Tastes steer suggestions toward food you want, without restricting what you can log."
+                />
+              </StepWrapper>
+            )}
+            {stepId === "food" && (
+              <StepWrapper
+                title="What foods and habits should FuelWell remember?"
+                subtitle="These answers feed the coach and grocery/recipe suggestions without forcing strict meal plans."
+              >
+                <div className="grid gap-3 md:grid-cols-2">
                   <Input
+                    label="Foods you love"
                     type="text"
-                    value={data.displayName}
-                    onChange={(event) => update("displayName", event.target.value)}
-                    placeholder="Maya"
-                    autoFocus
-                    className="h-14 text-base"
+                    value={data.foodsLove}
+                    onChange={(event) => update("foodsLove", event.target.value)}
+                    placeholder="Greek yogurt, steak, berries"
+                    className={FIELD_CLEARANCE}
                   />
-                  <InsightRow icon={UserRound} title="Coach tone" body="Your name only personalizes in-app guidance. You can change it later in Profile." />
-                </StepWrapper>
-              )}
-              {stepId === "birthday" && (
-                <StepWrapper
-                  title="When were you born?"
-                  subtitle="Age helps estimate your resting burn without asking you to do math."
-                >
-                  <BirthdaySelector
-                    value={data.dateOfBirth}
-                    onChange={(value) => update("dateOfBirth", value)}
+                  <Input
+                    label="Foods you avoid or dislike"
+                    type="text"
+                    value={data.foodsAvoid}
+                    onChange={(event) => update("foodsAvoid", event.target.value)}
+                    placeholder="Mushrooms, spicy food"
+                    className={FIELD_CLEARANCE}
                   />
-                  <InsightRow icon={CalendarDays} title="Why it matters" body="This feeds the same metabolism estimate used for your dashboard targets." />
-                </StepWrapper>
-              )}
-              {stepId === "biology" && (
-                <StepWrapper
-                  title="Which biology should targets use?"
-                  subtitle="FuelWell uses this only for calorie math and keeps the plan adjustable."
-                >
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    {(["male", "female", "other"] as Gender[]).map((gender) => (
-                      <OptionTile
-                        key={gender}
-                        selected={data.gender === gender}
-                        onClick={() => update("gender", gender)}
-                        icon={gender === "male" ? Activity : gender === "female" ? HeartPulse : Sparkles}
-                        title={capitalize(gender)}
-                      />
-                    ))}
+                </div>
+                <div className="grid gap-5 xl:grid-cols-2">
+                  <div>
+                    <p className="type-eyebrow mb-2.5 text-primary-700">Grocery budget habits</p>
+                    <ListCard>
+                      {GROCERY_BUDGET_OPTIONS.map((option) => (
+                        <OptionRow
+                          key={option.value}
+                          selected={data.groceryBudget === option.value}
+                          onClick={() => update("groceryBudget", option.value)}
+                          title={option.label}
+                          description={option.desc}
+                        />
+                      ))}
+                    </ListCard>
                   </div>
-                </StepWrapper>
-              )}
-              {stepId === "body" && (
-                <StepWrapper
-                  title="Add body context"
-                  subtitle="Height and weight set the baseline. Targets stay editable."
-                >
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="grid grid-cols-2 gap-3">
-                      <Input
-                        label="Height (ft)"
-                        type="number"
-                        min={3}
-                        max={8}
-                        value={splitHeightInches(data.heightIn).feet}
-                        onChange={(event) =>
-                          update(
-                            "heightIn",
-                            combineHeightParts(
-                              event.target.value ? Number(event.target.value) : "",
-                              splitHeightInches(data.heightIn).inches
-                            )
-                          )
-                        }
-                        placeholder="5"
-                        className="h-14 text-base"
-                      />
-                      <Input
-                        label="Height (in)"
-                        type="number"
-                        min={0}
-                        max={11}
-                        value={splitHeightInches(data.heightIn).inches}
-                        onChange={(event) =>
-                          update(
-                            "heightIn",
-                            combineHeightParts(
-                              splitHeightInches(data.heightIn).feet,
-                              event.target.value ? Number(event.target.value) : 0
-                            )
-                          )
-                        }
-                        placeholder="11"
-                        className="h-14 text-base"
-                      />
-                    </div>
-                    <Input
-                      label="Weight (lb)"
-                      type="number"
-                      value={data.weightLb}
-                      onChange={(event) => update("weightLb", event.target.value ? Number(event.target.value) : "")}
-                      placeholder="180"
-                      className="h-14 text-base"
-                    />
+                  <div>
+                    <p className="type-eyebrow mb-2.5 text-primary-700">Cooking habits</p>
+                    <ListCard>
+                      {COOKING_OPTIONS.map((option) => (
+                        <OptionRow
+                          key={option.value}
+                          selected={data.cookingHabits === option.value}
+                          onClick={() => update("cookingHabits", option.value)}
+                          title={option.label}
+                          description={option.desc}
+                        />
+                      ))}
+                    </ListCard>
                   </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <MiniMetric
-                      icon={Ruler}
-                      label="Height"
-                      value={
-                        data.heightIn
-                          ? `${splitHeightInches(data.heightIn).feet} ft ${splitHeightInches(data.heightIn).inches} in`
-                          : "Needed"
-                      }
-                    />
-                    <MiniMetric icon={Scale} label="Weight" value={data.weightLb ? `${data.weightLb} lb` : "Needed"} />
+                </div>
+              </StepWrapper>
+            )}
+            {stepId === "allergies" && (
+              <StepWrapper
+                title="Any allergies to flag?"
+                subtitle="Select anything the coach should treat as a hard constraint."
+              >
+                <div className="flex flex-wrap gap-2">
+                  {ALLERGY_OPTIONS.map((allergy) => (
+                    <Chip
+                      key={allergy}
+                      selected={allergy === "None" ? data.allergies.length === 0 : data.allergies.includes(allergy)}
+                      onClick={() => toggleAllergy(allergy)}
+                      className="px-4"
+                    >
+                      {allergy}
+                    </Chip>
+                  ))}
+                </div>
+              </StepWrapper>
+            )}
+            {stepId === "workouts" && (
+              <StepWrapper
+                title="What types of workouts do you prefer?"
+                subtitle="Choose all that apply. This helps the coach recommend movement you will actually do."
+              >
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {WORKOUT_TYPE_OPTIONS.map((option) => (
+                    <Chip
+                      key={option.value}
+                      selected={data.preferredWorkoutTypes.includes(option.value)}
+                      onClick={() => toggleWorkoutType(option.value)}
+                      className="w-full"
+                    >
+                      {option.label}
+                    </Chip>
+                  ))}
+                </div>
+              </StepWrapper>
+            )}
+            {stepId === "methods" && (
+              <StepWrapper
+                title="Which ways of moving do you enjoy most?"
+                subtitle="Pick your favorites. Workout recommendations start from movement you already like."
+              >
+                <div className="flex flex-wrap gap-2">
+                  {EXERCISE_METHOD_OPTIONS.map((option) => (
+                    <Chip
+                      key={option.value}
+                      selected={data.favoriteExerciseMethods.includes(option.value)}
+                      onClick={() => toggleListValue("favoriteExerciseMethods", option.value)}
+                      className="px-4"
+                    >
+                      {option.label}
+                    </Chip>
+                  ))}
+                </div>
+                <InsightRow
+                  icon={Flame}
+                  title="Optional but powerful"
+                  body="Favorites shape the movement plan; the workout library stays fully open."
+                />
+              </StepWrapper>
+            )}
+            {stepId === "coach" && (
+              <StepWrapper
+                title="Where and how should the coach check in?"
+                subtitle="Workout location, check-in cadence, and coach style stay editable in Settings."
+              >
+                <div className="space-y-5">
+                  <div>
+                    <p className="type-eyebrow mb-2.5 text-primary-700">Workout location</p>
+                    <ListCard>
+                      {WORKOUT_LOCATION_OPTIONS.map((option) => (
+                        <OptionRow
+                          key={option.value}
+                          selected={data.workoutLocation === option.value}
+                          onClick={() => update("workoutLocation", option.value)}
+                          title={option.label}
+                          description={option.desc}
+                        />
+                      ))}
+                    </ListCard>
                   </div>
-                </StepWrapper>
-              )}
-              {stepId === "activity" && (
-                <StepWrapper
-                  title="How active is a normal week?"
-                  subtitle="Choose the closest pattern. The coach can refine from logged behavior later."
-                >
-                  <div className="grid gap-3">
-                    {ACTIVITY_OPTIONS.map((option) => (
-                      <OptionTile
-                        key={option.value}
-                        selected={data.activityLevel === option.value}
-                        onClick={() => update("activityLevel", option.value)}
-                        icon={option.icon}
-                        title={option.label}
-                        description={option.desc}
-                      />
-                    ))}
+                  <div>
+                    <p className="type-eyebrow mb-2.5 text-primary-700">Check-in preference</p>
+                    <ListCard>
+                      {CHECK_IN_OPTIONS.map((option) => (
+                        <OptionRow
+                          key={option.value}
+                          selected={data.checkInPreference === option.value}
+                          onClick={() => update("checkInPreference", option.value)}
+                          title={option.label}
+                          description={option.desc}
+                        />
+                      ))}
+                    </ListCard>
                   </div>
-                </StepWrapper>
-              )}
-              {stepId === "goal" && (
-                <StepWrapper
-                  title="What is the main direction?"
-                  subtitle="This changes the calorie target, not your ability to make flexible choices."
-                >
-                  <div className="grid gap-3 md:grid-cols-3">
-                    {GOAL_OPTIONS.map((option) => (
-                      <OptionTile
-                        key={option.value}
-                        selected={data.goal === option.value}
-                        onClick={() => update("goal", option.value)}
-                        icon={option.icon}
-                        title={option.label}
-                        description={option.desc}
-                      />
-                    ))}
+                  <div>
+                    <p className="type-eyebrow mb-2.5 text-primary-700">Coaching style</p>
+                    <ListCard>
+                      {COACH_STYLE_OPTIONS.map((option) => (
+                        <OptionRow
+                          key={option.value}
+                          selected={data.coachStyle === option.value}
+                          onClick={() => update("coachStyle", option.value)}
+                          title={option.label}
+                          description={option.desc}
+                        />
+                      ))}
+                    </ListCard>
                   </div>
-                </StepWrapper>
-              )}
-              {stepId === "pace" && (
-                <StepWrapper
-                  title="How quickly would you like to reach it?"
-                  subtitle="This sets the pace. The coach should always make clear that you can change it later."
-                >
-                  <div className="grid gap-3 md:grid-cols-3">
-                    {TIMELINE_OPTIONS.map((option) => (
-                      <OptionTile
-                        key={option.value}
-                        selected={data.goalTimeline === option.value}
-                        onClick={() => update("goalTimeline", option.value)}
-                        icon={option.icon}
-                        title={option.label}
-                        description={option.desc}
-                      />
-                    ))}
-                  </div>
-                </StepWrapper>
-              )}
-              {stepId === "style" && (
-                <StepWrapper
-                  title="How should nutrition feel?"
-                  subtitle="Pick both the deficit intensity and how much flexibility should be preserved."
-                >
-                  <div className="space-y-5">
-                    <div>
-                      <p className="mb-3 text-[0.6875rem] font-black uppercase tracking-[0.16em] text-ink-muted">
-                        Goal aggressiveness
-                      </p>
-                      <div className="grid gap-3 md:grid-cols-2">
-                        {AGGRESSION_OPTIONS.map((option) => (
-                          <OptionTile
-                            key={option.value}
-                            selected={data.nutritionAggressiveness === option.value}
-                            onClick={() => update("nutritionAggressiveness", option.value)}
-                            icon={option.icon}
-                            title={option.label}
-                            description={option.desc}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <p className="mb-3 text-[0.6875rem] font-black uppercase tracking-[0.16em] text-ink-muted">
-                        Diet flexibility
-                      </p>
-                      <div className="grid gap-3 md:grid-cols-2">
-                        {FLEXIBILITY_OPTIONS.map((option) => (
-                          <OptionTile
-                            key={option.value}
-                            selected={data.dietFlexibility === option.value}
-                            onClick={() => update("dietFlexibility", option.value)}
-                            icon={option.icon}
-                            title={option.label}
-                            description={option.desc}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </StepWrapper>
-              )}
-              {stepId === "diet" && (
-                <StepWrapper
-                  title="Any food style to respect?"
-                  subtitle="This tunes recipes and coach suggestions without hiding manual logging."
-                >
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {DIET_OPTIONS.map((option) => (
-                      <OptionTile
-                        key={option.value}
-                        selected={data.dietaryPreference === option.value}
-                        onClick={() => update("dietaryPreference", option.value)}
-                        icon={option.icon}
-                        title={option.label}
-                      />
-                    ))}
-                  </div>
-                </StepWrapper>
-              )}
-              {stepId === "tastes" && (
-                <StepWrapper
-                  title="What do you actually like eating?"
-                  subtitle="Pick every style that sounds good. Meal and recipe suggestions lead with these."
-                >
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {DIET_TASTE_OPTIONS.map((option) => (
-                      <OptionTile
-                        key={option.value}
-                        selected={data.dietTastes.includes(option.value)}
-                        onClick={() => toggleListValue("dietTastes", option.value)}
-                        icon={option.icon}
-                        title={option.label}
-                      />
-                    ))}
-                  </div>
-                  <InsightRow
-                    icon={Salad}
-                    title="Optional but powerful"
-                    body="Tastes steer suggestions toward food you want, without restricting what you can log."
-                  />
-                </StepWrapper>
-              )}
-              {stepId === "food" && (
-                <StepWrapper
-                  title="What foods and habits should FuelWell remember?"
-                  subtitle="These answers feed the coach and grocery/recipe suggestions without forcing strict meal plans."
-                >
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <Input
-                      label="Foods you love"
-                      type="text"
-                      value={data.foodsLove}
-                      onChange={(event) => update("foodsLove", event.target.value)}
-                      placeholder="Greek yogurt, steak, berries"
-                      className="h-14 text-base"
-                    />
-                    <Input
-                      label="Foods you avoid or dislike"
-                      type="text"
-                      value={data.foodsAvoid}
-                      onChange={(event) => update("foodsAvoid", event.target.value)}
-                      placeholder="Mushrooms, spicy food"
-                      className="h-14 text-base"
-                    />
-                  </div>
-                  <div className="grid gap-5 xl:grid-cols-2">
-                    <div>
-                      <p className="mb-3 text-[0.6875rem] font-black uppercase tracking-[0.16em] text-ink-muted">
-                        Grocery budget habits
-                      </p>
-                      <div className="grid gap-3">
-                        {GROCERY_BUDGET_OPTIONS.map((option) => (
-                          <OptionTile
-                            key={option.value}
-                            selected={data.groceryBudget === option.value}
-                            onClick={() => update("groceryBudget", option.value)}
-                            icon={option.icon}
-                            title={option.label}
-                            description={option.desc}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <p className="mb-3 text-[0.6875rem] font-black uppercase tracking-[0.16em] text-ink-muted">
-                        Cooking habits
-                      </p>
-                      <div className="grid gap-3">
-                        {COOKING_OPTIONS.map((option) => (
-                          <OptionTile
-                            key={option.value}
-                            selected={data.cookingHabits === option.value}
-                            onClick={() => update("cookingHabits", option.value)}
-                            icon={option.icon}
-                            title={option.label}
-                            description={option.desc}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </StepWrapper>
-              )}
-              {stepId === "allergies" && (
-                <StepWrapper
-                  title="Any allergies to flag?"
-                  subtitle="Select anything the coach should treat as a hard constraint."
-                >
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {ALLERGY_OPTIONS.map((allergy) => (
-                      <OptionTile
-                        key={allergy}
-                        selected={allergy === "None" ? data.allergies.length === 0 : data.allergies.includes(allergy)}
-                        onClick={() => toggleAllergy(allergy)}
-                        icon={allergy === "None" ? Check : WheatOff}
-                        title={allergy}
-                        tone="accent"
-                      />
-                    ))}
-                  </div>
-                </StepWrapper>
-              )}
-              {stepId === "workouts" && (
-                <StepWrapper
-                  title="What types of workouts do you prefer?"
-                  subtitle="Choose all that apply. This helps the coach recommend movement you will actually do."
-                >
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {WORKOUT_TYPE_OPTIONS.map((option) => (
-                      <OptionTile
-                        key={option.value}
-                        selected={data.preferredWorkoutTypes.includes(option.value)}
-                        onClick={() => toggleWorkoutType(option.value)}
-                        icon={option.icon}
-                        title={option.label}
-                      />
-                    ))}
-                  </div>
-                </StepWrapper>
-              )}
-              {stepId === "methods" && (
-                <StepWrapper
-                  title="Which ways of moving do you enjoy most?"
-                  subtitle="Pick your favorites. Workout recommendations start from movement you already like."
-                >
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {EXERCISE_METHOD_OPTIONS.map((option) => (
-                      <OptionTile
-                        key={option.value}
-                        selected={data.favoriteExerciseMethods.includes(option.value)}
-                        onClick={() => toggleListValue("favoriteExerciseMethods", option.value)}
-                        icon={option.icon}
-                        title={option.label}
-                      />
-                    ))}
-                  </div>
-                  <InsightRow
-                    icon={Flame}
-                    title="Optional but powerful"
-                    body="Favorites shape the movement plan; the workout library stays fully open."
-                  />
-                </StepWrapper>
-              )}
-              {stepId === "coach" && (
-                <StepWrapper
-                  title="Where and how should the coach check in?"
-                  subtitle="Workout location, check-in cadence, and coach style stay editable in Settings."
-                >
-                  <div className="space-y-5">
-                    <div>
-                      <p className="mb-3 text-[0.6875rem] font-black uppercase tracking-[0.16em] text-ink-muted">
-                        Workout location
-                      </p>
-                      <div className="grid gap-3 md:grid-cols-2">
-                        {WORKOUT_LOCATION_OPTIONS.map((option) => (
-                          <OptionTile
-                            key={option.value}
-                            selected={data.workoutLocation === option.value}
-                            onClick={() => update("workoutLocation", option.value)}
-                            icon={option.icon}
-                            title={option.label}
-                            description={option.desc}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <p className="mb-3 text-[0.6875rem] font-black uppercase tracking-[0.16em] text-ink-muted">
-                        Check-in preference
-                      </p>
-                      <div className="grid gap-3 md:grid-cols-3">
-                        {CHECK_IN_OPTIONS.map((option) => (
-                          <OptionTile
-                            key={option.value}
-                            selected={data.checkInPreference === option.value}
-                            onClick={() => update("checkInPreference", option.value)}
-                            icon={option.icon}
-                            title={option.label}
-                            description={option.desc}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <p className="mb-3 text-[0.6875rem] font-black uppercase tracking-[0.16em] text-ink-muted">
-                        Coaching style
-                      </p>
-                      <div className="grid gap-3 md:grid-cols-3">
-                        {COACH_STYLE_OPTIONS.map((option) => (
-                          <OptionTile
-                            key={option.value}
-                            selected={data.coachStyle === option.value}
-                            onClick={() => update("coachStyle", option.value)}
-                            icon={option.icon}
-                            title={option.label}
-                            description={option.desc}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </StepWrapper>
-              )}
-              {stepId === "plan" && (
-                <StepWrapper
-                  title="Review your starting plan"
-                  subtitle="This is the first estimate. The dashboard and coach can tune it as real logs come in."
-                >
-                  {previewMacros ? (
-                    <div className="space-y-5">
-                      <div className="fw-mint-panel rounded-[1.75rem] border p-5">
-                        <p className="text-sm font-black uppercase tracking-[0.16em] text-primary-700">
-                          Starting calorie target
-                        </p>
-                        <div className="mt-3 flex flex-wrap items-end gap-x-3 gap-y-1">
-                          <p className="text-5xl font-black leading-none tabular-nums text-ink">
-                            {previewMacros.calories}
-                          </p>
-                          <p className="text-base font-black text-ink-muted">kcal/day</p>
-                        </div>
-                      </div>
-                      <div className="grid gap-3 md:grid-cols-3">
-                        <MacroTile color="protein" label="Protein" value={previewMacros.protein} />
-                        <MacroTile color="carbs" label="Carbs" value={previewMacros.carbs} />
-                        <MacroTile color="fat" label="Fat" value={previewMacros.fat} />
-                      </div>
-                      <MacroSplitMeter macros={previewMacros} />
-                      <div className="grid gap-3 md:grid-cols-3">
-                        <SummaryPill label="Goal" value={data.goal ? `${data.goal} weight` : "Unset"} />
-                        <SummaryPill label="Activity" value={data.activityLevel ? formatActivity(data.activityLevel) : "Unset"} />
-                        <SummaryPill label="Style" value={formatOption(AGGRESSION_OPTIONS, data.nutritionAggressiveness)} />
-                      </div>
-                      <div className="grid gap-3 md:grid-cols-3">
-                        <SummaryPill label="Timeline" value={formatOption(TIMELINE_OPTIONS, data.goalTimeline)} />
-                        <SummaryPill label="Flexibility" value={formatOption(FLEXIBILITY_OPTIONS, data.dietFlexibility)} />
-                        <SummaryPill label="Diet" value={formatDiet(data.dietaryPreference)} />
-                      </div>
+                </div>
+              </StepWrapper>
+            )}
+            {stepId === "plan" && (
+              <StepWrapper
+                title="Review your starting plan"
+                subtitle="This is the first estimate. The dashboard and coach can tune it as real logs come in."
+              >
+                {previewMacros ? (
+                  <div className="space-y-4">
+                    <FuelCard eyebrow="Starting calorie target" macros={previewMacros} />
+                    <ListCard as="ul">
+                      <SummaryPill label="Goal" value={data.goal ? `${data.goal} weight` : "Unset"} />
+                      <SummaryPill label="Activity" value={data.activityLevel ? formatActivity(data.activityLevel) : "Unset"} />
+                      <SummaryPill label="Style" value={formatOption(AGGRESSION_OPTIONS, data.nutritionAggressiveness)} />
+                      <SummaryPill label="Timeline" value={formatOption(TIMELINE_OPTIONS, data.goalTimeline)} />
+                      <SummaryPill label="Flexibility" value={formatOption(FLEXIBILITY_OPTIONS, data.dietFlexibility)} />
+                      <SummaryPill label="Diet" value={formatDiet(data.dietaryPreference)} />
                       {data.allergies.length > 0 && (
-                        <div className="fw-soft-row flex flex-wrap items-center gap-x-2 gap-y-1 p-4 text-sm font-bold text-ink-muted">
+                        <li className={cn(listRowClassName(), "text-sm font-semibold text-ink")}>
                           <ShieldCheck
-                            className="h-4 w-4 shrink-0 text-accent-600"
+                            className="size-4 shrink-0 text-accent-700"
                             strokeWidth={2}
                             aria-hidden="true"
                           />
-                          Allergies flagged: {data.allergies.join(", ")}
-                        </div>
+                          <span className="min-w-0">Allergies flagged: {data.allergies.join(", ")}</span>
+                        </li>
                       )}
-                    </div>
-                  ) : (
-                    <div className="flex gap-3 rounded-[1.25rem] bg-accent-50 px-4 py-3 ring-1 ring-inset ring-accent-100">
-                      <Lock
-                        className="mt-0.5 h-4 w-4 shrink-0 text-accent-600"
-                        strokeWidth={2}
-                        aria-hidden="true"
-                      />
-                      <p className="min-w-0 text-sm font-bold leading-6 text-accent-700">
-                        Missing required info. Go back and complete the highlighted steps.
-                      </p>
-                    </div>
-                  )}
-                  {error && (
-                    <p
-                      role="alert"
-                      className="mt-4 flex gap-3 rounded-[1.25rem] bg-red-50 px-4 py-3 ring-1 ring-inset ring-red-200"
+                    </ListCard>
+                  </div>
+                ) : (
+                  <p className="flex items-start gap-2.5 rounded-inner border border-accent-200 bg-accent-50 px-4 py-3 text-sm leading-normal text-accent-700">
+                    <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={2} />
+                    <span className="min-w-0">
+                      Missing required info. Go back and complete the highlighted steps.
+                    </span>
+                  </p>
+                )}
+                {error && (
+                  <p
+                    role="alert"
+                    className="rounded-inner border border-accent-200 bg-accent-50 px-4 py-3 text-sm leading-normal text-accent-700"
+                  >
+                    {error}
+                  </p>
+                )}
+              </StepWrapper>
+            )}
+          </div>
+        </div>
+
+        <aside className="min-w-0 space-y-5 md:col-start-2 md:row-span-2 md:row-start-1">
+          <div>
+            <p className="type-eyebrow text-primary-700">Setup that becomes your daily plan</p>
+            <h2 className="type-card-title mt-2 text-ink">
+              Build the nutrition system around your real day.
+            </h2>
+            <p className="mt-1.5 text-sm leading-normal text-ink-muted">
+              FuelWell uses these basics to size your targets, shape meal
+              suggestions, and keep the coach honest.
+            </p>
+          </div>
+
+          <div>
+            <div className="mb-2.5 flex items-baseline justify-between gap-3">
+              <p className="type-eyebrow text-primary-700">What we have so far</p>
+              <p className="text-xs font-semibold text-ink-muted">
+                {completedCount}/{completionItems.length} ready
+              </p>
+            </div>
+            <ListCard as="ul">
+              {completionItems.map((item) => (
+                <ListRow
+                  as="li"
+                  key={item.label}
+                  leading={
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "flex size-[22px] shrink-0 items-center justify-center rounded-full transition-colors duration-300 ease-out-soft",
+                        item.done
+                          ? "bg-primary-700 text-white"
+                          : "bg-surface text-ink-subtle ring-[1.5px] ring-inset ring-hairline-strong"
+                      )}
                     >
-                      <ShieldAlert
-                        aria-hidden="true"
-                        className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
-                        strokeWidth={2}
-                      />
-                      <span className="min-w-0 text-sm font-bold leading-6 text-red-700">
-                        {error}
-                      </span>
-                    </p>
-                  )}
-                </StepWrapper>
-              )}
-            </div>
+                      {item.done ? (
+                        <Check className="size-3" strokeWidth={3} />
+                      ) : (
+                        <item.icon className="size-3" strokeWidth={2.4} />
+                      )}
+                    </span>
+                  }
+                  label={
+                    <span className={cn("text-sm", item.done ? "text-ink" : "font-medium text-ink-muted")}>
+                      {item.label}
+                    </span>
+                  }
+                  className="py-2.5"
+                />
+              ))}
+            </ListCard>
+          </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline p-4 md:p-7">
-              {step > 0 ? (
-                <Button variant="ghost" onClick={back}>
-                  <ArrowLeft className="h-4 w-4" />
-                  Back
-                </Button>
-              ) : (
-                <div />
-              )}
+          <PlanPreview macros={previewMacros} data={data} />
+        </aside>
 
-              {proceedHint() && (
-                <p
-                  aria-live="polite"
-                  className="order-last w-full text-center text-sm font-semibold text-ink-muted md:order-none md:w-auto md:text-right"
-                >
-                  {proceedHint()}
-                </p>
-              )}
+        <div
+          data-pinned-bar
+          className={cn(
+            PINNED_BAR_OFFSET,
+            "sticky z-51 -mx-4 border-t border-hairline bg-page px-4 pt-3 pb-[calc(0.75rem+var(--onb-bar-safe))] md:z-10 md:col-start-1 md:row-start-2 md:mx-0 md:self-start md:px-0",
+            // A z above the tab bar also clears the dialog scrim and the user
+            // menu panel, so the bar steps aside while either is open.
+            "max-md:[body:has([role=menu])_&]:invisible",
+            goalConfirmation !== null && "max-md:invisible"
+          )}
+        >
+          {proceedHint() && (
+            <p aria-live="polite" className="mb-2.5 text-[13px] leading-snug text-ink-muted md:text-right">
+              {proceedHint()}
+            </p>
+          )}
+          <div className="flex items-center gap-2">
+            {step > 0 && (
+              <Button variant="secondary" size="lg" onClick={back} className="shrink-0">
+                <ArrowLeft className="h-4 w-4" />
+                Back
+              </Button>
+            )}
 
-              {step < totalSteps - 1 ? (
-                <Button onClick={next} disabled={!canProceed()} size="lg">
-                  {step === 0 ? "Start setup" : "Next"}
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              ) : (
-                <Button onClick={() => handleComplete()} loading={saving} size="lg">
-                  {isNewUserPreview ? "Complete preview setup" : "Complete setup"}
-                </Button>
-              )}
-            </div>
-          </section>
-        </section>
+            {step < totalSteps - 1 ? (
+              <Button onClick={next} disabled={!canProceed()} size="lg" className="flex-1 md:ml-auto md:min-w-44 md:flex-none">
+                {step === 0 ? "Start setup" : "Next"}
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            ) : (
+              <Button onClick={() => handleComplete()} loading={saving} size="lg" className="flex-1 md:ml-auto md:min-w-44 md:flex-none">
+                {isNewUserPreview ? "Complete preview setup" : "Complete setup"}
+              </Button>
+            )}
+          </div>
+        </div>
       </div>
 
       <Dialog
@@ -1647,48 +1534,33 @@ export default function OnboardingPage() {
           if (!open && !saving) setGoalConfirmation(null);
         }}
       >
-        <DialogContent
-          aria-label="Confirm target change"
-          className="rounded-[1.75rem] bg-surface p-0 text-ink shadow-e4 ring-1 ring-inset ring-hairline sm:max-w-lg"
-        >
-          <div className="p-5 md:p-6">
-            <DialogHeader className="gap-3">
-              <div className="flex items-start gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[1rem] bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100">
-                  <Target className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
-                </span>
-                <div className="min-w-0">
-                  <DialogTitle className="text-lg font-black text-ink">
-                    Confirm target change
-                  </DialogTitle>
-                  <DialogDescription className="mt-1 text-sm font-semibold leading-6 text-ink-muted">
-                    Finishing setup with these answers makes a large change to your daily targets.
-                    Nothing is saved until you confirm.
-                  </DialogDescription>
-                </div>
-              </div>
-            </DialogHeader>
+        <DialogContent aria-label="Confirm target change" className="sm:max-w-lg">
+          <DialogHeader className="pr-12">
+            <DialogTitle>Confirm target change</DialogTitle>
+            <DialogDescription>
+              Finishing setup with these answers makes a large change to your daily targets.
+              Nothing is saved until you confirm.
+            </DialogDescription>
+          </DialogHeader>
 
-            <ul className="mt-5 divide-y divide-hairline rounded-[1.15rem] bg-surface-muted ring-1 ring-inset ring-hairline">
-              {(goalConfirmation?.changes ?? []).map((change) => {
-                const [label, value] = change.split(": ");
-                return (
-                  <li key={change} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
-                    <span className="text-sm font-bold text-ink-muted">{label}</span>
-                    <span className="text-sm font-black tabular-nums text-ink">{value}</span>
-                  </li>
-                );
-              })}
-            </ul>
-            {goalConfirmationRenewed && (
-              <p role="status" className="mt-4 text-sm font-semibold leading-6 text-ink-muted">
-                That confirmation is no longer valid. Review the change again.
-              </p>
-            )}
-          </div>
+          <ul className="divide-y divide-hairline-soft overflow-hidden rounded-inner border border-hairline">
+            {(goalConfirmation?.changes ?? []).map((change) => {
+              const [label, value] = change.split(": ");
+              return (
+                <li key={change} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
+                  <span className="text-sm text-ink-muted">{label}</span>
+                  <span className="text-sm font-bold text-ink">{value}</span>
+                </li>
+              );
+            })}
+          </ul>
+          {goalConfirmationRenewed && (
+            <p role="status" className="text-sm leading-normal text-ink-muted">
+              That confirmation is no longer valid. Review the change again.
+            </p>
+          )}
 
-          {/* The shared footer bleeds past padded content; this dialog has none. */}
-          <DialogFooter className="mx-0 mb-0 rounded-b-[1.75rem] border-hairline bg-surface-muted/80">
+          <DialogFooter>
             <Button
               onClick={() => goalConfirmation && handleComplete(goalConfirmation)}
               loading={saving}
@@ -1703,6 +1575,16 @@ export default function OnboardingPage() {
       </Dialog>
     </main>
   );
+}
+
+// Keyboard focus does not scroll a control that is inside the scroll area but
+// under the pinned bar, so nudge it clear of the bar.
+function keepFocusedFieldClear(event: React.FocusEvent<HTMLElement>) {
+  const target = event.target;
+  const bar = event.currentTarget.querySelector("[data-pinned-bar]");
+  if (!bar || bar.contains(target)) return;
+  const overlap = target.getBoundingClientRect().bottom - bar.getBoundingClientRect().top;
+  if (overlap > 0) target.closest("#fw-main-content")?.scrollBy({ top: overlap + 16 });
 }
 
 const BIRTHDAY_MONTHS = [
@@ -1757,14 +1639,17 @@ function BirthdaySelector({
   }
 
   const selectClassName =
-    "h-14 w-full min-w-0 rounded-[1rem] border border-hairline-strong bg-surface px-3 text-base font-bold text-ink outline-none transition duration-200 ease-out-soft hover:border-primary-200 focus:border-primary-400 focus:ring-2 focus:ring-primary-100";
+    cn(
+      "h-12 w-full min-w-0 rounded-full border border-hairline-strong bg-surface px-4 text-base text-ink transition-colors duration-150 hover:border-primary-200 focus:border-transparent focus:outline-none focus-visible:outline-none! focus:ring-2 focus:ring-primary-500",
+      FIELD_CLEARANCE
+    );
 
   // "September" clips inside a third-width select on a 320px screen, so the
   // month claims the full row until there is width for the three-up layout.
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1.4fr_0.8fr_1fr]">
       <label className="col-span-2 block sm:col-span-1">
-        <span className="mb-1.5 block text-[0.6875rem] font-black uppercase tracking-[0.14em] text-ink-muted">Month</span>
+        <span className="mb-1.5 block text-[13px] font-semibold text-ink">Month</span>
         <select
           className={selectClassName}
           value={monthIndex === "" ? "" : monthIndex}
@@ -1785,7 +1670,7 @@ function BirthdaySelector({
         </select>
       </label>
       <label className="block">
-        <span className="mb-1.5 block text-[0.6875rem] font-black uppercase tracking-[0.14em] text-ink-muted">Day</span>
+        <span className="mb-1.5 block text-[13px] font-semibold text-ink">Day</span>
         <select
           className={selectClassName}
           value={day === "" ? "" : day}
@@ -1806,7 +1691,7 @@ function BirthdaySelector({
         </select>
       </label>
       <label className="block">
-        <span className="mb-1.5 block text-[0.6875rem] font-black uppercase tracking-[0.14em] text-ink-muted">Year</span>
+        <span className="mb-1.5 block text-[13px] font-semibold text-ink">Year</span>
         <select
           className={selectClassName}
           value={year === "" ? "" : year}
@@ -1832,21 +1717,18 @@ function BirthdaySelector({
 
 function WelcomeStep() {
   return (
-    <div className="grid content-center gap-4 md:min-h-[24rem] md:gap-5">
-      <div className="fw-mint-panel rounded-[1.75rem] border p-5 md:p-8">
-        <div className="fw-icon-chip mb-4 md:mb-5">
-          <Sparkles className="h-6 w-6" />
-        </div>
-        <h2 className="fw-heading max-w-2xl text-[1.75rem] leading-tight md:text-4xl">
+    <div className="space-y-5">
+      <div>
+        <h1 className="type-display max-w-2xl text-ink">
           A few answers turn FuelWell into your daily decision system.
-        </h2>
-        <p className="mt-3 max-w-2xl text-sm font-semibold leading-6 text-ink-muted md:mt-4 md:text-base md:leading-7">
+        </h1>
+        <p className="mt-1.5 max-w-2xl text-sm leading-normal text-ink-muted md:text-[15px]">
           Setup takes a few minutes. You will leave with calorie and macro
           targets, food preferences, and enough context for the coach to make
           useful suggestions immediately.
         </p>
       </div>
-      <div className="hidden gap-3 md:grid md:grid-cols-3">
+      <div className="hidden gap-2 md:grid md:grid-cols-3">
         <MiniMetric icon={Target} label="Targets" value="Calories + macros" />
         <MiniMetric icon={ChefHat} label="Food" value="Diet + allergies" />
         <MiniMetric icon={Sparkles} label="Coach" value="Coach guidance" />
@@ -1856,11 +1738,8 @@ function WelcomeStep() {
 }
 
 /**
- * Segmented step meter. One segment per step so the user can see how much of
- * the intake is left at a glance; the current segment is widened, tinted and
- * lifted so "where am I" survives a glance on a 320px screen. Segments settle
- * in sequence (a few ms apart) so advancing a step reads as forward motion
- * rather than an instant repaint — `prefers-reduced-motion` flattens it.
+ * The 9px setup meter (README 8.7). Steps are counted, not timed, so the fill
+ * is the share of steps reached and the value text names the step.
  */
 function StepProgress({
   current,
@@ -1878,26 +1757,13 @@ function StepProgress({
       aria-valuemax={total}
       aria-valuenow={current + 1}
       aria-valuetext={`Step ${current + 1} of ${total}`}
-      className={cn(
-        "flex h-2.5 items-center gap-[3px] sm:gap-1",
-        className
-      )}
+      className={cn("h-[9px] overflow-hidden rounded-full bg-track", className)}
     >
-      {Array.from({ length: total }, (_, index) => (
-        <span
-          key={index}
-          aria-hidden="true"
-          style={{ transitionDelay: `${Math.min(index, 16) * 14}ms` }}
-          className={cn(
-            "min-w-0 flex-1 rounded-full transition-all duration-500 ease-out-soft",
-            index === current
-              ? "h-2.5 bg-gradient-to-r from-primary-500 to-teal-500 shadow-e1 ring-1 ring-inset ring-primary-600/25"
-              : index < current
-                ? "h-1.5 bg-primary-400"
-                : "h-1 bg-surface-sunken ring-1 ring-inset ring-hairline"
-          )}
-        />
-      ))}
+      <span
+        aria-hidden="true"
+        className="block h-full rounded-full bg-primary-500 transition-[width] duration-600 ease-out-soft"
+        style={{ width: `${((current + 1) / total) * 100}%` }}
+      />
     </div>
   );
 }
@@ -1916,6 +1782,12 @@ function macroCalorieSplit(macros: MacroTargets) {
   };
 }
 
+const MACRO_TONES = {
+  protein: toneStyles[toneFor("protein")],
+  carbs: toneStyles[toneFor("carbs")],
+  fat: toneStyles[toneFor("fat")],
+};
+
 function StepWrapper({
   title,
   subtitle,
@@ -1926,10 +1798,10 @@ function StepWrapper({
   children: React.ReactNode;
 }) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
-        <h3 className="fw-heading text-2xl md:text-4xl">{title}</h3>
-        <p className="mt-2 max-w-2xl text-base font-semibold leading-7 text-ink-muted">
+        <h1 className="type-display max-w-2xl text-ink">{title}</h1>
+        <p className="mt-1.5 max-w-2xl text-sm leading-normal text-ink-muted md:text-[15px]">
           {subtitle}
         </p>
       </div>
@@ -1939,98 +1811,44 @@ function StepWrapper({
 }
 
 /**
- * Selection is carried four ways at once — fill, 2px ring, a solid check
- * badge, and a tinted rule down the leading edge — because a single tint is
- * easy to misread on a phone in daylight. `tone` keeps the allergy step's
- * coral selection internally consistent instead of pairing a coral tile with
- * a green check.
+ * A described option as a list-card row: the name and its description stay
+ * readable at 320px, where a nowrap chip would clip them. Selection shows as
+ * the mint row fill plus a filled check disc, so it never rests on hue alone.
  */
-function OptionTile({
+function OptionRow({
   selected,
   onClick,
-  icon: Icon,
   title,
   description,
-  tone = "primary",
 }: {
   selected: boolean;
   onClick: () => void;
-  icon: LucideIcon;
   title: string;
-  description?: string;
-  tone?: "primary" | "accent";
+  description: string;
 }) {
-  const toneStyles =
-    tone === "accent"
-      ? {
-          tile: "bg-accent-50 text-accent-800 shadow-e1 ring-2 ring-accent-500",
-          edge: "bg-accent-500",
-          plate: "bg-surface text-accent-700 ring-accent-200",
-          badge: "bg-accent-600 text-white",
-          description: "text-accent-700",
-        }
-      : {
-          tile: "bg-primary-50 text-primary-900 shadow-e1 ring-2 ring-primary-600",
-          edge: "bg-primary-600",
-          plate: "bg-surface text-primary-700 ring-primary-200",
-          badge: "bg-primary-600 text-white",
-          description: "text-primary-800",
-        };
-
   return (
-    <button
-      type="button"
-      onClick={onClick}
+    <ListRowButton
       aria-pressed={selected}
-      className={cn(
-        "fw-press group relative flex min-h-20 w-full min-w-0 items-center gap-3 overflow-hidden rounded-[1.35rem] p-4 pl-[1.125rem] text-left ring-inset",
-        selected
-          ? toneStyles.tile
-          : "bg-surface-subtle text-ink-muted ring-1 ring-hairline-strong hover:bg-surface hover:ring-primary-200"
-      )}
-    >
-      <span
-        aria-hidden="true"
-        className={cn(
-          "absolute inset-y-2 left-0 w-1 rounded-full transition-all duration-200 ease-out-soft",
-          selected ? cn("opacity-100", toneStyles.edge) : "opacity-0"
-        )}
-      />
-      <span
-        className={cn(
-          "flex h-11 w-11 shrink-0 items-center justify-center rounded-[1rem] ring-1 ring-inset transition-colors duration-200 ease-out-soft",
-          selected
-            ? toneStyles.plate
-            : "bg-surface text-ink-subtle ring-hairline group-hover:text-primary-600"
-        )}
-      >
-        <Icon className="h-5 w-5" strokeWidth={2} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-base font-black text-ink">{title}</span>
-        {description && (
-          <span
-            className={cn(
-              "mt-0.5 block text-sm font-semibold leading-6",
-              selected ? toneStyles.description : "text-ink-muted"
-            )}
-          >
-            {description}
-          </span>
-        )}
-      </span>
-      <span
-        aria-hidden="true"
-        className={cn(
-          "flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-all duration-200 ease-spring",
-          selected
-            ? cn("scale-100 opacity-100 shadow-e1", toneStyles.badge)
-            : "scale-75 bg-transparent text-transparent opacity-0 ring-1 ring-inset ring-hairline-strong group-hover:opacity-60"
-        )}
-      >
-        <Check className="h-4 w-4" strokeWidth={3} />
-      </span>
-    </button>
+      selected={selected}
+      onClick={onClick}
+      label={title}
+      meta={description}
+      // The list card clips overflow, so the focus outline sits inside the row.
+      className="fw-press min-h-14 focus-visible:-outline-offset-3!"
+      trailing={
+        <span
+          aria-hidden="true"
+          className={cn(
+            "flex size-[22px] items-center justify-center rounded-full transition-colors duration-200 ease-out-soft",
+            selected
+              ? "bg-primary-700 text-white"
+              : "bg-surface ring-[1.5px] ring-inset ring-hairline-strong"
+          )}
+        >
+          {selected && <Check className="size-3" strokeWidth={3} />}
+        </span>
+      }
+    />
   );
 }
 
@@ -2042,55 +1860,44 @@ function PlanPreview({
   data: OnboardingData;
 }) {
   return (
-    <div className="mt-8 rounded-[1.75rem] bg-white/[0.08] p-5 ring-1 ring-inset ring-white/10">
-      <div className="flex items-center justify-between gap-3">
+    <div className="rounded-card border border-hairline bg-surface p-4 shadow-e2 md:p-[18px]">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[0.6875rem] font-black uppercase tracking-[0.16em] text-primary-100">
-            Live preview
-          </p>
-          <h2 className="mt-1 text-xl font-black text-white">
+          <p className="type-eyebrow text-primary-700">Live preview</p>
+          <h2 className="type-card-title mt-2 text-ink">
             {macros ? (
               <>
-                <span className="tabular-nums">{macros.calories}</span> kcal plan
+                <span>{macros.calories}</span> kcal plan
               </>
             ) : (
               "Plan unlocks soon"
             )}
           </h2>
         </div>
-        <div
-          className={cn(
-            "flex h-12 w-12 shrink-0 items-center justify-center rounded-[1rem] ring-1 ring-inset transition-colors duration-300 ease-out-soft",
-            macros
-              ? "bg-primary-400 text-primary-950 ring-primary-300/50"
-              : "bg-white/10 text-white/60 ring-white/10"
-          )}
-        >
-          {macros ? (
-            <BadgeCheck className="h-6 w-6" strokeWidth={2} />
-          ) : (
-            <Lock className="h-6 w-6" strokeWidth={2} />
-          )}
-        </div>
+        {macros ? (
+          <BadgeCheck aria-hidden="true" className="size-5 shrink-0 text-primary-700" strokeWidth={2} />
+        ) : (
+          <Lock aria-hidden="true" className="size-5 shrink-0 text-ink-muted" strokeWidth={2} />
+        )}
       </div>
 
       {macros ? (
-        <div className="mt-5 space-y-3">
+        <div className="mt-4 space-y-3">
           <PreviewSplitBar macros={macros} />
-          <div className="grid gap-2">
-            <PreviewRow label="Protein" value={`${macros.protein}g`} color="bg-sky-200" />
-            <PreviewRow label="Carbs" value={`${macros.carbs}g`} color="bg-lemon-200" />
-            <PreviewRow label="Fat" value={`${macros.fat}g`} color="bg-accent-300" />
+          <div className="divide-y divide-hairline-soft">
+            <PreviewRow label="Protein" value={`${macros.protein}g`} dot={MACRO_TONES.protein.dot} />
+            <PreviewRow label="Carbs" value={`${macros.carbs}g`} dot={MACRO_TONES.carbs.dot} />
+            <PreviewRow label="Fat" value={`${macros.fat}g`} dot={MACRO_TONES.fat.dot} />
           </div>
         </div>
       ) : (
-        <p className="mt-4 text-sm font-semibold leading-6 text-white/65">
+        <p className="mt-2 text-sm leading-normal text-ink-muted">
           Complete age, body context, activity, and goal to see the starting
           targets before saving.
         </p>
       )}
 
-      <div className="mt-5 flex flex-wrap gap-2">
+      <div className="mt-4 flex flex-wrap gap-1.5">
         <SummaryChip
           label={data.goal ? formatOption(GOAL_OPTIONS, data.goal) : "Goal pending"}
           pending={!data.goal}
@@ -2106,20 +1913,20 @@ function PlanPreview({
   );
 }
 
-function PreviewRow({ label, value, color }: { label: string; value: string; color: string }) {
+function PreviewRow({ label, value, dot }: { label: string; value: string; dot: string }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-2xl bg-white/10 px-3 py-2">
+    <div className="flex items-center justify-between gap-3 py-2">
       <div className="flex min-w-0 items-center gap-2">
-        <span aria-hidden="true" className={cn("h-2.5 w-2.5 shrink-0 rounded-full", color)} />
-        <span className="truncate text-sm font-bold text-white/75">{label}</span>
+        <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", dot)} />
+        <span className="truncate text-sm font-semibold text-ink">{label}</span>
       </div>
-      <span className="shrink-0 text-sm font-black tabular-nums text-white">{value}</span>
+      <span className="shrink-0 text-sm font-bold text-ink">{value}</span>
     </div>
   );
 }
 
 /**
- * Share-of-calories bar for the dark plan panel. Every segment comes from the
+ * Share-of-calories bar for the live preview. Every segment comes from the
  * calculated macro targets (4/4/9 kcal per gram) — nothing here is decorative.
  */
 function PreviewSplitBar({ macros }: { macros: MacroTargets }) {
@@ -2131,26 +1938,33 @@ function PreviewSplitBar({ macros }: { macros: MacroTargets }) {
       role="img"
       aria-label={`Calorie split: ${split.proteinPct}% protein, ${split.carbsPct}% carbs, ${split.fatPct}% fat.`}
     >
-      <div className="relative h-2.5 overflow-hidden rounded-full bg-white/10">
-        <div className="flex h-full gap-0.5">
-          <span
-            className="min-w-0.5 bg-sky-200 transition-[width] duration-700 ease-out-soft"
-            style={{ width: `${split.proteinPct}%` }}
-          />
-          <span
-            className="min-w-0.5 bg-lemon-200 transition-[width] duration-700 ease-out-soft"
-            style={{ width: `${split.carbsPct}%` }}
-          />
-          <span
-            className="min-w-0.5 bg-accent-300 transition-[width] duration-700 ease-out-soft"
-            style={{ width: `${split.fatPct}%` }}
-          />
-        </div>
-        <QuarterTicks className="bg-primary-950/35" />
-      </div>
-      <p className="mt-2 text-[0.6875rem] font-bold tabular-nums text-white/60">
+      <SplitTrack split={split} />
+      <p className="mt-2 text-xs text-ink-muted">
         {split.proteinPct}% protein · {split.carbsPct}% carbs · {split.fatPct}% fat
       </p>
+    </div>
+  );
+}
+
+/** Three macro segments with 2px gaps on the track (README 8.7 split bar). */
+function SplitTrack({ split }: { split: NonNullable<ReturnType<typeof macroCalorieSplit>> }) {
+  return (
+    <div className="relative h-2 overflow-hidden rounded-full bg-track">
+      <div className="flex h-full gap-0.5">
+        <span
+          className="min-w-0.5 rounded-l-full transition-[width] duration-600 ease-out-soft"
+          style={{ width: `${split.proteinPct}%`, background: MACRO_TONES.protein.meter }}
+        />
+        <span
+          className="min-w-0.5 transition-[width] duration-600 ease-out-soft"
+          style={{ width: `${split.carbsPct}%`, background: MACRO_TONES.carbs.meter }}
+        />
+        <span
+          className="min-w-0.5 rounded-r-full transition-[width] duration-600 ease-out-soft"
+          style={{ width: `${split.fatPct}%`, background: MACRO_TONES.fat.meter }}
+        />
+      </div>
+      <QuarterTicks className="bg-surface/70" />
     </div>
   );
 }
@@ -2173,7 +1987,7 @@ function QuarterTicks({ className }: { className: string }) {
   );
 }
 
-/** Light-surface twin of PreviewSplitBar, for the plan review + celebration. */
+/** Share-of-calories bar with a legend, for the fuel card. */
 function MacroSplitMeter({
   macros,
   className,
@@ -2185,43 +1999,27 @@ function MacroSplitMeter({
   if (!split) return null;
 
   const legend = [
-    { label: "Protein", pct: split.proteinPct, dot: "bg-sky-500" },
-    { label: "Carbs", pct: split.carbsPct, dot: "bg-lemon-500" },
-    { label: "Fat", pct: split.fatPct, dot: "bg-accent-500" },
+    { label: "Protein", pct: split.proteinPct, dot: MACRO_TONES.protein.dot },
+    { label: "Carbs", pct: split.carbsPct, dot: MACRO_TONES.carbs.dot },
+    { label: "Fat", pct: split.fatPct, dot: MACRO_TONES.fat.dot },
   ];
 
   return (
-    <div className={cn("rounded-[1.35rem] bg-surface-muted p-4 ring-1 ring-inset ring-hairline", className)}>
-      <p className="text-left text-[0.6875rem] font-black uppercase tracking-[0.14em] text-ink-muted">
-        Share of calories
-      </p>
+    <div className={className}>
+      <p className="text-[13px] font-bold text-ink">Share of calories</p>
       <div
         role="img"
         aria-label={`Calorie split: ${split.proteinPct}% protein, ${split.carbsPct}% carbs, ${split.fatPct}% fat.`}
-        className="relative mt-2 h-2.5 overflow-hidden rounded-full bg-surface-sunken ring-1 ring-inset ring-hairline"
+        className="mt-1.5"
       >
-        <div className="flex h-full gap-0.5">
-          <span
-            className="min-w-0.5 bg-sky-500 transition-[width] duration-700 ease-out-soft"
-            style={{ width: `${split.proteinPct}%` }}
-          />
-          <span
-            className="min-w-0.5 bg-lemon-500 transition-[width] duration-700 ease-out-soft"
-            style={{ width: `${split.carbsPct}%` }}
-          />
-          <span
-            className="min-w-0.5 bg-accent-500 transition-[width] duration-700 ease-out-soft"
-            style={{ width: `${split.fatPct}%` }}
-          />
-        </div>
-        <QuarterTicks className="bg-surface/60" />
+        <SplitTrack split={split} />
       </div>
-      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
         {legend.map((entry) => (
           <span key={entry.label} className="flex items-center gap-1.5">
-            <span aria-hidden="true" className={cn("h-2 w-2 rounded-full", entry.dot)} />
-            <span className="text-xs font-bold text-ink-muted">
-              {entry.label} <span className="tabular-nums text-ink">{entry.pct}%</span>
+            <span aria-hidden="true" className={cn("size-2 rounded-full", entry.dot)} />
+            <span className="text-xs text-ink-muted">
+              {entry.label} <span className="font-bold text-ink">{entry.pct}%</span>
             </span>
           </span>
         ))}
@@ -2234,10 +2032,10 @@ function SummaryChip({ label, pending = false }: { label: string; pending?: bool
   return (
     <span
       className={cn(
-        "rounded-full px-3 py-1.5 text-xs font-black",
+        "rounded-full px-2.5 py-1 text-xs font-bold",
         pending
-          ? "border border-dashed border-white/25 bg-transparent text-white/50"
-          : "bg-white/10 text-white/75 ring-1 ring-inset ring-white/10"
+          ? "border border-dashed border-hairline-strong text-ink-muted"
+          : "bg-page text-ink-muted"
       )}
     >
       {label}
@@ -2247,13 +2045,11 @@ function SummaryChip({ label, pending = false }: { label: string; pending?: bool
 
 function InsightRow({ icon: Icon, title, body }: { icon: LucideIcon; title: string; body: string }) {
   return (
-    <div className="fw-soft-row flex gap-4 p-4">
-      <div className="fw-icon-chip h-11 w-11 shrink-0 rounded-[1rem] ring-1 ring-inset ring-primary-200/70">
-        <Icon className="h-5 w-5" strokeWidth={2} />
-      </div>
+    <div className="flex gap-3 rounded-inner border border-hairline bg-surface px-4 py-3.5">
+      <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary-700" strokeWidth={2} />
       <div className="min-w-0">
-        <p className="font-black text-ink">{title}</p>
-        <p className="mt-1 text-sm font-semibold leading-6 text-ink-muted">{body}</p>
+        <p className="text-sm font-bold text-ink">{title}</p>
+        <p className="mt-0.5 text-sm leading-normal text-ink-muted">{body}</p>
       </div>
     </div>
   );
@@ -2261,66 +2057,74 @@ function InsightRow({ icon: Icon, title, body }: { icon: LucideIcon; title: stri
 
 function MiniMetric({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string }) {
   return (
-    <div className="fw-soft-row flex items-center gap-3 p-4">
-      <div className="fw-icon-chip h-10 w-10 shrink-0 rounded-[0.95rem] ring-1 ring-inset ring-primary-200/70">
-        <Icon className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
-      </div>
-      <div className="min-w-0">
-        <p className="text-[0.6875rem] font-black uppercase tracking-[0.14em] text-ink-muted">{label}</p>
-        <p className="truncate text-base font-black leading-tight text-ink">{value}</p>
-      </div>
-    </div>
+    <StatTile
+      label={
+        <span className="flex items-center gap-1.5">
+          <Icon aria-hidden="true" className="size-4 shrink-0 text-primary-700" strokeWidth={2} />
+          {label}
+        </span>
+      }
+      value={value}
+      className="[&>p:last-child]:text-[19px]"
+    />
   );
 }
 
-function MacroTile({
-  color,
-  label,
-  value,
+/**
+ * The plan as a fuel card (README 9.1): the daily target fills the ring, the
+ * gram targets sit beside it, and the calorie share runs underneath.
+ */
+function FuelCard({
+  eyebrow,
+  macros,
   className,
-  style,
 }: {
-  color: "protein" | "carbs" | "fat";
-  label: string;
-  value: number;
+  eyebrow: string;
+  macros: MacroTargets;
   className?: string;
-  style?: React.CSSProperties;
 }) {
-  const styles = {
-    protein: "bg-sky-50 text-sky-700 ring-sky-100",
-    carbs: "bg-lemon-50 text-lemon-700 ring-lemon-100",
-    fat: "bg-accent-50 text-accent-700 ring-accent-100",
-  };
-  const dots = {
-    protein: "bg-sky-500",
-    carbs: "bg-lemon-500",
-    fat: "bg-accent-500",
-  };
+  const grams = [
+    { label: "Protein", value: macros.protein, dot: MACRO_TONES.protein.dot },
+    { label: "Carbs", value: macros.carbs, dot: MACRO_TONES.carbs.dot },
+    { label: "Fat", value: macros.fat, dot: MACRO_TONES.fat.dot },
+  ];
   return (
-    <div
-      className={cn("rounded-[1.35rem] p-4 text-left ring-1 ring-inset", styles[color], className)}
-      style={style}
-    >
-      <p className="flex items-baseline gap-1 text-2xl font-black md:text-3xl">
-        <span className="tabular-nums">{value}</span>
-        <span className="text-base font-black opacity-70">g</span>
-      </p>
-      {/* The dot ties the tile to its segment in the share-of-calories bar
-          below; without it the two readings look like unrelated widgets. */}
-      <p className="mt-1 flex items-center gap-1.5 text-sm font-black">
-        <span aria-hidden="true" className={cn("h-2 w-2 shrink-0 rounded-full", dots[color])} />
-        {label}
-      </p>
+    <div className={cn("rounded-card border border-hairline bg-surface p-4 shadow-e2 md:p-[22px]", className)}>
+      <div className="flex items-center gap-4 md:gap-6">
+        <Ring
+          value={macros.calories}
+          target={macros.calories}
+          label={`${eyebrow}: ${macros.calories} kcal per day`}
+          className="md:size-33"
+        >
+          <span className="type-hero-figure text-ink">{macros.calories}</span>
+          <span className="mt-1 text-[11px] font-semibold text-ink-muted">kcal/day</span>
+        </Ring>
+        <div className="min-w-0 flex-1">
+          <p className="type-eyebrow text-primary-700">{eyebrow}</p>
+          <ul className="mt-2 text-[13px] leading-[1.7] text-ink-muted">
+            {grams.map((entry) => (
+              <li key={entry.label} className="flex items-center gap-2">
+                <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", entry.dot)} />
+                <span>
+                  <span className="font-bold text-ink">{entry.value}g</span> {entry.label}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+      <MacroSplitMeter macros={macros} className="mt-4" />
     </div>
   );
 }
 
 function SummaryPill({ label, value }: { label: string; value: string }) {
   return (
-    <div className="fw-soft-row p-4">
-      <p className="text-[0.6875rem] font-black uppercase tracking-[0.14em] text-ink-muted">{label}</p>
-      <p className="mt-1 text-base font-black capitalize text-ink">{value}</p>
-    </div>
+    <li className={listRowClassName()}>
+      <span className="min-w-0 flex-1 text-sm text-ink-muted">{label}</span>
+      <span className="shrink-0 text-[15px] font-semibold capitalize text-ink">{value}</span>
+    </li>
   );
 }
 

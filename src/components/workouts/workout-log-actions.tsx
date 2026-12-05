@@ -3,7 +3,13 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import {
+  Button,
+  buttonBaseStyles,
+  buttonSizeStyles,
+  buttonVariantStyles,
+} from "@/components/ui/button";
+import { cn } from "@/lib/utils/cn";
 import { useWorkoutLog } from "@/lib/use-workout-log";
 import type { WorkoutType } from "@/lib/workout-library";
 
@@ -31,14 +37,8 @@ type LoggableWorkout = {
   recoveryCost: string;
 };
 
-// Both states of this control sit on the dark hero panel, so the confirmation
-// keeps a translucent-on-dark treatment rather than switching to a light chip
-// that would punch a hole in the panel.
-const onDarkChipClass =
-  "inline-flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-[1.15rem] bg-white/14 px-5 py-3 text-sm font-black text-white ring-1 ring-inset ring-white/20";
-
-const onDarkPrimaryClass =
-  "fw-press inline-flex min-h-12 items-center justify-center gap-2 rounded-[1.15rem] bg-gradient-to-b from-primary-400 to-teal-500 px-5 py-3 text-sm font-black text-primary-950 shadow-e2 hover:from-primary-300 hover:to-teal-400 hover:shadow-e3 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-200 focus-visible:ring-offset-2 focus-visible:ring-offset-primary-950";
+const loggedTagClass =
+  "inline-flex min-h-11.5 min-w-0 items-center justify-center gap-2 rounded-full bg-mint-block px-[18px] text-sm font-bold text-primary-800";
 
 export function WorkoutLogAction({ workout }: { workout: LoggableWorkout }) {
   const { addWorkout } = useWorkoutLog();
@@ -52,20 +52,23 @@ export function WorkoutLogAction({ workout }: { workout: LoggableWorkout }) {
   if (logged) {
     return (
       <div className="flex min-w-0 flex-col gap-2 sm:flex-row" role="status" aria-live="polite">
-        <span className={onDarkChipClass}>
-          <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={2.25} />
+        <span className={loggedTagClass}>
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-primary-700" strokeWidth={2} />
           <span className="min-w-0 truncate">
             Logged for today
             {/* Echo the numbers that were actually written, so the
                 confirmation is verifiable rather than decorative. */}
-            <span className="ml-1.5 font-bold tabular-nums text-primary-100/80">
+            <span className="ml-1.5 font-semibold text-ink-muted">
               {durationMin} min{calories !== undefined ? ` · ${calories} kcal` : ""}
             </span>
           </span>
         </span>
-        <Link href="/app/fitness" className={onDarkPrimaryClass}>
+        <Link
+          href="/app/fitness"
+          className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.lg)}
+        >
           Review in Activity
-          <ArrowRight className="h-4 w-4 shrink-0" strokeWidth={2.25} />
+          <ArrowRight className="h-3.5 w-3.5 shrink-0" strokeWidth={2.4} />
         </Link>
       </div>
     );
@@ -88,7 +91,8 @@ export function WorkoutLogAction({ workout }: { workout: LoggableWorkout }) {
         setLogged(true);
       }}
       size="lg"
-      className="w-full bg-gradient-to-b from-primary-400 to-teal-500 text-primary-950 shadow-e2 hover:from-primary-300 hover:to-teal-400 hover:shadow-e3 focus-visible:ring-primary-200 focus-visible:ring-offset-primary-950 sm:w-auto"
+      variant="secondary"
+      className="w-full sm:w-auto"
       aria-label={`Log ${workout.title} for today`}
     >
       Log this workout

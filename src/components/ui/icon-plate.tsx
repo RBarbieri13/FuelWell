@@ -3,13 +3,16 @@ import { toneStyles, type Tone } from "@/lib/design/tones";
 import { type LucideIcon } from "lucide-react";
 
 const sizeStyles = {
-  sm: { box: "h-8 w-8 rounded-[0.7rem]", icon: "h-4 w-4" },
-  md: { box: "h-10 w-10 rounded-[0.9rem]", icon: "h-[1.125rem] w-[1.125rem]" },
-  lg: { box: "h-12 w-12 rounded-[1.05rem]", icon: "h-5 w-5" },
+  sm: { box: "size-8 rounded-full", icon: "size-4" },
+  md: { box: "size-10 rounded-full", icon: "size-[18px]" },
+  lg: { box: "size-12 rounded-full", icon: "size-[22px]" },
 };
 
 /**
- * The tinted glyph square that opens most cards and rows. Centralised because
+ * Deprecated by Paper Lagoon (README 7): use a bare 20px Lucide icon in
+ * primary-700 instead. Kept, restyled as a round plate, so nothing breaks.
+ *
+ * The tinted glyph plate that opened most cards and rows. Centralised because
  * it was hand-rolled on nearly every screen with slightly different radii,
  * ring widths, and icon sizes — which is exactly the drift that makes an app
  * feel assembled rather than designed.

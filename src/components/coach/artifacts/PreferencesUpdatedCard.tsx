@@ -1,6 +1,6 @@
 "use client";
 
-import { Settings2 } from "lucide-react";
+import { Check } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { ArtifactSpec, CoachDaySnapshot } from "@/lib/coach/types";
 import type { ArtifactCardProps } from "./contract";
@@ -40,39 +40,45 @@ export function PreferencesUpdatedCard({ artifact }: ArtifactCardProps<Preferenc
     <div
       role="group"
       aria-label="Preferences updated"
-      className="max-w-full rounded-[24px] border border-hairline bg-surface p-4 shadow-e2"
+      data-own-edge
+      className="max-w-full rounded-card border border-mint-line bg-mint-block px-3.5 py-3"
     >
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <span
-            aria-hidden="true"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[1rem] bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100"
-          >
-            <Settings2 className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
-          </span>
-          <p className="min-w-0 text-sm font-black text-ink [overflow-wrap:anywhere]">
+      <div className="flex items-center gap-3">
+        <span
+          aria-hidden="true"
+          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-700 text-white"
+        >
+          <Check className="size-3.5" strokeWidth={3} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-bold leading-snug text-ink [overflow-wrap:anywhere]">
             Preferences updated
           </p>
+          {rows.length > 0 && (
+            <p className="mt-0.5 text-xs text-neutral-600">
+              {rows.map((row) => row.label).join(" · ")}
+            </p>
+          )}
         </div>
         {rows.length > 0 && (
-          <Badge variant="success" size="sm" dot className="shrink-0">
+          <Badge variant="success" size="sm" dot className="shrink-0 bg-surface">
             Saved
           </Badge>
         )}
       </div>
 
       {rows.length === 0 ? (
-        <p className="mt-3 rounded-[1rem] bg-surface-muted px-3 py-2.5 text-sm font-semibold text-ink-muted ring-1 ring-inset ring-hairline">
+        <p className="mt-3 rounded-inner bg-surface px-3.5 py-3 text-sm leading-normal text-ink-muted">
           No changes applied
         </p>
       ) : (
-        <ul className="mt-3 overflow-hidden rounded-[1rem] bg-surface-muted ring-1 ring-inset ring-hairline">
+        <ul className="mt-3 divide-y divide-hairline-soft overflow-hidden rounded-inner bg-surface">
           {rows.map((row) => (
             <li
               key={row.label}
-              className="grid grid-cols-[4.75rem_minmax(0,1fr)] items-start gap-3 border-t border-hairline px-3 py-2.5 first:border-t-0"
+              className="grid grid-cols-[4.75rem_minmax(0,1fr)] items-start gap-3 px-3.5 py-3"
             >
-              <div className="mt-1 text-[10px] font-black uppercase tracking-[0.08em] text-ink-muted">
+              <div className="mt-0.5 text-[13px] font-semibold text-ink-muted">
                 {row.label}
               </div>
               <div className="flex min-w-0 flex-wrap gap-1.5">
@@ -89,7 +95,7 @@ export function PreferencesUpdatedCard({ artifact }: ArtifactCardProps<Preferenc
                     </Badge>
                   ))
                 ) : (
-                  <span className="inline-flex items-center rounded-full bg-surface px-2 py-0.5 text-[0.6875rem] font-bold text-ink-subtle ring-1 ring-inset ring-hairline-strong">
+                  <span className="inline-flex items-center rounded-full bg-page px-2 py-0.5 text-xs font-bold text-ink-muted">
                     none
                   </span>
                 )}
