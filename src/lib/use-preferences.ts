@@ -340,6 +340,22 @@ export function usePreferences() {
   };
 }
 
+/**
+ * "ready" once the saved preferences are known (preview, signed out, or the
+ * account's copy has loaded). Callers that screen for allergies hold back
+ * until then, because an unloaded store reads as no allergies.
+ */
+export function usePreferencesStatus(): "loading" | "failed" | "ready" {
+  return useSyncExternalStore(
+    subscribe,
+    () => {
+      const current = documentMode();
+      return current === "loading" || current === "failed" ? current : "ready";
+    },
+    () => "loading",
+  );
+}
+
 export function rankByPreference<T>(
   items: T[],
   getId: (item: T) => string,

@@ -4,7 +4,6 @@ import {
   useEffect,
   useMemo,
   useState,
-  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import Link from "next/link";
@@ -12,10 +11,15 @@ import { cn } from "@/lib/utils/cn";
 import {
   Activity,
   ArrowRight,
+  BarChart3,
+  CalendarDays,
+  MessageSquare,
+  Target,
+  Utensils,
   Bike,
   Check,
   ChevronDown,
-  Copy,
+  ChevronRight,
   Dumbbell,
   Footprints,
   HeartPulse,
@@ -25,9 +29,7 @@ import {
   Plus,
   Salad,
   ShieldCheck,
-  Sparkles,
   Sun,
-  Trash2,
   UtensilsCrossed,
   type LucideIcon,
 } from "lucide-react";
@@ -51,7 +53,12 @@ import {
   CalorieBalanceChart,
   type ActivityOutputSignal,
 } from "@/components/daily-detail/calorie-balance-chart";
-import { DailyReviewSection } from "./daily-review-section";
+import { WeekStrip } from "./week-strip";
+import { nextSlotFor, useLocalHour } from "./nutrition-detail";
+import { BASE_BURN_KCAL, buildDailyStory, foodAfterActivity } from "@/lib/daily-story";
+import { pastDayVerdict, sortMealsBySlot } from "@/lib/nutrition-day";
+import type { DayView } from "@/lib/nutrition-day-view";
+import { weekdayLong } from "@/lib/nutrition-week";
 import {
   activitySignalsDetail,
   pendingActivityValue,
@@ -62,7 +69,6 @@ import {
 } from "./activity-source";
 import { usePreviewIdentity, useSessionOwner } from "@/components/auth/preview-identity";
 import { FitnessWorkoutManager } from "@/components/daily-detail/fitness-workout-manager";
-import { NutritionEditPanel } from "@/components/daily-detail/nutrition-edit-panel";
 import { useDayLog } from "@/lib/use-day-log";
 import {
   initializeWorkoutLog,
@@ -259,6 +265,7 @@ function activityOutputSignal(activity: ActivityRecord): ActivityOutputSignal {
           ? "mobility"
           : "training",
     detail: `${activity.duration} · ${activity.subtitle} · ${activity.source.toLowerCase()}`,
+    planned: activity.source === "Planned",
   };
 }
 
@@ -274,35 +281,14 @@ function toneTint(tone: Tone) {
 }
 
 const secondaryButtonSm = cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.sm);
-const dangerButtonSm = cn(
-  buttonBaseStyles,
-  buttonVariantStyles.danger,
-  buttonSizeStyles.sm,
-  "ring-1 ring-inset ring-hairline-strong"
-);
 const primaryButtonMd = cn(buttonBaseStyles, buttonVariantStyles.primary, buttonSizeStyles.md);
+const secondaryButtonMd = cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.md);
 
 const PAGE_CLASS = "min-w-0 space-y-4 px-4 pt-2 md:space-y-5 md:px-9 md:py-8";
 /** Phone: one column in reading order. lg+: main column plus the 352px summary rail (README 10). */
 const SPLIT_CLASS =
   "flex min-w-0 flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_352px] lg:items-start lg:gap-10";
 const SPLIT_COLUMN_CLASS = "contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4";
-
-const phoneDailyReviewQuery = "(max-width: 767px)";
-
-function subscribeToPhoneDailyReview(callback: () => void) {
-  const query = window.matchMedia(phoneDailyReviewQuery);
-  query.addEventListener("change", callback);
-  return () => query.removeEventListener("change", callback);
-}
-
-function getPhoneDailyReviewSnapshot() {
-  return window.matchMedia(phoneDailyReviewQuery).matches;
-}
-
-function getServerPhoneDailyReviewSnapshot() {
-  return false;
-}
 
 export function FitnessDetailSurface() {
   const activitySource = useActivitySource();
@@ -402,145 +388,35 @@ export function FitnessDetailSurface() {
   );
 }
 
-export function NutritionDetailSurface({
-  meals: initialMeals,
-  targets,
-}: {
-  meals: MealRecord[];
-  targets: MacroTargets;
-}) {
-  const { meals, totals, duplicateMeal, hydrateDayLog, removeMeal } = useDayLog();
-
-  useEffect(() => {
-    hydrateDayLog(initialMeals);
-  }, [hydrateDayLog, initialMeals]);
-
-  return (
-    <div className={PAGE_CLASS}>
-      <PageHeader
-        title="Nutrition detail"
-        description="Today's plate · what's counting toward your score"
-      />
-
-      <div className={SPLIT_CLASS}>
-        <div className={SPLIT_COLUMN_CLASS}>
-          <DetailHero
-            className="order-1"
-            label="Today's plate"
-            title="What makes up today's score"
-            copy="If a meal isn't logged here, it isn't counted on the dashboard. Keep it honest and the daily decision stays accurate."
-            href="/app/log"
-            action="Add food"
-          />
-
-          {meals.length === 0 ? (
-            <div className="order-3">
-              <EmptyLedgerCard
-                title="No nutrition inputs yet"
-                detail="The dashboard score is blank because there are no meals to inspect. Log one meal and this page becomes the source of truth."
-                href="/app/log"
-                action="Log first meal"
-              />
-            </div>
-          ) : (
-            <section className="order-3 space-y-4">
-              {meals.map((meal) => (
-                <MealLogCard
-                  key={meal.id}
-                  meal={meal}
-                  onDelete={() => removeMeal(meal.id)}
-                  onDuplicate={() => duplicateMeal(meal.id)}
-                />
-              ))}
-              {!meals.some((meal) => meal.mealType === "dinner") && (
-                <div className="flex flex-col gap-3 rounded-card border-[1.5px] border-dashed border-primary-200 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <MealIcon mealType="dinner" muted />
-                    <div className="min-w-0">
-                      <h2 className="font-sans text-[15px] font-semibold leading-snug text-ink">Dinner</h2>
-                      <p className="mt-0.5 text-xs text-ink-muted">
-                        Not logged yet · {remaining(totals.calories, targets.calories).toLocaleString()} kcal of room left
-                      </p>
-                    </div>
-                  </div>
-                  <Link href="/app/log" className={cn(secondaryButtonSm, "shrink-0")}>
-                    <Plus className="size-3.5" strokeWidth={2.4} />
-                    Add dinner
-                  </Link>
-                </div>
-              )}
-            </section>
-          )}
-
-          <div className="order-3 min-w-0">
-            <NutritionEditPanel />
-          </div>
-        </div>
-
-        <div className={SPLIT_COLUMN_CLASS}>
-          <section className="order-2 grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-2">
-            <TargetTile label="Calories" current={totals.calories} target={targets.calories} unit="kcal" tone={toneFor("calories")} />
-            <TargetTile label="Protein" current={totals.protein} target={targets.protein} unit="g" tone={toneFor("protein")} />
-            <TargetTile label="Carbs" current={totals.carbs} target={targets.carbs} unit="g" tone={toneFor("carbs")} />
-            <TargetTile label="Fat" current={totals.fat} target={targets.fat} unit="g" tone={toneFor("fat")} />
-          </section>
-
-          <ListCard as="section" className="order-4">
-            <DetailLinkRow
-              icon={Sparkles}
-              title="Full-day ledger"
-              detail="See nutrition beside fitness before asking the coach what to do next."
-              href="/app/daily-review"
-              action="Open daily review"
-            />
-            <DetailLinkRow
-              icon={Activity}
-              title="Activity detail"
-              detail="Compare food room against planned and logged activity."
-              href="/app/fitness"
-              action="Open activity detail"
-            />
-            <DetailLinkRow
-              icon={UtensilsCrossed}
-              title="Add missing meal"
-              detail="Keep the score honest by filling in anything that is not counted yet."
-              href="/app/log"
-              action="Log food"
-            />
-          </ListCard>
-        </div>
-      </div>
-    </div>
-  );
-}
+export { NutritionDetailSurface } from "./nutrition-detail";
 
 export function DailyReviewSurface({
   meals: initialMeals,
   targets,
+  view,
 }: {
   meals: MealRecord[];
   targets: MacroTargets;
+  /** Week strip and the selected day. Omitted, the page shows today with no strip. */
+  view?: DayView & { failed?: boolean };
 }) {
   const activitySource = useActivitySource();
   const { persistence: workoutPersistence, logState } = activitySource;
-  const { meals, hydrateDayLog } = useDayLog();
+  const { meals: live, hydrateDayLog, persistence } = useDayLog();
+  // Until the day log answers, the meals the server read stand in.
+  const meals = persistence?.mode === "unknown" ? initialMeals : live;
+  const hour = useLocalHour();
   const [retrying, setRetrying] = useState(false);
   const retry = () => {
     setRetrying(true);
     void initializeWorkoutLog(true).finally(() => setRetrying(false));
   };
-  const isPhone = useSyncExternalStore(
-    subscribeToPhoneDailyReview,
-    getPhoneDailyReviewSnapshot,
-    getServerPhoneDailyReviewSnapshot
-  );
-  const [overviewExpanded, setOverviewExpanded] = useState(true);
-  const [summaryExpandedOverride, setSummaryExpandedOverride] = useState<boolean | null>(null);
-  const [detailsExpandedOverride, setDetailsExpandedOverride] = useState<boolean | null>(null);
-  const [nutritionExpanded, setNutritionExpanded] = useState(true);
-  const [fitnessExpanded, setFitnessExpanded] = useState(true);
-  const summaryExpanded = summaryExpandedOverride ?? !isPhone;
-  const detailsExpanded = detailsExpandedOverride ?? !isPhone;
+  const [open, setOpen] = useState<{ ledger: boolean; meals: boolean; activity: boolean }>({
+    ledger: false,
+    meals: false,
+    activity: false,
+  });
+  const toggle = (key: keyof typeof open) => setOpen((value) => ({ ...value, [key]: !value[key] }));
 
   useEffect(() => {
     hydrateDayLog(initialMeals);
@@ -548,207 +424,396 @@ export function DailyReviewSurface({
 
   const activityLog = useMemo(() => buildActivityLog(activitySource), [activitySource]);
   const fitnessTotals = useMemo(() => calculateFitnessTotals(activityLog), [activityLog]);
-  const activityOutputSignals = useMemo(
-    () => activityLog.map(activityOutputSignal),
-    [activityLog]
-  );
+  const activityOutputSignals = useMemo(() => activityLog.map(activityOutputSignal), [activityLog]);
   const totals = sumMeals(meals);
-  const netCalories = Math.max(0, totals.calories - fitnessTotals.calories);
-  const calorieRoom = remaining(totals.calories, targets.calories);
   const pendingActivity = pendingActivityValue(logState);
-  const pendingActivityDetail =
-    logState === "loading"
-      ? "Checking your saved workouts before counting activity."
-      : "Unknown until your saved workouts load.";
-  const nextReviewDetail =
-    calorieRoom > 0
-      ? "Calorie room remains — log or plan dinner next."
-      : "The day is fully spent — ask coach what still fits.";
+  const known = pendingActivity === null;
+  const done = activityLog.filter((activity) => activity.source !== "Planned");
+  const planned = activityLog.filter((activity) => activity.source === "Planned");
+  const sortedMeals = sortMealsBySlot(meals);
+  const noFood = meals.length === 0;
+  const story = buildDailyStory({
+    meals,
+    targets,
+    nextSlot: nextSlotFor(meals, hour),
+    activityDone: done.map((activity) => ({ title: activity.title, calories: activity.calories })),
+    activityPlanned: planned.map((activity) => ({ title: activity.title, calories: activity.calories })),
+    activityKnown: known,
+  });
+  const energy = {
+    eaten: totals.calories,
+    activityDone: fitnessTotals.calories,
+    activityPlanned: fitnessTotals.plannedCalories,
+    baseBurn: BASE_BURN_KCAL,
+  };
+  const mealSlots = sortedMeals.map((meal) => formatMealType(meal.mealType));
+  const ActionIcon = story.next.action.icon === "plan" ? CalendarDays : story.next.action.icon === "ideas" ? Utensils : Plus;
+
+  if (view?.past) {
+    return <PastReviewDay targets={targets} view={view} />;
+  }
+
+  const ledger = (
+    <section aria-label="Energy ledger" id="energy-ledger" className="min-w-0 scroll-mt-24">
+      <CalorieBalanceChart
+        meals={meals}
+        activityOutputSignals={activityOutputSignals}
+        includeSamples={activitySource.includeSamples}
+        activityLogState={logState}
+        todayDate={view?.week.today}
+      />
+    </section>
+  );
 
   return (
     <div className={PAGE_CLASS}>
-      <PageHeader
-        title="Daily review"
-        verdict={
-          calorieRoom > 0
-            ? `${calorieRoom.toLocaleString()} kcal left of the food target.`
-            : "The food target is spent for today."
-        }
-        description="Nutrition + fitness · the full health ledger for today"
-      />
+      <ReviewHeader verdict={story.verdict} />
 
-      {/* The single primary action on Daily review; everything else steps
-          down to secondary pills and row links. */}
-      <MintBlock eyebrow="Next step" statement={nextReviewDetail}>
-        <Link href="/app/coach" className={cn(primaryButtonMd, "mt-3.5 w-full sm:w-auto")}>
-          <Sparkles className="size-3.5" strokeWidth={2.4} />
-          Ask coach what to do next
-        </Link>
-      </MintBlock>
-
-      <DailyReviewSection
-        testId="daily-review-overview-section"
-        icon={Sparkles}
-        eyebrow="Overview"
-        title="Today's whole picture"
-        description="Calories eaten, calories burned, the room left after activity, and protein — today's headline numbers."
-        expanded={overviewExpanded}
-        onToggle={() => setOverviewExpanded((value) => !value)}
-        collapsedText="Overview collapsed. Expand it to review today's headline, calorie room, burn, and protein status."
-      >
-        <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <TargetTile label="Food in" current={totals.calories} target={targets.calories} unit="kcal" tone={toneFor("calories")} href="/app/nutrition" />
-          {pendingActivity ? (
-            <SimpleSummaryCard
-              label="Active burn"
-              value={pendingActivity}
-              detail={pendingActivityDetail}
-              href="/app/fitness"
-            />
-          ) : (
-            <TargetTile
-              label="Active burn"
-              current={fitnessTotals.calories}
-              target={fitnessTargets.activeCalories}
-              unit="kcal"
-              tone={toneFor("activity")}
-              href="/app/fitness"
-              footnote={
-                fitnessTotals.plannedCalories > 0
-                  ? `Completed only · ${fitnessTotals.plannedCalories.toLocaleString()} kcal still planned`
-                  : "Completed activity only"
-              }
-            />
+      <div className="flex min-w-0 flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,8fr)_minmax(0,7fr)] lg:items-start lg:gap-8">
+        <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
+          {view && (
+            <div className="order-1">
+              <WeekStrip view={view.week} path="/app/daily-review" />
+            </div>
           )}
-          <SimpleSummaryCard
-            label="Net calories"
-            value={pendingActivity ?? netCalories.toLocaleString()}
-            detail={
-              pendingActivity
-                ? `${calorieRoom.toLocaleString()} kcal left of the food target · net waits for your activity log`
-                : `${calorieRoom.toLocaleString()} kcal left of the food target · completed burn adds ${fitnessTotals.calories.toLocaleString()} kcal back`
-            }
-            href="#energy-ledger"
-          />
-          <TargetTile label="Protein" current={totals.protein} target={targets.protein} unit="g" tone={toneFor("protein")} href="/app/nutrition" />
-        </section>
-      </DailyReviewSection>
 
-      <DailyReviewSection
-        testId="daily-review-summary-section"
-        icon={ShieldCheck}
-        eyebrow="Daily summary"
-        title="What needs attention"
-        description="A short read on logged meals, movement signals, and the next place to review."
-        expanded={summaryExpanded}
-        onToggle={() => setSummaryExpandedOverride((value) => !(value ?? !isPhone))}
-        collapsedText="Daily summary collapsed. Expand it to see the meal count, activity count, and next best review."
-      >
-        <section className="grid gap-3 md:grid-cols-3">
-          <SimpleSummaryCard
-            label="Logged meals"
-            value={`${meals.length}`}
-            detail="Meals counted toward today's nutrition."
-            href="#nutrition-log"
-          />
-          <SimpleSummaryCard
-            label="Activity entries"
-            value={pendingActivity ?? `${activityLog.length}`}
-            detail={pendingActivity ? pendingActivityDetail : "Workouts and movement counted today."}
-            href="#fitness-log"
-          />
-          <SimpleSummaryCard
-            label="Next best review"
-            value={calorieRoom > 0 ? "Dinner" : "Coach"}
-            detail={nextReviewDetail}
-            href={calorieRoom > 0 ? "/app/log" : "/app/coach"}
-          />
-        </section>
-      </DailyReviewSection>
+          {(story.wentWell.length > 0 || story.fix) && (
+            <section aria-label="How the day went" className="order-3 min-w-0 rounded-card border border-hairline bg-surface px-4 shadow-e2 md:px-5">
+              <ul className="divide-y divide-hairline-soft">
+                {story.wentWell.map((line, index) => (
+                  <li key={line.text} className="flex gap-3 py-3.5">
+                    <span aria-hidden="true" className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-primary-700 text-white">
+                      <Check className="size-3.5" strokeWidth={3} />
+                    </span>
+                    <div className="min-w-0">
+                      {index === 0 && <p className="mb-1 type-eyebrow text-primary-700">Went well</p>}
+                      <p className="text-[15px] leading-snug text-ink">{line.text}</p>
+                      {line.detail && <p className="mt-0.5 text-xs text-ink-muted">{line.detail}</p>}
+                    </div>
+                  </li>
+                ))}
+                {story.fix && (
+                  <li className="flex gap-3 py-3.5">
+                    <span aria-hidden="true" className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-sky-50 text-sky-700">
+                      <Target className="size-3.5" strokeWidth={2.4} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="mb-1 type-eyebrow text-primary-700">One thing to fix</p>
+                      <p className="text-[15px] leading-snug text-ink">{story.fix}</p>
+                    </div>
+                  </li>
+                )}
+              </ul>
+            </section>
+          )}
 
-      <section aria-label="Energy ledger" id="energy-ledger" className="min-w-0 scroll-mt-24">
-        <CalorieBalanceChart
-          meals={meals}
-          targets={targets}
-          activityOutputSignals={activityOutputSignals}
-          includeSamples={activitySource.includeSamples}
-          activityLogState={logState}
-        />
-      </section>
+          <MintBlock as="section" aria-label="Next move" className={cn(noFood ? "order-2" : "order-4", "md:flex md:flex-wrap md:items-center md:justify-between md:gap-x-4")}>
+            <div className="min-w-0 md:flex-1 md:basis-56">
+              <p className="type-eyebrow text-primary-700">{story.next.eyebrow}</p>
+              <p className="mt-2 type-statement text-ink">{story.next.statement}</p>
+            </div>
+            <div className="mt-3.5 flex flex-wrap gap-2">
+              <Link href={story.next.action.href} className={cn(primaryButtonMd, "flex-1 whitespace-nowrap sm:flex-none")}>
+                <ActionIcon className="size-4" strokeWidth={2.2} />
+                {story.next.action.label}
+              </Link>
+              <Link href="/app/coach" className={cn(secondaryButtonMd, "whitespace-nowrap")}>
+                <MessageSquare className="size-4" strokeWidth={2.2} />
+                Ask Coach
+              </Link>
+            </div>
+          </MintBlock>
 
-      <DailyReviewSection
-        testId="daily-review-details-section"
-        icon={Salad}
-        eyebrow="Details"
-        title="Nutrition and fitness logs"
-        description="Expand only the ledger you need when reviewing or editing the day."
-        expanded={detailsExpanded}
-        onToggle={() => setDetailsExpandedOverride((value) => !(value ?? !isPhone))}
-        collapsedText="Log sections are collapsed. Expand Details when you want to edit meals or activity for this day."
-      >
-        <section className="grid gap-6 pt-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:gap-5">
-          <CollapsibleLogPanel
-            id="nutrition-log"
-            icon={Salad}
-            title="Nutrition log"
-            detail={`${meals.length} meal${meals.length === 1 ? "" : "s"} counted today`}
-            href="/app/log"
-            action="Edit day"
-            expanded={nutritionExpanded}
-            onToggle={() => setNutritionExpanded((value) => !value)}
-          >
-            {meals.length === 0 ? (
-              <EmptyLedgerCard
-                title="No meals logged"
-                detail="Log a meal and this side becomes the exact macro ledger."
-                href="/app/log"
-                action="Add food"
+          <ListCard className="order-5">
+            <div className="lg:hidden">
+              <DisclosureRow
+                icon={BarChart3}
+                title="Energy ledger"
+                meta="Intake and burn, last 7 days"
+                expanded={open.ledger}
+                controls="energy-ledger-panel"
+                onToggle={() => {
+                  if (!open.ledger) {
+                    requestAnimationFrame(() =>
+                      document.getElementById("energy-ledger-panel")?.scrollIntoView({ behavior: "smooth", block: "start" })
+                    );
+                  }
+                  toggle("ledger");
+                }}
               />
-            ) : (
-              meals.map((meal) => <MealLogCard key={meal.id} meal={meal} />)
-            )}
-          </CollapsibleLogPanel>
-
-          <CollapsibleLogPanel
-            id="fitness-log"
-            icon={Activity}
-            title="Fitness log"
-            detail={activitySignalsDetail(logState, activityLog.length)}
-            href="/app/fitness"
-            action="Edit day"
-            expanded={fitnessExpanded}
-            onToggle={() => setFitnessExpanded((value) => !value)}
-          >
-            {logState === "loading" ? (
-              <ActivityLogLoading detail="FuelWell is checking your saved workouts before showing today's review." />
-            ) : logState === "unavailable" ? (
-              <ActivityLogUnavailable
-                error={workoutPersistence.error}
-                retrying={retrying}
-                onRetry={retry}
+            </div>
+            <div>
+              <DisclosureRow
+                icon={Salad}
+                title="Meals"
+                meta={
+                  meals.length === 0
+                    ? "Nothing logged yet"
+                    : `${meals.length} logged · ${totals.calories.toLocaleString()} kcal · ${mealSlots.join(", ")}`
+                }
+                expanded={open.meals}
+                controls="nutrition-log"
+                onToggle={() => toggle("meals")}
               />
-            ) : (
-              <div data-testid="workout-log-ready" className="space-y-3">
-                {activityLog.length === 0 ? (
-                  <EmptyState
-                    size="inline"
-                    icon={Activity}
-                    title="No activity logged today."
-                    description="Workouts and activities you log will show up here."
-                    action={{ label: "Add workout", href: "/app/workouts" }}
-                    className="bg-surface"
-                  />
+              <div id="nutrition-log" hidden={!open.meals} className="scroll-mt-24 border-t border-hairline-soft">
+                <ul className="divide-y divide-hairline-soft">
+                  {meals.length === 0 && (
+                    <li className="px-4 py-3.5 text-sm text-ink-muted">Nothing logged yet today.</li>
+                  )}
+                  {sortedMeals.map((meal) => (
+                    <li key={meal.id}>
+                      <MealRow meal={meal} />
+                    </li>
+                  ))}
+                  <li>
+                    <Link href={meals.length === 0 ? "/app/log" : "/app/nutrition"} className={cn(listRowClassName(false, true), "py-3.5")}>
+                      {meals.length === 0 ? (
+                        <Plus aria-hidden="true" className="size-5 shrink-0 text-primary-700" strokeWidth={2} />
+                      ) : (
+                        <Salad aria-hidden="true" className="size-5 shrink-0 text-primary-700" strokeWidth={2} />
+                      )}
+                      <span className="min-w-0 flex-1 text-[15px] font-semibold text-primary-700">
+                        {meals.length === 0 ? "Log a meal" : "Open nutrition detail"}
+                      </span>
+                      <ChevronRight aria-hidden="true" className="size-[18px] shrink-0 text-primary-700" strokeWidth={2} />
+                    </Link>
+                  </li>
+                </ul>
+              </div>
+            </div>
+            <div>
+              <DisclosureRow
+                icon={Activity}
+                title="Activity"
+                meta={
+                  known
+                    ? `${done.length} done · ${planned.length} planned · ${fitnessTotals.calories.toLocaleString()} kcal burned`
+                    : activitySignalsDetail(logState, activityLog.length)
+                }
+                expanded={open.activity}
+                controls="fitness-log"
+                onToggle={() => toggle("activity")}
+              />
+              <div id="fitness-log" hidden={!open.activity} className="scroll-mt-24 space-y-3 border-t border-hairline-soft pt-3 pb-4">
+                {/* Content is rebuilt by the activity owner; here it only loses the card-in-card nesting. */}
+                <p className="px-4 text-xs text-ink-muted">{activitySignalsDetail(logState, done.length)}</p>
+                {logState === "loading" ? (
+                  <ActivityLogLoading detail="FuelWell is checking your saved workouts before showing today's review." />
+                ) : logState === "unavailable" ? (
+                  <ActivityLogUnavailable error={workoutPersistence.error} retrying={retrying} onRetry={retry} />
                 ) : (
-                  activityLog.map((activity) => (
-                    <ActivityLogCard key={activity.id} activity={activity} />
-                  ))
+                  <div data-testid="workout-log-ready" className="divide-y divide-hairline-soft">
+                    {activityLog.length === 0 ? (
+                      <EmptyState
+                        size="inline"
+                        icon={Activity}
+                        title="No activity logged today."
+                        description="Workouts and activities you log will show up here."
+                        action={{ label: "Add workout", href: "/app/workouts" }}
+                        className="bg-surface"
+                      />
+                    ) : (
+                      activityLog.map((activity) => <ActivityLogCard key={activity.id} activity={activity} flat />)
+                    )}
+                  </div>
                 )}
               </div>
+            </div>
+          </ListCard>
+        </div>
+
+        <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
+          {/* With no food logged the first move leads and only two figures show (NUT-08). */}
+          <section aria-label="Today in figures" className={cn("grid grid-cols-2 gap-3", noFood ? "order-3" : "order-2")}>
+            {noFood ? (
+              <FigureTile label="Food in" value="—" unit="not logged" href="/app/nutrition" />
+            ) : (
+              <>
+                <FigureTile
+                  label="Food in"
+                  value={totals.calories.toLocaleString()}
+                  unit={`/ ${targets.calories.toLocaleString()} kcal`}
+                  meter={{ value: totals.calories, target: targets.calories, color: "var(--color-macro-calories)" }}
+                  href="/app/nutrition"
+                />
+                <FigureTile
+                  label="Protein"
+                  value={Math.round(totals.protein).toLocaleString()}
+                  unit={`/ ${targets.protein.toLocaleString()} g`}
+                  meter={{ value: totals.protein, target: targets.protein, color: "var(--color-macro-protein)" }}
+                  href="/app/nutrition"
+                />
+              </>
             )}
-          </CollapsibleLogPanel>
-        </section>
-      </DailyReviewSection>
+            <FigureTile
+              label="Active burn"
+              value={pendingActivity ?? fitnessTotals.calories.toLocaleString()}
+              unit={known ? "kcal done" : undefined}
+              detail={
+                known
+                  ? fitnessTotals.plannedCalories > 0
+                    ? `${fitnessTotals.plannedCalories.toLocaleString()} kcal still planned`
+                    : "Nothing else planned"
+                  : logState === "loading"
+                    ? "Checking your saved workouts before counting activity."
+                    : "Unknown until your saved workouts load."
+              }
+              href="/app/fitness"
+            />
+            {!noFood && (
+              <FigureTile
+                label="Food after activity"
+                value={pendingActivity ?? foodAfterActivity(energy).toLocaleString()}
+                unit={known ? "kcal" : undefined}
+                detail={
+                  known
+                    ? `${totals.calories.toLocaleString()} eaten minus ${fitnessTotals.calories.toLocaleString()} burned`
+                    : "Waits for your activity log."
+                }
+              />
+            )}
+          </section>
+
+          <div id="energy-ledger-panel" className={cn("order-6 min-w-0", !open.ledger && "hidden lg:block")}>
+            {ledger}
+          </div>
+        </div>
+      </div>
     </div>
+  );
+}
+
+function PastReviewDay({ targets, view }: { targets: MacroTargets; view: DayView & { failed?: boolean } }) {
+  const past = view.past!;
+  const weekday = weekdayLong(view.week.selected);
+  const logged = past.totals.calories > 0;
+  return (
+    <div className={PAGE_CLASS}>
+      <ReviewHeader verdict={view.failed ? `${weekday} could not load.` : pastDayVerdict(weekday, past.totals, targets, logged)} />
+      <div className="grid min-w-0 gap-4 lg:grid-cols-2 lg:items-start lg:gap-8">
+        <WeekStrip view={view.week} path="/app/daily-review" />
+        {!view.failed && (
+          <section aria-label={`${weekday} in figures`} className="grid grid-cols-2 gap-3">
+            <FigureTile
+              label="Food in"
+              value={past.totals.calories.toLocaleString()}
+              unit={`/ ${targets.calories.toLocaleString()} kcal`}
+              meter={{ value: past.totals.calories, target: targets.calories, color: "var(--color-macro-calories)" }}
+            />
+            <FigureTile
+              label="Protein"
+              value={Math.round(past.totals.protein).toLocaleString()}
+              unit={`/ ${targets.protein.toLocaleString()} g`}
+              meter={{ value: past.totals.protein, target: targets.protein, color: "var(--color-macro-protein)" }}
+            />
+          </section>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Link href={`/app/nutrition?date=${view.week.selected}`} className={secondaryButtonMd}>
+          Open {weekday} in Nutrition
+          <ArrowRight className="size-4" strokeWidth={2.2} />
+        </Link>
+        <Link href="/app/daily-review" className={secondaryButtonMd}>
+          Back to today
+        </Link>
+      </div>
+      <p className="text-sm leading-normal text-ink-muted">
+        {weekday} is read-only and shows food only. Only today can be logged or changed for now.
+      </p>
+    </div>
+  );
+}
+
+/** Daily review leads with its story: the verdict is a serif statement (mock NUT-03), not the sans verdict line. */
+function ReviewHeader({ verdict }: { verdict: string }) {
+  return (
+    <header className="min-w-0">
+      <h1 className="type-display text-ink">Daily review</h1>
+      <p className="mt-2.5 type-statement text-[22px] text-ink">{verdict}</p>
+    </header>
+  );
+}
+
+function FigureTile({
+  label,
+  value,
+  unit,
+  detail,
+  meter,
+  href,
+}: {
+  label: string;
+  value: string;
+  unit?: string;
+  detail?: string;
+  meter?: { value: number; target: number; color: string };
+  href?: string;
+}) {
+  const body = (
+    <div className={cn("h-full min-w-0 rounded-card border border-hairline bg-surface px-3.5 py-3.5 shadow-e2 md:px-4", href && "transition-colors group-hover:border-primary-200")}>
+      <p className="text-[13px] font-semibold text-ink-muted">{label}</p>
+      <p className="mt-1 flex flex-wrap items-baseline gap-x-1.5">
+        <span className="type-figure text-[26px] leading-none text-ink">{value}</span>
+        {unit && <span className="text-xs text-ink-muted">{unit}</span>}
+      </p>
+      {meter && (
+        <div className="mt-3 h-[7px] overflow-hidden rounded-full bg-track">
+          <div
+            className="h-full rounded-full"
+            style={{
+              width: `${meter.target > 0 ? Math.min(100, (meter.value / meter.target) * 100) : 0}%`,
+              backgroundColor: meter.color,
+            }}
+          />
+        </div>
+      )}
+      {detail && <p className="mt-2 text-xs leading-normal text-ink-muted">{detail}</p>}
+    </div>
+  );
+  return href ? (
+    <Link href={href} className={STAT_LINK_CLASS}>
+      {body}
+    </Link>
+  ) : (
+    body
+  );
+}
+
+function DisclosureRow({
+  icon: Icon,
+  title,
+  meta,
+  expanded,
+  controls,
+  onToggle,
+}: {
+  icon: LucideIcon;
+  title: string;
+  meta: string;
+  expanded: boolean;
+  controls: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={expanded}
+      aria-controls={controls}
+      className="fw-press flex w-full min-w-0 items-center gap-3 px-4 py-3.5 text-left hover:bg-primary-50/50"
+    >
+      <Icon aria-hidden="true" className="size-5 shrink-0 text-primary-700" strokeWidth={2} />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-semibold text-ink">{title}</span>
+        <span className="mt-0.5 block text-xs text-ink-muted">{meta}</span>
+      </span>
+      <ChevronDown
+        aria-hidden="true"
+        className={cn("size-[18px] shrink-0 text-primary-700 transition-transform duration-200 ease-out-soft", expanded && "rotate-180")}
+        strokeWidth={2.2}
+      />
+    </button>
   );
 }
 
@@ -914,71 +979,13 @@ function TargetTile({
   );
 }
 
-function SimpleSummaryCard({
-  label,
-  value,
-  detail,
-  href,
-}: {
-  label: string;
-  value: string;
-  detail: string;
-  href?: string;
-}) {
-  const card = (
-    <div className={cn(STAT_TILE_CLASS, href && "group-hover:border-primary-200")}>
-      <p className="min-w-0 text-xs font-semibold text-ink-muted">{label}</p>
-      <p className="type-figure text-ink">{value}</p>
-      <p className="text-xs leading-normal text-ink-muted">{detail}</p>
-    </div>
-  );
-
-  if (!href) {
-    return card;
-  }
-
-  return (
-    <Link href={href} aria-label={`${label} — open detail`} className={STAT_LINK_CLASS}>
-      {card}
-    </Link>
-  );
-}
-
-function DetailLinkRow({
-  icon: Icon,
-  title,
-  detail,
-  href,
-  action,
-}: {
-  icon: LucideIcon;
-  title: string;
-  detail: string;
-  href: string;
-  action: string;
-}) {
-  return (
-    <Link href={href} className={cn(listRowClassName(false, true), "group items-start py-3.5")}>
-      <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary-700" strokeWidth={2} />
-      <span className="min-w-0 flex-1">
-        <h2 className="font-sans text-[15px] font-semibold leading-snug text-ink">{title}</h2>
-        <span className="mt-0.5 block text-xs leading-normal text-ink-muted">{detail}</span>
-        <span className="mt-1.5 block text-[13px] font-bold text-primary-700">{action}</span>
-      </span>
-      <ArrowRight
-        aria-hidden="true"
-        className="mt-0.5 size-4 shrink-0 text-primary-700 transition-transform duration-200 ease-out-soft group-hover:translate-x-0.5"
-        strokeWidth={2}
-      />
-    </Link>
-  );
-}
-
-function ActivityLogCard({ activity }: { activity: ActivityRecord }) {
+function ActivityLogCard({ activity, flat = false }: { activity: ActivityRecord; flat?: boolean }) {
   const Icon = activity.icon;
+  // Flat inside a rows card (Daily review), so cards do not nest.
+  const Frame = flat ? FlatSection : ListCard;
 
   return (
-    <ListCard as="section" className="min-w-0">
+    <Frame as="section" className="min-w-0">
       <div className="flex min-w-0 items-start gap-3 px-4 py-3.5">
         <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary-700" strokeWidth={2} />
         <div className="min-w-0 flex-1">
@@ -1024,85 +1031,39 @@ function ActivityLogCard({ activity }: { activity: ActivityRecord }) {
           <SmallStat key={`${activity.id}-${item.label}`} {...item} />
         ))}
       </div>
-    </ListCard>
+    </Frame>
   );
 }
 
-function MealLogCard({
-  meal,
-  onDelete,
-  onDuplicate,
-}: {
-  meal: MealRecord;
-  onDelete?: () => void;
-  onDuplicate?: () => void;
-}) {
+function FlatSection({ className, children }: { as?: "section"; className?: string; children: ReactNode }) {
+  return <section className={cn("divide-y divide-hairline-soft", className)}>{children}</section>;
+}
+
+/** One logged meal as a flat row; editing lives on Nutrition. */
+function MealRow({ meal }: { meal: MealRecord }) {
   const mealTotals = sumMealItems(meal.items);
+  const items = meal.items.map((item) => item.name).join(", ");
 
   return (
-    <ListCard as="section" className="min-w-0">
-      <div className="flex min-w-0 items-start gap-3 px-4 py-3.5">
-        <MealIcon mealType={meal.mealType} />
-        <div className="min-w-0 flex-1">
-          <h2 className="type-card-title text-ink">{formatMealType(meal.mealType)}</h2>
-          <p className="mt-0.5 break-words text-xs leading-normal text-ink-muted">
-            {meal.name} · {meal.items.length} item{meal.items.length === 1 ? "" : "s"}
-          </p>
-        </div>
-        <div className="shrink-0 text-right">
-          <p className="type-figure whitespace-nowrap text-[19px] text-ink">
-            {mealTotals.calories.toLocaleString()}
-            <span className="font-sans text-xs font-normal text-ink-muted"> kcal</span>
-          </p>
-          <p className={cn("mt-0.5 whitespace-nowrap text-xs font-semibold", toneStyles[toneFor("protein")].text)}>
-            {mealTotals.protein}g protein
-          </p>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap gap-2 px-4 py-3">
-        <Link href="/app/log" className={secondaryButtonSm}>
-          <Pencil className="size-3.5" strokeWidth={2.4} />
-          Edit meal
-        </Link>
-        <Link href="/app/log" className={secondaryButtonSm}>
-          Log another
-          <Plus className="size-3.5" strokeWidth={2.4} />
-        </Link>
-        {onDuplicate && (
-          <button type="button" onClick={onDuplicate} className={secondaryButtonSm}>
-            <Copy className="size-3.5" strokeWidth={2.4} />
-            Duplicate
-          </button>
-        )}
-        {onDelete && (
-          <button type="button" onClick={onDelete} className={dangerButtonSm}>
-            <Trash2 className="size-3.5" strokeWidth={2.4} />
-            Delete
-          </button>
-        )}
-      </div>
-
-      {meal.items.map((item) => (
-        <div
-          key={item.id}
-          className="grid min-w-0 gap-2.5 px-4 py-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-4"
-        >
-          <div className="min-w-0">
-            <p className="break-words text-[15px] font-semibold leading-snug text-ink">{item.name}</p>
-            <p className="mt-0.5 text-xs text-ink-muted">
-              {item.servings} serving{item.servings === 1 ? "" : "s"}
-            </p>
-          </div>
-          <div className="grid grid-cols-4 gap-1.5 text-center">
-            <SmallStat label="kcal" value={item.calories.toLocaleString()} tone={toneFor("calories")} />
-            <SmallStat label="Pro" value={`${item.protein}`} tone={toneFor("protein")} />
-            <SmallStat label="Carb" value={`${item.carbs}`} tone={toneFor("carbs")} />
-            <SmallStat label="Fat" value={`${item.fat}`} tone={toneFor("fat")} />
-          </div>
-        </div>
-      ))}
-    </ListCard>
+    <Link href="/app/nutrition" className={cn(listRowClassName(false, true), "items-start py-3.5")}>
+      <MealIcon mealType={meal.mealType} />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-semibold text-ink">{formatMealType(meal.mealType)}</span>
+        <span className="mt-0.5 block break-words text-xs leading-normal text-ink-muted">
+          {meal.name}
+          {items && items !== meal.name ? ` · ${items}` : ""}
+        </span>
+      </span>
+      <span className="shrink-0 text-right">
+        <span className="block whitespace-nowrap text-[15px] font-semibold text-ink">
+          {mealTotals.calories.toLocaleString()} <span className="text-xs font-normal text-ink-muted">kcal</span>
+        </span>
+        <span className={cn("mt-0.5 block whitespace-nowrap text-xs font-semibold", toneStyles[toneFor("protein")].text)}>
+          {mealTotals.protein}g protein
+        </span>
+      </span>
+      <ChevronRight aria-hidden="true" className="mt-0.5 size-[18px] shrink-0 text-primary-700" strokeWidth={2} />
+    </Link>
   );
 }
 
@@ -1144,92 +1105,5 @@ function SmallStat({
         {label}
       </p>
     </div>
-  );
-}
-
-function CollapsibleLogPanel({
-  id,
-  icon: Icon,
-  title,
-  detail,
-  href,
-  action,
-  expanded,
-  onToggle,
-  children,
-}: {
-  id?: string;
-  icon: LucideIcon;
-  title: string;
-  detail: string;
-  href: string;
-  action: string;
-  expanded: boolean;
-  onToggle: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <section id={id} className="min-w-0 scroll-mt-24">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 items-start gap-3">
-          <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary-700" strokeWidth={2} />
-          <div className="min-w-0">
-            <h2 className="type-card-title text-ink">{title}</h2>
-            <p className="mt-0.5 text-xs text-ink-muted">{detail}</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={onToggle}
-            className={secondaryButtonSm}
-            aria-expanded={expanded}
-            aria-controls={id ? `${id}-content` : undefined}
-          >
-            <ChevronDown
-              className={cn(
-                "size-3.5 transition-transform duration-200 ease-out-soft",
-                expanded && "rotate-180"
-              )}
-              strokeWidth={2.4}
-            />
-            {expanded ? "Hide" : "Show"}
-          </button>
-          <Link href={href} className={secondaryButtonSm}>
-            <Pencil className="size-3.5" strokeWidth={2.4} />
-            {action}
-          </Link>
-        </div>
-      </div>
-      {expanded && (
-        <div id={id ? `${id}-content` : undefined} className="mt-3 space-y-3">
-          {children}
-        </div>
-      )}
-    </section>
-  );
-}
-
-function EmptyLedgerCard({
-  title,
-  detail,
-  href,
-  action,
-}: {
-  title: string;
-  detail: string;
-  href: string;
-  action: string;
-}) {
-  // White, not mint: the page's one mint block is its hero / next step.
-  return (
-    <EmptyState
-      size="inline"
-      icon={UtensilsCrossed}
-      title={title}
-      description={detail}
-      action={{ label: action, href }}
-      className="bg-surface"
-    />
   );
 }

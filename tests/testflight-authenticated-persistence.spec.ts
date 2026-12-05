@@ -344,13 +344,15 @@ test.describe("TestFlight authenticated persistence release gate", () => {
       await assertPhoneFit(secondPage, "Coach history after fresh sign-in");
 
       await secondPage.goto("/app/daily-review");
-      const detailsSection = secondPage.getByTestId("daily-review-details-section");
-      const detailsDisclosure = detailsSection.locator('button[aria-expanded="false"]').first();
-      await expect(detailsDisclosure).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
-      await detailsDisclosure.click();
-      await expect(detailsSection.locator('button[aria-expanded="true"]').first()).toBeVisible({
-        timeout: PERSISTENCE_TIMEOUT,
-      });
+      // NUT-03 replaced the Details section with Meals and Activity rows.
+      for (const name of [/^Meals/, /^Activity/]) {
+        const row = secondPage.getByRole("button", { name });
+        await expect(row).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
+        await expect(async () => {
+          if ((await row.getAttribute("aria-expanded")) === "false") await row.click();
+          await expect(row).toHaveAttribute("aria-expanded", "true", { timeout: 1_000 });
+        }).toPass({ timeout: PERSISTENCE_TIMEOUT });
+      }
       for (const mealName of mealNames) {
         await expect(secondPage.getByText(mealName).first()).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
       }

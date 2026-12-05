@@ -29,6 +29,33 @@ interface SheetProps {
   children?: React.ReactNode;
 }
 
+const TABBABLE =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Keeps Tab inside the sheet. base-ui's focus guards wrap focus a frame late,
+ * so a quick second Tab from the guard reached the page behind (NUT verify:
+ * 9 of 25 presses landed outside). Wrapping here is synchronous.
+ */
+function wrapTabFocus(event: React.KeyboardEvent<HTMLElement>) {
+  if (event.key !== "Tab" || event.defaultPrevented) return;
+  const popup = event.currentTarget;
+  const items = Array.from(popup.querySelectorAll<HTMLElement>(TABBABLE)).filter(
+    (element) => element.tabIndex >= 0 && element.getClientRects().length > 0 && !element.closest("[hidden], [inert]")
+  );
+  if (items.length === 0) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  const active = document.activeElement;
+  if (event.shiftKey && (active === first || active === popup)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && active === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
 /**
  * Bottom sheet on phones, centred popover card from md up (README 8.10).
  * Built on the same base-ui Dialog as ui/dialog, which supplies the focus
@@ -54,7 +81,9 @@ export function Sheet({
         <DialogOverlay />
         <DialogPrimitive.Popup
           data-slot="sheet-content"
+          aria-modal="true"
           initialFocus={initialFocus}
+          onKeyDown={wrapTabFocus}
           className={cn(
             "fw-anim-sheet fixed inset-x-0 bottom-0 z-50 max-h-[82dvh] overflow-y-auto overscroll-contain rounded-t-sheet bg-page px-5 pt-2.5 pb-[calc(40px+env(safe-area-inset-bottom))] text-ink shadow-sheet outline-none",
             "md:inset-x-auto md:top-1/2 md:bottom-auto md:left-1/2 md:w-[calc(100%-4rem)] md:max-w-lg md:-translate-x-1/2 md:-translate-y-1/2 md:origin-center md:animate-[fw-pop-in_260ms_var(--ease-out-soft)_both] md:rounded-popover md:border md:border-hairline md:bg-surface md:px-6 md:pt-6 md:pb-6 md:shadow-e4",
