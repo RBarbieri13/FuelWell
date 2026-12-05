@@ -32,6 +32,12 @@
   --color-accent-600: #c74f33;
   --color-accent-700: #9f3e28;
 
+  /* Wordmark only. Orange is not a UI colour; coral already means fat,
+     delete and needs-your-OK. */
+  --color-brand-fuel: #d05030;
+  --color-brand-fuel-ondark: #ffa27a;
+  --font-brand: var(--font-fw-brand);
+
   --color-sky-50: #edf7fc;
   --color-sky-100: #d4edf8;
   --color-sky-200: #addcf0;

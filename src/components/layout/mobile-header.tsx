@@ -15,7 +15,7 @@ export function MobileHeader({ session = "anonymous" }: { session?: UserMenuSess
       className="sticky top-0 z-40 bg-page pb-1.5 pl-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)] pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] md:hidden"
     >
       <div className="flex min-h-11 items-center justify-between gap-2">
-        <Logo href="/app/dashboard" className="h-6.5 w-28.5" />
+        <Logo href="/app/dashboard" size="sm" />
         <UserMenu session={session} />
       </div>
       <SessionModeTag session={session} testId="session-mode-label-mobile" className="mt-1" />

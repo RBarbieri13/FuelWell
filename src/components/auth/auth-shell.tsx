@@ -45,11 +45,7 @@ export function AuthShell({
       <div className="grid min-h-dvh lg:grid-cols-[22rem_minmax(0,1fr)] xl:grid-cols-[24rem_minmax(0,1fr)]">
         <aside className="fw-nav-rail hidden flex-col justify-between gap-10 p-10 text-white lg:flex [&_a:focus-visible]:outline-white!">
           <div className="flex items-center justify-between gap-4">
-            {/* The lockup's coral and teal wordmark loses contrast on the green
-                rail (the on-dark asset too), so it sits on a white pill. */}
-            <div className="rounded-full bg-surface px-4 py-1 [&_a[href]:focus-visible]:outline-primary-700!">
-              <Logo href={homeHref} size="md" />
-            </div>
+            <Logo href={homeHref} size="md" tone="inverse" />
             {!inIOSShell && (
               <Link
                 href="/"

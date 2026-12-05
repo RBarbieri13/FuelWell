@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Hanken_Grotesk, Newsreader, Onest } from "next/font/google";
 import "katex/dist/katex.min.css";
@@ -104,6 +105,9 @@ export default function RootLayout({
       lang="en"
       data-scroll-behavior="smooth"
       className={`${onest.variable} ${newsreader.variable} ${legacyBody.variable} ${geistMono.variable} h-full antialiased`}
+      // Marketing and v2 pages re-point --font-fw-body, so the wordmark reads
+      // Onest from its own variable and looks the same on every page.
+      style={{ "--font-fw-brand": onest.style.fontFamily } as CSSProperties}
     >
       {/* touch-manipulation removes the double-tap-zoom delay so taps on the
           marketing and auth pages register as fast as they do in the shell.

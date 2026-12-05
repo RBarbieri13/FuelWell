@@ -10,7 +10,7 @@ import { SessionModeTag } from "@/components/layout/session-mode-tag";
 export function TopBar({ session = "anonymous" }: { session?: UserMenuSession }) {
   return (
     <header className="hidden h-18 shrink-0 items-center gap-4 border-b border-hairline bg-page px-9 md:flex">
-      <Logo href="/app/dashboard" className="h-7.5 w-33" />
+      <Logo href="/app/dashboard" size="md" />
       <div className="ml-auto flex min-w-0 items-center gap-3">
         <SessionModeTag
           session={session}
