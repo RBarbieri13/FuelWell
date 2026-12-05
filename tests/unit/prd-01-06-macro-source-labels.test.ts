@@ -173,7 +173,7 @@ describe("PRD-01.06 the review card states the foods, the portions and the four 
     const markup = renderToStaticMarkup(createElement(ConfirmCard, { toolName: "log_custom_meal", input, prompt: photoReviewPrompt(meal), token: "t", onAction }));
     expect(markup).toContain("Save this photo estimate to lunch?");
     expect(markup).toContain("248 kcal, 46.5 g protein, 0 g carbs, 5.4 g fat");
-    expect(markup).toContain("photo_estimate");
+    expect(markup).toContain("Photo estimate");
     expect(markup).toContain("Cancel");
     expect(markup).not.toMatch(/user_stated|user-entered|Manual entry|Verified match|food database/);
   });

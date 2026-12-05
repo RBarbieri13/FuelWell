@@ -21,6 +21,7 @@ import {
   useDayLog,
   initializeDayLog,
   getDayLogSnapshot,
+  computeDayBudget,
   addMealRecord,
   replaceMeal,
   removeMeal as storeRemoveMeal,
@@ -30,7 +31,8 @@ import { useWorkoutLog, initializeWorkoutLog, getWorkoutLogSnapshot, addWorkout,
 import { useGroceryList, initializeGroceryList, getGrocerySnapshot, applyCoachGrocery, toCoachGrocery } from "@/lib/use-grocery-list";
 import { useBodyLog, initializeBodyLog, getBodyLogSnapshot, addBodyLogEntry } from "@/lib/use-body-log";
 import { sumMeals, todayIsoDate } from "@/lib/fuelwell-data";
-import { buildDailyGoalContext } from "@/lib/goal-context";
+import type { DailyGoalContext } from "@/lib/goal-context";
+import { readPreviewOnboardingOverride } from "@/lib/preview-onboarding";
 import { normalizeGroceryInput } from "@/lib/grocery-normalization";
 import {
   acknowledgeGoalPlanFromServer,
@@ -43,6 +45,7 @@ import type {
   CoachAttachment,
   CoachDaySnapshot,
   CoachCardToolRequest,
+  CoachConfirmSubject,
   CoachMutation,
   CoachSseEvent,
   CoachTurnMessage,
@@ -68,9 +71,13 @@ export type ChatItem = {
   text: string;
   attachments?: Array<Pick<CoachAttachment, "id" | "name" | "mediaType" | "size" | "kind">>;
   artifacts: ArtifactSpec[];
-  confirm?: { toolName: string; input: unknown; prompt: string; token: string } | null;
+  confirm?: { toolName: string; input: unknown; prompt: string; token: string; subject?: CoachConfirmSubject } | null;
   streaming?: boolean;
   error?: boolean;
+  /** Tool names in the order Coach started them this turn, for the named progress steps. */
+  tools?: string[];
+  /** A saved change was acknowledged during this turn, so an error must not say nothing changed. */
+  changed?: boolean;
 };
 
 export type CoachProfile = {
@@ -559,6 +566,19 @@ export function formatActionAsMessage(action: CoachCardAction): string | null {
   }
 }
 
+/**
+ * The day budget a preview turn sends, from the same `computeDayBudget` the Coach welcome and
+ * Log read through `useDayBudget`. The server derives its context again from `goalPlan`, so a
+ * setup override is written into the plan too, or the reply and the screen would disagree.
+ */
+export function previewDayGoalContext(
+  input: Parameters<typeof computeDayBudget>[0],
+): DailyGoalContext {
+  const context = computeDayBudget(input);
+  if (!input.overrideMacros) return context;
+  return { ...context, goalPlan: { ...context.goalPlan, macroTargets: context.targets } };
+}
+
 export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], initialConversationId?: string) {
   const preview = usePreviewIdentity();
   const { targets } = useDayLog();
@@ -593,6 +613,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
     confirmedTool?: CoachCardToolRequest;
     identity: CoachTurnIdentity;
   } | null>(null);
+  const runTurnRef = useRef<typeof runTurn | null>(null);
 
   // The transcript owns what belongs to the current identity; React state
   // only mirrors it for rendering.
@@ -699,7 +720,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
     const liveGrocery = getGrocerySnapshot().items;
     const liveBodyLog = getBodyLogSnapshot().entries;
     const liveGoalState = getGoalContextSnapshot();
-    const goalContext = buildDailyGoalContext({
+    const goalContext = previewDayGoalContext({
       date: todayIsoDate(),
       meals: liveMeals,
       totals: liveTotals,
@@ -707,6 +728,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
       profile,
       goalPlan: liveGoalState.goalPlan,
       integration: liveGoalState.integrationSummary,
+      overrideMacros: readPreviewOnboardingOverride()?.macros ?? null,
     });
     return {
       date: todayIsoDate(),
@@ -739,6 +761,8 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
     ): Promise<void> => {
       const turnIdentity = identityGuardRef.current.capture();
       if (!hydrated || turnIdentity.scope === "signed-out") return;
+      // Only a card button sends a propose request, so this is always a direct user tap.
+      const oneTapUndo = confirmedTool?.mode === "propose" && confirmedTool.name === "undo_last_action";
       // The snapshot must never carry the pre-hydration sample seed, so wait
       // for every store to finish its initial load (idempotent, usually
       // already resolved by the time a human can type).
@@ -900,6 +924,9 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
               case "text_delta":
                 patchAssistant((cur) => ({ text: cur.text + event.text }));
                 break;
+              case "tool_start":
+                patchAssistant((cur) => ({ tools: [...(cur.tools ?? []), event.name] }));
+                break;
               case "artifact":
                 // Paragraph-break any text that continues after this card so
                 // round boundaries don't render as run-on sentences.
@@ -909,6 +936,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
                 }));
                 break;
               case "mutation":
+                patchAssistant({ changed: true });
                 if (identityGuardRef.current.isCurrent(turnIdentity)) {
                   if (turnIdentity.scope === PREVIEW_COACH_CHAT_SCOPE) {
                     mutationAckBufferRef.current.stage(event.mutations);
@@ -928,12 +956,24 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
                 }
                 break;
               case "confirm_required":
+                // DECISIONS call 5: the Undo on a card is the user's own tap, so its card
+                // is confirmed straight away through the same signed confirm path. A typed
+                // undo reaches undo_last_action through the model and keeps its card.
+                if (oneTapUndo && event.toolName === "undo_last_action") {
+                  void runTurnRef.current?.("Yes, undo it.", undefined, {
+                    name: event.toolName,
+                    input: event.input,
+                    token: event.token,
+                  });
+                  break;
+                }
                 patchAssistant({
                   confirm: {
                     toolName: event.toolName,
                     input: event.input,
                     prompt: event.prompt,
                     token: event.token,
+                    ...(event.subject ? { subject: event.subject } : {}),
                   },
                 });
                 break;
@@ -1002,6 +1042,9 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
     },
     [items, buildSnapshot, hydrated]
   );
+  useEffect(() => {
+    runTurnRef.current = runTurn;
+  }, [runTurn]);
 
   /**
    * Re-run the last turn after a failure. Removes the failed user/assistant

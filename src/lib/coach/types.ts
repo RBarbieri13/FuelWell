@@ -157,12 +157,23 @@ export type CoachToolDef<S extends z.ZodTypeAny = z.ZodTypeAny> = {
 // SSE protocol for /api/coach/turn
 // ---------------------------------------------------------------------------
 
+/**
+ * Display-only facts about what a confirm card changes. Never signed and never sent back:
+ * the card returns `input` and `token` unchanged.
+ */
+export type CoachConfirmSubject = {
+  kind: "meal" | "workout";
+  name: string;
+  slot?: string;
+  before?: { calories: number; protein: number; carbs: number; fat: number };
+};
+
 export type CoachSseEvent =
   | { type: "text_delta"; text: string }
   | { type: "tool_start"; name: string; toolUseId: string }
   | { type: "artifact"; artifact: ArtifactSpec; toolName: string }
   | { type: "mutation"; mutations: CoachMutation[] }
-  | { type: "confirm_required"; toolName: string; input: unknown; prompt: string; token: string }
+  | { type: "confirm_required"; toolName: string; input: unknown; prompt: string; token: string; subject?: CoachConfirmSubject }
   | {
       type: "turn_done";
       usage: { inputTokens: number; outputTokens: number; costUsdCents: number; model: string };

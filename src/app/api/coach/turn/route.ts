@@ -12,6 +12,7 @@ import { readAppIdentity } from "@/lib/app-identity";
 import { SAMPLE_USER } from "@/lib/preview-session";
 import { readCoachActionRevision, readCoachUndo, checkCoachConfirmationUnused, commitCoachConfirmation, type VerifiedCoachAction } from "@/lib/coach/atomic-confirmation";
 import { loadCoachDaySnapshot } from "@/lib/coach/server-snapshot";
+import { confirmSubjectFrom } from "@/lib/coach/confirm-subject";
 import { buildSystemPrompt } from "@/lib/coach/system-prompt";
 import {
   buildCoachKnowledgeBase,
@@ -142,8 +143,10 @@ function isWebSearchUnavailable(error: unknown): boolean {
 
 function buildProviderFallbackReply(userText: string, snapshot: CoachDaySnapshot): string {
   const name = snapshot.profile.displayName?.trim();
-  const proteinLeft = Math.max(0, snapshot.targets.protein - snapshot.totals.protein);
-  const caloriesLeft = Math.max(0, snapshot.targets.calories - snapshot.totals.calories);
+  // The same remaining figures the tools and the system prompt read.
+  const left = snapshot.goalContext?.remaining;
+  const proteinLeft = Math.max(0, left?.protein ?? snapshot.targets.protein - snapshot.totals.protein);
+  const caloriesLeft = Math.max(0, left?.calories ?? snapshot.targets.calories - snapshot.totals.calories);
   const lower = userText.toLowerCase();
 
   if (/\bprotein\b|\bmeal\b|\beat\b|\brecipe\b|\bdinner\b|\blunch\b|\bbreakfast\b/.test(lower)) {
@@ -804,7 +807,8 @@ export async function POST(request: Request) {
           target: { date: current.date, state: target.state, revision },
         });
         if (!token) return false;
-        emit({ type: "confirm_required", toolName: def.name, input: cardInput, prompt: target.label, token });
+        const subject = confirmSubjectFrom(target.state);
+        emit({ type: "confirm_required", toolName: def.name, input: cardInput, prompt: target.label, token, ...(subject ? { subject } : {}) });
         return true;
       };
 
