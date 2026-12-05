@@ -664,7 +664,13 @@ export function SettingsClient({
         const supabase = createClient();
         const owner = await confirmSessionOwner(expectedOwner, supabase);
         if (!owner.ok) throw new Error(owner.reason === "unavailable" ? IDENTITY_UNAVAILABLE_MESSAGE : "Your session changed. Please sign in again.");
-        await updateProfileAndVerify(supabase as unknown as ProfileUpdateClient, owner.userId, update.columns);
+        const profileClient = supabase as unknown as ProfileUpdateClient;
+        if (update.columns.allergies) {
+          await updateProfileAndVerify(profileClient, owner.userId, { allergies: update.columns.allergies });
+        }
+        if (update.columns.dietary_preference !== undefined) {
+          await updateProfileAndVerify(profileClient, owner.userId, { dietary_preference: update.columns.dietary_preference });
+        }
       }
       if (update.preferences.allergies && !(await mergePreferences(update.preferences))) {
         setFoodRulesError("Saved to your profile, but suggestions have not picked it up yet. Refresh before relying on it.");
