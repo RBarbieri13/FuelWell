@@ -68,6 +68,9 @@ import { Chip } from "@/components/ui/chip";
 import { Input } from "@/components/ui/input";
 import { ListCard, ListRowButton, listRowClassName } from "@/components/ui/list-card";
 import { Ring } from "@/components/ui/ring";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { useUnits, type UnitSystem } from "@/components/settings/use-units";
+import { BodyMeasures } from "@/components/onboarding/body-measures";
 import { Logo } from "@/components/ui/logo";
 import { SessionModeTag } from "@/components/layout/session-mode-tag";
 import { SETUP_CHAPTERS, chapterFill, chapterPosition } from "@/components/onboarding/setup-chapters";
@@ -80,12 +83,10 @@ import {
 } from "@/lib/preview-onboarding";
 import {
   PREVIEW_IDENTITY_SCOPE,
-  combineHeightParts,
   normalizeAllergies,
   normalizeDisplayName,
   normalizeGoalTimeline,
   onboardingDraftStorageKey,
-  splitHeightInches,
   toggleAllergySelection,
   updateProfileAndVerify,
   GoalChangeConfirmationRequiredError,
@@ -348,6 +349,9 @@ export default function OnboardingPage() {
   const draftWriteVersion = useRef(0);
   const draftUserIdRef = useRef<string | null>(null);
 
+  const { units: savedUnits } = useUnits();
+  const [bodyUnits, setBodyUnits] = useState<UnitSystem | null>(null);
+  const shownUnits = bodyUnits ?? savedUnits;
   const totalSteps = STEP_META.length;
   const currentStep = STEP_META[step];
   const stepId: StepId = currentStep.id;
@@ -663,7 +667,9 @@ export default function OnboardingPage() {
       case "biology":
         return "Choose an option to continue.";
       case "body":
-        return "Enter your height (3 ft or more) and weight (60 lb or more) to continue.";
+        return shownUnits === "metric"
+          ? "Enter your height (92 cm or more) and weight (27.3 kg or more) to continue."
+          : "Enter your height (3 ft or more) and weight (60 lb or more) to continue.";
       case "activity":
         return "Choose your activity level to continue.";
       case "goal":
@@ -723,7 +729,7 @@ export default function OnboardingPage() {
       goal: data.goal as Goal,
       goalAggressiveness: data.nutritionAggressiveness,
     });
-    const preferencesJson = buildOnboardingPreferences(data);
+    const preferencesJson = buildOnboardingPreferences(data, shownUnits);
 
     if (preview) {
       try {
@@ -966,69 +972,25 @@ export default function OnboardingPage() {
             )}
             {stepId === "body" && (
               <StepWrapper
-                title="Add body context"
-                subtitle="Height and weight set the baseline. Targets stay editable."
+                title="Your height and weight"
+                subtitle="These set your starting targets. Change them any time."
               >
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="grid grid-cols-2 gap-3">
-                    <Input
-                      label="Height (ft)"
-                      type="number"
-                      min={3}
-                      max={8}
-                      value={splitHeightInches(data.heightIn).feet}
-                      onChange={(event) =>
-                        update(
-                          "heightIn",
-                          combineHeightParts(
-                            event.target.value ? Number(event.target.value) : "",
-                            splitHeightInches(data.heightIn).inches
-                          )
-                        )
-                      }
-                      placeholder="5"
-                      className={FIELD_CLEARANCE}
-                    />
-                    <Input
-                      label="Height (in)"
-                      type="number"
-                      min={0}
-                      max={11}
-                      value={splitHeightInches(data.heightIn).inches}
-                      onChange={(event) =>
-                        update(
-                          "heightIn",
-                          combineHeightParts(
-                            splitHeightInches(data.heightIn).feet,
-                            event.target.value ? Number(event.target.value) : 0
-                          )
-                        )
-                      }
-                      placeholder="11"
-                      className={FIELD_CLEARANCE}
-                    />
-                  </div>
-                  <Input
-                    label="Weight (lb)"
-                    type="number"
-                    value={data.weightLb}
-                    onChange={(event) => update("weightLb", event.target.value ? Number(event.target.value) : "")}
-                    placeholder="180"
-                    className={FIELD_CLEARANCE}
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <MiniMetric
-                    icon={Ruler}
-                    label="Height"
-                    value={
-                      data.heightIn
-                        ? `${splitHeightInches(data.heightIn).feet} ft ${splitHeightInches(data.heightIn).inches} in`
-                        : "Needed"
-                    }
-                  />
-                  <MiniMetric icon={Scale} label="Weight" value={data.weightLb ? `${data.weightLb} lb` : "Needed"} />
-                </div>
+                <SegmentedControl
+                  label="Units"
+                  value={shownUnits}
+                  onValueChange={setBodyUnits}
+                  options={[
+                    { value: "metric", label: "Metric" },
+                    { value: "imperial", label: "Imperial" },
+                  ]}
+                />
+                <BodyMeasures
+                  units={shownUnits}
+                  heightIn={data.heightIn}
+                  weightLb={data.weightLb}
+                  onHeight={(next) => setData((prev) => ({ ...prev, heightIn: typeof next === "function" ? next(prev.heightIn) : next }))}
+                  onWeight={(next) => setData((prev) => ({ ...prev, weightLb: typeof next === "function" ? next(prev.weightLb) : next }))}
+                />
               </StepWrapper>
             )}
             {stepId === "activity" && (
@@ -2134,10 +2096,10 @@ function poundsToKg(pounds: number) {
   return Math.round(pounds * 0.45359237 * 10) / 10;
 }
 
-function buildOnboardingPreferences(data: OnboardingData) {
+function buildOnboardingPreferences(data: OnboardingData, units: UnitSystem) {
   const diets = data.dietaryPreference === "none" ? [] : [data.dietaryPreference];
   return {
-    units: "imperial",
+    units,
     diets,
     allergies: normalizeAllergies(data.allergies),
     likes: parseCommaList(data.foodsLove),

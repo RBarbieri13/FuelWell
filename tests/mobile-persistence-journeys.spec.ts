@@ -120,6 +120,7 @@ async function completeOnboarding(page: Page, journey: Journey) {
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Male/ }).click();
   await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Imperial" }).click();
   await page.getByLabel("Height (ft)").fill("5");
   await page.getByLabel("Height (in)").fill("10");
   await page.getByLabel("Weight (lb)").fill("175");
