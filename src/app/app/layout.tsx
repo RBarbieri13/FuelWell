@@ -6,7 +6,7 @@ import { Sidebar } from "@/components/layout/sidebar";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { MobileHeader } from "@/components/layout/mobile-header";
 import { TopBar } from "@/components/layout/top-bar";
-import { QuickLogMenu } from "@/components/layout/quick-log-menu";
+import { NavRouteFlag } from "@/components/layout/nav-visibility";
 import { IdentityStoreBoundary } from "@/components/auth/identity-store-boundary";
 import { GoalContextSync } from "@/lib/goal-context-sync";
 import { PreferencesSync } from "@/lib/preferences-sync";
@@ -26,7 +26,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       preview={identity.mode === "preview"}
       observeAuth={hasSupabaseConfig()}
     >
-      <div className="flex h-dvh overflow-hidden bg-page">
+      <div className="fw-shell flex h-dvh overflow-hidden bg-page">
+        <NavRouteFlag />
         <CalendarDaySync />
         <PreferencesSync />
         <GoalContextSync />
@@ -48,18 +49,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <main
             id="fw-main-content"
             className={
-              // Phone: 176px (with the home indicator) clears the tab bar and
-              // the quick log pill (README 6.5). Coach is an h-full column
-              // whose composer sits at the bottom of main, so it only clears
-              // the tab bar. Desktop: the inline padding caps content at
-              // 1280px (README 10) without a wrapper that would break h-full
-              // pages; the bottom padding clears the quick log pill.
+              // --fw-main-pad-bottom is read by pages whose sticky bars do
+              // offset maths against it (onboarding). Phone: clears the tab
+              // bar and its raised Quick log disc. Coach is an h-full column
+              // whose composer sits at the bottom of main, so it gets no extra
+              // air. Desktop: the inline padding caps content at 1280px
+              // (README 10) without a wrapper that would break h-full pages.
               // scrollbar-gutter keeps the content column from shifting
               // sideways the moment a page grows past one viewport. relative
               // keeps sr-only and absolute children inside the scroller; without
               // it they grew <html>, and scrollIntoView then scrolled the page
               // and hid the header.
-              "relative flex-1 overflow-y-auto overscroll-y-contain pb-[calc(9rem+env(safe-area-inset-bottom,0px))] has-[.fw-coach-page]:pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:px-[max(0px,calc((100%_-_80rem)/2))] md:pb-24 md:has-[.fw-coach-page]:pb-0 md:[scrollbar-gutter:stable]"
+              "relative flex-1 overflow-y-auto overscroll-y-contain [--fw-main-pad-bottom:calc(var(--fw-nav-clearance)+1rem)] pb-(--fw-main-pad-bottom) has-[.fw-coach-page]:[--fw-main-pad-bottom:var(--fw-nav-clearance)] md:px-[max(0px,calc((100%_-_80rem)/2))] md:[--fw-main-pad-bottom:2.5rem] md:has-[.fw-coach-page]:[--fw-main-pad-bottom:0px] md:[scrollbar-gutter:stable]"
             }
             // The headers sit above main, not over it, so anchor jumps and
             // scrollIntoView need only a little air.
@@ -68,7 +69,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {children}
           </main>
           <MobileNav />
-          <QuickLogMenu />
         </div>
       </div>
     </IdentityStoreBoundary>

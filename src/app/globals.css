@@ -563,6 +563,27 @@ html {
       linear-gradient(180deg, #117558 0%, #0e5d48 30%, #0a4436 62%, #0b251f 100%);
   }
 
+  /* Bottom clearance a page needs above the phone tab bar, including the
+     raised Quick log disc (26px over the bar). 0 on desktop and wherever the
+     navigation is hidden, except the phone safe area. See NAV-API.md. */
+  .fw-shell {
+    --fw-nav-clearance: calc(5.125rem + max(env(safe-area-inset-bottom, 0px), 0.875rem));
+  }
+
+  @media (min-width: 48rem) {
+    .fw-shell {
+      --fw-nav-clearance: 0px;
+    }
+  }
+
+  .fw-shell:has([data-fw-hide-nav]) {
+    --fw-nav-clearance: env(safe-area-inset-bottom, 0px);
+  }
+
+  .fw-shell:has([data-fw-hide-nav]) .fw-app-nav {
+    display: none;
+  }
+
   /* 44px fade from transparent to the page, set just above the tab bar so
      content fades out under it. */
   .fw-nav-fade {
@@ -602,25 +623,6 @@ html {
   .fw-typing-dot:nth-child(3) {
     opacity: 0.3;
     animation-delay: 300ms;
-  }
-
-  /* Quick log "Ladder" rows (README 8.16). Set --fw-ladder-i (0 = nearest
-     the pill) and --fw-ladder-dir (1 opening upward, -1 downward) inline;
-     toggle data-open on the row. Closed rows sit 18px + 10px per row closer
-     to the pill, scaled .92 and transparent. */
-  .fw-ladder-row {
-    transition:
-      transform 300ms var(--ease-out-soft),
-      opacity 180ms var(--ease-out-soft);
-    transition-delay: calc(var(--fw-ladder-i, 0) * 22ms);
-    transform: translateY(calc((18px + var(--fw-ladder-i, 0) * 10px) * var(--fw-ladder-dir, 1)))
-      scale(0.92);
-    opacity: 0;
-  }
-
-  .fw-ladder-row[data-open="true"] {
-    transform: none;
-    opacity: 1;
   }
 
   @media (prefers-reduced-motion: reduce) {

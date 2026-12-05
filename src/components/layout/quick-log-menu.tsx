@@ -1,598 +1,296 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useId, useRef, useState, type ComponentType } from "react";
 import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type CSSProperties,
-  type PointerEvent as ReactPointerEvent,
-  type RefObject,
-} from "react";
-import {
-  Apple,
   BookOpen,
+  ChevronRight,
+  ClipboardList,
   Dumbbell,
   MessageSquare,
   Plus,
+  ScanBarcode,
   ShoppingBasket,
   TrendingUp,
   UtensilsCrossed,
+  X,
 } from "lucide-react";
+import { Sheet } from "@/components/ui/sheet";
+import { todayIsoDate, type MealType } from "@/lib/fuelwell-data";
+import { buildDailyGoalContext } from "@/lib/goal-context";
+import { nextOpenMeal } from "@/lib/next-open-meal";
+import { useDayLog } from "@/lib/use-day-log";
+import { useGoalContextStore } from "@/lib/use-goal-context";
 import { cn } from "@/lib/utils/cn";
 
-// README 8.16 "Ladder", nearest the pill first. Labels reuse what the app
-// already calls an action where one exists ("Log meal", "Ask coach" from the
-// dashboard quick actions and the rail).
-const actions = [
-  { label: "Log meal", href: "/app/log", icon: UtensilsCrossed },
-  { label: "Log workout", href: "/app/workouts", icon: Dumbbell },
-  { label: "Log single item", href: "/app/log?mode=search", icon: Apple },
-  { label: "Ask coach", href: "/app/coach", icon: MessageSquare },
+type Action = {
+  label: string;
+  /** The phone sheet's shorter label, where the design draws one. */
+  sheetLabel?: string;
+  href: string;
+  icon: ComponentType<{ className?: string; strokeWidth?: number }>;
+  coral?: boolean;
+};
+
+// The meal itself leads (SHL-03). "Log single item" opened the same search
+// page as "Log meal", so it became Scan a barcode (LOG-12); one-tap single
+// items still live on that search page, which the lead tile opens.
+const logActions: Action[] = [
+  { label: "Scan a barcode", href: "/app/log?mode=scan", icon: ScanBarcode },
+  { label: "Log workout", sheetLabel: "Workout", href: "/app/workouts", icon: Dumbbell },
+];
+
+// Groceries and Review left the phone tab bar for here (SHL-02).
+const goToActions: Action[] = [
+  { label: "Ask coach", href: "/app/coach", icon: MessageSquare, coral: true },
   { label: "Add groceries", href: "/app/grocery-list", icon: ShoppingBasket },
+  { label: "Daily review", href: "/app/daily-review", icon: ClipboardList },
   { label: "Recipes", href: "/app/recipes", icon: BookOpen },
   { label: "Check progress", href: "/app/progress", icon: TrendingUp },
 ];
 
-const PILL_WIDTH = 140;
-const PILL_HEIGHT = 52;
-const FIRST_ROW_OFFSET = 61;
-const ROW_PITCH = 52;
-const DISC_SIZE = 46;
-// Distance from the pill's centre to the far edge of the last row.
-const COLUMN_REACH = FIRST_ROW_OFFSET + (actions.length - 1) * ROW_PITCH + DISC_SIZE / 2;
-const EDGE_GAP = 8;
-// Scrolling list, used when the column fits neither way: the gap between rows
-// and the padding that keeps their shadows inside the scroll box.
-const LIST_ROW_GAP = ROW_PITCH - DISC_SIZE;
-const LIST_PAD_X = 12;
-const LIST_PAD_Y = FIRST_ROW_OFFSET - PILL_HEIGHT / 2 - DISC_SIZE / 2;
-const DRAG_THRESHOLD = 6;
-const STORAGE_KEY = "fw-quick-log-position";
-
-type Side = "left" | "right";
-type Position = { side: Side; lift: number };
-
-const defaultPosition: Position = { side: "right", lift: 0 };
-
-// Stored position, read through useSyncExternalStore so the server render
-// and hydration both use the default and the stored value lands after.
-let cachedPosition: Position | null = null;
-const positionListeners = new Set<() => void>();
-
-function readPosition(): Position {
-  if (cachedPosition) return cachedPosition;
-  cachedPosition = defaultPosition;
-  try {
-    const parsed = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "null");
-    if (
-      parsed &&
-      (parsed.side === "left" || parsed.side === "right") &&
-      Number.isFinite(parsed.lift) &&
-      parsed.lift >= 0
-    ) {
-      cachedPosition = { side: parsed.side, lift: parsed.lift };
-    }
-  } catch {
-    // Unreadable storage keeps the rest position.
-  }
-  return cachedPosition;
+function mealLabel(meal: MealType) {
+  return meal === "snack" ? "Log a snack" : `Log ${meal}`;
 }
 
-function writePosition(position: Position) {
-  cachedPosition = position;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(position));
-  } catch {
-    // Position is a convenience; a full or blocked store just forgets it.
-  }
-  positionListeners.forEach((listener) => listener());
+// Mounted only while the sheet or menu is open, so the shell does not load
+// the day log on every page. Calories left come from the same goal context
+// the Log page uses, and stay blank until the plan has loaded rather than
+// showing the sample targets to a signed-in user.
+function useLeadMeal() {
+  const { meals, totals, targets } = useDayLog();
+  const { goalPlan, integrationSummary, goalPlanLoaded } = useGoalContextStore();
+  const [now] = useState(() => new Date());
+  const meal = nextOpenMeal(
+    meals.map((record) => record.mealType),
+    now
+  );
+  const kcalLeft = goalPlanLoaded
+    ? buildDailyGoalContext({
+        date: todayIsoDate(),
+        meals,
+        totals,
+        targets,
+        goalPlan,
+        integration: integrationSummary,
+      }).remaining.calories
+    : null;
+  return { meal, kcalLeft, href: `/app/log?meal=${meal}` };
 }
 
-function subscribePosition(listener: () => void) {
-  positionListeners.add(listener);
-  return () => {
-    positionListeners.delete(listener);
-  };
+function Eyebrow({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <p className={cn("type-eyebrow text-ink-muted", className)}>{children}</p>;
 }
 
-const desktopQuery = "(min-width: 768px)";
-
-function subscribeDesktop(listener: () => void) {
-  const query = window.matchMedia(desktopQuery);
-  query.addEventListener("change", listener);
-  return () => query.removeEventListener("change", listener);
+function ActionIcon({ action, size }: { action: Action; size: "sheet" | "menu" }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "flex size-8 shrink-0 items-center justify-center bg-primary-50",
+        size === "sheet" ? "rounded-full" : "rounded-[10px]",
+        action.coral ? "text-accent-600" : "text-primary-700"
+      )}
+    >
+      <action.icon className={size === "sheet" ? "size-[18px]" : "size-[17px]"} strokeWidth={2} />
+    </span>
+  );
 }
 
-function isTextField(element: Element | null) {
-  if (!element) return false;
-  if (element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement) return true;
-  if (element instanceof HTMLInputElement) {
-    return !["button", "checkbox", "radio", "range", "submit", "reset", "file", "color", "image"].includes(
-      element.type
+/** Phone sheet body (SHL-03). */
+function SheetGrid({ onNavigate }: { onNavigate: () => void }) {
+  const lead = useLeadMeal();
+  const tileClass =
+    "fw-press flex min-h-14 min-w-0 items-center gap-2.5 rounded-inner border border-hairline bg-surface p-2.5 text-sm font-semibold leading-tight text-ink transition-colors hover:bg-primary-50";
+
+  function tile(action: Action, wide: boolean) {
+    return (
+      <Link
+        key={action.href}
+        href={action.href}
+        onNavigate={onNavigate}
+        className={cn(tileClass, wide && "col-span-2")}
+      >
+        <ActionIcon action={action} size="sheet" />
+        <span className="min-w-0">{action.sheetLabel ?? action.label}</span>
+      </Link>
     );
   }
-  return element instanceof HTMLElement && element.isContentEditable;
-}
 
-function subscribeFocus(listener: () => void) {
-  document.addEventListener("focusin", listener);
-  document.addEventListener("focusout", listener);
-  return () => {
-    document.removeEventListener("focusin", listener);
-    document.removeEventListener("focusout", listener);
-  };
-}
-
-// Any dialog, sheet or open menu (the user menu panel reaches the pill's
-// corner on short phones) hides the pill. So does a page's commit step marked
-// data-fw-quick-log-hide (the Log portion picker): its rows end in a plus disc
-// on the right, and on short phones one of them always sits under the pill.
-const modalSelector =
-  '[aria-modal="true"], [role="dialog"], [role="alertdialog"], [role="menu"], [data-fw-quick-log-hide]';
-
-function subscribeModal(listener: () => void) {
-  const observer = new MutationObserver(listener);
-  observer.observe(document.body, {
-    subtree: true,
-    childList: true,
-    attributes: true,
-    attributeFilter: ["aria-modal", "role", "data-fw-quick-log-hide"],
-  });
-  return () => observer.disconnect();
-}
-
-// README 8.16 rests the pill above the Coach composer. The composer grows
-// upward (attachment tray, upload error), so its top is measured; the fixed
-// rest line alone left the tray's Remove buttons under the pill.
-const composerSelector = '.fw-coach-page form:has([aria-label="Message Coach"])';
-
-function useComposerClearance(active: boolean) {
-  const [clearance, setClearance] = useState<number | null>(null);
-
-  useEffect(() => {
-    // Without ResizeObserver the pill keeps the fixed README rest line.
-    if (!active || typeof ResizeObserver === "undefined") return;
-    let composer: Element | null = null;
-    const resize = new ResizeObserver(measure);
-
-    function measure() {
-      setClearance(
-        composer ? Math.round(window.innerHeight - composer.getBoundingClientRect().top) : null
-      );
-    }
-
-    function track() {
-      const next = document.querySelector(composerSelector);
-      if (next === composer) return;
-      resize.disconnect();
-      composer = next;
-      if (composer) resize.observe(composer);
-      else measure();
-    }
-
-    const mutations = new MutationObserver(track);
-    mutations.observe(document.body, { subtree: true, childList: true });
-    window.addEventListener("resize", measure);
-    track();
-    return () => {
-      mutations.disconnect();
-      resize.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [active]);
-
-  return active ? clearance : null;
-}
-
-function topBoundary(isDesktop: boolean) {
-  if (isDesktop) return EDGE_GAP;
-  const header = document.querySelector("[data-fw-mobile-header]");
-  return (header?.getBoundingClientRect().bottom ?? 0) + EDGE_GAP;
-}
-
-function bottomBoundary(isDesktop: boolean) {
-  if (isDesktop) return window.innerHeight - EDGE_GAP;
-  const nav = document.querySelector('nav[aria-label="Mobile navigation"]');
-  return (nav?.getBoundingClientRect().top ?? window.innerHeight) - EDGE_GAP;
-}
-
-// The saved lift is in pixels, so a shorter viewport (rotation, split view)
-// can put it above the screen. This is the most the current viewport allows,
-// measured from the rest line the probe sits on.
-function useMaxLift(active: boolean, probe: RefObject<HTMLElement | null>, restKey: string) {
-  const [maxLift, setMaxLift] = useState(Number.POSITIVE_INFINITY);
-
-  useEffect(() => {
-    if (!active) return;
-
-    function measure() {
-      const node = probe.current;
-      if (!node) return;
-      const rest = window.innerHeight - node.getBoundingClientRect().bottom;
-      setMaxLift(
-        Math.max(0, Math.floor(window.innerHeight - rest - PILL_HEIGHT - topBoundary(false)))
-      );
-    }
-
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [active, probe, restKey]);
-
-  return maxLift;
-}
-
-type Gesture = {
-  pointerId: number;
-  startX: number;
-  startY: number;
-  offsetX: number;
-  offsetY: number;
-  restBottom: number;
-  dragging: boolean;
-};
-
-export function QuickLogMenu() {
-  const pathname = usePathname();
-  const router = useRouter();
-  const listId = useId();
-  const position = useSyncExternalStore(subscribePosition, readPosition, () => defaultPosition);
-  const isDesktop = useSyncExternalStore(
-    subscribeDesktop,
-    () => window.matchMedia(desktopQuery).matches,
-    () => false
+  return (
+    <div>
+      <Eyebrow>Log</Eyebrow>
+      <Link
+        href={lead.href}
+        onNavigate={onNavigate}
+        className="fw-press mt-2 flex items-center gap-3 rounded-card border border-mint-line bg-mint-block p-4 text-ink transition-colors hover:bg-primary-100"
+      >
+        <span
+          aria-hidden="true"
+          className="flex size-11.5 shrink-0 items-center justify-center rounded-full bg-primary-700 text-white"
+        >
+          <UtensilsCrossed className="size-5" strokeWidth={2} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-semibold">{mealLabel(lead.meal)}</span>
+          <span className="block text-sm text-ink-muted">
+            Next open meal
+            {lead.kcalLeft !== null && ` · ${lead.kcalLeft.toLocaleString()} kcal left`}
+          </span>
+        </span>
+        <ChevronRight aria-hidden="true" className="size-[18px] shrink-0" strokeWidth={2} />
+      </Link>
+      <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+        {logActions.map((action) => tile(action, false))}
+      </div>
+      <Eyebrow className="mt-4">Go to</Eyebrow>
+      <div className="mt-2 grid grid-cols-2 gap-2.5">
+        {goToActions.map((action, index) =>
+          tile(action, index === goToActions.length - 1 && goToActions.length % 2 === 1)
+        )}
+      </div>
+    </div>
   );
-  const textFieldFocused = useSyncExternalStore(
-    subscribeFocus,
-    () => isTextField(document.activeElement),
-    () => false
+}
+
+export function QuickLogSheet({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      eyebrow="Quick log"
+      title="What are you adding?"
+      closeLabel="Close Quick log"
+    >
+      {open && <SheetGrid onNavigate={() => onOpenChange(false)} />}
+    </Sheet>
   );
-  const modalOpen = useSyncExternalStore(
-    subscribeModal,
-    () => document.querySelector(modalSelector) !== null,
-    () => false
-  );
+}
 
-  // Open state is keyed to the route it was opened on, so any navigation
-  // (an action, the back gesture) closes the menu without an effect.
-  const [openOn, setOpenOn] = useState<string | null>(null);
-  const [direction, setDirection] = useState<"up" | "down">("up");
-  const [openShift, setOpenShift] = useState(0);
-  // Height of the scrolling list, or null when the full column fits.
-  const [listMax, setListMax] = useState<number | null>(null);
-  const [drag, setDrag] = useState<{ left: number; bottom: number } | null>(null);
-  const pillRef = useRef<HTMLButtonElement>(null);
-  const restProbeRef = useRef<HTMLSpanElement>(null);
-  const rowRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const gesture = useRef<Gesture | null>(null);
-  const suppressClick = useRef(false);
+/** Desktop menu body (SHL-11). */
+function MenuGrid({
+  onNavigate,
+  firstRef,
+}: {
+  onNavigate: () => void;
+  firstRef: React.RefObject<HTMLAnchorElement | null>;
+}) {
+  const lead = useLeadMeal();
+  const rowClass =
+    "fw-press flex min-h-12 min-w-0 items-center gap-2.5 rounded-inner px-2.5 py-2 text-sm font-semibold text-ink transition-colors hover:bg-primary-50";
 
-  const open = openOn === pathname && !modalOpen;
-  const side: Side = isDesktop ? "right" : position.side;
-  const onCoach = pathname.startsWith("/app/coach");
-  const composerClearance = useComposerClearance(onCoach && !isDesktop);
-  const hiddenRoute =
-    pathname.startsWith("/app/onboarding") || /^\/app\/workouts\/[^/]+\/live/.test(pathname);
-  const maxLift = useMaxLift(
-    !isDesktop && !hiddenRoute && !modalOpen,
-    restProbeRef,
-    `${onCoach}:${composerClearance}`
-  );
-  const lift = isDesktop ? 0 : Math.min(position.lift, maxLift);
-  const restingLift = Math.max(0, lift + (open ? openShift : 0));
-
-  useEffect(() => {
-    if (!open) return;
-    rowRefs.current[0]?.focus();
-
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setOpenOn(null);
-        pillRef.current?.focus();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const items = [pillRef.current, ...rowRefs.current].filter(
-        (item): item is HTMLButtonElement => item !== null
-      );
-      const index = items.indexOf(document.activeElement as HTMLButtonElement);
-      event.preventDefault();
-      const next = event.shiftKey
-        ? index <= 0
-          ? items.length - 1
-          : index - 1
-        : index === -1 || index === items.length - 1
-          ? 0
-          : index + 1;
-      items[next]?.focus();
-    }
-
-    // The open layout is measured once, so a rotation or resize closes it.
-    function onResize() {
-      setOpenOn(null);
-    }
-
-    document.addEventListener("keydown", onKeyDown);
-    window.addEventListener("resize", onResize);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("resize", onResize);
-    };
-  }, [open]);
-
-  if (hiddenRoute || modalOpen) return null;
-
-  function close(returnFocus: boolean) {
-    setOpenOn(null);
-    if (returnFocus) pillRef.current?.focus();
-  }
-
-  function openMenu() {
-    const pill = pillRef.current;
-    if (!pill) return;
-    const rect = pill.getBoundingClientRect();
-    const center = rect.top + rect.height / 2;
-    const above = center - topBoundary(isDesktop);
-    const below = bottomBoundary(isDesktop) - center;
-    // Sliding the pill down (never below its rest line) can make room above.
-    const shift = Math.min(0, Math.max(-lift, above - COLUMN_REACH));
-    const roomAbove = above - shift;
-    if (above >= COLUMN_REACH) {
-      setDirection("up");
-      setOpenShift(0);
-      setListMax(null);
-    } else if (below >= COLUMN_REACH) {
-      setDirection("down");
-      setOpenShift(0);
-      setListMax(null);
-    } else if (roomAbove >= COLUMN_REACH) {
-      setDirection("up");
-      setOpenShift(shift);
-      setListMax(null);
-    } else if (below > roomAbove) {
-      // Short viewports (small phones on Coach, landscape) fit the column
-      // neither way: the rows become a list that scrolls in the larger gap.
-      setDirection("down");
-      setOpenShift(0);
-      setListMax(Math.floor(below - PILL_HEIGHT / 2));
-    } else {
-      setDirection("up");
-      setOpenShift(shift);
-      setListMax(Math.floor(roomAbove - PILL_HEIGHT / 2));
-    }
-    setOpenOn(pathname);
-  }
-
-  function handleClick() {
-    if (suppressClick.current) {
-      suppressClick.current = false;
-      return;
-    }
-    if (open) close(true);
-    else openMenu();
-  }
-
-  function handlePointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
-    suppressClick.current = false;
-    if (isDesktop || event.button !== 0) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    // Capture now: a quick flick can leave the pill before the first move.
-    event.currentTarget.setPointerCapture(event.pointerId);
-    gesture.current = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      offsetX: event.clientX - rect.left,
-      offsetY: event.clientY - rect.top,
-      restBottom: window.innerHeight - rect.bottom - restingLift,
-      dragging: false,
-    };
-  }
-
-  function handlePointerMove(event: ReactPointerEvent<HTMLButtonElement>) {
-    const current = gesture.current;
-    if (!current || current.pointerId !== event.pointerId) return;
-    if (!current.dragging) {
-      const distance = Math.hypot(event.clientX - current.startX, event.clientY - current.startY);
-      if (distance < DRAG_THRESHOLD) return;
-      current.dragging = true;
-      if (open) close(false);
-    }
-    const minTop = topBoundary(false);
-    const maxTop = window.innerHeight - current.restBottom - PILL_HEIGHT;
-    const left = Math.min(
-      Math.max(event.clientX - current.offsetX, 0),
-      window.innerWidth - PILL_WIDTH
+  function row(action: Action) {
+    return (
+      <Link key={action.href} href={action.href} onNavigate={onNavigate} className={rowClass}>
+        <ActionIcon action={action} size="menu" />
+        <span className="min-w-0 truncate">{action.label}</span>
+      </Link>
     );
-    const top = Math.min(Math.max(event.clientY - current.offsetY, minTop), Math.max(minTop, maxTop));
-    setDrag({ left, bottom: window.innerHeight - top - PILL_HEIGHT });
   }
-
-  function handlePointerEnd(event: ReactPointerEvent<HTMLButtonElement>) {
-    const current = gesture.current;
-    if (!current || current.pointerId !== event.pointerId) return;
-    gesture.current = null;
-    if (!current.dragging) return;
-    suppressClick.current = true;
-    const rect = event.currentTarget.getBoundingClientRect();
-    writePosition({
-      side: rect.left + rect.width / 2 < window.innerWidth / 2 ? "left" : "right",
-      lift: Math.max(0, Math.round(window.innerHeight - rect.bottom - current.restBottom)),
-    });
-    setDrag(null);
-  }
-
-  function go(href: string) {
-    setOpenOn(null);
-    router.push(href);
-  }
-
-  const scrolls = listMax !== null;
-  const placement: CSSProperties = drag
-    ? { left: drag.left, bottom: drag.bottom }
-    : {
-        left:
-          side === "right"
-            ? `calc(100% - ${PILL_WIDTH}px - var(--fw-ql-edge-right))`
-            : "var(--fw-ql-edge-left)",
-        bottom: `calc(var(--fw-ql-rest) + ${restingLift}px)`,
-      };
 
   return (
     <>
+      <Eyebrow className="mx-1 mb-2 mt-0.5">Log</Eyebrow>
+      <Link
+        ref={firstRef}
+        href={lead.href}
+        onNavigate={onNavigate}
+        className={cn(rowClass, "bg-mint-block hover:bg-primary-100")}
+      >
+        <span
+          aria-hidden="true"
+          className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-primary-700 text-white"
+        >
+          <UtensilsCrossed className="size-[17px]" strokeWidth={2} />
+        </span>
+        <span className="min-w-0 truncate">
+          {mealLabel(lead.meal)} · next open meal
+          {lead.kcalLeft !== null && (
+            <span className="font-normal text-ink-muted"> · {lead.kcalLeft.toLocaleString()} kcal left</span>
+          )}
+        </span>
+      </Link>
+      <div className="grid grid-cols-2 gap-1">{logActions.map(row)}</div>
+      <Eyebrow className="mx-1 mb-2 mt-3">Go to</Eyebrow>
+      <div className="grid grid-cols-2 gap-1">{goToActions.map(row)}</div>
+    </>
+  );
+}
+
+/** The desktop top bar's Quick log button; its menu drops from the bar. */
+export function QuickLogMenuButton() {
+  const pathname = usePathname();
+  const menuId = useId();
+  // Keyed to the route it opened on, so any navigation closes it.
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  const open = openOn === pathname;
+  const containerRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const firstRef = useRef<HTMLAnchorElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    firstRef.current?.focus();
+    function onPointerDown(event: PointerEvent) {
+      if (!containerRef.current?.contains(event.target as Node)) setOpenOn(null);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setOpenOn(null);
+      buttonRef.current?.focus();
+    }
+    function onFocusIn(event: FocusEvent) {
+      if (!containerRef.current?.contains(event.target as Node)) setOpenOn(null);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("focusin", onFocusIn);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("focusin", onFocusIn);
+    };
+  }, [open]);
+
+  return (
+    <div ref={containerRef} className="relative shrink-0">
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => setOpenOn(open ? null : pathname)}
+        className={cn(
+          "fw-press inline-flex min-h-11 items-center gap-1.5 rounded-full px-[18px] text-sm font-bold text-white transition-colors",
+          open ? "bg-primary-800" : "bg-primary-700 hover:bg-primary-800"
+        )}
+      >
+        {open ? (
+          <X aria-hidden="true" className="size-4" strokeWidth={2.4} />
+        ) : (
+          <Plus aria-hidden="true" className="size-4" strokeWidth={2.6} />
+        )}
+        Quick log
+      </button>
       {open && (
         <div
-          aria-hidden="true"
-          onClick={() => close(true)}
-          className="fw-anim-scrim fixed inset-0 z-55 bg-primary-950/44"
-        />
-      )}
-      <div
-        className={cn(
-          "fixed z-55 h-13 w-35",
-          "[--fw-ql-edge-left:max(env(safe-area-inset-left),1rem)] [--fw-ql-edge-right:max(env(safe-area-inset-right),1rem)] md:[--fw-ql-edge-right:1.5rem]",
-          // Rest line: just above the tab bar, or above the Coach composer.
-          onCoach
-            ? "[--fw-ql-rest:max(calc(max(env(safe-area-inset-bottom),0.5rem)_+_10rem),var(--fw-ql-composer,0px))] md:[--fw-ql-rest:6.5rem]"
-            : "[--fw-ql-rest:calc(max(env(safe-area-inset-bottom),0.5rem)_+_4.25rem)]",
-          !onCoach && "md:[--fw-ql-rest:1.5rem]",
-          !drag && "transition-[left,bottom] duration-300 ease-out-soft",
-          textFieldFocused && !open && "max-md:hidden"
-        )}
-        style={
-          composerClearance === null
-            ? placement
-            : // Never below the README rest line; higher when the composer
-              // grows, keeping 10px clear of it.
-              ({ ...placement, "--fw-ql-composer": `${composerClearance + 10}px` } as CSSProperties)
-        }
-      >
-        <button
-          ref={pillRef}
-          type="button"
-          aria-haspopup="true"
-          aria-expanded={open}
-          aria-controls={listId}
-          onClick={handleClick}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerEnd}
-          onPointerCancel={handlePointerEnd}
-          className={cn(
-            "flex size-full select-none items-center justify-between rounded-full bg-surface px-2 shadow-float ring-1 ring-inset ring-hairline-strong",
-            !isDesktop && "touch-none cursor-grab",
-            side === "left" && "flex-row-reverse"
-          )}
-        >
-          <span className="flex-1 text-center text-sm font-bold text-ink">
-            {open ? "Close" : "Quick log"}
-          </span>
-          <span
-            aria-hidden="true"
-            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-700 text-white"
-          >
-            <Plus
-              className={cn(
-                "size-4.5 transition-transform duration-250 ease-out-soft",
-                open && "rotate-45"
-              )}
-              strokeWidth={2.6}
-            />
-          </span>
-        </button>
-
-        <span
-          ref={restProbeRef}
-          aria-hidden="true"
-          className="pointer-events-none fixed left-0 size-0"
-          style={{ bottom: "var(--fw-ql-rest)" }}
-        />
-
-        <ul
-          id={listId}
+          id={menuId}
+          role="dialog"
           aria-label="Quick log"
-          className={cn(
-            "absolute",
-            scrolls
-              ? "flex w-max overflow-y-auto overscroll-contain"
-              : "pointer-events-none inset-0",
-            scrolls && (direction === "up" ? "flex-col-reverse" : "flex-col"),
-            scrolls && (side === "right" ? "items-end" : "items-start"),
-            scrolls && !open && "pointer-events-none"
-          )}
-          style={
-            scrolls
-              ? {
-                  [side]: 3 - LIST_PAD_X,
-                  [direction === "up" ? "bottom" : "top"]: PILL_HEIGHT,
-                  maxHeight: listMax,
-                  gap: LIST_ROW_GAP,
-                  padding: `${LIST_PAD_Y}px ${LIST_PAD_X}px`,
-                }
-              : undefined
-          }
+          className="fw-anim-pop absolute right-0 top-[calc(100%+0.5rem)] z-50 w-100 max-w-[calc(100vw-92px-2rem)] rounded-popover border border-hairline bg-surface p-4 shadow-e4"
         >
-          {actions.map((action, index) => {
-            const offset = FIRST_ROW_OFFSET + index * ROW_PITCH + PILL_HEIGHT / 2 - DISC_SIZE / 2;
-            return (
-              <li
-                key={action.href}
-                data-open={open}
-                className={cn(
-                  "fw-ladder-row pointer-events-auto w-max",
-                  scrolls ? "shrink-0" : "absolute"
-                )}
-                style={
-                  {
-                    "--fw-ladder-i": index,
-                    "--fw-ladder-dir": direction === "up" ? 1 : -1,
-                    ...(scrolls
-                      ? null
-                      : { [side]: 3, [direction === "up" ? "bottom" : "top"]: offset }),
-                    // Closed rows leave the hit test and the accessibility
-                    // tree; visibility only transitions on the way out so the
-                    // first row is focusable the moment the menu opens.
-                    visibility: open ? "visible" : "hidden",
-                    transitionProperty: open
-                      ? "transform, opacity"
-                      : "transform, opacity, visibility",
-                  } as CSSProperties
-                }
-              >
-                <button
-                  ref={(node) => {
-                    rowRefs.current[index] = node;
-                  }}
-                  type="button"
-                  tabIndex={open ? 0 : -1}
-                  onClick={() => go(action.href)}
-                  className={cn(
-                    "flex items-center gap-2 rounded-full",
-                    side === "left" && "flex-row-reverse"
-                  )}
-                >
-                  <span className="flex h-10 items-center whitespace-nowrap rounded-full bg-surface px-3.5 text-sm font-semibold text-ink shadow-e3">
-                    {action.label}
-                  </span>
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "flex size-11.5 shrink-0 items-center justify-center rounded-full shadow-disc",
-                      index === 0 ? "bg-primary-700 text-white" : "bg-surface text-primary-700"
-                    )}
-                  >
-                    <action.icon className="size-5" strokeWidth={2} />
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-    </>
+          <MenuGrid onNavigate={() => setOpenOn(null)} firstRef={firstRef} />
+        </div>
+      )}
+    </div>
   );
 }

@@ -38,7 +38,8 @@ import {
 } from "@/lib/goal-context";
 import { getDayLogSnapshot, useDayLog } from "@/lib/use-day-log";
 import { useGoalContextStore } from "@/lib/use-goal-context";
-import type { FoodItem } from "@/lib/food-database";
+import { FOOD_DATABASE, type FoodItem } from "@/lib/food-database";
+import { isMealType } from "@/lib/next-open-meal";
 import { FoodSearch } from "@/components/log/food-search";
 import { PortionPicker } from "@/components/log/portion-picker";
 import { CustomMealForm, type CustomMealDraft } from "@/components/log/custom-meal-form";
@@ -123,8 +124,15 @@ function LogContent() {
   const { goalPlan, integrationSummary, goalPlanLoaded, persistenceError: goalPlanNotice } = useGoalContextStore();
 
   const [mode, setMode] = useState<LogMode>(initialMode);
-  const [mealType, setMealType] = useState<MealType>(() => defaultMealTypeForNow());
-  const [selectedFood, setSelectedFood] = useState<FoodItem | null>(null);
+  // Quick log's lead tile names the meal (?meal=) and the top bar search
+  // names a food (?food=).
+  const [mealType, setMealType] = useState<MealType>(() => {
+    const requested = searchParams.get("meal");
+    return isMealType(requested) ? requested : defaultMealTypeForNow();
+  });
+  const [selectedFood, setSelectedFood] = useState<FoodItem | null>(
+    () => FOOD_DATABASE.find((food) => food.id === searchParams.get("food")) ?? null
+  );
   const [portionSource, setPortionSource] = useState<"food_database" | "barcode_sample">("food_database");
   const [saveError, setSaveError] = useState("");
   const [confirmation, setConfirmation] = useState("");
