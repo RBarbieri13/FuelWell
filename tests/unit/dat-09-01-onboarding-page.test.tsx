@@ -77,6 +77,15 @@ async function openPage() {
 }
 
 beforeEach(() => {
+  // The setup header now holds the account menu, whose sheet reads matchMedia (SHL fix 5D).
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+  }));
   auth.down = false;
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "test-anon-key");

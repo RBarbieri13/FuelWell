@@ -29,7 +29,7 @@ const navGroups = [
       { href: "/app/dashboard", label: "Dashboard", icon: LayoutDashboard },
       { href: "/app/daily-review", label: "Daily review", icon: ClipboardList },
       { href: "/app/log", label: "Log meal", icon: UtensilsCrossed },
-      { href: "/app/coach", label: "Coach", icon: MessageSquare, coral: true },
+      { href: "/app/coach", label: "Coach", icon: MessageSquare },
     ],
   },
   {
@@ -109,11 +109,7 @@ export function Sidebar() {
                       aria-hidden="true"
                       className={cn(
                         "size-5 shrink-0",
-                        item.coral
-                          ? isActive
-                            ? "text-accent-600"
-                            : "text-accent-300"
-                          : isActive && "text-primary-700"
+                        isActive && "text-primary-700"
                       )}
                       strokeWidth={2}
                     />

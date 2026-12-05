@@ -10,12 +10,16 @@ export type Segment = {
   calories: number;
   tone: SegmentTone;
   detail: string;
+  /** Planned activity: drawn as an outline and left out of every total until it is done. */
+  planned?: boolean;
 };
 
 export type BalanceDay = {
   id: string;
   label: string;
   dateLabel: string;
+  /** YYYY-MM-DD when known, so a day can link to that day's nutrition. */
+  date?: string;
   intake: Segment[];
   output: Segment[];
   note: string;
@@ -52,21 +56,54 @@ export function macroSegmentsForTotals({
   ];
 }
 
-export function buildSampleHistory(today: BalanceDay): BalanceDay[] {
+const SAMPLE_HISTORY_LENGTH = 29;
+
+function sampleMacros(index: number) {
+  return {
+    protein: 112 + ((index * 7) % 42),
+    carbs: 158 + ((index * 19) % 92),
+    fat: 42 + ((index * 5) % 31),
+  };
+}
+
+/**
+ * Totals the sample user "ate" a given number of days ago, the same numbers
+ * the energy ledger draws for that day. Null outside the sample window.
+ */
+export function sampleHistoryTotals(daysAgo: number) {
+  if (daysAgo < 1 || daysAgo > SAMPLE_HISTORY_LENGTH) return null;
+  const macros = sampleMacros(SAMPLE_HISTORY_LENGTH - daysAgo);
+  return {
+    ...macros,
+    calories: macros.protein * 4 + macros.carbs * 4 + macros.fat * 9,
+  };
+}
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * With `todayDate` (YYYY-MM-DD) each sample day is labelled with its real
+ * weekday and date counted back from today; without it the old index labels stay.
+ */
+export function buildSampleHistory(today: BalanceDay, todayDate?: string): BalanceDay[] {
   const weekday = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-  const generated = Array.from({ length: 29 }, (_, index) => {
+  const todayMs = todayDate ? Date.parse(`${todayDate}T00:00:00Z`) : Number.NaN;
+  const generated = Array.from({ length: SAMPLE_HISTORY_LENGTH }, (_, index) => {
     const dayNumber = index + 1;
-    const protein = 112 + ((index * 7) % 42);
-    const carbs = 158 + ((index * 19) % 92);
-    const fat = 42 + ((index * 5) % 31);
+    const { protein, carbs, fat } = sampleMacros(index);
+    const real = Number.isNaN(todayMs)
+      ? null
+      : new Date(todayMs - (SAMPLE_HISTORY_LENGTH - index) * 86_400_000);
     const training = index % 3 === 0 ? 360 : index % 4 === 0 ? 260 : 0;
     const mobility = index % 5 === 0 ? 65 : 30;
     const steps = 225 + ((index * 23) % 155);
 
     return {
       id: `history-${dayNumber}`,
-      label: weekday[index % weekday.length],
-      dateLabel: `Day ${dayNumber}`,
+      label: real ? WEEKDAYS[real.getUTCDay()] : weekday[index % weekday.length],
+      dateLabel: real ? `${WEEKDAYS[real.getUTCDay()]} ${real.getUTCDate()} ${MONTHS[real.getUTCMonth()]}` : `Day ${dayNumber}`,
+      ...(real ? { date: real.toISOString().slice(0, 10) } : {}),
       intake: macroSegmentsForTotals({ protein, carbs, fat }),
       output: [
         {
@@ -104,6 +141,6 @@ export function buildSampleHistory(today: BalanceDay): BalanceDay[] {
   return [...generated, today];
 }
 
-export function buildChartDays(today: BalanceDay, includeSamples: boolean): BalanceDay[] {
-  return includeSamples ? buildSampleHistory(today) : [today];
+export function buildChartDays(today: BalanceDay, includeSamples: boolean, todayDate?: string): BalanceDay[] {
+  return includeSamples ? buildSampleHistory(today, todayDate) : [today];
 }

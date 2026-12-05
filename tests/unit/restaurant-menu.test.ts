@@ -44,7 +44,8 @@ describe("restaurant-menu helpers", () => {
     const cava = ALL_RESTAURANTS.find((restaurant) => restaurant.id === "cava")!;
     const brand = restaurantBrand(cava);
     expect(brand.initials).toBe("C");
-    expect(brand.bg).toMatch(/^#/);
+    // LOG-13: chains share one neutral disc, so the badge carries initials and no colour.
+    expect(brand).toEqual({ initials: "C", shortName: "CAVA" });
 
     const insight = buildRestaurantMacroInsight(cava.items[0], {
       calories: 800,

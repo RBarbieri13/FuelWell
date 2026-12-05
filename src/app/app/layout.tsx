@@ -1,12 +1,13 @@
 import type { Viewport } from "next";
 import { CalendarDaySync } from "@/components/calendar-day-sync";
-import { hasSupabaseConfig } from "@/lib/preview-session";
+import { getSampleDay, hasSupabaseConfig } from "@/lib/preview-session";
 import { resolveAppIdentity } from "@/lib/app-identity";
 import { Sidebar } from "@/components/layout/sidebar";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { MobileHeader } from "@/components/layout/mobile-header";
 import { TopBar } from "@/components/layout/top-bar";
 import { NavRouteFlag } from "@/components/layout/nav-visibility";
+import { ShellIdentityProvider, type ShellIdentity } from "@/components/layout/shell-identity";
 import { IdentityStoreBoundary } from "@/components/auth/identity-store-boundary";
 import { GoalContextSync } from "@/lib/goal-context-sync";
 import { PreferencesSync } from "@/lib/preferences-sync";
@@ -15,9 +16,32 @@ import { PreferencesSync } from "@/lib/preferences-sync";
 // Android browser chrome blend into the app instead of framing it.
 export const viewport: Viewport = { themeColor: "#f1f6f3" };
 
+type AppIdentity = Awaited<ReturnType<typeof resolveAppIdentity>>;
+
+// The avatar and account sheet only need a name and an email. A failed name
+// read falls back to the sign-in metadata and then to initials from the email,
+// never to an error page.
+async function readShellIdentity(identity: AppIdentity): Promise<ShellIdentity> {
+  if (identity.mode !== "authenticated") {
+    const { user } = getSampleDay();
+    return { name: user.displayName, email: user.email };
+  }
+  const { supabase, user } = identity;
+  const metadata = (user.user_metadata ?? {}) as Record<string, unknown>;
+  const metadataName = [metadata.full_name, metadata.name].find((value) => typeof value === "string") as string | undefined;
+  try {
+    const { data } = await supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle();
+    const stored = typeof data?.display_name === "string" ? data.display_name.trim() : "";
+    return { name: stored || metadataName || "", email: user.email ?? "" };
+  } catch {
+    return { name: metadataName ?? "", email: user.email ?? "" };
+  }
+}
+
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const identity = await resolveAppIdentity();
   const userId = identity.mode === "authenticated" ? identity.user.id : null;
+  const shellIdentity = await readShellIdentity(identity);
 
   return (
     <IdentityStoreBoundary
@@ -26,6 +50,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       preview={identity.mode === "preview"}
       observeAuth={hasSupabaseConfig()}
     >
+      <ShellIdentityProvider identity={shellIdentity}>
       <div className="fw-shell flex h-dvh overflow-hidden bg-page">
         <NavRouteFlag />
         <CalendarDaySync />
@@ -71,6 +96,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <MobileNav />
         </div>
       </div>
+      </ShellIdentityProvider>
     </IdentityStoreBoundary>
   );
 }

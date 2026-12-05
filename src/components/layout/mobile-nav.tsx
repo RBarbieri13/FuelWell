@@ -5,25 +5,24 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { LayoutDashboard, MessageSquare, PlusCircle, Dumbbell, Plus } from "lucide-react";
 import { QuickLogSheet } from "@/components/layout/quick-log-menu";
-import { isNavHiddenRoute } from "@/components/layout/nav-visibility";
+import { isTabBarHiddenRoute } from "@/components/layout/nav-visibility";
 import { cn } from "@/lib/utils/cn";
 
 type Tab = {
   href: string;
   label: string;
   icon: typeof LayoutDashboard;
-  coral?: boolean;
 };
 
-// Coach is the one coral icon in the navigation (README 8.15); every other
-// icon follows the white-at-rest, primary-700-when-active rule. Quick log
-// docks between Log and Coach (SHL-02).
+// Every tab icon, Coach included, is white at rest and primary-700 when
+// active: coral is reserved for fat, delete and needs-your-OK (decision A).
+// Quick log docks between Log and Coach (SHL-02).
 const leftTabs: Tab[] = [
   { href: "/app/dashboard", label: "Home", icon: LayoutDashboard },
   { href: "/app/log", label: "Log", icon: PlusCircle },
 ];
 const rightTabs: Tab[] = [
-  { href: "/app/coach", label: "Coach", icon: MessageSquare, coral: true },
+  { href: "/app/coach", label: "Coach", icon: MessageSquare },
   { href: "/app/workouts", label: "Move", icon: Dumbbell },
 ];
 
@@ -53,11 +52,7 @@ function TabLink({ item, active }: { item: Tab; active: boolean }) {
         aria-hidden="true"
         className={cn(
           "size-5 shrink-0",
-          item.coral
-            ? active
-              ? "text-accent-600"
-              : "text-accent-300"
-            : active && "text-primary-700"
+          active && "text-primary-700"
         )}
         strokeWidth={2}
       />
@@ -71,7 +66,7 @@ export function MobileNav() {
   const [sheetOpen, setSheetOpen] = useState(false);
 
   // Unmounted, not just hidden: onboarding finds the bar with :has(.fw-nav-bar).
-  if (isNavHiddenRoute(pathname)) return null;
+  if (isTabBarHiddenRoute(pathname)) return null;
 
   const aliasTarget = Object.entries(activeAliases).find(([alias]) =>
     pathname.startsWith(alias)

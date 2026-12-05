@@ -22,8 +22,17 @@ for (const width of [320, 1280]) {
         .toBe("#15916c");
     }
 
-    const toggle = page.getByTestId("daily-review-summary-section").locator("button[aria-controls]").first();
-    const initiallyOpen = width >= 768;
+    // NUT-03 replaced the summary section with disclosure rows. The intended
+    // defaults, asserted explicitly: on desktop the review opens with its
+    // detail (the energy ledger) shown without a tap; on a phone it starts
+    // collapsed. The Meals row starts collapsed at every width.
+    if (width >= 1024) {
+      await expect(page.getByRole("heading", { name: "Intake and burn by day" })).toBeVisible({ timeout: 20_000 });
+    } else {
+      await expect(page.getByRole("button", { name: /^Energy ledger/ })).toHaveAttribute("aria-expanded", "false", { timeout: 20_000 });
+    }
+    const toggle = page.getByRole("button", { name: /^Meals/ });
+    const initiallyOpen = false;
     await expect(toggle).toHaveAttribute("aria-expanded", String(initiallyOpen), { timeout: 20_000 });
     const chevron = toggle.locator("svg").last();
     const captureState = async (state: string) => {

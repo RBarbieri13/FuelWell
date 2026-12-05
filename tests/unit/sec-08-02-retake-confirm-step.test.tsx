@@ -120,6 +120,15 @@ async function finishTheQuiz() {
 const confirmStep = () => screen.queryByRole("dialog", { name: "Confirm target change" });
 
 beforeEach(() => {
+  // The setup header now holds the account menu, whose sheet reads matchMedia (SHL fix 5D).
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+  }));
   account.row = { calorie_target: 3200, protein_target: 220, carbs_target: 380, fat_target: 100, onboarding_complete: true };
   account.profileUpdates = [];
   account.failProfileUpdate = false;

@@ -8,6 +8,7 @@ import {
 } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import { authenticateCandidate } from "./helpers/authenticate";
+import { fillActivity } from "./helpers/log-activity";
 
 const PERSISTENCE_TIMEOUT = 120_000;
 
@@ -125,14 +126,13 @@ async function addMealThroughUI(page: Page, mealType: string, name: string, offs
 async function addWorkoutThroughUI(page: Page, minutes: number) {
   await page.getByRole("button", { name: "Log activity" }).click();
   const planner = page.locator("#custom-activity-planner");
-  await planner.getByLabel("Activity type").selectOption({ label: "Walking" });
-  await planner.getByLabel("Minutes").fill(`${minutes}`);
+  const addButton = await fillActivity(planner, "Walking", minutes);
   const responsePromise = page.waitForResponse(
     (response) =>
       response.url().includes("/api/workout-log") && response.request().method() === "POST",
     { timeout: PERSISTENCE_TIMEOUT },
   );
-  await planner.getByRole("button", { name: "Add activity" }).click();
+  await addButton.click();
   const response = await responsePromise;
   expect(response.status(), `Adding the workout returned HTTP ${response.status()}`).toBe(200);
   const body = (await response.json()) as WorkoutLogResponse;
@@ -344,13 +344,15 @@ test.describe("TestFlight authenticated persistence release gate", () => {
       await assertPhoneFit(secondPage, "Coach history after fresh sign-in");
 
       await secondPage.goto("/app/daily-review");
-      const detailsSection = secondPage.getByTestId("daily-review-details-section");
-      const detailsDisclosure = detailsSection.locator('button[aria-expanded="false"]').first();
-      await expect(detailsDisclosure).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
-      await detailsDisclosure.click();
-      await expect(detailsSection.locator('button[aria-expanded="true"]').first()).toBeVisible({
-        timeout: PERSISTENCE_TIMEOUT,
-      });
+      // NUT-03 replaced the Details section with Meals and Activity rows.
+      for (const name of [/^Meals/, /^Activity/]) {
+        const row = secondPage.getByRole("button", { name });
+        await expect(row).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
+        await expect(async () => {
+          if ((await row.getAttribute("aria-expanded")) === "false") await row.click();
+          await expect(row).toHaveAttribute("aria-expanded", "true", { timeout: 1_000 });
+        }).toPass({ timeout: PERSISTENCE_TIMEOUT });
+      }
       for (const mealName of mealNames) {
         await expect(secondPage.getByText(mealName).first()).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
       }

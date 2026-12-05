@@ -56,6 +56,8 @@ export interface FacetBarProps<T extends string = string> {
   clearPlacement?: "results" | "facets";
   /** Lets the facet row run to the screen edge on phones (cancels a 16px gutter). */
   bleed?: boolean;
+  /** Wraps the facet row onto a second line when it does not fit, instead of scrolling, so no pill is cut at the edge. */
+  wrap?: boolean;
   className?: string;
 }
 
@@ -88,6 +90,7 @@ export function FacetBar<T extends string = string>({
   onClearAll,
   clearPlacement = "results",
   bleed = false,
+  wrap = false,
   className,
 }: FacetBarProps<T>) {
   const [openId, setOpenId] = useState<string | null>(null);
@@ -141,9 +144,13 @@ export function FacetBar<T extends string = string>({
         <div
           role="group"
           aria-label="Filters"
+          onFocus={(event) => {
+            if (!wrap) event.target.scrollIntoView({ block: "nearest", inline: "nearest" });
+          }}
           className={cn(
-            "flex min-w-0 gap-2 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-            bleed && "-mx-4 px-4 md:mx-0 md:px-0",
+            "flex min-w-0 gap-2 py-0.5",
+            wrap ? "flex-wrap" : "overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+            bleed && !wrap && "-mx-4 scroll-px-4 px-4 md:mx-0 md:px-0",
           )}
         >
           {leading}
@@ -282,6 +289,8 @@ interface FacetChoicesProps<V extends string> {
   mode?: "single" | "multi";
   /** Accessible name, e.g. "Meal". */
   label: string;
+  /** Disables unpicked choices whose count is 0, so a tap cannot lead to an empty list. */
+  disableEmpty?: boolean;
   className?: string;
 }
 
@@ -295,6 +304,7 @@ export function FacetChoices<V extends string>({
   onChange,
   mode = "multi",
   label,
+  disableEmpty = false,
   className,
 }: FacetChoicesProps<V>) {
   return (
@@ -307,6 +317,7 @@ export function FacetChoices<V extends string>({
             key={choice.value}
             type="button"
             aria-pressed={on}
+            disabled={disableEmpty && empty}
             onClick={() => {
               if (mode === "single") onChange(on ? [] : [choice.value]);
               else onChange(on ? selected.filter((v) => v !== choice.value) : [...selected, choice.value]);
@@ -316,6 +327,7 @@ export function FacetChoices<V extends string>({
               "gap-2",
               on ? "bg-primary-700 text-white hover:bg-primary-800" : "bg-surface text-primary-800 ring-1 ring-inset ring-hairline-strong hover:bg-primary-50",
               empty && "text-ink-subtle",
+              disableEmpty && empty && "cursor-not-allowed bg-page ring-hairline hover:bg-page",
             )}
           >
             {choice.label}
