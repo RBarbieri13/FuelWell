@@ -697,14 +697,6 @@ export function useDayLog() {
 
 export type RecentDay = { date: string; meals: MealRecord[] };
 
-function shiftIsoDate(iso: string, days: number) {
-  const [year, month, day] = iso.split("-").map(Number);
-  const shifted = new Date(year, month - 1, day + days);
-  const mm = `${shifted.getMonth() + 1}`.padStart(2, "0");
-  const dd = `${shifted.getDate()}`.padStart(2, "0");
-  return `${shifted.getFullYear()}-${mm}-${dd}`;
-}
-
 /**
  * Today plus the previous days, newest first. The store holds one date, so
  * earlier days are read from the server for a signed-in user and from the
