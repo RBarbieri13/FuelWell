@@ -92,7 +92,7 @@ async function openPage() {
 
 const button = (name: RegExp) => screen.queryByRole("button", { name });
 const listedNames = () =>
-  within(screen.getByTestId("mobile-grocery-list")).getAllByTestId("mobile-grocery-name").map((node) => (node as HTMLInputElement).value);
+  within(screen.getByTestId("mobile-grocery-list")).getAllByTestId("mobile-grocery-name").map((node) => node.textContent);
 
 beforeEach(() => {
   auth.down = false;
@@ -167,7 +167,6 @@ describe("DAT-09.01 grocery list page while past lists are unavailable", () => {
 
   async function clearList() {
     fireEvent.click(button(/Clear list/)!);
-    fireEvent.click(button(/Yes, clear list/)!);
     await settle();
   }
 
@@ -190,7 +189,6 @@ describe("DAT-09.01 grocery list page while past lists are unavailable", () => {
     expect(button(/Restore list of 1 items/)).toBeTruthy();
     expect(api.writes).toEqual([]);
 
-    fireEvent.click(button(/^Cancel$/)!);
     await clearList();
     expect(historyWrites(api)).toHaveLength(1);
     const archived = historyWrites(api)[0].body as { history: { id: string; itemCount: number }[]; expectedUserId: string };

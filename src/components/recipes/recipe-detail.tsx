@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { CalendarDays, Check, ChefHat, CircleCheck, ListPlus, UtensilsCrossed, XIcon } from "lucide-react";
+import { CalendarDays, Check, ChefHat, CircleCheck, ListPlus, Trash2, UtensilsCrossed, XIcon } from "lucide-react";
 import { Dialog, DialogOverlay, DialogPortal } from "@/components/ui/dialog";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { FacetChoices } from "@/components/patterns/facet-bar";
 import { Stepper } from "@/components/patterns/stepper";
 import { PreferenceToggle } from "@/components/food/preference-toggle";
 import { cn } from "@/lib/utils/cn";
-import { formatMealType, remaining, type MealType } from "@/lib/fuelwell-data";
+import { formatMealType, remaining, todayIsoDate, type MealType } from "@/lib/fuelwell-data";
 import {
   mealTypeOf,
   onGroceryList,
@@ -20,7 +20,8 @@ import {
   type MacrosLeft,
 } from "@/lib/recipe-browse";
 import type { Recipe } from "@/lib/recipes-data";
-import { PLAN_SLOTS, useMealPlan, type PlanSlot } from "@/lib/use-meal-plan";
+import { ensurePlanDay, PLAN_SLOTS, useMealPlan, type PlanSlot } from "@/lib/use-meal-plan";
+import { weekCalendar } from "@/lib/meal-plan-logic";
 import { MacroMeter, PlanStatusTag, TimeTag, type MacroKey, type RecipePlanStatus } from "./recipe-bits";
 import { recipePlate } from "./recipe-card";
 import { RecipeCookView } from "./recipe-cook-view";
@@ -36,17 +37,23 @@ export type RecipeActions = {
   addIngredients: (recipe: Recipe, servings: number) => Promise<ActionResult & { added?: number }>;
 };
 
+/** Opened from a meal plan day: scores against that day and can take the meal off the plan. */
+export type RecipePlanContext = { dayName?: string; logged: boolean; onRemove?: () => void };
+
 type DetailProps = {
   recipe: Recipe;
   left: MacrosLeft;
   planStatus?: RecipePlanStatus | null;
   groceryNames: readonly string[];
   actions: RecipeActions;
+  planContext?: RecipePlanContext;
+  /** Filling a plan slot from the library: the main action uses the recipe for that slot. */
+  pick?: { label: string; onPick: (recipe: Recipe) => Promise<void> };
 };
 
 /* ------------------------------------------------------------ macro card -- */
 
-function MacroRows({ recipe, left, boxed }: { recipe: Recipe; left: MacrosLeft; boxed: boolean }) {
+function MacroRows({ recipe, left, boxed, dayName }: { recipe: Recipe; left: MacrosLeft; boxed: boolean; dayName?: string }) {
   const fit = recipeFit(recipe, left);
   const rows: Array<{ key: MacroKey; label: string; value: number; of: number; unit: string }> = [
     { key: "calories", label: "Calories", value: recipe.perServing.calories, of: left.calories, unit: "" },
@@ -60,7 +67,9 @@ function MacroRows({ recipe, left, boxed }: { recipe: Recipe; left: MacrosLeft; 
     <div className={cn("flex flex-col gap-2.5", boxed && "rounded-card border border-hairline bg-surface p-4 shadow-e2")}>
       {boxed && (
         <div className="flex items-center justify-between gap-3">
-          <h3 className="type-label text-[14px] text-ink">Per serving, against what&apos;s left</h3>
+          <h3 className="type-label text-[14px] text-ink">
+            {dayName ? `Per serving, against what ${dayName} has left` : "Per serving, against what’s left"}
+          </h3>
           {fit.fits ? (
             <Tag variant="default" className="shrink-0">
               <Check aria-hidden="true" className="size-3" strokeWidth={3} />
@@ -90,10 +99,10 @@ function MacroRows({ recipe, left, boxed }: { recipe: Recipe; left: MacrosLeft; 
       <p className="type-meta text-ink-muted">
         {recipe.perServing.fiber}g fiber.{" "}
         {fit.fits
-          ? `Leaves ${kcalAfter.toLocaleString()} kcal and ${proteinAfter}g protein for the rest of today.`
+          ? `Leaves ${kcalAfter.toLocaleString()} kcal and ${proteinAfter}g protein for the rest of ${dayName ?? "today"}.`
           : fit.kcalOver > 0
             ? `Over what's left by ${fit.kcalOver.toLocaleString()} kcal.`
-            : `Over on ${fit.over.join(" and ")} left today.`}
+            : `Over on ${fit.over.join(" and ")} left ${dayName ? `on ${dayName}` : "today"}.`}
       </p>
     </div>
   );
@@ -116,15 +125,21 @@ export function RecipePlanSheet({
   onOpenChange: (open: boolean) => void;
   onPlan: (dayId: string, slot: PlanSlot) => Promise<ActionResult>;
 }) {
-  const { days } = useMealPlan();
+  const { days, persistence } = useMealPlan();
+  const today = todayIsoDate();
+  // Today and the rest of this week, planned or not; a day without a plan is created on save.
+  const offered = weekCalendar(persistence.weekStart, days).filter((candidate) => candidate.iso >= today);
   const [slot, setSlot] = useState<PlanSlot>(recipe.meal);
-  const [dayId, setDayId] = useState<string | undefined>(
-    () => days.find((day) => day.meals.some((meal) => meal.slot === recipe.meal && meal.status === "open"))?.id ?? days[0]?.id,
+  const [dayIso, setDayIso] = useState<string | undefined>(
+    () =>
+      offered.find((candidate) => candidate.day?.meals.some((meal) => meal.slot === recipe.meal && meal.status === "open"))?.iso ??
+      offered[0]?.iso,
   );
   const [saving, setSaving] = useState(false);
-  const day = days.find((candidate) => candidate.id === dayId) ?? days[0];
-  const occupant = day?.meals.find((meal) => meal.slot === slot && meal.status !== "open");
-  const dayName = day ? LONG_DAY[day.label] ?? day.label : "";
+  const [error, setError] = useState("");
+  const choice = offered.find((candidate) => candidate.iso === dayIso) ?? offered[0];
+  const occupant = choice?.day?.meals.find((meal) => meal.slot === slot && meal.status !== "open");
+  const dayName = choice ? LONG_DAY[choice.label] ?? choice.label : "";
 
   return (
     <Sheet
@@ -141,23 +156,28 @@ export function RecipePlanSheet({
           <Button
             size="lg"
             className="min-w-0 flex-1"
-            disabled={!day || saving}
+            disabled={!choice || saving || persistence.mode === "unknown"}
             loading={saving}
             onClick={async () => {
-              if (!day) return;
+              if (!choice) return;
               setSaving(true);
-              const result = await onPlan(day.id, slot);
+              setError("");
+              const ensured = await ensurePlanDay(choice.iso);
+              const result = ensured.ok && ensured.dayId
+                ? await onPlan(ensured.dayId, slot)
+                : { ok: false as const, error: ensured.ok ? "That day could not be added." : ensured.error };
               setSaving(false);
               if (result.ok) onOpenChange(false);
+              else setError(result.error);
             }}
           >
             <CircleCheck aria-hidden="true" className="size-4" strokeWidth={2.4} />
-            <span className="truncate">{day ? `Plan ${day.label} ${slot.toLowerCase()}` : "Plan this slot"}</span>
+            <span className="truncate">{choice ? `Plan ${choice.label} ${slot.toLowerCase()}` : "Plan this slot"}</span>
           </Button>
         </>
       }
     >
-      {days.length === 0 ? (
+      {persistence.mode === "unknown" ? (
         <p className="text-sm text-ink-muted">Your meal plan has not loaded yet.</p>
       ) : (
         <div className="flex flex-col gap-4">
@@ -166,9 +186,12 @@ export function RecipePlanSheet({
             <FacetChoices
               label="Day"
               mode="single"
-              choices={days.map((candidate) => ({ value: candidate.id, label: `${candidate.label}, ${candidate.date}` }))}
-              selected={day ? [day.id] : []}
-              onChange={(next) => next[0] && setDayId(next[0])}
+              choices={offered.map((candidate) => ({
+                value: candidate.iso,
+                label: `${candidate.iso === today ? "Today" : candidate.label}, ${candidate.date}`,
+              }))}
+              selected={choice ? [choice.iso] : []}
+              onChange={(next) => next[0] && setDayIso(next[0])}
             />
           </div>
           <div className="flex flex-col gap-2">
@@ -186,8 +209,15 @@ export function RecipePlanSheet({
               ? `Replaces ${occupant.title} on ${dayName}.`
               : occupant
                 ? `Already planned for ${dayName} ${slot.toLowerCase()}.`
-                : `${dayName} ${slot.toLowerCase()} is open.`}
+                : choice?.day
+                  ? `${dayName} ${slot.toLowerCase()} is open.`
+                  : `${dayName} is not planned yet. It is added with this ${slot.toLowerCase()}.`}
           </p>
+          {error && (
+            <p role="alert" className="text-sm text-accent-700">
+              Plan was not saved: {error}
+            </p>
+          )}
         </div>
       )}
     </Sheet>
@@ -298,16 +328,41 @@ function ActionBar({
   actions,
   missing,
   className,
+  logged,
+  pick,
 }: {
   recipe: Recipe;
   state: ReturnType<typeof useDetailState>;
   actions: RecipeActions;
   missing: number;
   className?: string;
+  logged?: boolean;
+  pick?: DetailProps["pick"];
 }) {
   const slot = mealTypeOf(recipe.meal);
   return (
     <div className={cn("flex min-w-0 items-center gap-2", className)}>
+      {pick ? (
+        <Button
+          size="lg"
+          className="min-w-0 flex-1"
+          disabled={state.pending !== null}
+          loading={state.pending === "log"}
+          onClick={async () => {
+            state.setPending("log");
+            await pick.onPick(recipe);
+            state.setPending(null);
+          }}
+        >
+          {state.pending !== "log" && <CalendarDays aria-hidden="true" className="size-4" strokeWidth={2.4} />}
+          <span className="truncate">{pick.label}</span>
+        </Button>
+      ) : logged ? (
+        <p className="flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-primary-50 px-4 text-[15px] font-bold text-primary-800">
+          <Check aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.6} />
+          <span className="truncate">Logged as {formatMealType(slot).toLowerCase()}</span>
+        </p>
+      ) : (
       <Button
         size="lg"
         className="min-w-0 flex-1"
@@ -322,6 +377,7 @@ function ActionBar({
         {state.pending !== "log" && <UtensilsCrossed aria-hidden="true" className="size-4" strokeWidth={2.4} />}
         <span className="truncate">Log as {formatMealType(slot).toLowerCase()}</span>
       </Button>
+      )}
       <Button
         variant="secondary"
         size="icon"
@@ -332,7 +388,6 @@ function ActionBar({
       >
         <CalendarDays aria-hidden="true" className="size-[18px]" strokeWidth={2} />
       </Button>
-      {/* PLN wave B adds its grocery action beside this one. */}
       <Button
         variant="secondary"
         className={cn("h-11 shrink-0", missing > 0 ? "px-4 max-[359px]:w-11 max-[359px]:px-0" : "w-11 px-0")}
@@ -367,6 +422,7 @@ function DetailSections({
   variant,
   actionBar,
   titleSlot,
+  planContext,
 }: Omit<DetailProps, "actions"> & {
   state: ReturnType<typeof useDetailState>;
   variant: "sheet" | "pane";
@@ -421,7 +477,7 @@ function DetailSections({
         )}
       </div>
 
-      <MacroRows recipe={recipe} left={left} boxed={!pane} />
+      <MacroRows recipe={recipe} left={left} boxed={!pane} dayName={planContext?.dayName} />
 
       {pane && actionBar}
 
@@ -610,12 +666,24 @@ function RecipeDetailSheet({ onClose, ...props }: DetailProps & { onClose: () =>
               variant="sheet"
               titleSlot={(className) => <DialogPrimitive.Title className={className}>{recipe.title}</DialogPrimitive.Title>}
             />
+            {props.planContext?.onRemove && (
+              <Button
+                variant="secondary"
+                className="mt-5 w-full text-accent-700 hover:bg-accent-50"
+                onClick={props.planContext.onRemove}
+              >
+                <Trash2 aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.2} />
+                Remove from plan
+              </Button>
+            )}
           </div>
           <ActionBar
             recipe={recipe}
             state={state}
             actions={actions}
             missing={missing}
+            logged={props.planContext?.logged}
+            pick={props.pick}
             className="shrink-0 border-t border-hairline bg-surface px-4 pt-3 pb-[calc(14px+env(safe-area-inset-bottom))] shadow-nav md:px-6 md:pb-5"
           />
           <DetailOverlays recipe={recipe} state={state} actions={actions} />
@@ -648,7 +716,7 @@ export function RecipeDetailPane(props: DetailProps & { className?: string; bann
             {...props}
             state={state}
             variant="pane"
-            actionBar={<ActionBar recipe={recipe} state={state} actions={actions} missing={missing} />}
+            actionBar={<ActionBar recipe={recipe} state={state} actions={actions} missing={missing} pick={props.pick} />}
             titleSlot={(className) => <h2 className={className}>{recipe.title}</h2>}
           />
         </div>

@@ -128,48 +128,52 @@ async function completeOnboarding(page: Page, journey: Journey) {
 
   await page.getByRole("button", { name: "Start setup" }).click();
   await page.getByPlaceholder("Maya").fill(journey.name);
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Month").selectOption({ label: "May" });
   await page.getByLabel("Day").selectOption("15");
   await page.getByLabel("Year").selectOption("1990");
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Male/ }).click();
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Imperial" }).click();
   await page.getByLabel("Height (ft)").fill("5");
   await page.getByLabel("Height (in)").fill("10");
   await page.getByLabel("Weight (lb)").fill("175");
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Moderate/ }).click();
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Maintain/ }).click();
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Steady/ }).click();
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Maintain/ }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Balanced/ }).click();
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^No preference/ }).click();
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Mediterranean/ }).click();
   await page.getByRole("button", { name: /^High-protein bowls/ }).click();
-  await page.getByRole("button", { name: "Next" }).click();
   await page.getByLabel("Foods you love").fill("salmon, berries, oats");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: /^None/ }).click();
   await page.getByLabel("Foods you avoid or dislike").fill("mushrooms");
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Moderate/ }).click();
   await page.getByRole("button", { name: /^Mix of both/ }).click();
-  await page.getByRole("button", { name: "Next" }).click();
-  await page.getByRole("button", { name: /^None/ }).click();
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Strength/ }).click();
   await page.getByRole("button", { name: /^Cardio/ }).click();
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Weightlifting/ }).click();
   await page.getByRole("button", { name: /^Hiking/ }).click();
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Gym \+ home/ }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Only when useful/ }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Data first/ }).click();
-  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("button", { name: /^Complete (?:preview )?setup$/ }).click();
   await Promise.race([
     page.waitForURL(/\/app\/dashboard/, { timeout: 30_000 }),
@@ -329,10 +333,11 @@ async function runJourney(page: Page, journey: Journey, testInfo: TestInfo) {
     )
     .toBe(SALMON_RICE_PLATE_INGREDIENTS.length);
   await page.goto("/app/grocery-list");
-  await expect(page.getByLabel(/Edit item name for Soy.?ginger glaze/i).first()).toBeVisible({
+  // PLN-04: rows show the name as a button that opens the editor, and the recipe as the row's second line.
+  await expect(page.getByRole("button", { name: /^Edit Soy.?ginger glaze/i }).first()).toBeVisible({
     timeout: 30_000,
   });
-  await expect(page.getByText("Recipe: Salmon rice plate").first()).toBeVisible({
+  await expect(page.getByTestId("mobile-grocery-list").getByText(/^Salmon rice plate/).first()).toBeVisible({
     timeout: 30_000,
   });
   await assertPhoneFit(page, `${prefix} groceries`);
