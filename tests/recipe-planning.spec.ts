@@ -36,8 +36,9 @@ for (const width of [320, 375]) {
 
       await authenticateCandidate(page, "/app/grocery-list");
       await expect(page.getByText("Salmon fillet").first()).toBeVisible();
-      await expect(page.getByLabel("Edit item name for Soy Ginger Glaze").first()).toBeVisible();
-      await expect(page.getByText("Recipe: Salmon rice plate").first()).toBeVisible();
+      // PLN-04: rows show the name as a button that opens the editor, and the recipe as the row's second line.
+      await expect(page.getByRole("button", { name: "Edit Soy Ginger Glaze" }).first()).toBeVisible();
+      await expect(page.getByTestId("mobile-grocery-list").getByText(/^Salmon rice plate/).first()).toBeVisible();
     } finally {
       await page.evaluate(async ({ date, meals, groceries }) => {
         const current = await fetch(`/api/day-log?date=${date}`).then((response) => response.json());

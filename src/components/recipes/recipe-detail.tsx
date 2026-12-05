@@ -354,7 +354,6 @@ function ActionBar({
       >
         <CalendarDays aria-hidden="true" className="size-[18px]" strokeWidth={2} />
       </Button>
-      {/* PLN wave B adds its grocery action beside this one. */}
       <Button
         variant="secondary"
         className={cn("h-11 shrink-0", missing > 0 ? "px-4 max-[359px]:w-11 max-[359px]:px-0" : "w-11 px-0")}

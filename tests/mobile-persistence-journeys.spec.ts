@@ -319,10 +319,11 @@ async function runJourney(page: Page, journey: Journey, testInfo: TestInfo) {
     )
     .toBe(SALMON_RICE_PLATE_INGREDIENTS.length);
   await page.goto("/app/grocery-list");
-  await expect(page.getByLabel(/Edit item name for Soy.?ginger glaze/i).first()).toBeVisible({
+  // PLN-04: rows show the name as a button that opens the editor, and the recipe as the row's second line.
+  await expect(page.getByRole("button", { name: /^Edit Soy.?ginger glaze/i }).first()).toBeVisible({
     timeout: 30_000,
   });
-  await expect(page.getByText("Recipe: Salmon rice plate").first()).toBeVisible({
+  await expect(page.getByTestId("mobile-grocery-list").getByText(/^Salmon rice plate/).first()).toBeVisible({
     timeout: 30_000,
   });
   await assertPhoneFit(page, `${prefix} groceries`);
