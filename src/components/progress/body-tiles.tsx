@@ -5,13 +5,12 @@ import { Plus } from "lucide-react";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Stepper } from "@/components/patterns/stepper";
+import { useUndoToast } from "@/components/ui/toast";
 import { SMALL_LINK } from "@/components/dashboard/next-step-mint";
 import { cn } from "@/lib/utils/cn";
-import { formatSigned, sparkline, type BodyPoint } from "@/lib/progress-view";
+import { CM_PER_IN, formatSigned, lbIn, sparkline, waistIn, type BodyPoint, type WeightUnit } from "@/lib/progress-view";
 import type { WaistEntry } from "@/lib/waist-log";
 import { monthDayLabel } from "@/lib/today-view";
-
-const CM_PER_IN = 2.54;
 
 function Spark({ values, label }: { values: number[]; label: string }) {
   const points = sparkline(values, 140, 36, 3);
@@ -68,7 +67,10 @@ export function BodyTiles({
   mood,
   waist,
   today,
+  unit,
+  units,
   onSaveWaist,
+  onRestoreWaist,
   className,
 }: {
   rangeLabel: string;
@@ -77,10 +79,16 @@ export function BodyTiles({
   mood: BodyPoint[];
   waist: WaistEntry[];
   today: string;
+  /** Weight unit from Settings. */
+  unit: WeightUnit;
+  /** Unit system from Settings, for the waist. */
+  units: "metric" | "imperial";
   onSaveWaist: (entry: WaistEntry) => boolean;
+  onRestoreWaist: (entries: WaistEntry[]) => boolean;
   className?: string;
 }) {
   const [waistOpen, setWaistOpen] = useState(false);
+  const { showUndo, undoToast } = useUndoToast();
   const plural = (count: number) => `${count} ${count === 1 ? "entry" : "entries"}`;
   const lastWeight = weights.at(-1);
   const waterToday = water.find((point) => point.date === today);
@@ -100,10 +108,10 @@ export function BodyTiles({
         <Tile title="Weight">
           {lastWeight ? (
             <>
-              <Figure value={lastWeight.value.toFixed(1)} unit="lb" />
+              <Figure value={lbIn(unit, lastWeight.value).toFixed(1)} unit={unit} />
               <Spark values={weights.map((point) => point.value)} label={`Weight over ${plural(weights.length)}`} />
               <p className="mt-2 text-[12px] text-ink-muted">
-                <span className="font-bold text-ink">{formatSigned(lastWeight.value - weights[0].value)} lb</span> · {plural(weights.length)}
+                <span className="font-bold text-ink">{formatSigned(lbIn(unit, lastWeight.value - weights[0].value))} {unit}</span> · {plural(weights.length)}
               </p>
             </>
           ) : (
@@ -141,7 +149,7 @@ export function BodyTiles({
         </Tile>
         {lastWaist ? (
           <Tile title="Waist">
-            <Figure value={(lastWaist.cm / CM_PER_IN).toFixed(1)} unit="in" />
+            <Figure value={waistIn(units, lastWaist.cm).value.toFixed(1)} unit={waistIn(units, lastWaist.cm).unit} />
             <Spark values={waist.map((entry) => entry.cm)} label={`Waist over ${plural(waist.length)}`} />
             <button type="button" onClick={() => setWaistOpen(true)} aria-haspopup="dialog" className={cn(SMALL_LINK, "mt-2 self-start")}>
               Update
@@ -161,9 +169,19 @@ export function BodyTiles({
       <WaistSheet
         open={waistOpen}
         onOpenChange={setWaistOpen}
-        startIn={lastWaist ? Math.round((lastWaist.cm / CM_PER_IN) * 2) / 2 : 34}
-        onSave={(inches) => onSaveWaist({ date: today, cm: Math.round(inches * CM_PER_IN * 10) / 10 })}
+        metric={units === "metric"}
+        startCm={lastWaist?.cm ?? 34 * CM_PER_IN}
+        onSave={(cm) => {
+          const before = waist;
+          if (!onSaveWaist({ date: today, cm })) return false;
+          const shown = waistIn(units, cm);
+          showUndo(`Waist logged · ${shown.value.toFixed(1)} ${shown.unit}`, () => {
+            onRestoreWaist(before);
+          });
+          return true;
+        }}
       />
+      {undoToast}
     </section>
   );
 }
@@ -171,14 +189,18 @@ export function BodyTiles({
 function WaistSheet({
   open,
   onOpenChange,
-  startIn,
+  metric,
+  startCm,
   onSave,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  startIn: number;
-  onSave: (inches: number) => boolean;
+  metric: boolean;
+  startCm: number;
+  /** Saves centimetres; false when the device would not store it. */
+  onSave: (cm: number) => boolean;
 }) {
+  const startIn = metric ? Math.round(startCm * 2) / 2 : Math.round((startCm / CM_PER_IN) * 2) / 2;
   const [value, setValue] = useState(startIn);
   const [wasOpen, setWasOpen] = useState(open);
   const [error, setError] = useState(false);
@@ -205,18 +227,31 @@ function WaistSheet({
             size="lg"
             className="min-w-0 flex-1"
             onClick={() => {
-              if (onSave(value)) onOpenChange(false);
+              if (onSave(Math.round((metric ? value : value * CM_PER_IN) * 10) / 10)) onOpenChange(false);
               else setError(true);
             }}
           >
-            Save {value.toFixed(1)} in
+            Save {value.toFixed(1)} {metric ? "cm" : "in"}
           </Button>
         </>
       }
     >
-      <Stepper size="lg" label="Waist" value={value} onChange={setValue} step={0.5} min={12} max={98} unit="in" repeat tabbableButtons caption="Measure at the navel, relaxed" />
+      <Stepper
+        size="lg"
+        typed
+        label="Waist"
+        value={value}
+        onChange={setValue}
+        step={0.5}
+        min={metric ? 30 : 12}
+        max={metric ? 250 : 98}
+        unit={metric ? "cm" : "in"}
+        repeat
+        tabbableButtons
+        caption="Measure at the navel, relaxed"
+      />
       {error && (
-        <p role="alert" className="mt-3 text-sm text-accent-700">
+        <p role="alert" className="mt-3 text-sm text-rose-700">
           This device would not save it. Check that storage is allowed and try again.
         </p>
       )}

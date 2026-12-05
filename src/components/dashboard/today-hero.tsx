@@ -73,23 +73,40 @@ export function TodayHeroCard({
   );
 }
 
-/** TDY-04: the first day shows the plan, not an empty ring. */
-export function FirstDayPlanCard({ targets, className }: { targets: MacroTargets; className?: string }) {
+/**
+ * TDY-04: the first day shows the plan before anything is logged ("kcal to
+ * plan"). Once a meal is in, the ring reads kcal left like every other
+ * surface, from the same budget.
+ */
+export function FirstDayPlanCard({
+  targets,
+  totals,
+  left,
+  className,
+}: {
+  targets: MacroTargets;
+  totals?: MacroTotals;
+  left?: MacroTotals;
+  className?: string;
+}) {
+  const started = Boolean(totals && left && totals.calories > 0);
   return (
     <section aria-labelledby="dashboard-plan-heading" data-testid="dashboard-fuel-card" className={cn(CARD, className)}>
       <div className="flex items-center gap-4 md:gap-5">
-        <CalorieRing consumed={0} target={targets.calories} emphasis="card" planned />
+        <CalorieRing consumed={started ? totals!.calories : 0} target={targets.calories} emphasis="card" planned={!started} />
         <div className="min-w-0 flex-1">
           <h2 id="dashboard-plan-heading" className="type-eyebrow text-primary-700">
-            Your plan is ready
+            {started ? "Your first day" : "Your plan is ready"}
           </h2>
           <div className="mt-3 flex flex-wrap gap-1.5">
-            <Tag variant="info" size="lg">{targets.protein}g protein</Tag>
-            <Tag variant="warning" size="lg">{targets.carbs}g carbs</Tag>
-            <Tag variant="error" size="lg">{targets.fat}g fat</Tag>
+            <Tag variant="info" size="lg">{started ? `${left!.protein}g protein left` : `${targets.protein}g protein`}</Tag>
+            <Tag variant="warning" size="lg">{started ? `${left!.carbs}g carbs left` : `${targets.carbs}g carbs`}</Tag>
+            <Tag variant="error" size="lg">{started ? `${left!.fat}g fat left` : `${targets.fat}g fat`}</Tag>
           </div>
           <p className="mt-3 text-[13px] leading-normal text-ink-muted">
-            From your setup answers. Change it in Settings.
+            {started
+              ? `${totals!.calories.toLocaleString("en-US")} of ${targets.calories.toLocaleString("en-US")} kcal so far.`
+              : "From your setup answers. Change it in Settings."}
           </p>
         </div>
       </div>

@@ -53,7 +53,7 @@ export default async function ProgressPage() {
   ]);
 
   const inputs = resolveDashboardInputs(profileResult);
-  if (inputs.unavailable) return <DashboardUnavailable />;
+  if (inputs.unavailable) return <DashboardUnavailable page="Progress" />;
   const goalResult = await loadDashboardGoalContext(supabase, {
     userId: user.id,
     date: today,
@@ -62,7 +62,7 @@ export default async function ProgressPage() {
     targets: inputs.profileTargets,
     profile: { goal: inputs.profile?.goal },
   });
-  if (goalResult.unavailable) return <DashboardUnavailable />;
+  if (goalResult.unavailable) return <DashboardUnavailable page="Progress" />;
   const { goalContext } = goalResult;
 
   // One read covers the longest range (90 days). A failed read leaves the past

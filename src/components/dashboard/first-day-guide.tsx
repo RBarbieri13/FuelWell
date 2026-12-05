@@ -15,7 +15,8 @@ export function FirstDayGuide({
   steps: FirstDayStep[];
   weightDetail: string;
   onLogWeight: () => void;
-  onAskCoach: () => void;
+  /** Optional: the Coach step itself counts when a message is sent, not on this tap. */
+  onAskCoach?: () => void;
   className?: string;
 }) {
   const done = steps.filter((step) => step.done).length;
@@ -40,7 +41,7 @@ export function FirstDayGuide({
     {
       id: "coach" as const,
       title: "Ask Coach one question",
-      detail: "Coach knows your plan",
+      detail: "Send one message. Coach knows your plan",
       action: (
         <Link href="/app/coach" onClick={onAskCoach} className={SMALL_LINK}>
           Ask coach

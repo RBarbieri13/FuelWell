@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, MessageSquare } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -16,30 +16,43 @@ import { FirstDayGuide } from "@/components/dashboard/first-day-guide";
 import { LogWeightSheet } from "@/components/progress/log-weight-sheet";
 import { cn } from "@/lib/utils/cn";
 import type { MacroTargets, MacroTotals, MealRecord } from "@/lib/fuelwell-data";
-import { buildCoachVerdict, formatMealType } from "@/lib/fuelwell-data";
+import { buildCoachVerdict, formatMealType, remaining } from "@/lib/fuelwell-data";
 import { usePreviewOnboardingOverride } from "@/lib/preview-onboarding";
 import { useTodayScore } from "@/lib/today-score";
-import { startEmptyPreviewDay } from "@/lib/use-day-log";
-import { useTodayBudget } from "@/lib/use-today-budget";
+import { startEmptyPreviewDay, useDayBudget } from "@/lib/use-day-log";
 import { useDeviceClock } from "@/lib/use-device-clock";
+import { useDeviceDays } from "@/lib/use-device-days";
+import { useIsNewPreviewUser } from "@/lib/preview-user-kind";
+import { useCoachSentDay } from "@/lib/coach-activity";
+import { useUnits } from "@/components/settings/use-units";
 import { useBodyLog } from "@/lib/use-body-log";
 import { useWorkoutLog } from "@/lib/use-workout-log";
 import { nextOpenMeal } from "@/lib/next-open-meal";
-import { firstDayActive, firstDaySteps, needsFirstDayStart, useFirstDayRecord, writeFirstDay } from "@/lib/first-day";
+import { firstDayActive, firstDaySteps, needsFirstDayStart, nextFirstDayStep, useFirstDayRecord, writeFirstDay } from "@/lib/first-day";
 import { buildWeekRings, firstName, greetingFor, longDateLabel, monthDayLabel, nextStep } from "@/lib/today-view";
-import { LB_PER_KG, sampleWeights, type HistorySource, type WeightPoint } from "@/lib/progress-view";
+import {
+  LB_PER_KG,
+  formatWeight,
+  previewHistorySource,
+  sampleMealCount,
+  sampleWeights,
+  weightUnitFor,
+  withSampleWeights,
+  type HistorySource,
+  type WeightPoint,
+} from "@/lib/progress-view";
 import { localIsoDate, sampleDayTotals } from "@/components/progress/sample-history";
 import { daysBetween, weekdayShort } from "@/lib/nutrition-week";
 
-const PREVIEW_KIND_STORAGE_KEY = "fuelwell:preview-user-kind";
 const NO_MEALS: MealRecord[] = [];
 
-function readPreviewKind() {
-  try {
-    return window.localStorage.getItem(PREVIEW_KIND_STORAGE_KEY);
-  } catch {
-    return null;
-  }
+function remainingOf(totals: MacroTotals, targets: MacroTargets): MacroTotals {
+  return {
+    calories: remaining(totals.calories, targets.calories),
+    protein: remaining(totals.protein, targets.protein),
+    carbs: remaining(totals.carbs, targets.carbs),
+    fat: remaining(totals.fat, targets.fat),
+  };
 }
 
 // router.refresh re-runs the dashboard's server reads; a link to the URL the
@@ -50,7 +63,7 @@ export function DashboardRetryButton({ retry }: { retry?: () => void }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
-    <Button type="button" variant="secondary" className="mt-5" disabled={pending} onClick={() => startTransition(() => (retry ? retry() : router.refresh()))}>
+    <Button type="button" size="lg" className="w-full md:w-auto md:px-8" disabled={pending} onClick={() => startTransition(() => (retry ? retry() : router.refresh()))}>
       {pending ? "Trying again…" : "Try again"}
     </Button>
   );
@@ -94,16 +107,22 @@ export function DashboardClient({
   fallbackTotals,
   meals,
   onboardingComplete,
-  goal,
   activityUnavailable = false,
 }: DashboardClientProps) {
   const previewOverride = usePreviewOnboardingOverride();
   const { today, hour } = useDeviceClock(serverToday);
   const isPreview = scope === "preview";
+  // Lead decision A: a new preview user never sees sample data, and keeps
+  // device records apart from the default sample user's.
+  const newUser = useIsNewPreviewUser() && isPreview;
+  const recordScope = newUser ? "preview-new" : scope;
   const [setupCompleteBanner, setSetupCompleteBanner] = useState(false);
   const [makeupOpen, setMakeupOpen] = useState(false);
   const [weightOpen, setWeightOpen] = useState(false);
-  const { record: firstDay, markCoachAsked } = useFirstDayRecord(scope);
+  const { record: firstDay } = useFirstDayRecord(recordScope);
+  const coachSentDay = useCoachSentDay(scope);
+  const { units } = useUnits();
+  const unit = weightUnitFor(units);
 
   useEffect(() => {
     // Both the URL check and the cleanup live inside the frame callback so a
@@ -115,10 +134,10 @@ export function DashboardClient({
       const day = localIsoDate();
       // DECISIONS call 9: a new preview user starts on an empty first day, once per setup run.
       const completion = isPreview
-        ? readPreviewKind() === "new-user" ? previewOverride?.completedAt ?? null : null
+        ? newUser ? previewOverride?.completedAt ?? null : null
         : completedNow ? `setup:${day}` : null;
       if (completion && needsFirstDayStart(firstDay, completion)) {
-        writeFirstDay(scope, { date: day, startedBy: completion, coachAsked: false });
+        writeFirstDay(recordScope, { date: day, startedBy: completion, coachAsked: false });
         if (isPreview) startEmptyPreviewDay();
       }
       if (!completedNow) return;
@@ -129,7 +148,7 @@ export function DashboardClient({
       window.history.replaceState(null, "", window.location.pathname + (query ? `?${query}` : ""));
     });
     return () => cancelAnimationFrame(frame);
-  }, [firstDay, isPreview, previewOverride?.completedAt, scope]);
+  }, [firstDay, isPreview, newUser, previewOverride?.completedAt, recordScope]);
 
   const effectiveDisplayName = previewOverride?.data?.displayName?.trim() || displayName;
   const effectiveOnboardingComplete = onboardingComplete || Boolean(previewOverride);
@@ -140,26 +159,31 @@ export function DashboardClient({
   // fallback for first paint / signed-in history. On a preview first day the
   // sample meals are not offered as the seed.
   const { meals: todaysMeals, totals, contributors, healthScore } = useTodayScore({
-    serverMeals: isPreview && firstDayToday ? NO_MEALS : meals,
+    serverMeals: isPreview && (firstDayToday || newUser) ? NO_MEALS : meals,
     fallbackTotals,
     targets,
   });
 
-  const { context: budget } = useTodayBudget({ date: today, meals: todaysMeals, totals, targets, goal });
-  const dayTargets = budget.targets;
-  const left = budget.remaining;
+  // Lead decision B: the one kcal-left source. The server's targets stand in
+  // only until the plan has loaded, so a signed-in day never shows the sample targets.
+  const budget = useDayBudget();
+  const dayTargets = budget.loaded ? budget.context.targets : targets;
+  const left = budget.loaded ? budget.context.remaining : remainingOf(totals, targets);
 
   const { entries: bodyEntries } = useBodyLog();
-  const weights: WeightPoint[] = bodyEntries
+  const realWeights: WeightPoint[] = bodyEntries
     .filter((entry) => typeof entry.weightKg === "number" && Number.isFinite(entry.weightKg))
     .map((entry) => ({ date: entry.date, lb: (entry.weightKg as number) * LB_PER_KG }))
     .sort((a, b) => a.date.localeCompare(b.date));
-  const loggedWeight = weights[weights.length - 1] ?? null;
+  const loggedWeight = realWeights.at(-1) ?? null;
   const weighedToday = loggedWeight?.date === today;
-  // The sample user has no weigh-ins of their own; Progress draws the labelled
-  // sample series, so Today names its latest point as sample, never as done.
-  const sampleWeight = !loggedWeight && isPreview && !firstDayToday ? sampleWeights(today, 30).at(-1) ?? null : null;
-  const lastWeight = loggedWeight ?? sampleWeight;
+  // The default sample user's own weigh-ins join the labelled sample series
+  // (lead decision G); a new preview user has only their own.
+  const sampleUser = isPreview && !newUser;
+  const weights = sampleUser ? withSampleWeights(sampleWeights(today, 30), realWeights) : realWeights;
+  const latest = weights.at(-1) ?? null;
+  const sampleWeight = latest && sampleUser && !realWeights.some((point) => point.date === latest.date) ? latest : null;
+  const lastWeight = latest;
   const setupLb = isPreview ? Number(previewOverride?.data?.weightLb) || null : setupWeightLb;
 
   const { workouts } = useWorkoutLog();
@@ -170,9 +194,12 @@ export function DashboardClient({
       }`
     : null;
 
-  const steps = firstDaySteps({ mealCount: todaysMeals.length, weighedToday, coachAsked: firstDay?.coachAsked ?? false });
+  const steps = firstDaySteps({ mealCount: todaysMeals.length, weighedToday, coachAsked: coachSentDay === today });
   const showFirstDay = firstDayActive(firstDay, today, steps);
-  const sampleMeals = isPreview && !firstDayToday;
+  const nextFirst = nextFirstDayStep(steps);
+  const sampleMeals = sampleUser && !firstDayToday;
+  const deviceDays = useDeviceDays(newUser, 7, today);
+  const weekHistory: HistorySource = isPreview ? previewHistorySource(newUser, deviceDays) : history;
 
   const slot = nextOpenMeal(todaysMeals.map((meal) => meal.mealType), new Date(`${today}T${String(hour).padStart(2, "0")}:00:00`));
   const step = nextStep({
@@ -193,25 +220,24 @@ export function DashboardClient({
     todayMealCount: todaysMeals.length,
     targetCalories: dayTargets.calories,
     pastDay: (date, back) => {
-      if (history.kind === "sample") {
-        return { calories: sampleDayTotals(back).calories, mealCount: null, sample: true };
+      if (weekHistory.kind === "sample") {
+        return { calories: sampleDayTotals(back).calories, mealCount: sampleMealCount(back), sample: true };
       }
-      const day = history.kind === "account" ? history.days.find((candidate) => candidate.date === date) : undefined;
-      return { calories: day?.calories ?? 0, mealCount: day?.mealCount ?? (history.kind === "account" ? 0 : null), sample: false };
+      const day = weekHistory.kind === "account" ? weekHistory.days.find((candidate) => candidate.date === date) : undefined;
+      return { calories: day?.calories ?? 0, mealCount: day?.mealCount ?? (weekHistory.kind === "account" ? 0 : null), sample: false };
     },
   });
 
   const weighInText = sampleWeight
-    ? `Sample ${sampleWeight.lb.toFixed(1)} lb · log yours`
+    ? `Sample ${formatWeight(sampleWeight.lb, unit)} · log yours`
     : lastWeight
     ? weighedToday
-      ? `${lastWeight.lb.toFixed(1)} lb today`
-      : `Last ${lastWeight.lb.toFixed(1)} lb on ${
+      ? `${formatWeight(lastWeight.lb, unit)} today`
+      : `Last ${formatWeight(lastWeight.lb, unit)} on ${
           daysBetween(lastWeight.date, today) < 7 ? weekdayShort(lastWeight.date) : monthDayLabel(lastWeight.date)
         }`
     : "No weigh-ins yet";
 
-  const askCoachFromGuide = useCallback(() => markCoachAsked(), [markCoachAsked]);
   const greeting = `${greetingFor(hour)}, ${firstName(effectiveDisplayName)}`;
 
   return (
@@ -225,7 +251,7 @@ export function DashboardClient({
       )}
     >
       {!showFirstDay && (
-        <WeekRings days={weekDays} today={today} unavailable={history.kind === "unavailable"} className="lg:self-start lg:[grid-area:week]" />
+        <WeekRings days={weekDays} today={today} unavailable={weekHistory.kind === "unavailable"} className="lg:self-start lg:[grid-area:week]" />
       )}
 
       <div className="flex min-w-0 flex-col gap-3 lg:[grid-area:head]">
@@ -274,26 +300,31 @@ export function DashboardClient({
 
       {showFirstDay ? (
         <>
-          <FirstDayPlanCard targets={dayTargets} className="lg:[grid-area:hero]" />
+          <FirstDayPlanCard targets={dayTargets} totals={totals} left={left} className="lg:[grid-area:hero]" />
           <NextStepMint
             className="lg:[grid-area:mint]"
-            eyebrow={`First day · step ${Math.min(steps.filter((item) => item.done).length + 1, 3)} of 3`}
+            eyebrow={`First day · step ${nextFirst?.number ?? 3} of 3`}
             statement={
-              todaysMeals.length === 0
+              nextFirst?.step.id === "meal"
                 ? "Log your first meal and today starts to fill in."
-                : !weighedToday
-                  ? "One meal in. A weigh-in gives your trend its starting point."
+                : nextFirst?.step.id === "weight"
+                  ? todaysMeals.length > 0
+                    ? "One meal in. A weigh-in gives your trend its starting point."
+                    : "A weigh-in gives your trend its starting point."
                   : "Ask Coach one question. It already knows your plan."
             }
-            primary={{ href: todaysMeals.length === 0 ? "/app/log" : slotHref, label: todaysMeals.length === 0 ? "Log first meal" : `Log ${formatMealType(slot).toLowerCase()}` }}
+            primary={
+              nextFirst?.step.id === "coach"
+                ? { href: "/app/coach", label: "Ask coach" }
+                : { href: todaysMeals.length === 0 ? "/app/log" : slotHref, label: todaysMeals.length === 0 ? "Log first meal" : `Log ${formatMealType(slot).toLowerCase()}` }
+            }
             secondary={{ href: `${slotHref}&mode=photo`, label: "Snap photo", photo: true }}
           />
           <FirstDayGuide
             className="lg:[grid-area:day]"
             steps={steps}
-            weightDetail={setupLb ? `${Math.round(setupLb)} lb from setup` : "Any scale works"}
+            weightDetail={setupLb ? `${formatWeight(setupLb, unit)} from setup` : "Any scale works"}
             onLogWeight={() => setWeightOpen(true)}
-            onAskCoach={askCoachFromGuide}
           />
         </>
       ) : (

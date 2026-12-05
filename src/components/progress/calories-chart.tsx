@@ -99,7 +99,7 @@ export function CaloriesChart({
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <p className={cn("text-[13px] font-bold", readout.gap < 0 ? "text-accent-700" : "text-primary-700")}>{readout.text}</p>
+                <p className={cn("text-[13px] font-bold", readout.gap < 0 ? "text-rose-700" : "text-primary-700")}>{readout.text}</p>
                 {chosen.date !== today && (
                   <Link href={dayHref("/app/daily-review", chosen.date, today)} className={SMALL_LINK}>
                     Open day

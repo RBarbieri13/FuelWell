@@ -87,7 +87,7 @@ export function WeekRings({ days, today, unavailable = false, className }: { day
         </ol>
       </nav>
       {unavailable && (
-        <p role="status" className="px-1 text-[13px] text-accent-700">
+        <p role="status" className="px-1 text-[13px] text-rose-700">
           Earlier days this week could not be loaded just now.
         </p>
       )}

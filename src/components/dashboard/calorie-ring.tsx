@@ -160,7 +160,7 @@ export function CalorieRing({ consumed, target, emphasis = "normal", planned = f
             cy={center}
             r={radius}
             fill="none"
-            stroke="var(--color-accent-400)"
+            stroke="var(--color-rose-500)"
             strokeWidth={strokeWidth}
             strokeLinecap="round"
             strokeDasharray={circumference}
@@ -173,7 +173,7 @@ export function CalorieRing({ consumed, target, emphasis = "normal", planned = f
       <div className="absolute inset-0 flex flex-col items-center justify-center px-2 text-center">
         <span
           className={`type-hero-figure ${hero ? "text-6xl" : compact ? "" : "text-5xl"} ${
-            planned || hasIntake ? (isOver && !planned ? "text-accent-700" : "text-ink") : "text-ink-muted"
+            planned || hasIntake ? (isOver && !planned ? "text-rose-700" : "text-ink") : "text-ink-muted"
           }`}
         >
           {displayValue.toLocaleString()}

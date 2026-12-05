@@ -6,6 +6,7 @@ import { Activity, ChevronRight, Flag, LayoutGrid, Scale, Target, UtensilsCrosse
 import { MintBlock } from "@/components/ui/mint-block";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Button } from "@/components/ui/button";
+import { Tag } from "@/components/ui/badge";
 import { WeightCard } from "@/components/progress/weight-card";
 import { LoggingCalendar } from "@/components/progress/logging-calendar";
 import { BodyTiles } from "@/components/progress/body-tiles";
@@ -14,8 +15,12 @@ import { LogWeightSheet } from "@/components/progress/log-weight-sheet";
 import { cn } from "@/lib/utils/cn";
 import type { MacroTargets, MealRecord } from "@/lib/fuelwell-data";
 import { useTodayScore } from "@/lib/today-score";
-import { useTodayBudget } from "@/lib/use-today-budget";
+import { useDayBudget } from "@/lib/use-day-log";
+import { useGoalContextStore } from "@/lib/use-goal-context";
 import { useDeviceClock } from "@/lib/use-device-clock";
+import { useDeviceDays } from "@/lib/use-device-days";
+import { useIsNewPreviewUser } from "@/lib/preview-user-kind";
+import { useUnits } from "@/components/settings/use-units";
 import { useBodyLog } from "@/lib/use-body-log";
 import { useWaistLog } from "@/lib/waist-log";
 import { addDays } from "@/lib/nutrition-week";
@@ -24,11 +29,15 @@ import {
   LB_PER_KG,
   buildRangeDays,
   daysLogged,
+  formatWeight,
   milestones,
+  previewHistorySource,
   sampleBody,
   sampleWeights,
   weightSummary,
+  weightUnitFor,
   weightVerdict,
+  withSampleWeights,
   type BodyPoint,
   type HistorySource,
   type RangeDays,
@@ -54,7 +63,6 @@ export function ProgressClient({
   history,
   meals: serverMeals,
   targets,
-  goal,
 }: {
   scope: string;
   serverToday: string;
@@ -65,39 +73,50 @@ export function ProgressClient({
 }) {
   const { today } = useDeviceClock(serverToday);
   const isPreview = scope === "preview";
+  // Lead decision A: only the default sample user gets sample history.
+  const newUser = useIsNewPreviewUser() && isPreview;
+  const sampleUser = isPreview && !newUser;
   const [range, setRange] = useState<RangeDays>(30);
   const [weightOpen, setWeightOpen] = useState(false);
+  const { units } = useUnits();
+  const unit = weightUnitFor(units);
 
-  const { meals, totals } = useTodayScore({ serverMeals, targets });
-  const { context, goalPlan } = useTodayBudget({ date: today, meals, totals, targets, goal });
-  const dayTargets = context.targets;
+  const { meals, totals } = useTodayScore({ serverMeals: newUser ? [] : serverMeals, targets });
+  // Lead decision B: targets come from the one day budget (Settings included).
+  const budget = useDayBudget();
+  const { goalPlan, goalPlanLoaded } = useGoalContextStore();
+  const dayTargets = budget.loaded ? budget.context.targets : targets;
 
-  const days = buildRangeDays({ today, days: range, todayTotals: totals, todayMealCount: meals.length, history });
+  const deviceDays = useDeviceDays(newUser, 90, today);
+  const source = isPreview ? previewHistorySource(newUser, deviceDays) : history;
+  const days = buildRangeDays({ today, days: range, todayTotals: totals, todayMealCount: meals.length, history: source });
 
   const { entries } = useBodyLog();
   const realWeights: WeightPoint[] = entries
     .filter((entry) => typeof entry.weightKg === "number" && Number.isFinite(entry.weightKg))
     .map((entry) => ({ date: entry.date, lb: Math.round((entry.weightKg as number) * LB_PER_KG * 10) / 10 }));
-  const sampleWeight = isPreview && realWeights.length === 0;
-  const weights = sampleWeight ? sampleWeights(today, 90) : realWeights;
+  // Lead decision G: the sample user's own weigh-ins join the sample history.
+  const weights = sampleUser ? withSampleWeights(sampleWeights(today, 90), realWeights) : realWeights;
   const summary = weightSummary(weights, today, range);
-  const lastWeight = [...realWeights].sort((a, b) => a.date.localeCompare(b.date)).at(-1) ?? null;
-  const goalLb = goalPlan?.targetWeightKg
+  const lastWeight = [...weights].sort((a, b) => a.date.localeCompare(b.date)).at(-1) ?? null;
+  const lastIsSample = Boolean(lastWeight && sampleUser && !realWeights.some((point) => point.date === lastWeight.date));
+  const goalLb = goalPlanLoaded && goalPlan?.targetWeightKg
     ? Math.round(goalPlan.targetWeightKg * LB_PER_KG)
-    : sampleWeight
+    : sampleUser
       ? SAMPLE_GOAL_LB
       : null;
 
   const realWater = entries.filter((entry) => typeof entry.waterMl === "number").map((entry) => ({ date: entry.date, value: (entry.waterMl as number) / 1000 }));
   const realMood = entries.filter((entry) => typeof entry.mood === "number").map((entry) => ({ date: entry.date, value: entry.mood as number }));
-  const sampleBodyData = isPreview ? sampleBody(today) : null;
+  const sampleBodyData = sampleUser ? sampleBody(today) : null;
   const water = inRange(realWater.length || !sampleBodyData ? realWater : sampleBodyData.water, today, range);
   const mood = inRange(realMood.length || !sampleBodyData ? realMood : sampleBodyData.mood, today, range);
-  const { entries: waist, save: saveWaist } = useWaistLog(scope);
+  const { entries: waist, save: saveWaist, restore: restoreWaist } = useWaistLog(newUser ? "preview-new" : scope);
 
   const reached = milestones({ days, weights: summary.points, proteinTarget: dayTargets.protein });
   const logged = daysLogged(days);
   const mealSlots = new Set(meals.map((meal) => meal.mealType)).size;
+  const sampleTag = sampleUser ? <Tag variant="warning">Sample</Tag> : null;
 
   return (
     <div
@@ -112,6 +131,7 @@ export function ProgressClient({
         <h1 className="type-display text-ink">Progress</h1>
         <SegmentedControl
           label="Range"
+          size="lg"
           value={`${range}` as `${RangeDays}`}
           onValueChange={(value) => setRange(Number(value) as RangeDays)}
           options={RANGES}
@@ -123,16 +143,24 @@ export function ProgressClient({
         as="section"
         aria-label="Weight verdict"
         eyebrow={`Last ${range} days`}
-        statement={weightVerdict(summary)}
+        statement={
+          summary.points.length === 0 && logged === 0
+            ? "Your progress starts with today."
+            : weightVerdict(summary, unit)
+        }
         statementClassName="text-[22px]"
         className="lg:self-stretch lg:[grid-area:mint]"
       >
+        {sampleTag && <div className="mt-2">{sampleTag}</div>}
         <p className="mt-2.5 text-[13px] text-ink-muted">
-          {summary.points.length} weigh-in{summary.points.length === 1 ? "" : "s"}
-          {summary.first ? ` since ${monthDayLabel(summary.first.date)}` : ""} · {logged} of {range} days logged
+          {summary.points.length === 0 && logged === 0
+            ? "Log a weigh-in and your meals, and the trend and calendar fill in from your own numbers."
+            : `${summary.points.length} weigh-in${summary.points.length === 1 ? "" : "s"}${
+                summary.first ? ` since ${monthDayLabel(summary.first.date)}` : ""
+              } · ${logged} of ${range} days logged`}
         </p>
         {history.kind === "unavailable" && (
-          <p role="status" className="mt-1 text-[13px] text-accent-700">
+          <p role="status" className="mt-1 text-[13px] text-rose-700">
             Earlier days could not be loaded just now, so only today is counted.
           </p>
         )}
@@ -142,17 +170,20 @@ export function ProgressClient({
         </Button>
       </MintBlock>
 
-      <WeightCard summary={summary} goalLb={goalLb} sample={sampleWeight} className="lg:self-stretch lg:[grid-area:weight]" />
+      <WeightCard summary={summary} goalLb={goalLb} sample={sampleUser} unit={unit} className="lg:self-stretch lg:[grid-area:weight]" />
 
       <LoggingCalendar days={days} today={today} targetCalories={dayTargets.calories} className="lg:[grid-area:cal]" />
 
       <section aria-labelledby="progress-milestones-heading" className="min-w-0 lg:[grid-area:miles]">
-        <h2 id="progress-milestones-heading" className="type-eyebrow mb-3 text-primary-700">
-          Milestones
-        </h2>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 id="progress-milestones-heading" className="type-eyebrow text-primary-700">
+            Milestones
+          </h2>
+          {sampleTag}
+        </div>
         <ul className="divide-y divide-hairline overflow-hidden rounded-card border border-hairline bg-surface shadow-e2">
           {reached.firstWeight && (
-            <MilestoneRow icon={Flag} title="First weigh-in" detail={`${monthDayLabel(reached.firstWeight.date)} · ${reached.firstWeight.lb.toFixed(1)} lb`} />
+            <MilestoneRow icon={Flag} title="First weigh-in" detail={`${monthDayLabel(reached.firstWeight.date)} · ${formatWeight(reached.firstWeight.lb, unit)}`} />
           )}
           {reached.meals ? (
             <MilestoneRow icon={UtensilsCrossed} title={`${reached.meals.count} meals logged`} detail={`Reached ${monthDayLabel(reached.meals.date)}`} />
@@ -171,7 +202,10 @@ export function ProgressClient({
         mood={mood}
         waist={waist}
         today={today}
+        unit={unit}
+        units={units}
         onSaveWaist={saveWaist}
+        onRestoreWaist={restoreWaist}
       />
 
       <CaloriesChart days={days} today={today} targets={dayTargets} className="lg:[grid-area:chart]" />
@@ -196,8 +230,8 @@ export function ProgressClient({
         open={weightOpen}
         onOpenChange={setWeightOpen}
         today={today}
-        last={lastWeight ?? (sampleWeight ? summary.latest : null)}
-        sample={!lastWeight && sampleWeight}
+        last={lastWeight}
+        sample={lastIsSample}
       />
     </div>
   );

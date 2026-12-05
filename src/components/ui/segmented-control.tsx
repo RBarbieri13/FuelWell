@@ -15,6 +15,8 @@ interface SegmentedControlProps<T extends string> {
   onValueChange: (value: T) => void;
   /** Accessible name for the group, e.g. "Log mode". */
   label: string;
+  /** "lg" draws 44px segments, for a primary page control on a phone. */
+  size?: "md" | "lg";
   className?: string;
 }
 
@@ -28,6 +30,7 @@ export function SegmentedControl<T extends string>({
   value,
   onValueChange,
   label,
+  size = "md",
   className,
 }: SegmentedControlProps<T>) {
   return (
@@ -48,7 +51,8 @@ export function SegmentedControl<T extends string>({
             onClick={() => onValueChange(option.value)}
             className={cn(
               // The drawn pill is 38px; the ::after extends the hit area to 46px.
-              "fw-press relative inline-flex h-[38px] min-w-0 items-center justify-center gap-1.5 rounded-full px-2 text-[13px] font-bold leading-none transition-colors after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']",
+              "fw-press relative inline-flex min-w-0 items-center justify-center gap-1.5 rounded-full px-2 text-[13px] font-bold leading-none transition-colors after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']",
+              size === "lg" ? "h-11 text-sm" : "h-[38px]",
               selected
                 ? "bg-surface text-primary-950 shadow-segment"
                 : "text-ink-muted hover:text-ink"

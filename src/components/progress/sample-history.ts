@@ -1,4 +1,3 @@
-import type { MacroDay } from "./macro-stacked-bars";
 import { sampleHistoryTotals } from "@/components/daily-detail/sample-history";
 import { addDays, weekdayShort } from "@/lib/nutrition-week";
 
@@ -11,6 +10,20 @@ import { addDays, weekdayShort } from "@/lib/nutrition-week";
  * same sample totals as Nutrition and Daily review, so a sample day reads the
  * same number on every screen; older days get a small deterministic wobble.
  */
+
+/** One day of macros for a chart or Coach progress card. */
+export interface MacroDay {
+  /** ISO date, e.g. "2026-06-04" */
+  date: string;
+  /** Short axis label, e.g. "Thu" or "6/4" */
+  label: string;
+  protein: number;
+  carbs: number;
+  fat: number;
+  /** Logged calories for the day; macros times 4/4/9 drift from it. */
+  calories?: number;
+  source: "logged" | "sample";
+}
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
