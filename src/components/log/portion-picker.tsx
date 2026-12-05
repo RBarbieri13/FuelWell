@@ -50,7 +50,8 @@ export function PortionPicker({
   );
 
   return (
-    <div className="space-y-4">
+    // Hides the quick log pill while a portion is being picked (shell rule).
+    <div data-fw-quick-log-hide="" className="space-y-4">
       <div className="rounded-inner bg-surface px-4 py-3 ring-1 ring-inset ring-hairline">
         <p className="text-[15px] font-semibold leading-snug text-ink">{food.name}</p>
         <p className="mt-0.5 text-[13px] leading-normal text-ink-muted">
@@ -164,7 +165,7 @@ export function PortionPicker({
             aria-label={`Custom amount in ${unit}`}
             aria-invalid={customAmount.trim() !== "" && !customValid ? "true" : undefined}
             className={cn(
-              "h-12 w-full min-w-0 rounded-full bg-surface px-4 text-base text-ink ring-1 ring-inset transition-shadow placeholder:text-ink-subtle focus:outline-none focus:ring-2",
+              "h-12 w-full min-w-0 rounded-full bg-surface px-4 text-base text-ink ring-1 ring-inset transition-shadow placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none! focus:ring-2",
               customAmount.trim() !== "" && !customValid
                 ? "ring-accent-400 focus:ring-accent-400"
                 : "ring-hairline-strong focus:ring-primary-500"

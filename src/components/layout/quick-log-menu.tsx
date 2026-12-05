@@ -121,8 +121,11 @@ function subscribeFocus(listener: () => void) {
 }
 
 // Any dialog, sheet or open menu (the user menu panel reaches the pill's
-// corner on short phones) hides the pill.
-const modalSelector = '[aria-modal="true"], [role="dialog"], [role="alertdialog"], [role="menu"]';
+// corner on short phones) hides the pill. So does a page's commit step marked
+// data-fw-quick-log-hide (the Log portion picker): its rows end in a plus disc
+// on the right, and on short phones one of them always sits under the pill.
+const modalSelector =
+  '[aria-modal="true"], [role="dialog"], [role="alertdialog"], [role="menu"], [data-fw-quick-log-hide]';
 
 function subscribeModal(listener: () => void) {
   const observer = new MutationObserver(listener);
@@ -130,9 +133,51 @@ function subscribeModal(listener: () => void) {
     subtree: true,
     childList: true,
     attributes: true,
-    attributeFilter: ["aria-modal", "role"],
+    attributeFilter: ["aria-modal", "role", "data-fw-quick-log-hide"],
   });
   return () => observer.disconnect();
+}
+
+// README 8.16 rests the pill above the Coach composer. The composer grows
+// upward (attachment tray, upload error), so its top is measured; the fixed
+// rest line alone left the tray's Remove buttons under the pill.
+const composerSelector = '.fw-coach-page form:has([aria-label="Message Coach"])';
+
+function useComposerClearance(active: boolean) {
+  const [clearance, setClearance] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!active) return;
+    let composer: Element | null = null;
+    const resize = new ResizeObserver(measure);
+
+    function measure() {
+      setClearance(
+        composer ? Math.round(window.innerHeight - composer.getBoundingClientRect().top) : null
+      );
+    }
+
+    function track() {
+      const next = document.querySelector(composerSelector);
+      if (next === composer) return;
+      resize.disconnect();
+      composer = next;
+      if (composer) resize.observe(composer);
+      else measure();
+    }
+
+    const mutations = new MutationObserver(track);
+    mutations.observe(document.body, { subtree: true, childList: true });
+    window.addEventListener("resize", measure);
+    track();
+    return () => {
+      mutations.disconnect();
+      resize.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [active]);
+
+  return active ? clearance : null;
 }
 
 function topBoundary(isDesktop: boolean) {
@@ -194,6 +239,7 @@ export function QuickLogMenu() {
   const lift = isDesktop ? 0 : position.lift;
   const restingLift = Math.max(0, lift + (open ? openShift : 0));
   const onCoach = pathname.startsWith("/app/coach");
+  const composerClearance = useComposerClearance(onCoach && !isDesktop);
   const hiddenRoute =
     pathname.startsWith("/app/onboarding") || /^\/app\/workouts\/[^/]+\/live/.test(pathname);
 
@@ -346,13 +392,19 @@ export function QuickLogMenu() {
           "[--fw-ql-edge-left:max(env(safe-area-inset-left),1rem)] [--fw-ql-edge-right:max(env(safe-area-inset-right),1rem)] md:[--fw-ql-edge-right:1.5rem]",
           // Rest line: just above the tab bar, or above the Coach composer.
           onCoach
-            ? "[--fw-ql-rest:calc(max(env(safe-area-inset-bottom),0.5rem)_+_10rem)] md:[--fw-ql-rest:6.5rem]"
+            ? "[--fw-ql-rest:max(calc(max(env(safe-area-inset-bottom),0.5rem)_+_10rem),var(--fw-ql-composer,0px))] md:[--fw-ql-rest:6.5rem]"
             : "[--fw-ql-rest:calc(max(env(safe-area-inset-bottom),0.5rem)_+_4.25rem)]",
           !onCoach && "md:[--fw-ql-rest:1.5rem]",
           !drag && "transition-[left,bottom] duration-300 ease-out-soft",
           textFieldFocused && !open && "max-md:hidden"
         )}
-        style={placement}
+        style={
+          composerClearance === null
+            ? placement
+            : // Never below the README rest line; higher when the composer
+              // grows, keeping 10px clear of it.
+              ({ ...placement, "--fw-ql-composer": `${composerClearance + 10}px` } as CSSProperties)
+        }
       >
         <button
           ref={pillRef}

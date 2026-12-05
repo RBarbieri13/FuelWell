@@ -140,7 +140,7 @@ export function LoggedMeals({
                         kcal
                       </Badge>
                     </div>
-                    <p className="mt-1 line-clamp-2 break-words type-card-title text-ink">
+                    <p className="mt-1 break-words type-card-title text-ink">
                       {meal.name}
                     </p>
                   </div>
@@ -227,7 +227,7 @@ function LoggedItem({
     return (
       <div className="flex min-h-14 items-center justify-between gap-2 py-3 pl-4 pr-2">
         <div className="min-w-0">
-          <p className="truncate text-[15px] font-semibold leading-snug text-ink">{item.name}</p>
+          <p className="break-words text-[15px] font-semibold leading-snug text-ink">{item.name}</p>
           {item.nutritionSource && <p className="text-xs text-ink-muted">{nutritionSourceLabel[item.nutritionSource]}</p>}
           {/* "12p · 30c · 5f" is only legible to someone who already knows the
               order. Colour-coded dots plus the unit spell it out. */}
@@ -273,7 +273,7 @@ function LoggedItem({
         aria-label="Item name"
         aria-invalid={!nameValid ? "true" : undefined}
         className={cn(
-          "h-11 w-full rounded-full bg-surface px-4 text-base text-ink ring-1 ring-inset transition-shadow focus:outline-none focus:ring-2",
+          "h-11 w-full rounded-full bg-surface px-4 text-base text-ink ring-1 ring-inset transition-shadow focus:outline-none focus-visible:outline-none! focus:ring-2",
           !nameValid ? "ring-accent-400 focus:ring-accent-400" : "ring-hairline-strong focus:ring-primary-500"
         )}
       />
@@ -297,7 +297,7 @@ function LoggedItem({
                 }))
               }
               className={cn(
-                "h-11 w-full min-w-0 rounded-full bg-surface px-3 text-base text-ink ring-1 ring-inset transition-shadow focus:outline-none focus:ring-2",
+                "h-11 w-full min-w-0 rounded-full bg-surface px-3 text-base text-ink ring-1 ring-inset transition-shadow focus:outline-none focus-visible:outline-none! focus:ring-2",
                 parsed[field.key] === null ? "ring-accent-400 focus:ring-accent-400" : "ring-hairline-strong focus:ring-primary-500"
               )}
             />

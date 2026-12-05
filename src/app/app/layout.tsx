@@ -50,12 +50,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               // 1280px (README 10) without a wrapper that would break h-full
               // pages; the bottom padding clears the quick log pill.
               // scrollbar-gutter keeps the content column from shifting
-              // sideways the moment a page grows past one viewport.
-              "flex-1 overflow-y-auto overscroll-y-contain pb-[calc(9rem+env(safe-area-inset-bottom,0px))] has-[.fw-coach-page]:pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:px-[max(0px,calc((100%_-_80rem)/2))] md:pb-24 md:has-[.fw-coach-page]:pb-0 md:[scrollbar-gutter:stable]"
+              // sideways the moment a page grows past one viewport. relative
+              // keeps sr-only and absolute children inside the scroller; without
+              // it they grew <html>, and scrollIntoView then scrolled the page
+              // and hid the header.
+              "relative flex-1 overflow-y-auto overscroll-y-contain pb-[calc(9rem+env(safe-area-inset-bottom,0px))] has-[.fw-coach-page]:pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:px-[max(0px,calc((100%_-_80rem)/2))] md:pb-24 md:has-[.fw-coach-page]:pb-0 md:[scrollbar-gutter:stable]"
             }
-            // Anchor jumps (Settings deep links) otherwise land underneath the
-            // sticky mobile header, which is taller while it carries the sample label.
-            style={{ scrollPaddingTop: identity.mode === "preview" ? "5.5rem" : "4rem" }}
+            // The headers sit above main, not over it, so anchor jumps and
+            // scrollIntoView need only a little air.
+            style={{ scrollPaddingTop: "0.75rem" }}
           >
             {children}
           </main>
