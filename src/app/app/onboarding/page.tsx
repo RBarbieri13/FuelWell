@@ -648,6 +648,9 @@ export default function OnboardingPage() {
   }, [step, data, draftStorageKey, draftMode]);
 
   const previewMacros = useMemo(() => getPreviewMacros(data), [data]);
+  // The running estimate shows once body and activity are known; until the
+  // goal is answered it assumes maintain, as the mock's About you 5 of 5 does.
+  const planMacros = useMemo(() => getPreviewMacros(data.goal ? data : { ...data, goal: "maintain" }), [data]);
 
   async function saveServerDraft(payload: PersistedProgress): Promise<boolean> {
     const expectedUserId = draftUserIdRef.current;
@@ -938,7 +941,7 @@ export default function OnboardingPage() {
 
   if (draftMode === "failed") {
     return (
-      <main className="min-h-full">
+      <div className="min-h-full">
         <div className="px-4 pt-2 md:px-9 md:pt-8">
           <section role="alert" className="max-w-2xl">
             <h1 className="type-display text-ink">Your setup progress did not load</h1>
@@ -956,13 +959,19 @@ export default function OnboardingPage() {
             </Button>
           </section>
         </div>
-      </main>
+      </div>
     );
   }
 
   if (celebration) {
     return (
-      <main className="min-h-full">
+      <div className="min-h-full">
+        <header className="sticky top-0 z-40 flex min-h-13 items-center gap-1 bg-page pl-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),0.5rem)] pt-[calc(env(safe-area-inset-top,0px)+0.25rem)] lg:min-h-18 lg:border-b lg:border-hairline lg:px-9 lg:pt-0">
+          <Logo href="" size="md" />
+          <span aria-hidden="true" className="min-w-0 flex-1" />
+          <SessionModeTag session={preview ? "preview" : "authenticated"} testId="session-mode-label-setup-done" />
+          <UserMenu session={preview ? "preview" : "authenticated"} />
+        </header>
         <div className="max-w-2xl px-4 pt-2 md:px-9 md:pt-8">
           {/* The payoff screen. Content lands in sequence — seal, headline,
               target — so it reads as a reveal rather than a form that
@@ -997,12 +1006,12 @@ export default function OnboardingPage() {
             </Button>
           </section>
         </div>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className={cn(PINNED_BAR_VARS, "flex min-h-full flex-col")}>
+    <div className={cn(PINNED_BAR_VARS, "flex min-h-full flex-col")}>
       <SetupHeader
         bars={chapterBars}
         currentChapter={chapterNow?.chapterIndex ?? -1}
@@ -1424,7 +1433,7 @@ export default function OnboardingPage() {
                   <div className="space-y-4">
                     <FuelCard eyebrow="Starting calorie target" macros={previewMacros} />
                     <ListCard as="ul">
-                      <SummaryPill label="Goal" value={data.goal ? `${data.goal} weight` : "Unset"} />
+                      <SummaryPill label="Goal" value={data.goal ? capitalize(`${data.goal} weight`) : "Unset"} />
                       <SummaryPill label="Activity" value={data.activityLevel ? formatActivity(data.activityLevel) : "Unset"} />
                       <SummaryPill label="Style" value={formatOption(AGGRESSION_OPTIONS, data.nutritionAggressiveness)} />
                       <SummaryPill label="Timeline" value={formatOption(TIMELINE_OPTIONS, data.goalTimeline)} />
@@ -1464,7 +1473,7 @@ export default function OnboardingPage() {
         </div>
 
         <aside className="hidden min-w-0 md:col-start-2 md:row-span-2 md:row-start-1 md:block">
-          <PlanPreview macros={previewMacros} />
+          <PlanPreview macros={planMacros} />
         </aside>
 
         <div
@@ -1492,11 +1501,11 @@ export default function OnboardingPage() {
               </span>
             </p>
           ) : (
-            previewMacros && step > 0 && (
+            planMacros && step > 0 && (
               <p className="mb-2.5 flex items-baseline justify-between gap-3 text-sm text-ink-muted md:hidden">
                 Plan so far
                 <span>
-                  <span className="type-figure text-[19px] text-ink">{previewMacros.calories.toLocaleString("en-US")}</span> kcal a day
+                  <span className="type-figure text-[19px] text-ink">{planMacros.calories.toLocaleString("en-US")}</span> kcal a day
                 </span>
               </p>
             )
@@ -1568,7 +1577,7 @@ export default function OnboardingPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </main>
+    </div>
   );
 }
 
@@ -2018,7 +2027,7 @@ function PlanPreview({ macros }: { macros: ReturnType<typeof getPreviewMacros> }
       {macros ? (
         <>
           <div className="mt-4 flex items-center gap-5">
-            <Ring value={macros.calories} target={macros.calories} label={`Daily calorie target ${macros.calories} kcal`}>
+            <Ring value={macros.calories} target={macros.calories} label={`Daily calorie target ${macros.calories.toLocaleString("en-US")} kcal`}>
               <span className="type-figure text-[24px] leading-none text-ink">{macros.calories.toLocaleString("en-US")}</span>
               <span className="mt-1 text-[11px] font-semibold text-ink-muted">kcal a day</span>
             </Ring>
@@ -2198,10 +2207,10 @@ function FuelCard({
         <Ring
           value={macros.calories}
           target={macros.calories}
-          label={`${eyebrow}: ${macros.calories} kcal per day`}
+          label={`${eyebrow}: ${macros.calories.toLocaleString("en-US")} kcal per day`}
           className="md:size-33"
         >
-          <span className="type-hero-figure text-ink">{macros.calories}</span>
+          <span className="type-hero-figure text-ink">{macros.calories.toLocaleString("en-US")}</span>
           <span className="mt-1 text-[11px] font-semibold text-ink-muted">kcal/day</span>
         </Ring>
         <div className="min-w-0 flex-1">
@@ -2227,7 +2236,7 @@ function SummaryPill({ label, value }: { label: string; value: string }) {
   return (
     <li className={listRowClassName()}>
       <span className="min-w-0 flex-1 text-sm text-ink-muted">{label}</span>
-      <span className="shrink-0 text-[15px] font-semibold capitalize text-ink">{value}</span>
+      <span className="shrink-0 text-[15px] font-semibold text-ink">{value}</span>
     </li>
   );
 }
