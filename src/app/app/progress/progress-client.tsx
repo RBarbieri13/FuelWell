@@ -51,6 +51,8 @@ const RANGES: Array<{ value: `${RangeDays}`; label: string }> = [
 ];
 
 const SAMPLE_GOAL_LB = 175;
+// Stable, so the day log is not re-hydrated on every render.
+const NO_MEALS: MealRecord[] = [];
 
 function inRange(points: BodyPoint[], today: string, days: number) {
   const start = addDays(today, -(days - 1));
@@ -81,7 +83,7 @@ export function ProgressClient({
   const { units } = useUnits();
   const unit = weightUnitFor(units);
 
-  const { meals, totals } = useTodayScore({ serverMeals: newUser ? [] : serverMeals, targets });
+  const { meals, totals } = useTodayScore({ serverMeals: newUser ? NO_MEALS : serverMeals, targets });
   // Lead decision B: targets come from the one day budget (Settings included).
   const budget = useDayBudget();
   const { goalPlan, goalPlanLoaded } = useGoalContextStore();

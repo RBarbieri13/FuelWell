@@ -302,7 +302,7 @@ export function DashboardClient({
         <>
           <FirstDayPlanCard targets={dayTargets} totals={totals} left={left} className="lg:[grid-area:hero]" />
           <NextStepMint
-            className="lg:[grid-area:mint]"
+            className="xl:self-stretch lg:[grid-area:mint]"
             eyebrow={`First day · step ${nextFirst?.number ?? 3} of 3`}
             statement={
               nextFirst?.step.id === "meal"
@@ -338,7 +338,7 @@ export function DashboardClient({
             onBreakdown={() => setMakeupOpen(true)}
           />
           <NextStepMint
-            className="lg:[grid-area:mint]"
+            className="xl:self-stretch lg:[grid-area:mint]"
             eyebrow={step.eyebrow}
             statement={step.statement}
             primary={{ href: slotHref, label: `Log ${step.slotLabel.toLowerCase()}` }}

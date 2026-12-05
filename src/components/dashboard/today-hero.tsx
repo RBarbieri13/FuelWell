@@ -33,7 +33,10 @@ export function TodayHeroCard({
         {"Today's plate"}
       </h2>
       <div className="flex items-center gap-4 md:gap-5">
-        <CalorieRing consumed={totals.calories} target={targets.calories} emphasis="card" />
+        {/* Pointer shortcut to the same sheet; keyboard and screen readers use the Breakdown button. */}
+        <div onClick={onBreakdown} className="fw-press shrink-0 cursor-pointer rounded-full">
+          <CalorieRing consumed={totals.calories} target={targets.calories} emphasis="card" />
+        </div>
         <div className="min-w-0 flex-1">
           <p className="type-hero-figure text-[32px] text-sky-700">{left.protein}g</p>
           <p className="mt-1 text-[13px] text-ink-muted">protein left of {targets.protein}g</p>

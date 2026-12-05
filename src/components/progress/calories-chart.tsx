@@ -72,7 +72,7 @@ export function CaloriesChart({
           className="fw-press -mr-2 inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-2 text-sm font-bold text-primary-700 hover:bg-primary-50"
         >
           {detail ? "Calories only" : "Macros"}
-          <ChevronRight aria-hidden="true" className={cn("size-4 transition-transform", detail && "rotate-90")} strokeWidth={2.4} />
+          {!detail && <ChevronRight aria-hidden="true" className="size-4" strokeWidth={2.4} />}
         </button>
       </div>
 
