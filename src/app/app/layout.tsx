@@ -1,3 +1,4 @@
+import type { Viewport } from "next";
 import { CalendarDaySync } from "@/components/calendar-day-sync";
 import { hasSupabaseConfig } from "@/lib/preview-session";
 import { resolveAppIdentity } from "@/lib/app-identity";
@@ -9,6 +10,10 @@ import { QuickLogMenu } from "@/components/layout/quick-log-menu";
 import { IdentityStoreBoundary } from "@/components/auth/identity-store-boundary";
 import { GoalContextSync } from "@/lib/goal-context-sync";
 import { PreferencesSync } from "@/lib/preferences-sync";
+
+// Matches the flat product page, so the translucent iOS status bar and the
+// Android browser chrome blend into the app instead of framing it.
+export const viewport: Viewport = { themeColor: "#f1f6f3" };
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const identity = await resolveAppIdentity();

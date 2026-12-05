@@ -44,9 +44,9 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  // Matches --background, so the translucent iOS status bar and the Android
-  // browser chrome blend into the app surface instead of framing it in white.
-  themeColor: "#f1f6f3",
+  // The marketing site's page wash. The product and auth layouts override it
+  // with their own flat page colour, so browser chrome blends into each surface.
+  themeColor: "#e8f5f1",
   // The palette is light-only; declaring it stops the UA from inverting form
   // controls and scrollbars when the device is in dark mode.
   colorScheme: "light",
