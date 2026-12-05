@@ -192,32 +192,37 @@ async function completeOnboarding(page: Page, journey: Journey) {
 }
 
 async function logMeal(page: Page, mealType: string, name: string, offset: number) {
-  await page.getByRole("button", { name: mealType, exact: true }).first().click();
+  // LOG-01/02: the meal pill picks the slot, the own-meal form adds to the meal tray, and the tray logs once.
+  await expect(page.locator("[data-log-ready]")).toBeAttached();
+  await page.getByRole("button", { name: /^Logging for .*Change meal$/ }).click();
+  await page.getByRole("radio", { name: mealType }).click();
   await page.getByRole("button", { name: "Add your own meal" }).click();
-  await page.getByLabel("Meal name").fill(name);
-  const form = page.getByRole("button", { name: `Add to ${mealType}` }).locator("xpath=ancestor::div[1]");
-  const macros = form.getByRole("spinbutton");
-  await macros.nth(0).fill(`${350 + offset}`);
-  await macros.nth(1).fill(`${25 + offset}`);
-  await macros.nth(2).fill(`${40 + offset}`);
-  await macros.nth(3).fill(`${10 + offset}`);
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByLabel("Protein g", { exact: true }).fill(`${25 + offset}`);
+  await page.getByLabel("Carbs g", { exact: true }).fill(`${40 + offset}`);
+  await page.getByLabel("Fat g", { exact: true }).fill(`${10 + offset}`);
+  await page.getByLabel("Calories", { exact: true }).fill(`${350 + offset}`);
+  const word = mealType.toLowerCase();
+  await page.getByRole("button", { name: `Add to ${word}` }).click();
+  const drawerTrigger = page.getByRole("button", { name: /^Open current meal, \d+ items?$/ });
+  await expect(drawerTrigger).toBeVisible();
+  await drawerTrigger.click();
+  const drawer = page.getByRole("dialog", { name: "Current meal" });
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("button", { name: "Close current meal" }).click();
+  await expect(drawer).toHaveCount(0);
   const saveResponse = page.waitForResponse(
     (response) => response.url().includes("/api/day-log") && response.request().method() === "POST",
     { timeout: 60_000 },
   );
-  await page.getByRole("button", { name: `Add to ${mealType}` }).click();
+  await page.getByRole("button", { name: `Log ${word}` }).first().click();
   const response = await saveResponse;
   expect(response.status(), `${name} save returned HTTP ${response.status()}`).toBe(200);
   const payload = (await response.json()) as { meals?: Array<{ name?: string }> };
   expect(payload.meals?.some((meal) => meal.name?.startsWith(name))).toBe(true);
   await expect(page.getByText(name).first()).toBeVisible();
-  const drawerTrigger = page.getByRole("button", { name: /Current meal \(\d+\)/ });
-  await expect(drawerTrigger).toBeVisible();
-  await drawerTrigger.click();
-  const drawer = page.getByRole("dialog", { name: "Ingredient drawer" });
-  await expect(drawer).toBeVisible();
-  await drawer.getByRole("button", { name: "Close ingredient drawer" }).click();
-  await expect(drawer).toHaveCount(0);
+  // The tray empties once its meal is saved.
+  await expect(drawerTrigger).toHaveCount(0);
 }
 
 async function runJourney(page: Page, journey: Journey, testInfo: TestInfo) {
