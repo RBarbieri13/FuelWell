@@ -766,7 +766,10 @@ export function SettingsClient({
     : null;
 
   return (
-    <div className="space-y-4 px-4 pt-2 md:space-y-6 md:px-9 md:pt-8">
+    // relative: sr-only labels are absolutely positioned; without a positioned
+    // ancestor inside the scrolling main they grew the document and the section
+    // picker's scrollIntoView then scrolled the whole page, hiding the header.
+    <div className="relative space-y-4 px-4 pt-2 md:space-y-6 md:px-9 md:pt-8">
       <div>
         <PageHeader
           title="Settings"
@@ -1555,7 +1558,7 @@ export function SettingsClient({
 function HeroStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0 rounded-inner bg-page px-3 py-3">
-      <p className="type-figure truncate text-[19px] capitalize text-ink">{value}</p>
+      <p className="type-figure break-words text-[19px] capitalize text-ink">{value}</p>
       <p className="mt-1 text-xs font-semibold text-ink-muted">{label}</p>
     </div>
   );

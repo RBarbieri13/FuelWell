@@ -109,10 +109,20 @@ function ProgressRing({
 }
 
 /** One tile in the sets / reps / time row. Neutral: these are counts, not nutrients. */
+function splitFigureUnit(value: string | number): [string, string | null] {
+  const match = /^(\d\S*)\s+(.+)$/.exec(String(value));
+  return match ? [match[1], match[2]] : [String(value), null];
+}
+
 function ExerciseStat({ value, label }: { value: string | number; label: string }) {
+  // "45-60 sec" is two words of different weight: at 390 the serif unit broke onto its own line.
+  const [figure, unit] = splitFigureUnit(value);
   return (
     <div className="min-w-0 rounded-inner bg-page px-2 py-3 text-center">
-      <p className="break-words type-figure text-[19px] leading-tight text-ink">{value}</p>
+      <p className="break-words type-figure text-[19px] leading-tight text-ink">
+        <span className="whitespace-nowrap">{figure}</span>
+        {unit && <span className="whitespace-nowrap font-sans text-xs font-normal text-ink-muted"> {unit}</span>}
+      </p>
       <p className="mt-1 text-xs text-ink-muted">{label}</p>
     </div>
   );

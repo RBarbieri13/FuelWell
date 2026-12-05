@@ -513,7 +513,7 @@ export function WorkoutsView({
                   <span className="truncate">{recommended.equipment}</span>
                 </span>
               </div>
-              <p className="mt-3 line-clamp-2 text-sm leading-normal text-neutral-600 sm:line-clamp-none">
+              <p className="mt-3 text-sm leading-normal text-neutral-600">
                 {coachRecommendation.reason}
               </p>
               <div className="mt-3 hidden gap-2 sm:grid">
@@ -796,7 +796,7 @@ export function WorkoutsView({
               {bodyPartFilters.map((filterOption) => <option key={filterOption.id} value={filterOption.id}>{filterOption.label}</option>)}
             </select>
           </label>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 min-[360px]:grid-cols-2">
             <label className="min-w-0">
               <span className={filterLabelClass}>Length</span>
               <select
@@ -826,7 +826,8 @@ export function WorkoutsView({
               </select>
             </label>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          {/* Full width on phones: "Coach recommended" clipped in a half-width select. */}
+          <div className="grid gap-3 min-[480px]:grid-cols-2">
             <label className="min-w-0">
               <span className={filterLabelClass}>Type</span>
               <select
@@ -907,6 +908,9 @@ export function WorkoutsView({
                 {filterOption.label}
               </Chip>
             ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={filterRowLabelClass}>Type</span>
             {workoutTypeFilters.map((filterOption) => (
               <Chip
                 key={filterOption.id}

@@ -165,9 +165,15 @@ function ExerciseDiagramCard({ diagram }: { diagram: ExerciseDiagram }) {
 
 /** Sets / reps / time tile. One shape, one type scale, aligned across rows. */
 function PlanStat({ value, label }: { value: string | number; label: string }) {
+  // Truncation cut "45-60 sec" to "45-60 …" at 320; the unit drops to a smaller muted run instead.
+  const match = /^(\d\S*)\s+(.+)$/.exec(String(value));
+  const [figure, unit] = match ? [match[1], match[2]] : [String(value), null];
   return (
     <div className="min-w-0 rounded-inner bg-page px-2 py-2.5 text-center">
-      <p className="truncate text-sm font-bold leading-tight text-ink md:text-[15px]">{value}</p>
+      <p className="break-words text-sm font-bold leading-tight text-ink md:text-[15px]">
+        <span className="whitespace-nowrap">{figure}</span>
+        {unit && <span className="whitespace-nowrap text-xs font-semibold text-ink-muted"> {unit}</span>}
+      </p>
       <p className="mt-1 text-xs text-ink-muted">{label}</p>
     </div>
   );

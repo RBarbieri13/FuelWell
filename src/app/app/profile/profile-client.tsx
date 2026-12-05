@@ -223,7 +223,7 @@ export function ProfileClient({
                   </div>
                 ) : (
                   <div className="mt-1.5 flex min-w-0 items-center gap-2">
-                    <h2 className="min-w-0 truncate type-sheet-title text-ink">
+                    <h2 className="min-w-0 break-words type-sheet-title text-ink">
                       {effectiveDisplayName || "Set your name"}
                     </h2>
                     <button
@@ -243,7 +243,7 @@ export function ProfileClient({
                     {nameError}
                   </p>
                 )}
-                <p className="mt-1 truncate text-sm text-ink-muted">{email}</p>
+                <p className="mt-1 break-all text-sm text-ink-muted">{email}</p>
               </div>
             </div>
 
@@ -445,7 +445,7 @@ function HeroStat({
       </p>
       <p
         className={cn(
-          "mt-1 truncate type-figure text-[19px]",
+          "mt-1 break-words type-figure text-[19px]",
           tone === "attention" ? "text-accent-700" : "text-ink"
         )}
       >
@@ -587,7 +587,7 @@ function InfoRow({
       </div>
       <span
         className={cn(
-          "max-w-[55%] truncate text-right",
+          "max-w-[55%] break-words text-right",
           numeric ? "type-figure text-[19px]" : "text-sm font-semibold",
           // "Not set" is a real status the user has to be able to read, so it
           // steps down to ink-muted rather than the ink-faint watermark tone.
