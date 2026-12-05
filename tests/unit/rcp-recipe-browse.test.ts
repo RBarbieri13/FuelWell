@@ -163,8 +163,10 @@ describe("grocery matching", () => {
     expect(matchesGroceryItem("Cooked jasmine rice", "Ice")).toBe(false);
     expect(matchesGroceryItem("Cherry tomatoes, halved", "Cherry tomato")).toBe(true);
     expect(matchesGroceryItem("Sesame seeds", "Salmon")).toBe(false);
+    expect(matchesGroceryItem("Whole-grain tortilla", "High-fiber tortillas")).toBe(true);
+    expect(matchesGroceryItem("Lemon-tahini dressing", "Ranch dressing")).toBe(false);
   });
-  it("a recipe is from your list when half its ingredients are on it", () => {
+  it("a recipe is from your list when two of its ingredients are on it", () => {
     const salmon = byId("salmon-rice-plate");
     expect(recipeFromGroceryList(salmon, ["Salmon", "Broccoli", "Jasmine rice"])).toBe(true);
     expect(recipeFromGroceryList(salmon, ["Salmon"])).toBe(false);

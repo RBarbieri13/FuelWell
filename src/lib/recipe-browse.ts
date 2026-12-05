@@ -115,23 +115,27 @@ export function ingredientTokens(name: string) {
     .filter((word) => word.length >= 3 && !INGREDIENT_NOISE.has(word));
 }
 
+/** Head nouns too broad to match on alone: two different dressings are not the same item. */
+const GENERIC_HEADS = new Set(["dressing", "sauce", "seasoning", "oil", "glaze", "vegetable", "spice", "herb", "mix"]);
+
 export function matchesGroceryItem(ingredient: string, grocery: string) {
   const a = ingredientTokens(ingredient);
   const b = ingredientTokens(grocery);
   if (a.length === 0 || b.length === 0) return false;
   const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a];
-  return shorter.every((word) => longer.includes(word));
+  if (shorter.every((word) => longer.includes(word))) return true;
+  const head = a[a.length - 1];
+  return head === b[b.length - 1] && !GENERIC_HEADS.has(head);
 }
 
 export function onGroceryList(ingredient: string, groceryNames: readonly string[]) {
   return groceryNames.some((name) => matchesGroceryItem(ingredient, name));
 }
 
-/** A recipe counts as "from your list" when at least half its ingredients are on it. */
+/** A recipe counts as "from your list" when two or more of its ingredients are on it. */
 export function recipeFromGroceryList(recipe: Recipe, groceryNames: readonly string[]) {
   if (groceryNames.length === 0) return false;
-  const hits = recipe.ingredients.filter((ingredient) => onGroceryList(ingredient.item, groceryNames)).length;
-  return hits >= Math.max(2, Math.ceil(recipe.ingredients.length / 2));
+  return recipe.ingredients.filter((ingredient) => onGroceryList(ingredient.item, groceryNames)).length >= 2;
 }
 
 /* ------------------------------------------------------------- filters -- */
