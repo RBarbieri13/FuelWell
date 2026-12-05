@@ -11,16 +11,11 @@ import {
   AuthField,
   AuthLink,
   AuthShell,
+  PasswordChecklist,
   PasswordField,
 } from "@/components/auth/auth-shell";
-import { cn } from "@/lib/utils/cn";
-import {
-  emailProblem,
-  PASSWORD_MIN_LENGTH,
-  passwordRules,
-  passwordStrength as scorePassword,
-} from "@/lib/auth-validation";
-import { Check, CircleCheck, ShieldCheck, UserPlus } from "lucide-react";
+import { emailProblem, PASSWORD_MIN_LENGTH } from "@/lib/auth-validation";
+import { CircleCheck, ShieldCheck, UserPlus } from "lucide-react";
 
 const ONBOARDING_STORAGE_KEY = "fuelwell:onboarding:v1";
 const PREVIEW_KIND_STORAGE_KEY = "fuelwell:preview-user-kind";
@@ -45,8 +40,6 @@ export default function SignupPage() {
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
 
-  const strength = scorePassword(password);
-  const rules = passwordRules(password);
   const emailLooksRight = email.length > 0 && !emailProblem(email);
 
   useEffect(() => {
@@ -193,51 +186,7 @@ export default function SignupPage() {
                   aria-describedby={passwordError || error ? "password-error password-rules" : "password-rules"}
                   error={passwordError || error || undefined}
                 />
-                {/* Only the length rule gates Create account; number and case
-                    raise the meter so a stronger choice is visible, not forced. */}
-                <div className="mt-2.5 space-y-2">
-                  <div
-                    className="flex gap-1"
-                    role="img"
-                    aria-label={strength.level ? `Password strength: ${strength.label}, ${strength.level} of 4` : "Password strength: not set"}
-                  >
-                    {[1, 2, 3, 4].map((level) => (
-                      <span
-                        key={level}
-                        className={cn(
-                          "h-1.5 flex-1 rounded-full transition-colors duration-300 ease-out-soft",
-                          level <= strength.level ? "bg-primary-500" : "bg-track",
-                        )}
-                      />
-                    ))}
-                  </div>
-                  <ul id="password-rules" className="space-y-1" aria-live="polite">
-                    {rules.map((rule) => (
-                      <li
-                        key={rule.id}
-                        className={cn(
-                          "flex min-h-6 items-center gap-2 text-[13px]",
-                          rule.met ? "text-primary-700" : "text-ink-muted",
-                        )}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            "flex size-5 shrink-0 items-center justify-center rounded-full",
-                            rule.met ? "bg-primary-700 text-white" : "border-[1.5px] border-hairline-strong",
-                          )}
-                        >
-                          {rule.met && <Check className="size-3" strokeWidth={3} />}
-                        </span>
-                        <span className="min-w-0">
-                          {rule.label}
-                          {rule.progress && ` · ${rule.progress}`}
-                          <span className="sr-only">{rule.met ? ", done" : ", not yet"}</span>
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                <PasswordChecklist id="password-rules" password={password} />
               </div>
 
               <Button type="submit" size="lg" className="w-full" loading={loading}>

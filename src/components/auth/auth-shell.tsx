@@ -4,7 +4,8 @@ import { usePreviewIdentity } from "@/components/auth/preview-identity";
 import Link from "next/link";
 import { forwardRef, useState, useSyncExternalStore } from "react";
 import { isIOSShellUserAgent } from "@/lib/ios-shell";
-import { ArrowRight, Eye, EyeOff } from "lucide-react";
+import { ArrowRight, Check, Eye, EyeOff } from "lucide-react";
+import { passwordRules, passwordStrength } from "@/lib/auth-validation";
 import { Input } from "@/components/ui/input";
 import { Logo } from "@/components/ui/logo";
 import { Ring } from "@/components/ui/ring";
@@ -221,6 +222,62 @@ export const PasswordField = forwardRef<HTMLInputElement, Omit<AuthFieldProps, "
     );
   },
 );
+
+/**
+ * Strength meter and the live rules list under a new password (SHL-12), for
+ * signup and the update-password form.
+ */
+export function PasswordChecklist({ id, password }: { id: string; password: string }) {
+  const strength = passwordStrength(password);
+  const rules = passwordRules(password);
+  // Only the length rule gates submit; number and case raise the meter so a
+  // stronger choice is visible, not forced.
+  return (
+    <div className="mt-2.5 space-y-2">
+      <div
+        className="flex gap-1"
+        role="img"
+        aria-label={strength.level ? `Password strength: ${strength.label}, ${strength.level} of 4` : "Password strength: not set"}
+      >
+        {[1, 2, 3, 4].map((level) => (
+          <span
+            key={level}
+            className={cn(
+              "h-1.5 flex-1 rounded-full transition-colors duration-300 ease-out-soft",
+              level <= strength.level ? "bg-primary-500" : "bg-track",
+            )}
+          />
+        ))}
+      </div>
+      <ul id={id} className="space-y-1" aria-live="polite">
+        {rules.map((rule) => (
+          <li
+            key={rule.id}
+            className={cn(
+              "flex min-h-6 items-center gap-2 text-[13px]",
+              rule.met ? "text-primary-700" : "text-ink-muted",
+            )}
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                "flex size-5 shrink-0 items-center justify-center rounded-full",
+                rule.met ? "bg-primary-700 text-white" : "border-[1.5px] border-hairline-strong",
+              )}
+            >
+              {rule.met && <Check className="size-3" strokeWidth={3} />}
+            </span>
+            <span className="min-w-0">
+              {rule.label}
+              {rule.progress && ` · ${rule.progress}`}
+              <span className="sr-only">{rule.met ? ", done" : ", not yet"}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 /**
  * Two hairlines around a centred kicker. Lives here rather than being pasted

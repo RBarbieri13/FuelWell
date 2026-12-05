@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { savePassword } from "./actions";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { PasswordChecklist, PasswordField } from "@/components/auth/auth-shell";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 
@@ -31,8 +31,11 @@ export function PasswordForm({ owner }: { owner: string }) {
       <PageHeader title="Set a new password" />
       <Card padding="md">
         <form className="space-y-4" onSubmit={submit}>
-          <Input label="New password" type="password" autoComplete="new-password" required minLength={8}
-            value={password} onChange={event => setPassword(event.target.value)} />
+          <div>
+            <PasswordField id="new-password" label="New password" autoComplete="new-password" required minLength={8}
+              aria-describedby="new-password-rules" value={password} onChange={event => setPassword(event.target.value)} />
+            <PasswordChecklist id="new-password-rules" password={password} />
+          </div>
           {error && (
             <p role="alert" className="rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-2.5 text-sm leading-5 text-accent-700">
               {error}
