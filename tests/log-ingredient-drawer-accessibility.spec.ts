@@ -11,28 +11,17 @@ async function openLogPage(page: Page) {
   await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
 }
 
+// LOG-02 replaced the ingredient drawer with the meal tray: a bar over the tab bar opens the
+// "Current meal" sheet. The bar shows below 1024; from 1024 the tray is a card in the right column.
 async function addSessionMeal(page: Page, mealName: string) {
-  const openFormButton = page.getByRole("button", { name: "Add your own meal" });
-  await expect(openFormButton).toBeVisible();
-  await openFormButton.click();
-  const mealNameField = page.getByLabel("Meal name");
-  if (!(await mealNameField.isVisible().catch(() => false))) {
-    await openFormButton.click();
-  }
-  await mealNameField.fill(mealName);
-
-  const form = page
-    .getByRole("button", { name: /Add to (Breakfast|Lunch|Dinner|Snack)/ })
-    .locator("xpath=ancestor::div[1]");
-  const macros = form.getByRole("spinbutton");
-  await macros.nth(0).fill("420");
-  await macros.nth(1).fill("32");
-  await macros.nth(2).fill("28");
-  await macros.nth(3).fill("14");
-  await form
-    .getByRole("button", { name: /Add to (Breakfast|Lunch|Dinner|Snack)/ })
-    .click();
-  await expect(page.getByRole("button", { name: /Current meal \(1\)/ })).toBeVisible();
+  await expect(page.locator("[data-log-ready]")).toBeAttached();
+  await page.getByRole("button", { name: "Add your own meal" }).click();
+  await page.getByLabel("Name", { exact: true }).fill(mealName);
+  await page.getByLabel("Protein g", { exact: true }).fill("32");
+  await page.getByLabel("Carbs g", { exact: true }).fill("28");
+  await page.getByLabel("Fat g", { exact: true }).fill("14");
+  await page.getByRole("button", { name: /^Add to (breakfast|lunch|dinner|snack)$/ }).click();
+  await expect(page.getByRole("button", { name: /^Open current meal, 1 item$/ })).toBeVisible();
 }
 
 async function openIngredientDrawer(page: Page): Promise<{
@@ -40,17 +29,17 @@ async function openIngredientDrawer(page: Page): Promise<{
   trigger: Locator;
   closeButton: Locator;
 }> {
-  const trigger = page.getByRole("button", { name: /Current meal \(1\)/ });
+  const trigger = page.getByRole("button", { name: /^Open current meal, 1 item$/ });
   await expect(trigger).toBeVisible();
   await trigger.focus();
   await page.keyboard.press("Enter");
 
-  const dialog = page.getByRole("dialog", { name: "Ingredient drawer" });
-  const closeButton = dialog.getByRole("button", { name: "Close ingredient drawer" });
+  const dialog = page.getByRole("dialog", { name: "Current meal" });
+  const closeButton = dialog.getByRole("button", { name: "Close current meal" });
 
   await expect(dialog).toBeVisible();
-  await expect(dialog).toHaveAttribute("aria-modal", "true");
-  await expect(closeButton).toBeFocused();
+  // The Foundation sheet is modal by hiding the app behind it rather than with aria-modal.
+  await expect(page.locator("body > div:has(main)")).toHaveAttribute("aria-hidden", "true");
 
   return { dialog, trigger, closeButton };
 }
@@ -65,30 +54,36 @@ test.describe("meal log ingredient drawer accessibility", () => {
     await addSessionMeal(page, "Drawer focus meal");
 
     const { dialog, trigger, closeButton } = await openIngredientDrawer(page);
-    await page.keyboard.press("Tab");
-    await expect(closeButton).toBeFocused();
+    await expect(dialog.locator(":focus")).toHaveCount(1);
+    for (let i = 0; i < 12; i += 1) {
+      await page.keyboard.press("Tab");
+      await expect(dialog.locator(":focus")).toHaveCount(1);
+    }
+    await expect(closeButton).toBeVisible();
 
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(trigger).toBeFocused();
   });
 
-  test("keeps desktop background controls out of the tab order while open", async ({
+  test("keeps wide-screen background controls out of the tab order while open", async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.setViewportSize({ width: 1280, height: 900 });
+    // The tray sheet exists below 1024; at 1280 the tray is an inline card, not a dialog.
+    await page.setViewportSize({ width: 900, height: 900 });
     await openLogPage(page);
     await addSessionMeal(page, "Drawer desktop meal");
 
-    const { closeButton } = await openIngredientDrawer(page);
+    const { dialog, closeButton } = await openIngredientDrawer(page);
 
     await page.keyboard.press("Tab");
-    await expect(closeButton).toBeFocused();
+    await expect(dialog.locator(":focus")).toHaveCount(1);
     await page.keyboard.press("Shift+Tab");
-    await expect(closeButton).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(dialog.locator(":focus")).toHaveCount(1);
 
     await closeButton.click();
-    await expect(page.getByRole("dialog", { name: "Ingredient drawer" })).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "Current meal" })).toHaveCount(0);
   });
 });
