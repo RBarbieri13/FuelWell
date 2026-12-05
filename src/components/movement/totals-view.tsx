@@ -67,7 +67,12 @@ export function TotalsView() {
   const activityLog = useMemo(() => buildActivityLog(source), [source]);
   const totals = useMemo(() => calculateFitnessTotals(activityLog), [activityLog]);
   const goalContext = useGoalContextStore();
-  const steps = stepsToday({ integration: goalContext.integrationSummary, workouts });
+  const workoutIds = useMemo(() => new Set(workouts.map((entry) => entry.id)), [workouts]);
+  // Sample rows carry their own step count; counting them keeps the ring in line with the list above it.
+  const sampleSteps = activityLog
+    .filter((record) => !workoutIds.has(record.id))
+    .reduce((sum, record) => sum + Number(record.items?.find((item) => item.label === "Steps")?.value.replace(/,/g, "") ?? 0), 0);
+  const steps = stepsToday({ integration: goalContext.integrationSummary, workouts, sampleSteps: sampleSteps || undefined });
   const { readiness, sample } = useReadiness();
   const { showUndo, undoToast } = useUndoToast();
   const [openId, setOpenId] = useState<string | null>(null);

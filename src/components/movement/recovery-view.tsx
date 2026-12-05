@@ -107,15 +107,14 @@ export function RecoveryView() {
   const addBottle = async () => {
     if (!scope) return;
     setError(null);
-    const before = waterMl;
-    const next = (before ?? (bottles ?? 0) * BOTTLE_ML) + BOTTLE_ML;
-    const result = await addBodyLogEntry({ date: day, waterMl: next });
+    const base = waterMl ?? (bottles ?? 0) * BOTTLE_ML;
+    const result = await addBodyLogEntry({ date: day, waterMl: base + BOTTLE_ML });
     if (!result.ok) {
       setError(result.error);
       return;
     }
     showUndo("1 bottle added", () => {
-      void addBodyLogEntry({ date: day, waterMl: before ?? 0 }).then((undone) => !undone.ok && setError(undone.error));
+      void addBodyLogEntry({ date: day, waterMl: base }).then((undone) => !undone.ok && setError(undone.error));
     });
   };
 
@@ -271,7 +270,7 @@ export function RecoveryView() {
       <ul className="divide-y divide-hairline-soft">
         {[
           { label: "Sleep entered", done: inputs.sleepMinutes !== undefined, onOpen: () => setPanel("sleep") },
-          { label: "Hydration check", done: bottles !== undefined && bottles > 0, onOpen: () => void addBottle() },
+          { label: "Hydration check", done: bottles !== undefined && bottles > 0, onOpen: () => void (bottles === undefined || bottles < BOTTLE_TARGET ? addBottle() : undefined) },
           { label: "Soreness check", done: hasSoreness, onOpen: () => setPanel("soreness") },
         ].map((item) => (
           <li key={item.label}>
