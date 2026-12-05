@@ -122,15 +122,12 @@ export const TOP_EXERCISE_DIAGRAM_NAMES = [
   "Crocodile breathing",
 ] as const;
 
+// Each slug was checked by eye against the exercise it names (FND ledger,
+// item 5). Frame 1 is used where frame 0 is a neutral start pose that does
+// not show the movement. Leave a name out rather than map it to a near miss.
 const IMAGE_ALIASES: Record<string, { slug: string; displayName: string; equipment?: string; muscles: string[] }> = {
-  "dumbbell press": {
-    slug: "Decline_Dumbbell_Bench_Press/0.jpg",
-    displayName: "Dumbbell bench press",
-    equipment: "Dumbbells, bench",
-    muscles: ["Chest", "Shoulders", "Triceps"],
-  },
   "dumbbell bench press": {
-    slug: "Decline_Dumbbell_Bench_Press/0.jpg",
+    slug: "Dumbbell_Bench_Press/0.jpg",
     displayName: "Dumbbell bench press",
     equipment: "Dumbbells, bench",
     muscles: ["Chest", "Shoulders", "Triceps"],
@@ -141,35 +138,11 @@ const IMAGE_ALIASES: Record<string, { slug: string; displayName: string; equipme
     equipment: "Barbell, bench",
     muscles: ["Chest", "Shoulders", "Triceps"],
   },
-  "split squat": {
-    slug: "Barbell_Side_Split_Squat/0.jpg",
-    displayName: "Split squat",
-    equipment: "Bodyweight or load",
-    muscles: ["Quads", "Glutes", "Adductors"],
-  },
-  "cable row": {
-    slug: "Seated_Cable_Rows/0.jpg",
-    displayName: "Seated cable row",
-    equipment: "Cable",
-    muscles: ["Lats", "Upper back", "Biceps"],
-  },
-  "seated cable row": {
-    slug: "Seated_Cable_Rows/0.jpg",
-    displayName: "Seated cable row",
-    equipment: "Cable",
-    muscles: ["Lats", "Upper back", "Biceps"],
-  },
-  "romanian deadlift": {
-    slug: "Romanian_Deadlift/0.jpg",
-    displayName: "Romanian deadlift",
-    equipment: "Barbell or dumbbells",
-    muscles: ["Hamstrings", "Glutes", "Back line"],
-  },
-  "goblet squat": {
-    slug: "Goblet_Squat/0.jpg",
-    displayName: "Goblet squat",
-    equipment: "Dumbbell or kettlebell",
-    muscles: ["Quads", "Glutes", "Core"],
+  "incline press": {
+    slug: "Incline_Dumbbell_Press/0.jpg",
+    displayName: "Incline dumbbell press",
+    equipment: "Dumbbells, incline bench",
+    muscles: ["Upper chest", "Shoulders", "Triceps"],
   },
   "push-up": {
     slug: "Pushups/0.jpg",
@@ -177,11 +150,77 @@ const IMAGE_ALIASES: Record<string, { slug: string; displayName: string; equipme
     equipment: "Bodyweight",
     muscles: ["Chest", "Shoulders", "Triceps", "Core"],
   },
-  "plank": {
-    slug: "Plank/0.jpg",
-    displayName: "Plank",
-    equipment: "Bodyweight",
-    muscles: ["Core", "Shoulders", "Glutes"],
+  "overhead press": {
+    slug: "Standing_Military_Press/0.jpg",
+    displayName: "Overhead press",
+    equipment: "Barbell",
+    muscles: ["Shoulders", "Triceps", "Upper back"],
+  },
+  "arnold press": {
+    slug: "Arnold_Dumbbell_Press/0.jpg",
+    displayName: "Arnold press",
+    equipment: "Dumbbells",
+    muscles: ["Shoulders", "Triceps"],
+  },
+  "lateral raise": {
+    slug: "Side_Lateral_Raise/1.jpg",
+    displayName: "Lateral raise",
+    equipment: "Dumbbells",
+    muscles: ["Shoulders"],
+  },
+  "front raise": {
+    slug: "Front_Dumbbell_Raise/1.jpg",
+    displayName: "Front raise",
+    equipment: "Dumbbells",
+    muscles: ["Shoulders"],
+  },
+  "cable fly": {
+    slug: "Cable_Crossover/1.jpg",
+    displayName: "Cable fly",
+    equipment: "Cable",
+    muscles: ["Chest", "Shoulders"],
+  },
+  "triceps pressdown": {
+    slug: "Triceps_Pushdown/1.jpg",
+    displayName: "Triceps pressdown",
+    equipment: "Cable",
+    muscles: ["Triceps"],
+  },
+  "lat pulldown": {
+    slug: "Close-Grip_Front_Lat_Pulldown/0.jpg",
+    displayName: "Lat pulldown",
+    equipment: "Cable machine",
+    muscles: ["Lats", "Upper back", "Biceps"],
+  },
+  "pull-up": {
+    slug: "Pullups/0.jpg",
+    displayName: "Pull-up",
+    equipment: "Pull-up bar",
+    muscles: ["Lats", "Upper back", "Biceps"],
+  },
+  "chin-up": {
+    slug: "Chin-Up/0.jpg",
+    displayName: "Chin-up",
+    equipment: "Pull-up bar",
+    muscles: ["Lats", "Biceps", "Upper back"],
+  },
+  "seated cable row": {
+    slug: "Seated_Cable_Rows/0.jpg",
+    displayName: "Seated cable row",
+    equipment: "Cable",
+    muscles: ["Lats", "Upper back", "Biceps"],
+  },
+  "one-arm row": {
+    slug: "One-Arm_Dumbbell_Row/0.jpg",
+    displayName: "One-arm dumbbell row",
+    equipment: "Dumbbell, bench",
+    muscles: ["Lats", "Upper back", "Biceps"],
+  },
+  "barbell row": {
+    slug: "Bent_Over_Barbell_Row/0.jpg",
+    displayName: "Barbell row",
+    equipment: "Barbell",
+    muscles: ["Lats", "Upper back", "Biceps"],
   },
   "face pull": {
     slug: "Face_Pull/0.jpg",
@@ -189,11 +228,119 @@ const IMAGE_ALIASES: Record<string, { slug: string; displayName: string; equipme
     equipment: "Cable or band",
     muscles: ["Rear delts", "Upper back", "Rotator cuff"],
   },
-  "lat pulldown": {
-    slug: "Close-Grip_Front_Lat_Pulldown/0.jpg",
-    displayName: "Lat pulldown",
-    equipment: "Cable machine",
-    muscles: ["Lats", "Upper back", "Biceps"],
+  "biceps curl": {
+    slug: "Dumbbell_Bicep_Curl/1.jpg",
+    displayName: "Biceps curl",
+    equipment: "Dumbbells",
+    muscles: ["Biceps", "Forearms"],
+  },
+  "hammer curl": {
+    slug: "Hammer_Curls/1.jpg",
+    displayName: "Hammer curl",
+    equipment: "Dumbbells",
+    muscles: ["Biceps", "Forearms"],
+  },
+  "goblet squat": {
+    slug: "Goblet_Squat/0.jpg",
+    displayName: "Goblet squat",
+    equipment: "Dumbbell or kettlebell",
+    muscles: ["Quads", "Glutes", "Core"],
+  },
+  "back squat": {
+    slug: "Barbell_Squat/0.jpg",
+    displayName: "Back squat",
+    equipment: "Barbell, rack",
+    muscles: ["Quads", "Glutes", "Core"],
+  },
+  "front squat": {
+    slug: "Front_Barbell_Squat/0.jpg",
+    displayName: "Front squat",
+    equipment: "Barbell, rack",
+    muscles: ["Quads", "Glutes", "Core"],
+  },
+  "box squat": {
+    slug: "Box_Squat/1.jpg",
+    displayName: "Box squat",
+    equipment: "Barbell, box",
+    muscles: ["Quads", "Glutes", "Hamstrings"],
+  },
+  "bodyweight squat": {
+    slug: "Bodyweight_Squat/1.jpg",
+    displayName: "Bodyweight squat",
+    equipment: "Bodyweight",
+    muscles: ["Quads", "Glutes"],
+  },
+  "split squat": {
+    slug: "Split_Squat_with_Dumbbells/1.jpg",
+    displayName: "Split squat",
+    equipment: "Dumbbells",
+    muscles: ["Quads", "Glutes", "Adductors"],
+  },
+  "step-up": {
+    slug: "Dumbbell_Step_Ups/1.jpg",
+    displayName: "Step-up",
+    equipment: "Dumbbells, box or bench",
+    muscles: ["Quads", "Glutes"],
+  },
+  "reverse lunge": {
+    slug: "Dumbbell_Rear_Lunge/1.jpg",
+    displayName: "Reverse lunge",
+    equipment: "Dumbbells",
+    muscles: ["Quads", "Glutes", "Hamstrings"],
+  },
+  "leg press": {
+    slug: "Leg_Press/0.jpg",
+    displayName: "Leg press",
+    equipment: "Leg press machine",
+    muscles: ["Quads", "Glutes"],
+  },
+  "leg extension": {
+    slug: "Leg_Extensions/0.jpg",
+    displayName: "Leg extension",
+    equipment: "Machine",
+    muscles: ["Quads"],
+  },
+  "romanian deadlift": {
+    slug: "Romanian_Deadlift/0.jpg",
+    displayName: "Romanian deadlift",
+    equipment: "Barbell or dumbbells",
+    muscles: ["Hamstrings", "Glutes", "Back line"],
+  },
+  "deadlift": {
+    slug: "Barbell_Deadlift/0.jpg",
+    displayName: "Deadlift",
+    equipment: "Barbell",
+    muscles: ["Hamstrings", "Glutes", "Back line"],
+  },
+  "hip thrust": {
+    slug: "Barbell_Hip_Thrust/0.jpg",
+    displayName: "Hip thrust",
+    equipment: "Barbell, bench",
+    muscles: ["Glutes", "Hamstrings"],
+  },
+  "glute bridge": {
+    slug: "Butt_Lift_Bridge/0.jpg",
+    displayName: "Glute bridge",
+    equipment: "Mat",
+    muscles: ["Glutes", "Hamstrings"],
+  },
+  "hamstring curl": {
+    slug: "Lying_Leg_Curls/0.jpg",
+    displayName: "Hamstring curl",
+    equipment: "Machine",
+    muscles: ["Hamstrings"],
+  },
+  "kettlebell swing": {
+    slug: "One-Arm_Kettlebell_Swings/1.jpg",
+    displayName: "Kettlebell swing",
+    equipment: "Kettlebell",
+    muscles: ["Glutes", "Hamstrings", "Core"],
+  },
+  "farmer carry": {
+    slug: "Farmers_Walk/0.jpg",
+    displayName: "Farmer carry",
+    equipment: "Heavy dumbbells or handles",
+    muscles: ["Grip", "Core", "Upper back"],
   },
   "dead bug": {
     slug: "Dead_Bug/0.jpg",
@@ -207,6 +354,12 @@ const IMAGE_ALIASES: Record<string, { slug: string; displayName: string; equipme
     equipment: "Cable or band",
     muscles: ["Obliques", "Core", "Glutes"],
   },
+  "plank": {
+    slug: "Plank/1.jpg",
+    displayName: "Plank",
+    equipment: "Bodyweight",
+    muscles: ["Core", "Shoulders", "Glutes"],
+  },
   "side plank": {
     slug: "Side_Bridge/0.jpg",
     displayName: "Side plank",
@@ -219,6 +372,55 @@ const IMAGE_ALIASES: Record<string, { slug: string; displayName: string; equipme
     equipment: "Bodyweight",
     muscles: ["Core", "Hip flexors", "Shoulders"],
   },
+  "cable crunch": {
+    slug: "Cable_Crunch/0.jpg",
+    displayName: "Cable crunch",
+    equipment: "Cable",
+    muscles: ["Core"],
+  },
+  "hanging leg raise": {
+    slug: "Hanging_Leg_Raise/1.jpg",
+    displayName: "Hanging leg raise",
+    equipment: "Pull-up bar",
+    muscles: ["Core", "Hip flexors"],
+  },
+  "russian twist": {
+    slug: "Russian_Twist/0.jpg",
+    displayName: "Russian twist",
+    equipment: "Mat",
+    muscles: ["Obliques", "Core"],
+  },
+  "inchworm": {
+    slug: "Inchworm/0.jpg",
+    displayName: "Inchworm",
+    equipment: "Bodyweight",
+    muscles: ["Hamstrings", "Shoulders", "Core"],
+  },
+  "jump rope": {
+    slug: "Rope_Jumping/1.jpg",
+    displayName: "Jump rope",
+    equipment: "Rope",
+    muscles: ["Calves", "Aerobic system"],
+  },
+};
+
+/** Other spellings of a mapped name, already normalized. */
+const NAME_ALIASES: Record<string, string> = {
+  "dumbbell press": "dumbbell bench press",
+  "push up": "push-up",
+  "pushup": "push-up",
+  "pull up": "pull-up",
+  "chin up": "chin-up",
+  "cable row": "seated cable row",
+  "one arm row": "one-arm row",
+  "dumbbell row": "one-arm row",
+  "step up": "step-up",
+  "bench step up": "step-up",
+  "air squat": "bodyweight squat",
+  "bicep curl": "biceps curl",
+  "triceps pushdown": "triceps pressdown",
+  "farmers carry": "farmer carry",
+  "farmer s carry": "farmer carry",
 };
 
 const MUSCLE_HINTS: Array<{ pattern: RegExp; muscles: string[]; equipment?: string }> = [
@@ -235,16 +437,31 @@ function normalize(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9/]+/g, " ").trim();
 }
 
+const PHOTO_INDEX = new Map(
+  Object.entries(IMAGE_ALIASES).map(([key, value]) => [normalize(key), value]),
+);
+
+// Exact names only. Substring matching put "Bulgarian split squat" on a side
+// split squat and any "...press" on the bench photo.
+function findPhotoAlias(name: string) {
+  const normalized = normalize(name);
+  return PHOTO_INDEX.get(normalized) ?? PHOTO_INDEX.get(normalize(NAME_ALIASES[normalized] ?? ""));
+}
+
+/** Every exercise name that has a checked photo, for audits and tests. */
+export const PHOTO_EXERCISE_NAMES = Object.keys(IMAGE_ALIASES);
+
+export function exercisePhotoUrl(name: string) {
+  const alias = findPhotoAlias(name);
+  return alias ? `${FREE_EXERCISE_DB_RAW}/${alias.slug}` : undefined;
+}
+
 function inferMuscles(name: string) {
   return MUSCLE_HINTS.find((hint) => hint.pattern.test(name))?.muscles ?? ["Full body", "Control", "Technique"];
 }
 
 export function getExerciseDiagram(name: string): ExerciseDiagram {
-  const normalized = normalize(name);
-  const exact = IMAGE_ALIASES[normalized];
-  const alias =
-    exact ??
-    Object.entries(IMAGE_ALIASES).find(([key]) => normalized.includes(key) || key.includes(normalized))?.[1];
+  const alias = findPhotoAlias(name);
 
   if (alias) {
     return {
