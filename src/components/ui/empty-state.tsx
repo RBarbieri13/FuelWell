@@ -22,6 +22,8 @@ interface EmptyStateProps {
   /** "inline" trims the vertical padding for empties nested inside a card. */
   size?: "default" | "inline";
   className?: string;
+  /** Extra content under the description, e.g. one-tap fix buttons. Gives the mint fill like an action does. */
+  children?: React.ReactNode;
 }
 
 export function EmptyState({
@@ -32,13 +34,14 @@ export function EmptyState({
   secondaryAction,
   size = "default",
   className,
+  children,
 }: EmptyStateProps) {
   return (
     <div
       className={cn(
         "flex flex-col items-center justify-center gap-2.5 rounded-card border-[1.5px] border-dashed border-primary-200 text-center",
         size === "inline" ? "px-4 py-[18px]" : "px-5 py-[26px]",
-        action && "bg-mint-block",
+        (action || children) && "bg-mint-block",
         className
       )}
     >
@@ -49,6 +52,7 @@ export function EmptyState({
       <p className="max-w-sm text-sm leading-normal text-ink-muted">
         {description}
       </p>
+      {children}
       {(action || secondaryAction) && (
         <div className="mt-1.5 flex w-full max-w-xs flex-col items-stretch gap-2 sm:w-auto sm:flex-row sm:items-center">
           {action && (

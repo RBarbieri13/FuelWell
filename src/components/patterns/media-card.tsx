@@ -11,6 +11,8 @@ export interface MediaCardProps {
   onOpen?: () => void;
   /** Two or three `<Tag>`s. */
   tags?: React.ReactNode;
+  /** A small node above the title, e.g. an "In plan · Mon" status tag. */
+  eyebrow?: React.ReactNode;
   /** One small line under the title, e.g. "25 min · 4 servings". */
   meta?: React.ReactNode;
   /** A tag laid over the plate's top-left corner. */
@@ -36,6 +38,7 @@ export function MediaCard({
   href,
   onOpen,
   tags,
+  eyebrow,
   meta,
   plateTag,
   action,
@@ -86,6 +89,7 @@ export function MediaCard({
       </div>
       <div className={cn("flex min-w-0 flex-1 gap-3", row ? "items-center px-3.5 py-3" : "px-3.5 pt-3 pb-3.5")}>
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          {eyebrow && <div className="relative z-[2] flex min-w-0">{eyebrow}</div>}
           <Heading className={cn("type-card-title text-ink", row ? "line-clamp-2 text-base" : "line-clamp-2")}>{opener}</Heading>
           {meta && <p className="type-meta truncate text-ink-muted">{meta}</p>}
           {tags && <div className="flex min-w-0 flex-wrap gap-1.5">{tags}</div>}
