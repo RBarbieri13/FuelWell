@@ -45,9 +45,14 @@ export function TopBar({ session = "anonymous" }: { session?: UserMenuSession })
         <TodayLabel />
         <SessionModeTag
           session={session}
+          testId="session-mode-label-sidebar-compact"
+          className="hidden lg:inline-flex xl:hidden"
+        />
+        <SessionModeTag
+          session={session}
           testId="session-mode-label-sidebar"
-          className="hidden shrink-0 truncate rounded-full lg:block xl:min-w-0 xl:shrink"
-          detailClassName="hidden xl:inline"
+          variant="full"
+          className="hidden shrink-0 xl:block"
         />
       </div>
       <QuickLogMenuButton />

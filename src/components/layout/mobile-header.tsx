@@ -14,11 +14,12 @@ export function MobileHeader({ session = "anonymous" }: { session?: UserMenuSess
       data-fw-mobile-header=""
       className="sticky top-0 z-40 bg-page pb-1.5 pl-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),1rem)] pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] md:hidden"
     >
-      <div className="flex min-h-11 items-center justify-between gap-2">
+      <div className="flex min-h-11 items-center gap-1">
         <Logo href="/app/dashboard" size="sm" />
+        <span aria-hidden="true" className="min-w-0 flex-1" />
+        <SessionModeTag session={session} testId="session-mode-label-mobile" />
         <UserMenu session={session} />
       </div>
-      <SessionModeTag session={session} testId="session-mode-label-mobile" className="mt-1" />
     </header>
   );
 }

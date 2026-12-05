@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { LayoutDashboard, MessageSquare, PlusCircle, Dumbbell, Plus } from "lucide-react";
 import { QuickLogSheet } from "@/components/layout/quick-log-menu";
-import { isNavHiddenRoute } from "@/components/layout/nav-visibility";
+import { isTabBarHiddenRoute } from "@/components/layout/nav-visibility";
 import { cn } from "@/lib/utils/cn";
 
 type Tab = {
@@ -71,7 +71,7 @@ export function MobileNav() {
   const [sheetOpen, setSheetOpen] = useState(false);
 
   // Unmounted, not just hidden: onboarding finds the bar with :has(.fw-nav-bar).
-  if (isNavHiddenRoute(pathname)) return null;
+  if (isTabBarHiddenRoute(pathname)) return null;
 
   const aliasTarget = Object.entries(activeAliases).find(([alias]) =>
     pathname.startsWith(alias)
