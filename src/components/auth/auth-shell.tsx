@@ -2,6 +2,8 @@
 
 import { usePreviewIdentity } from "@/components/auth/preview-identity";
 import Link from "next/link";
+import { useSyncExternalStore } from "react";
+import { isIOSShellUserAgent } from "@/lib/ios-shell";
 import { ArrowRight, BadgeCheck, Leaf, Sparkles, type LucideIcon } from "lucide-react";
 import { Logo } from "@/components/ui/logo";
 import { cn } from "@/lib/utils/cn";
@@ -17,6 +19,10 @@ interface AuthShellProps {
   className?: string;
 }
 
+function noopSubscribe() {
+  return () => {};
+}
+
 export function AuthShell({
   title,
   subtitle,
@@ -28,6 +34,12 @@ export function AuthShell({
   className,
 }: AuthShellProps) {
   const showPreviewCard = usePreviewIdentity();
+  const inIOSShell = useSyncExternalStore(
+    noopSubscribe,
+    () => isIOSShellUserAgent(navigator.userAgent),
+    () => false,
+  );
+  const homeHref = inIOSShell ? "" : "/";
 
   return (
     // dvh, not vh: on iOS Safari a 100vh column is taller than the visible
@@ -37,13 +49,15 @@ export function AuthShell({
       <div className="grid min-h-dvh lg:grid-cols-[0.88fr_1fr]">
         <aside className="fw-dark-panel relative hidden overflow-hidden rounded-none border-0 p-10 lg:flex lg:flex-col lg:justify-between xl:p-12">
           <div className="relative z-10 flex items-center justify-between gap-4">
-            <Logo href="/" size="lg" tone="inverse" />
-            <Link
+            <Logo href={homeHref} size="lg" tone="inverse" />
+            {!inIOSShell && (
+<Link
               href="/"
               className="inline-flex min-h-11 items-center rounded-full border border-white/15 bg-white/10 px-4 text-xs font-black text-white/80 transition-colors duration-150 hover:bg-white/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-300 focus-visible:ring-offset-2 focus-visible:ring-offset-primary-950"
             >
               Home
             </Link>
+)}
           </div>
 
           <div className="relative z-10 max-w-xl">
@@ -105,14 +119,16 @@ export function AuthShell({
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[1.15rem] bg-gradient-to-br from-primary-500 to-teal-600 text-white shadow-e2">
                   <Leaf className="h-5 w-5" strokeWidth={2} />
                 </span>
-                <Logo size="sm" href="/" />
+                <Logo size="sm" href={homeHref} />
               </div>
-              <Link
+              {!inIOSShell && (
+<Link
                 href="/"
                 className="inline-flex min-h-11 shrink-0 items-center rounded-full px-2 text-sm font-black text-primary-700 transition-colors hover:text-primary-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2"
               >
                 Home
               </Link>
+)}
             </div>
 
             <div className="fw-lift-edge rounded-[2rem] border border-hairline-strong bg-surface/95 p-5 backdrop-blur sm:p-7">
