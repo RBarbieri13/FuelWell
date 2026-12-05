@@ -261,6 +261,54 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
   });
 }
 
+for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+  test(`${viewport.width}px a saved meal shows the Undo toast and one tap turns the card into a removed receipt`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const meal = {
+      id: "toast-meal-1", mealType: "snack", name: "Banana", loggedAt: new Date().toISOString(),
+      items: [{ id: "toast-item-1", name: "Banana", quantity: 1, unit: "medium", calories: 105, protein: 1, carbs: 27, fat: 0 }],
+    };
+    let turns = 0;
+    await page.route("**/api/coach/turn", (route) => {
+      turns += 1;
+      return route.fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: [
+          { type: "tool_start", name: "log_meal" },
+          { type: "mutation", mutations: [{ kind: "add_meal", meal }] },
+          {
+            type: "artifact", toolName: "log_meal",
+            artifact: {
+              id: "toast-card", type: "meal_logged", undoable: true,
+              meal: { id: meal.id, slot: "Snack", name: "Banana", macros: { calories: 105, protein: 1, carbs: 27, fat: 0 } },
+              remaining: { calories: 1200, protein: 90 },
+            },
+          },
+          { type: "text_delta", text: "Logged a banana as a snack." },
+          { type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "playwright-deterministic-fixture" } },
+        ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
+      });
+    });
+    await page.goto("/app/coach");
+    await send(page, "Log a banana");
+    const toast = page.getByTestId("coach-undo-toast");
+    await expect(toast).toContainText("Logged Banana");
+    const toastBox = await toast.boundingBox();
+    const composerBox = await page.getByLabel("Message Coach").boundingBox();
+    expect(toastBox && composerBox && toastBox.y + toastBox.height <= composerBox.y).toBe(true);
+    await page.screenshot({ path: test.info().outputPath(`coa06-toast-${viewport.width}.png`) });
+
+    await toast.getByRole("button", { name: "Undo" }).click();
+    await expect(toast).toHaveCount(0);
+    await expect(page.getByTestId("artifact-meal_logged").getByText("Meal removed")).toBeVisible();
+    await expect(page.getByTestId("artifact-meal_logged").getByRole("button", { name: /undo/i })).toHaveCount(0);
+    expect(turns).toBe(1);
+    await expect(page.getByText(/sign in to confirm/i)).toHaveCount(0);
+    await page.screenshot({ path: test.info().outputPath(`coa06-removed-${viewport.width}.png`) });
+  });
+}
+
 test.describe("agentic Coach", { tag: "@live" }, () => {
   test.describe.configure({ mode: "serial" });
 
@@ -277,7 +325,7 @@ test.describe("agentic Coach", { tag: "@live" }, () => {
     await artifact(page, "meal_logged")
       .getByRole("button", { name: /undo/i })
       .click();
-    await expectArtifact(page, "undo_confirm");
+    await expect(artifact(page, "meal_logged").getByText("Meal removed")).toBeVisible({ timeout: ARTIFACT_TIMEOUT });
 
     await page.goto("/app/dashboard");
     await expect(page.getByText(/chicken sandwich/i)).toHaveCount(0);

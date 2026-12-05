@@ -7,7 +7,7 @@
  */
 
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, FileText, ImageIcon, SquarePen } from "lucide-react";
 import { usePreviewIdentity } from "@/components/auth/preview-identity";
 import { cn } from "@/lib/utils/cn";
@@ -32,6 +32,7 @@ import { CoachComposer, formatAttachmentSize, type AttachIntent, type CoachSeesC
 import { PendingColumn, PendingDock, PendingSheet, type PendingConfirm } from "@/components/coach/coach-pending";
 import { HistoryPane, TodayPane, type TodayPaneData } from "@/components/coach/coach-side-panes";
 import { TurnErrorCard, WorkingSteps } from "@/components/coach/coach-turn-states";
+import { CoachUndoToast, undoToastText, type UndoToastState } from "@/components/coach/coach-undo-toast";
 
 const INITIAL_PROFILE: CoachProfile = {
   displayName: undefined,
@@ -118,6 +119,17 @@ export default function CoachPage() {
   const { items: transcript, busy, sendMessage, handleCardAction, undoTargetId, newConversation, retryLastTurn, hasEarlier, loadEarlier, loadingEarlier } =
     useCoachChat(profile);
   const items = useMemo(() => transcript.filter((item) => !item.hidden), [transcript]);
+  const [toast, setToast] = useState<UndoToastState | null>(null);
+  const [seenUndoId, setSeenUndoId] = useState(undoTargetId);
+  const [hadTurn, setHadTurn] = useState(false);
+  if (busy && !hadTurn) setHadTurn(true);
+  if (undoTargetId !== seenUndoId) {
+    setSeenUndoId(undoTargetId);
+    // Only a change saved by a turn on this visit earns the toast, not one replayed from history.
+    const fresh = undoTargetId && (busy || hadTurn) ? transcript.flatMap((item) => item.artifacts).find((artifact) => artifact.id === undoTargetId) : null;
+    setToast(fresh && undoTargetId ? { artifactId: undoTargetId, text: undoToastText(fresh) } : null);
+  }
+  const dismissToast = useCallback(() => setToast(null), []);
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<CoachAttachment[]>([]);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -443,6 +455,16 @@ export default function CoachPage() {
         {!past && (
           <div className="px-3 pt-1 pb-3 md:px-9 md:pb-6">
             <div className="mx-auto max-w-3xl space-y-2">
+              {toast && (
+                <CoachUndoToast
+                  toast={toast}
+                  onDismiss={dismissToast}
+                  onUndo={(artifactId) => {
+                    setToast(null);
+                    handleCardAction({ kind: "undo_card", artifactId });
+                  }}
+                />
+              )}
               {pending && (
                 <div className={cn(!pendingHidden && "lg:hidden")}>
                   <PendingDock pending={pending} day={confirmDay} onReview={() => setSheetOpen(true)} />
