@@ -23,18 +23,28 @@ final class FuelWellCriticalPathUITests: XCTestCase {
             AppStoreScreenshot(name: "02-log-meal", navLabel: "Log", destinationLabel: "Log a meal"),
             AppStoreScreenshot(name: "03-coach", navLabel: "Coach", destinationLabel: "Message Coach"),
             AppStoreScreenshot(name: "04-workouts", navLabel: "Move", destinationLabel: "Workouts"),
-            AppStoreScreenshot(name: "05-grocery-list", navLabel: "Groceries", destinationLabel: "Grocery list"),
-            AppStoreScreenshot(name: "06-daily-review", navLabel: "Review", destinationLabel: "Daily detail"),
+            AppStoreScreenshot(
+                name: "05-grocery-list",
+                navLabel: "Quick log",
+                quickLogTile: "Add groceries",
+                destinationLabel: "Grocery list"
+            ),
+            AppStoreScreenshot(
+                name: "06-daily-review",
+                navLabel: "Quick log",
+                quickLogTile: "Daily review",
+                destinationLabel: "Daily detail"
+            ),
         ]
 
         for screenshot in screenshots {
             let destination = element(in: app, label: screenshot.destinationLabel)
             if !destination.exists {
-                tap(label: screenshot.navLabel, in: app)
+                navigate(navLabel: screenshot.navLabel, quickLogTile: screenshot.quickLogTile, in: app)
             }
             XCTAssertTrue(
                 destination.waitForExistence(timeout: routeTimeout),
-                "\(screenshot.navLabel) did not reach \(screenshot.destinationLabel)."
+                "\(screenshot.quickLogTile ?? screenshot.navLabel) did not reach \(screenshot.destinationLabel)."
             )
             captureAppStoreSnapshot(screenshot.name, in: app)
         }
@@ -58,19 +68,20 @@ final class FuelWellCriticalPathUITests: XCTestCase {
             Route(navLabel: "Log", destinationLabel: "Log a meal"),
             Route(navLabel: "Coach", destinationLabel: "Message Coach"),
             Route(navLabel: "Move", destinationLabel: "Workouts"),
-            Route(navLabel: "Groceries", destinationLabel: "Grocery list"),
-            Route(navLabel: "Review", destinationLabel: "Daily detail"),
+            Route(navLabel: "Quick log", quickLogTile: "Add groceries", destinationLabel: "Grocery list"),
+            Route(navLabel: "Quick log", quickLogTile: "Daily review", destinationLabel: "Daily detail"),
             Route(navLabel: "Home", destinationLabel: "Today"),
         ]
 
         for route in routes {
-            tap(label: route.navLabel, in: app)
+            navigate(navLabel: route.navLabel, quickLogTile: route.quickLogTile, in: app)
+            let routeName = route.quickLogTile ?? route.navLabel
             XCTAssertTrue(
                 element(in: app, label: route.destinationLabel).waitForExistence(timeout: routeTimeout),
-                "\(route.navLabel) did not reach \(route.destinationLabel)."
+                "\(routeName) did not reach \(route.destinationLabel)."
             )
             assertNoLoadFailure(in: app)
-            attachTestEvidence("route-\(route.navLabel.lowercased())", in: app)
+            attachTestEvidence("route-\(routeName.lowercased().replacingOccurrences(of: " ", with: "-"))", in: app)
         }
     }
 
@@ -124,7 +135,7 @@ final class FuelWellCriticalPathUITests: XCTestCase {
         )
         defer { app.terminate() }
 
-        for label in ["Home", "Log", "Coach", "Move", "Groceries", "Review"] {
+        for label in bottomNavigationLabels {
             let control = element(in: app, label: label)
             XCTAssertTrue(control.exists, "Missing \(label) at an accessibility text size.")
             XCTAssertTrue(control.isHittable, "\(label) is not usable at an accessibility text size.")
@@ -297,11 +308,39 @@ final class FuelWellCriticalPathUITests: XCTestCase {
         tap(label: "Sign in", in: app)
     }
 
+    // The phone tab bar (SHL-02). Groceries and Review moved into the Quick log
+    // sheet, so they are reached by navigate(navLabel:quickLogTile:in:).
+    private let bottomNavigationLabels = ["Home", "Log", "Quick log", "Coach", "Move"]
+    private let quickLogSheetTitle = "What are you adding?"
+
+    private func navigate(navLabel: String, quickLogTile: String?, in app: XCUIApplication) {
+        tap(label: navLabel, in: app)
+        guard let quickLogTile else { return }
+
+        XCTAssertTrue(
+            element(in: app, label: quickLogSheetTitle).waitForExistence(timeout: routeTimeout),
+            "The Quick log sheet did not open."
+        )
+        // The sheet renders last in the document, so its tile is the last link
+        // with that label; page content may repeat the words.
+        let tiles = app.links.matching(NSPredicate(format: "label == %@", quickLogTile))
+        XCTAssertTrue(
+            tiles.firstMatch.waitForExistence(timeout: routeTimeout),
+            "Missing Quick log tile: \(quickLogTile)"
+        )
+        let tile = tiles.element(boundBy: tiles.count - 1)
+        XCTAssertTrue(tile.isHittable, "Quick log tile is not tappable: \(quickLogTile)")
+        tile.tap()
+
+        let sheetTitle = element(in: app, label: quickLogSheetTitle)
+        let closed = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: sheetTitle)
+        wait(for: [closed], timeout: routeTimeout)
+    }
+
     private func tap(label: String, in app: XCUIApplication) {
         let target = element(in: app, label: label)
         XCTAssertTrue(target.waitForExistence(timeout: routeTimeout), "Missing navigation control: \(label)")
 
-        let bottomNavigationLabels = ["Home", "Log", "Coach", "Move", "Groceries", "Review"]
         if bottomNavigationLabels.contains(label) {
             dismissKeyboardIntroductionIfNeeded(in: app)
             // Concurrent WebKit screenshot runs can expose a visible link with a
@@ -386,11 +425,26 @@ final class FuelWellCriticalPathUITests: XCTestCase {
 
 private struct Route {
     let navLabel: String
+    var quickLogTile: String?
     let destinationLabel: String
+
+    init(navLabel: String, quickLogTile: String? = nil, destinationLabel: String) {
+        self.navLabel = navLabel
+        self.quickLogTile = quickLogTile
+        self.destinationLabel = destinationLabel
+    }
 }
 
 private struct AppStoreScreenshot {
     let name: String
     let navLabel: String
+    var quickLogTile: String?
     let destinationLabel: String
+
+    init(name: String, navLabel: String, quickLogTile: String? = nil, destinationLabel: String) {
+        self.name = name
+        self.navLabel = navLabel
+        self.quickLogTile = quickLogTile
+        self.destinationLabel = destinationLabel
+    }
 }

@@ -17,6 +17,7 @@ import {
   Settings,
 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
+import { isNavHiddenRoute } from "@/components/layout/nav-visibility";
 
 // Eleven destinations in three groups: what you do today, what you plan and
 // review, and what belongs to the account. The group names are not drawn on
@@ -65,12 +66,13 @@ function RailDivider() {
 
 export function Sidebar() {
   const pathname = usePathname();
+  if (isNavHiddenRoute(pathname)) return null;
   const aliasTarget = Object.entries(activeAliases).find(([alias]) =>
     pathname.startsWith(alias)
   )?.[1];
 
   return (
-    <aside className="fw-nav-rail no-scrollbar hidden w-23 shrink-0 overflow-y-auto md:block">
+    <aside className="fw-nav-rail fw-app-nav no-scrollbar hidden w-23 shrink-0 overflow-y-auto md:block">
       <nav
         className="flex min-h-full flex-col items-center py-3.5"
         role="navigation"

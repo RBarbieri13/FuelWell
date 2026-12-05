@@ -9,10 +9,13 @@ export function SessionModeTag({
   session,
   testId,
   className,
+  detailClassName,
 }: {
   session: UserMenuSession;
   testId: string;
   className?: string;
+  /** Lets a tight bar drop the sentence and keep the bold "Sample mode." */
+  detailClassName?: string;
 }) {
   const modeLabel = sessionModeLabel(session);
   if (!modeLabel) return null;
@@ -25,7 +28,8 @@ export function SessionModeTag({
         className
       )}
     >
-      <span className="font-bold">{modeLabel.text}.</span> {modeLabel.detail}
+      <span className="font-bold">{modeLabel.text}.</span>
+      <span className={detailClassName}> {modeLabel.detail}</span>
     </p>
   );
 }

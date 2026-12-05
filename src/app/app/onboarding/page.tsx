@@ -95,11 +95,11 @@ const LEGACY_STORAGE_KEY = "fuelwell:onboarding:v1";
 // The pinned action bar rests on the phone tab bar when the shell draws one
 // (58px + its safe-area padding, measured from mobile-nav) and on the screen
 // edge when it does not. Sticky offsets are measured inside the shell main's
-// bottom padding (--onb-shell-pad, sized for the quick log pill that
-// onboarding hides), so the bar subtracts it, and the page pulls it back so
+// bottom padding (--onb-shell-pad, the shell's --fw-main-pad-bottom), so the
+// bar subtracts it, and the page pulls it back so
 // the bar's resting place and its stuck place are the same.
 const PINNED_BAR_VARS =
-  "[--onb-bar-bottom:0px] [--onb-bar-safe:env(safe-area-inset-bottom,0px)] [--onb-shell-pad:calc(9rem+env(safe-area-inset-bottom,0px))] max-md:[body:has(.fw-nav-bar)_&]:[--onb-bar-bottom:calc(3.625rem+max(env(safe-area-inset-bottom,0px),0.5rem))] max-md:[body:has(.fw-nav-bar)_&]:[--onb-bar-safe:0px] md:[--onb-bar-safe:0px] md:[--onb-shell-pad:6rem]";
+  "[--onb-bar-bottom:0px] [--onb-bar-safe:env(safe-area-inset-bottom,0px)] [--onb-shell-pad:var(--fw-main-pad-bottom)] max-md:[body:has(.fw-nav-bar)_&]:[--onb-bar-bottom:calc(3.625rem+max(env(safe-area-inset-bottom,0px),0.5rem))] max-md:[body:has(.fw-nav-bar)_&]:[--onb-bar-safe:0px] md:[--onb-bar-safe:0px]";
 const PINNED_BAR_PULL = "-mb-[calc(var(--onb-shell-pad)-var(--onb-bar-bottom))]";
 const PINNED_BAR_OFFSET = "bottom-[calc(var(--onb-bar-bottom)-var(--onb-shell-pad))]";
 // Keeps a focused field clear of the pinned bar when focus scrolls it into view.
