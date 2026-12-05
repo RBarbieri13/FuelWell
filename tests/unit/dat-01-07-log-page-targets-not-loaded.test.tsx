@@ -61,9 +61,9 @@ describe("DAT-01.07 log page before the member's targets have loaded", () => {
     goal.configureGoalContextNotLoaded(NOTICE);
     const waiting = await page("mode=restaurant");
     expect(waiting).toContain("Restaurant picks are ranked against your targets, which did not load. Refresh to retry.");
-    expect(waiting).not.toContain("Best fit for");
+    expect(waiting).not.toContain("Best fit ·");
     loadPlan();
-    expect(await page("mode=restaurant")).toMatch(/Best fit for a [\d,]+ kcal \w+/);
+    expect(await page("mode=restaurant")).toMatch(/Best fit · [\d,]+ kcal/);
   });
 
   it("server-renders nothing that is left or ranked before any plan is known", () => {
@@ -77,7 +77,7 @@ describe("DAT-01.07 log page before the member's targets have loaded", () => {
         const html = renderToStaticMarkup(<LogPage />);
         expect(html).toContain("Log a meal");
         expect(html).not.toMatch(LEFT);
-        expect(html).not.toContain("Best fit for");
+        expect(html).not.toContain("Best fit ·");
       }
     }
   });

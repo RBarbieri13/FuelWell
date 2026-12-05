@@ -407,7 +407,9 @@ function BestPick({
       className={cn("space-y-2.5 rounded-card border px-4 py-3.5", quiet ? "border-hairline bg-surface shadow-e2" : "border-mint-line bg-mint-block")}
     >
       <div className="flex items-center justify-between gap-3">
-        <p className="type-eyebrow min-w-0 text-primary-700">Best fit for a {budget.calories.toLocaleString()} kcal {mealWord}</p>
+        <p className="type-eyebrow min-w-0 text-primary-700">
+          Best fit · {budget.calories.toLocaleString()} kcal
+        </p>
         <span className={cn(TAG, "shrink-0 whitespace-nowrap bg-surface text-primary-800 ring-1 ring-inset ring-hairline")} aria-label={`Fit score ${fit} out of 100`}>
           {fit} fit
         </span>
@@ -429,7 +431,9 @@ function BestPick({
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <span className={cn(TAG, "bg-surface text-ink ring-1 ring-inset ring-hairline")}>
           <Check className="size-3" strokeWidth={3} aria-hidden="true" />
-          {covers !== null ? `Covers ${covers}% of the ${mealWord} protein` : result.insight.headline}
+          {covers !== null
+            ? `Covers ${covers}% of the ${mealWord} protein`
+            : `${item.calories <= budget.calories ? "Fits" : "Over"} the ${budget.calories.toLocaleString()} kcal ${mealWord}`}
         </span>
         <Button size="sm" onClick={() => onAdd(result)} aria-label={`Add ${item.name} to ${mealWord}`}>
           <Plus className="size-3.5" strokeWidth={2.4} aria-hidden="true" />

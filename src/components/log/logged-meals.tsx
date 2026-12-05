@@ -134,27 +134,30 @@ function MealCard({ meal, onEdit }: { meal: MealRecord; onEdit: (itemId?: string
   const time = timeOf(meal);
   return (
     <article className="rounded-card border border-hairline bg-surface p-4 shadow-e2">
-        <div className="flex items-start gap-2">
+        {/* Edit sits on the eyebrow row so the title only shares its row with the figure, and long words fit. */}
+        <div className="-mt-1 flex items-center justify-between gap-2">
+          <p className="type-eyebrow min-w-0 text-primary-700">
+            {formatMealType(meal.mealType)}
+            {time && ` · ${time}`}
+          </p>
+          <button
+            type="button"
+            onClick={() => onEdit()}
+            aria-label={`Edit ${meal.name}`}
+            className="fw-press -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-primary-50 hover:text-primary-700"
+          >
+            <Pencil className="size-[18px]" strokeWidth={2} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <p className="type-eyebrow text-primary-700">
-              {formatMealType(meal.mealType)}
-              {time && ` · ${time}`}
-            </p>
-            <h3 className="mt-1 hyphens-auto break-words type-card-title text-[20px] text-ink">{meal.name}</h3>
+            <h3 className="hyphens-auto break-words type-card-title text-[20px] text-ink">{meal.name}</h3>
             <MacroSplit totals={totals} className="mt-2.5 w-40 max-w-full" />
           </div>
           <p className="shrink-0 text-center">
             <span className="block type-figure text-[26px] leading-none text-ink">{totals.calories.toLocaleString()}</span>
             <span className="text-xs text-ink-muted">kcal</span>
           </p>
-          <button
-            type="button"
-            onClick={() => onEdit()}
-            aria-label={`Edit ${meal.name}`}
-            className="fw-press -mr-2 -mt-1 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-primary-50 hover:text-primary-700"
-          >
-            <Pencil className="size-[18px]" strokeWidth={2} aria-hidden="true" />
-          </button>
         </div>
         <ul className="mt-3 flex flex-wrap gap-x-1 border-t border-hairline-soft pt-2 text-[14px] text-ink-muted">
           {meal.items.map((item, index) => (

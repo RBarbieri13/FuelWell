@@ -73,6 +73,26 @@ function useHydrated() {
 
 // Set when a tile pushed a mode, so "Search foods" can go back instead of stacking another Log entry.
 const PUSHED_MODE_KEY = "fuelwell.log.pushedMode";
+// The meal the member picked, kept for this tab and day so Back, reload or a mode link that drops ?meal=
+// returns to the same meal and the same saved tray rather than the clock's default.
+const MEAL_CHOICE_KEY = "fuelwell.log.meal";
+
+function readMealChoice(day: string): MealType | null {
+  try {
+    const stored = JSON.parse(window.sessionStorage.getItem(MEAL_CHOICE_KEY) ?? "null") as { day?: string; meal?: unknown } | null;
+    return stored?.day === day && isMealType(stored.meal) ? stored.meal : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeMealChoice(day: string, meal: MealType) {
+  try {
+    window.sessionStorage.setItem(MEAL_CHOICE_KEY, JSON.stringify({ day, meal }));
+  } catch {
+    // Blocked storage: the choice lasts for this view only.
+  }
+}
 
 function weakestConfidence(items: TrayItem[]) {
   const order: MealConfidence[] = ["estimate", "manual", "database", "exact"];
@@ -98,7 +118,8 @@ function LogContent() {
   // The mode lives in the URL, so Back from Scan, Photo or Eat out returns to search.
   const mode: LogMode = LOG_MODES.includes(requestedMode as LogMode) ? (requestedMode as LogMode) : "search";
   const [chosenMeal, setChosenMeal] = useState<MealType | null>(() => (isMealType(requestedMeal) ? requestedMeal : null));
-  const mealType = chosenMeal ?? autoMeal;
+  const pickedMeal = chosenMeal ?? (hydrated ? readMealChoice(persistence.date) : null);
+  const mealType = pickedMeal ?? autoMeal;
   const meal = mealWord(mealType);
   const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
   const [picked, setPicked] = useState<{ food: FoodItem; source: NutritionSource } | null>(() => {
@@ -112,10 +133,30 @@ function LogContent() {
   const searchRef = useRef<HTMLInputElement>(null);
   const quickPicksRef = useRef<HTMLDivElement>(null);
   const trayBarRef = useRef<HTMLButtonElement>(null);
+  const [trayBarHeight, setTrayBarHeight] = useState(0);
+  const trayShown = tray.items.length > 0;
+
+  // Chips wrap, so the bar's height varies; the spacer under the page follows it so nothing ends up behind the bar.
+  useEffect(() => {
+    const bar = trayBarRef.current?.closest("section");
+    if (!trayShown || !bar) return;
+    const observer = new ResizeObserver(() => setTrayBarHeight(bar.getBoundingClientRect().height));
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [trayShown]);
 
   useEffect(() => {
     if (requestedMode === "search") searchRef.current?.focus();
   }, [requestedMode]);
+
+  useEffect(() => {
+    if (isMealType(requestedMeal)) storeMealChoice(persistence.date, requestedMeal);
+  }, [requestedMeal, persistence.date]);
+
+  function chooseMeal(type: MealType) {
+    setChosenMeal(type);
+    storeMealChoice(persistence.date, type);
+  }
 
   const trayOwner = persistence.userId ?? persistence.mode;
   useEffect(() => {
@@ -125,7 +166,7 @@ function LogContent() {
 
   function goMode(next: LogMode, extra: Record<string, string> = {}) {
     const params = new URLSearchParams({ ...(next === "search" ? {} : { mode: next }), ...extra });
-    if (chosenMeal && !params.has("meal")) params.set("meal", chosenMeal);
+    if (pickedMeal && !params.has("meal")) params.set("meal", pickedMeal);
     window.sessionStorage.setItem(PUSHED_MODE_KEY, "1");
     router.push(`/app/log${params.size ? `?${params.toString()}` : ""}`, { scroll: false });
   }
@@ -136,7 +177,7 @@ function LogContent() {
       router.back();
       return;
     }
-    router.replace(`/app/log${chosenMeal ? `?meal=${chosenMeal}` : ""}`, { scroll: false });
+    router.replace(`/app/log${pickedMeal ? `?meal=${pickedMeal}` : ""}`, { scroll: false });
   }
 
   const targets = loaded ? context.targets : null;
@@ -255,7 +296,7 @@ function LogContent() {
   }
 
   function addToSlot(type: MealType, how: "search" | "repeat") {
-    setChosenMeal(type);
+    chooseMeal(type);
     if (mode !== "search") {
       goMode("search", { mode: "search", meal: type });
       return;
@@ -345,7 +386,7 @@ function LogContent() {
                   )}
                 </p>
               </div>
-              <MealPill mealType={mealType} onSelect={setChosenMeal} />
+              <MealPill mealType={mealType} onSelect={chooseMeal} />
             </div>
           </header>
 
@@ -430,12 +471,17 @@ function LogContent() {
           <CustomMealForm mealTypeLabel={formatMealType(mealType)} onSubmit={addCustomMeal} />
 
           {!wide && loggedMeals}
-          {tray.items.length > 0 && <div aria-hidden="true" className="h-48 lg:hidden" />}
+          {trayShown && (
+            <div aria-hidden="true" className="h-48 lg:hidden" style={trayBarHeight ? { height: trayBarHeight + 16 } : undefined} />
+          )}
         </div>
 
-        <aside aria-label="Current meal and today" className="hidden min-w-0 space-y-5 lg:block">
-          <MealTrayPanel {...trayProps} />
-          {wide && loggedMeals}
+        <aside aria-label="Current meal and today" className="hidden min-w-0 lg:block">
+          {/* The column scrolls on its own so the tray's Log button stays in view beside a long result list. */}
+          <div className="sticky top-6 -m-2 max-h-[calc(100dvh-3rem)] space-y-5 overflow-y-auto overscroll-contain p-2">
+            <MealTrayPanel {...trayProps} />
+            {wide && loggedMeals}
+          </div>
         </aside>
       </div>
 
