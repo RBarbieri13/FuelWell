@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
-import { Check } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import { Check, Undo2 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 
 interface ToastProps {
@@ -9,26 +10,55 @@ interface ToastProps {
   /** Called after `duration` ms. Omit to keep the toast until the caller removes it. */
   onDismiss?: () => void;
   duration?: number;
+  /** "undo" swaps the check for an undo mark and expects an `action`. */
+  variant?: "done" | "undo";
+  /** One text button at the end, e.g. Undo. */
+  action?: { label: string; onAction: () => void };
   className?: string;
 }
 
 /**
  * Confirms a completed action (README 8.11). Render it only while it should
  * show; it positions itself above the phone tab bar, bottom-right on desktop.
+ * The timer pauses while the pointer or focus is on the toast.
  */
-export function Toast({ children, onDismiss, duration = 2600, className }: ToastProps) {
+export function Toast({ children, onDismiss, duration = 2600, variant = "done", action, className }: ToastProps) {
+  const [paused, setPaused] = useState(false);
+  const remaining = useRef(duration);
+  const dismissRef = useRef(onDismiss);
+  const timed = Boolean(onDismiss);
+
   useEffect(() => {
-    if (!onDismiss) return;
-    const timer = setTimeout(onDismiss, duration);
-    return () => clearTimeout(timer);
-  }, [onDismiss, duration]);
+    dismissRef.current = onDismiss;
+  });
+
+  useEffect(() => {
+    remaining.current = duration;
+  }, [duration]);
+
+  useEffect(() => {
+    if (!timed || paused) return;
+    const started = Date.now();
+    const timer = setTimeout(() => dismissRef.current?.(), remaining.current);
+    return () => {
+      clearTimeout(timer);
+      remaining.current = Math.max(800, remaining.current - (Date.now() - started));
+    };
+  }, [timed, paused]);
 
   return (
     <div
       role="status"
       aria-live="polite"
+      onPointerEnter={() => setPaused(true)}
+      onPointerLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(false);
+      }}
       className={cn(
         "fw-anim-toast fixed inset-x-4 bottom-[calc(104px+env(safe-area-inset-bottom))] z-[70] flex items-center gap-2.5 rounded-inner bg-primary-950 px-3.5 py-3 text-sm font-semibold text-white shadow-toast md:inset-x-auto md:right-6 md:bottom-6 md:max-w-sm",
+        action && "py-1.5 pr-1.5",
         className
       )}
     >
@@ -36,9 +66,116 @@ export function Toast({ children, onDismiss, duration = 2600, className }: Toast
         aria-hidden="true"
         className="flex size-[22px] shrink-0 items-center justify-center rounded-full bg-primary-300 text-primary-950"
       >
-        <Check className="size-3" strokeWidth={3} />
+        {variant === "undo" ? <Undo2 className="size-3" strokeWidth={3} /> : <Check className="size-3" strokeWidth={3} />}
       </span>
-      <span className="min-w-0">{children}</span>
+      <span className="min-w-0 flex-1">{children}</span>
+      {action && (
+        <button
+          type="button"
+          onClick={action.onAction}
+          className="fw-press -my-0.5 inline-flex h-11 shrink-0 items-center rounded-full px-4 text-sm font-bold text-primary-300 hover:bg-white/10"
+        >
+          {action.label}
+        </button>
+      )}
     </div>
   );
+}
+
+interface UndoEntry {
+  key: number;
+  owner: string;
+  message: React.ReactNode;
+  onUndo: () => void;
+  onExpire?: () => void;
+  duration: number;
+}
+
+let current: UndoEntry | null = null;
+let nextKey = 1;
+const listeners = new Set<() => void>();
+
+function setCurrent(entry: UndoEntry | null) {
+  current = entry;
+  listeners.forEach((listener) => listener());
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+export interface ShowUndoOptions {
+  /** Runs when the toast times out without Undo, e.g. to commit a delete. */
+  onExpire?: () => void;
+  /** Default 5000 ms. */
+  duration?: number;
+}
+
+/**
+ * "X removed. Undo" with no provider. Only one undo toast shows app-wide; a
+ * new one replaces the last, and the replaced one's `onExpire` runs. Render
+ * `undoToast` anywhere in the component that calls `showUndo`.
+ *
+ * ```tsx
+ * const { showUndo, undoToast } = useUndoToast();
+ * showUndo("Oats removed", () => restore(item));
+ * return <>{list}{undoToast}</>;
+ * ```
+ */
+export function useUndoToast() {
+  const owner = useId();
+  const entry = useSyncExternalStore(subscribe, () => current, () => null);
+
+  const showUndo = useCallback(
+    (message: React.ReactNode, onUndo: () => void, options: ShowUndoOptions = {}) => {
+      current?.onExpire?.();
+      setCurrent({ key: nextKey++, owner, message, onUndo, onExpire: options.onExpire, duration: options.duration ?? 5000 });
+    },
+    [owner],
+  );
+
+  const dismiss = useCallback(() => {
+    if (current?.owner === owner) setCurrent(null);
+  }, [owner]);
+
+  useEffect(
+    () => () => {
+      if (current?.owner === owner) {
+        current.onExpire?.();
+        setCurrent(null);
+      }
+    },
+    [owner],
+  );
+
+  const mine = entry && entry.owner === owner ? entry : null;
+  const undoToast =
+    mine && typeof document !== "undefined"
+      ? createPortal(
+          <Toast
+            key={mine.key}
+            variant="undo"
+            duration={mine.duration}
+            onDismiss={() => {
+              if (current?.key !== mine.key) return;
+              mine.onExpire?.();
+              setCurrent(null);
+            }}
+            action={{
+              label: "Undo",
+              onAction: () => {
+                if (current?.key !== mine.key) return;
+                setCurrent(null);
+                mine.onUndo();
+              },
+            }}
+          >
+            {mine.message}
+          </Toast>,
+          document.body,
+        )
+      : null;
+
+  return { showUndo, dismiss, undoToast };
 }
