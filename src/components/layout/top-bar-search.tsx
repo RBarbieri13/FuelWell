@@ -67,7 +67,7 @@ export function TopBarSearch() {
 
   return (
     <div
-      className="fw-app-nav relative min-w-44 flex-1 lg:w-75 lg:flex-none"
+      className="fw-app-nav relative min-w-44 flex-1 lg:w-75 lg:flex-initial"
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
       }}

@@ -46,7 +46,7 @@ export function TopBar({ session = "anonymous" }: { session?: UserMenuSession })
         <SessionModeTag
           session={session}
           testId="session-mode-label-sidebar"
-          className="shrink-0 truncate rounded-full xl:min-w-0 xl:shrink"
+          className="hidden shrink-0 truncate rounded-full lg:block xl:min-w-0 xl:shrink"
           detailClassName="hidden xl:inline"
         />
       </div>
