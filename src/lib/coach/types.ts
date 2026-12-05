@@ -40,6 +40,8 @@ export type GroceryItem = {
   name: string;
   checked: boolean;
   quantity?: string;
+  /** Already in the kitchen: on the list but not to buy (PLN-11). */
+  have?: boolean;
 };
 
 export type BodyLogEntry = { date: string; weightKg?: number; mood?: number; waterMl?: number };

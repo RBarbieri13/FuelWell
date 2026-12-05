@@ -489,7 +489,7 @@ export function applyCoachGrocery(compact: CoachGroceryItem[]) {
     );
     const amount = normalized.quantity ?? existing?.amount ?? "1 item";
     return existing
-      ? { ...existing, name: normalized.name, amount, quantity: amount, checked: candidate.checked }
+      ? { ...existing, name: normalized.name, amount, quantity: amount, checked: candidate.checked, ...(candidate.have !== undefined ? { have: candidate.have } : {}) }
       : {
           id: candidate.id,
           name: normalized.name,
@@ -498,18 +498,20 @@ export function applyCoachGrocery(compact: CoachGroceryItem[]) {
           category: "Other",
           source: "Coach",
           checked: candidate.checked,
+          ...(candidate.have ? { have: true } : {}),
         };
   }));
 }
 
 export function toCoachGrocery(rich: RichGroceryItem[]): CoachGroceryItem[] {
-  return rich.map(({ id, name, checked, quantity, amount }) => {
+  return rich.map(({ id, name, checked, quantity, amount, have }) => {
     const normalized = normalizeGroceryInput(name, quantity ?? amount);
     return {
       id,
       name: normalized.name,
       checked,
       quantity: normalized.quantity ?? quantity ?? amount,
+      ...(have ? { have: true } : {}),
     };
   });
 }
