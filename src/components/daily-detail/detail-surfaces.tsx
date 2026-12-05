@@ -40,7 +40,7 @@ import {
 } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { ListCard, listRowClassName } from "@/components/ui/list-card";
+import { ListCard } from "@/components/ui/list-card";
 import { MintBlock } from "@/components/ui/mint-block";
 import { PageHeader } from "@/components/ui/page-header";
 import { ProgressMeter } from "@/components/ui/progress-meter";
@@ -62,7 +62,6 @@ import {
 } from "./activity-source";
 import { usePreviewIdentity, useSessionOwner } from "@/components/auth/preview-identity";
 import { FitnessWorkoutManager } from "@/components/daily-detail/fitness-workout-manager";
-import { NutritionEditPanel } from "@/components/daily-detail/nutrition-edit-panel";
 import { useDayLog } from "@/lib/use-day-log";
 import {
   initializeWorkoutLog,
@@ -402,117 +401,7 @@ export function FitnessDetailSurface() {
   );
 }
 
-export function NutritionDetailSurface({
-  meals: initialMeals,
-  targets,
-}: {
-  meals: MealRecord[];
-  targets: MacroTargets;
-}) {
-  const { meals, totals, duplicateMeal, hydrateDayLog, removeMeal } = useDayLog();
-
-  useEffect(() => {
-    hydrateDayLog(initialMeals);
-  }, [hydrateDayLog, initialMeals]);
-
-  return (
-    <div className={PAGE_CLASS}>
-      <PageHeader
-        title="Nutrition detail"
-        description="Today's plate · what's counting toward your score"
-      />
-
-      <div className={SPLIT_CLASS}>
-        <div className={SPLIT_COLUMN_CLASS}>
-          <DetailHero
-            className="order-1"
-            label="Today's plate"
-            title="What makes up today's score"
-            copy="If a meal isn't logged here, it isn't counted on the dashboard. Keep it honest and the daily decision stays accurate."
-            href="/app/log"
-            action="Add food"
-          />
-
-          {meals.length === 0 ? (
-            <div className="order-3">
-              <EmptyLedgerCard
-                title="No nutrition inputs yet"
-                detail="The dashboard score is blank because there are no meals to inspect. Log one meal and this page becomes the source of truth."
-                href="/app/log"
-                action="Log first meal"
-              />
-            </div>
-          ) : (
-            <section className="order-3 space-y-4">
-              {meals.map((meal) => (
-                <MealLogCard
-                  key={meal.id}
-                  meal={meal}
-                  onDelete={() => removeMeal(meal.id)}
-                  onDuplicate={() => duplicateMeal(meal.id)}
-                />
-              ))}
-              {!meals.some((meal) => meal.mealType === "dinner") && (
-                <div className="flex flex-col gap-3 rounded-card border-[1.5px] border-dashed border-primary-200 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <MealIcon mealType="dinner" muted />
-                    <div className="min-w-0">
-                      <h2 className="font-sans text-[15px] font-semibold leading-snug text-ink">Dinner</h2>
-                      <p className="mt-0.5 text-xs text-ink-muted">
-                        Not logged yet · {remaining(totals.calories, targets.calories).toLocaleString()} kcal of room left
-                      </p>
-                    </div>
-                  </div>
-                  <Link href="/app/log" className={cn(secondaryButtonSm, "shrink-0")}>
-                    <Plus className="size-3.5" strokeWidth={2.4} />
-                    Add dinner
-                  </Link>
-                </div>
-              )}
-            </section>
-          )}
-
-          <div className="order-3 min-w-0">
-            <NutritionEditPanel />
-          </div>
-        </div>
-
-        <div className={SPLIT_COLUMN_CLASS}>
-          <section className="order-2 grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-2">
-            <TargetTile label="Calories" current={totals.calories} target={targets.calories} unit="kcal" tone={toneFor("calories")} />
-            <TargetTile label="Protein" current={totals.protein} target={targets.protein} unit="g" tone={toneFor("protein")} />
-            <TargetTile label="Carbs" current={totals.carbs} target={targets.carbs} unit="g" tone={toneFor("carbs")} />
-            <TargetTile label="Fat" current={totals.fat} target={targets.fat} unit="g" tone={toneFor("fat")} />
-          </section>
-
-          <ListCard as="section" className="order-4">
-            <DetailLinkRow
-              icon={Sparkles}
-              title="Full-day ledger"
-              detail="See nutrition beside fitness before asking the coach what to do next."
-              href="/app/daily-review"
-              action="Open daily review"
-            />
-            <DetailLinkRow
-              icon={Activity}
-              title="Activity detail"
-              detail="Compare food room against planned and logged activity."
-              href="/app/fitness"
-              action="Open activity detail"
-            />
-            <DetailLinkRow
-              icon={UtensilsCrossed}
-              title="Add missing meal"
-              detail="Keep the score honest by filling in anything that is not counted yet."
-              href="/app/log"
-              action="Log food"
-            />
-          </ListCard>
-        </div>
-      </div>
-    </div>
-  );
-}
+export { NutritionDetailSurface } from "./nutrition-detail";
 
 export function DailyReviewSurface({
   meals: initialMeals,
@@ -940,36 +829,6 @@ function SimpleSummaryCard({
   return (
     <Link href={href} aria-label={`${label} — open detail`} className={STAT_LINK_CLASS}>
       {card}
-    </Link>
-  );
-}
-
-function DetailLinkRow({
-  icon: Icon,
-  title,
-  detail,
-  href,
-  action,
-}: {
-  icon: LucideIcon;
-  title: string;
-  detail: string;
-  href: string;
-  action: string;
-}) {
-  return (
-    <Link href={href} className={cn(listRowClassName(false, true), "group items-start py-3.5")}>
-      <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary-700" strokeWidth={2} />
-      <span className="min-w-0 flex-1">
-        <h2 className="font-sans text-[15px] font-semibold leading-snug text-ink">{title}</h2>
-        <span className="mt-0.5 block text-xs leading-normal text-ink-muted">{detail}</span>
-        <span className="mt-1.5 block text-[13px] font-bold text-primary-700">{action}</span>
-      </span>
-      <ArrowRight
-        aria-hidden="true"
-        className="mt-0.5 size-4 shrink-0 text-primary-700 transition-transform duration-200 ease-out-soft group-hover:translate-x-0.5"
-        strokeWidth={2}
-      />
     </Link>
   );
 }
