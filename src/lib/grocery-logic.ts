@@ -168,6 +168,16 @@ export function recentAddsKey(userId: string | null) {
   return `${RECENT_PREFIX}:${userId ?? "preview"}`;
 }
 
+/**
+ * The recent-adds key once identity is known (lead decision H): the preview key
+ * only in preview, the user's key once signed in, and none while it is unknown.
+ */
+export function recentAddsKeyFor(persistence: { mode: string; userId: string | null }): string | null {
+  if (persistence.mode === "preview") return recentAddsKey(null);
+  if (persistence.mode === "authenticated" && persistence.userId) return recentAddsKey(persistence.userId);
+  return null;
+}
+
 export function loadRecentAdds(storageKey: string): string[] {
   if (typeof window === "undefined") return [];
   try {

@@ -23,10 +23,18 @@ import { documentSaveTarget, usePreferences, type StoredDocumentMode } from "@/l
 import { useMealPlan } from "@/lib/use-meal-plan";
 import { groceryAddMessage, groceryItemsFromPlan, planGroceries } from "@/lib/meal-plan-logic";
 import {
+  addGroceryEntry,
+  clearGroceryList,
+  markAllGroceriesShopped,
+  removeGroceryItem,
+  restoreGroceryList,
+  setGroceryHave,
+} from "@/lib/grocery-actions";
+import {
   addSuggestions,
   loadRecentAdds,
   manualItem,
-  recentAddsKey,
+  recentAddsKeyFor,
   saveRecentAdds,
   sectionCountLabel,
   sectionGroups,
@@ -149,13 +157,13 @@ export default function GroceryListPage() {
   const [planOpen, setPlanOpen] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [recent, setRecent] = useState<string[]>([]);
-  const recentKey = recentAddsKey(persistence.userId);
+  const recentKey = recentAddsKeyFor(persistence);
   const { days: planDays } = useMealPlan();
   const { showUndo, undoToast } = useUndoToast();
   const wide = useWideScreen();
 
   useEffect(() => {
-    const frame = requestAnimationFrame(() => setRecent(loadRecentAdds(recentKey)));
+    const frame = requestAnimationFrame(() => setRecent(recentKey ? loadRecentAdds(recentKey) : []));
     return () => cancelAnimationFrame(frame);
   }, [recentKey]);
 
@@ -376,18 +384,17 @@ export default function GroceryListPage() {
     );
   }
 
-  // Direct taps are undone from the toast, not confirmed first (DECISIONS call 5).
+  // Direct taps are undone from the toast, not confirmed first (DECISIONS call 5);
+  // the toast appears only after the save succeeded (lead decision F).
+  const writeDeps = { items: () => getGrocerySnapshot().items, save, showUndo };
+
   function removeItem(itemId: string) {
-    const before = getGrocerySnapshot().items;
-    const index = before.findIndex((item) => item.id === itemId);
-    const removed = before[index];
-    if (!removed) return;
     setEditing(null);
-    void save(before.filter((item) => item.id !== itemId));
-    showUndo(`${removed.name} removed`, () => {
-      const current = getGrocerySnapshot().items;
-      void save([...current.slice(0, index), removed, ...current.slice(index)]);
-    });
+    void removeGroceryItem(writeDeps, itemId);
+  }
+
+  function setHave(itemId: string, have: boolean) {
+    void setGroceryHave(writeDeps, itemId, have);
   }
 
   function addEntry({ name, amount, pick }: { name: string; amount: string; pick?: AddSuggestion }) {
@@ -400,56 +407,45 @@ export default function GroceryListPage() {
           ...inferGroceryDetails(base.name, base.amount, pick.category),
         }
       : base;
-    void save([item, ...getGrocerySnapshot().items]);
-    if (!pick || pick.kind === "past") {
-      const next = withRecentAdd(recent, item.name);
-      setRecent(next);
-      saveRecentAdds(recentKey, next);
-    }
+    const track = !pick || pick.kind === "past";
+    void addGroceryEntry(
+      {
+        ...writeDeps,
+        recordRecent: track && recentKey
+          ? (added) => {
+              const next = withRecentAdd(recent, added);
+              setRecent(next);
+              saveRecentAdds(recentKey, next);
+            }
+          : undefined,
+      },
+      item,
+    );
   }
 
   function markAllShopped() {
-    const before = getGrocerySnapshot().items;
-    const marked = before.filter((item) => !item.checked && !item.have).length;
-    if (marked === 0) return;
-    void save(before.map((item) => (item.have ? item : { ...item, checked: true })));
-    showUndo(`${marked} ${marked === 1 ? "item" : "items"} marked shopped`, () => {
-      const wasChecked = new Map(before.map((item) => [item.id, item.checked]));
-      void save(getGrocerySnapshot().items.map((item) => ({ ...item, checked: wasChecked.get(item.id) ?? item.checked })));
-    });
+    void markAllGroceriesShopped(writeDeps);
   }
 
   async function clearList() {
-    const before = getGrocerySnapshot().items;
-    if (before.length === 0) return;
     const previousHistory = history;
-    const entry: GroceryHistoryEntry = {
-      id: `list-${Date.now().toString(36)}`,
-      savedAt: new Date().toISOString(),
-      itemCount: before.length,
-      checkedCount: before.filter((item) => item.checked).length,
-      items: before,
-    };
-    const archived = await persistHistory([entry, ...history].slice(0, 4));
-    if (!archived) return;
-    setEditing(null);
-    await save([]);
-    showUndo("List cleared and saved to Past lists", () => {
-      void (async () => {
-        if (await save(before)) await persistHistory(previousHistory);
-      })();
+    const cleared = await clearGroceryList({
+      ...writeDeps,
+      makeEntry: (before): GroceryHistoryEntry => ({
+        id: `list-${Date.now().toString(36)}`,
+        savedAt: new Date().toISOString(),
+        itemCount: before.length,
+        checkedCount: before.filter((item) => item.checked).length,
+        items: before,
+      }),
+      archive: (entry) => persistHistory([entry, ...previousHistory].slice(0, 4)),
+      unarchive: () => persistHistory(previousHistory),
     });
+    if (cleared) setEditing(null);
   }
 
   function restoreList(entry: GroceryHistoryEntry) {
-    const before = getGrocerySnapshot().items;
-    void save(entry.items);
-    // Restoring over a non-empty list replaces it, so the old list is one tap away.
-    if (before.length > 0) {
-      showUndo(`Past list of ${entry.itemCount} items restored`, () => {
-        void save(before);
-      });
-    }
+    void restoreGroceryList(writeDeps, entry);
   }
 
   async function addPlanToGroceries(keys: string[]) {
@@ -854,7 +850,7 @@ export default function GroceryListPage() {
                         item={item}
                         selected={editing?.where === "pane" && editingItem?.id === item.id}
                         onCheck={(checked) => patchItem(item.id, { checked })}
-                        onHave={(have) => patchItem(item.id, { have })}
+                        onHave={(have) => setHave(item.id, have)}
                         onOpen={() => openEditor(item)}
                       />
                     ))}
@@ -870,7 +866,7 @@ export default function GroceryListPage() {
                         item={item}
                         selected={editing?.where === "pane" && editingItem?.id === item.id}
                         onCheck={(checked) => patchItem(item.id, { checked })}
-                        onHave={(have) => patchItem(item.id, { have })}
+                        onHave={(have) => setHave(item.id, have)}
                         onOpen={() => openEditor(item)}
                       />
                     ))}
