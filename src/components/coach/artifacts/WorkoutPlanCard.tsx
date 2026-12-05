@@ -1,13 +1,11 @@
 "use client";
 
 import { usePreviewIdentity } from "@/components/auth/preview-identity";
-import { Dumbbell, Play, Timer } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Dumbbell, Play } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { ArtifactSpec } from "@/lib/coach/types";
 import type { ArtifactCardProps } from "./contract";
+import { CardPageLink, CardPill, CoachCard } from "./card-family";
 
 type PlanExercise = { name: string; sets: number; reps: number; restSec: number };
 
@@ -24,75 +22,55 @@ export function WorkoutPlanCard({ artifact, onAction }: ArtifactCardProps<Workou
   const focusLabel = (artifact.focus ?? "workout").replace(/_/g, " ");
 
   return (
-    <Card padding="sm" className="min-w-0 max-w-full">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="type-eyebrow tracking-[0.14em] text-primary-700">Workout plan</div>
-          {/* `capitalize` is applied in CSS, not by rewriting the string — the
-              focus label stays lowercase in the DOM. */}
-          <h3 className="type-card-title mt-1.5 capitalize text-ink">{focusLabel}</h3>
+    <CoachCard
+      icon={Dumbbell}
+      eyebrow="Workout plan"
+      aside={`${Math.round(artifact.durationMin)} min`}
+      title={<span className="capitalize">{focusLabel}</span>}
+      meta={preview ? "Sample mode. The session is not saved." : undefined}
+      label={`Workout plan: ${focusLabel}`}
+      bodyClassName="pt-1"
+      actions={
+        <>
           {exercises.length > 0 && (
-            <p className="mt-1 text-sm leading-normal text-ink-muted">
-              {`${exercises.length} exercise${exercises.length === 1 ? "" : "s"}`}
-            </p>
+            <CardPill
+              primary
+              aria-label={`Start ${focusLabel} workout`}
+              onClick={() => onAction({ kind: "invoke_tool", name: "start_workout_session", input: { plan_id: artifact.planId } })}
+            >
+              <Play className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
+              Start workout
+            </CardPill>
           )}
-        </div>
-        <Badge variant="neutral" size="sm" className="shrink-0">
-          <Timer className="size-3" strokeWidth={2.25} aria-hidden="true" />
-          {Math.round(artifact.durationMin)} min
-        </Badge>
-      </div>
-
+          <CardPageLink href="/app/workouts">Open in Move</CardPageLink>
+        </>
+      }
+    >
       {exercises.length === 0 ? (
         <EmptyState
           size="inline"
           icon={Dumbbell}
           title="No exercises in this plan"
           description="Ask the coach to rebuild it with a focus and a time budget."
-          className="mt-3"
         />
       ) : (
-        <>
-          <div className="mt-4 grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-baseline gap-x-2.5 px-3.5 pb-1.5 text-xs font-semibold text-ink-muted">
-            <span aria-hidden="true" />
-            <span>Exercise</span>
-            <span className="text-right">Sets · rest</span>
-          </div>
-          <ol className="divide-y divide-hairline-soft overflow-hidden rounded-inner border border-hairline">
-            {exercises.map((e, i) => (
-              <li
-                key={`${e.name}-${i}`}
-                className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-baseline gap-x-2.5 px-3.5 py-3 text-sm"
-              >
-                <span className="text-right text-xs text-ink-muted">{i + 1}</span>
-                <span className="min-w-0 truncate font-semibold text-ink">{e.name}</span>
-                {/* Sets and rest never truncate — the whole point of the row. */}
-                <span className="shrink-0 text-right text-[13px] font-bold text-ink">
-                  {e.sets}x{e.reps}
-                  <span className="ml-1.5 font-normal text-ink-muted">{e.restSec}s rest</span>
-                </span>
-              </li>
-            ))}
-          </ol>
-        </>
+        <ol className="divide-y divide-hairline-soft">
+          {exercises.map((e, i) => (
+            <li key={`${e.name}-${i}`} className="flex items-center gap-2.5 py-2.5">
+              <span aria-hidden="true" className="flex size-6 shrink-0 items-center justify-center rounded-full bg-page text-xs font-bold text-ink-muted">
+                {i + 1}
+              </span>
+              <span className="min-w-0 flex-1 text-[15px] font-semibold leading-snug text-ink [overflow-wrap:anywhere]">{e.name}</span>
+              <span className="shrink-0 rounded-full bg-surface px-2.5 py-1 text-[13px] font-bold text-ink ring-1 ring-inset ring-hairline-strong">
+                {e.sets} × {e.reps}
+              </span>
+              <span className="w-9 shrink-0 text-right text-[13px] text-ink-muted">
+                {e.restSec}s<span className="sr-only"> rest</span>
+              </span>
+            </li>
+          ))}
+        </ol>
       )}
-
-      {preview ? <p className="mt-4 text-sm text-ink-muted">Sign in to track this workout across messages.</p> : <Button
-        type="button"
-        size="md"
-        aria-label={`Start ${focusLabel} workout`}
-        onClick={() =>
-          onAction({
-            kind: "invoke_tool",
-            name: "start_workout_session",
-            input: { plan_id: artifact.planId },
-          })
-        }
-        className="mt-4 w-full"
-      >
-        <Play className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
-        Start workout
-      </Button>}
-    </Card>
+    </CoachCard>
   );
 }
