@@ -4,7 +4,7 @@ import {
   Waves,
   type LucideIcon,
 } from "lucide-react";
-import { isConfidentMatch, rankedSearch } from "@/lib/search-utils";
+import { isConfidentMatch, normalizeSearchText } from "@/lib/search-utils";
 
 export type WorkoutCategory =
   | "upper"
@@ -20,6 +20,54 @@ export type WorkoutType =
   | "Mobility"
   | "Recovery"
   | "Conditioning";
+
+/** Movement family: the library's Focus facet and the drawn plate (MOV-02, MOV-03). */
+export type WorkoutFamily =
+  | "push"
+  | "pull"
+  | "squat"
+  | "hinge"
+  | "core"
+  | "full"
+  | "cardio"
+  | "mobility"
+  | "recovery";
+
+/** Where the session happens: the Equipment facet and the plate backdrop. */
+export type WorkoutSetting = "gym" | "home" | "machine" | "outdoor";
+
+export const WORKOUT_FAMILIES: WorkoutFamily[] = [
+  "push",
+  "pull",
+  "squat",
+  "hinge",
+  "core",
+  "full",
+  "cardio",
+  "mobility",
+  "recovery",
+];
+
+export const FAMILY_LABEL: Record<WorkoutFamily, string> = {
+  push: "Push",
+  pull: "Pull",
+  squat: "Squat",
+  hinge: "Hinge",
+  core: "Core",
+  full: "Full body",
+  cardio: "Cardio",
+  mobility: "Mobility",
+  recovery: "Recovery",
+};
+
+export const WORKOUT_SETTINGS: WorkoutSetting[] = ["gym", "home", "machine", "outdoor"];
+
+export const SETTING_LABEL: Record<WorkoutSetting, string> = {
+  gym: "Gym",
+  home: "Home",
+  machine: "Machines",
+  outdoor: "Outdoor",
+};
 
 export interface WorkoutBlock {
   name: string;
@@ -65,9 +113,17 @@ export interface WorkoutLibraryItem {
   targetMuscles?: string[];
   tags?: string[];
   exercisePlan?: WorkoutExercise[];
+  family: WorkoutFamily;
+  setting: WorkoutSetting;
+  /** Generated versions only: the template they were built from, e.g. "upper-pull". */
+  templateId?: string;
+  /** Generated versions only: the version, e.g. "base" or "deload". */
+  variantId?: string;
 }
 
-const CURATED_WORKOUTS: WorkoutLibraryItem[] = [
+type CuratedWorkout = Omit<WorkoutLibraryItem, "family" | "setting">;
+
+const CURATED_WORKOUTS_BASE: CuratedWorkout[] = [
   {
     id: "low-impact-strength",
     title: "Low-impact strength",
@@ -518,6 +574,44 @@ const CURATED_WORKOUTS: WorkoutLibraryItem[] = [
   },
 ];
 
+const CURATED_FACETS: Record<string, { family: WorkoutFamily; setting: WorkoutSetting }> = {
+  "low-impact-strength": { family: "full", setting: "gym" },
+  "zone-2-ride": { family: "cardio", setting: "machine" },
+  "mobility-reset": { family: "mobility", setting: "home" },
+  "upper-push-base": { family: "push", setting: "gym" },
+  "upper-pull-posture": { family: "pull", setting: "gym" },
+  "lower-hinge-strength": { family: "hinge", setting: "gym" },
+  "lower-knee-friendly": { family: "squat", setting: "home" },
+  "core-anti-rotation": { family: "core", setting: "gym" },
+  "core-finisher": { family: "core", setting: "home" },
+  "full-body-circuit": { family: "full", setting: "home" },
+  "full-body-minimal": { family: "full", setting: "home" },
+  "walk-run-intervals": { family: "cardio", setting: "outdoor" },
+  "incline-walk": { family: "cardio", setting: "machine" },
+  "hips-ankles-reset": { family: "mobility", setting: "home" },
+  "upper-back-reset": { family: "mobility", setting: "home" },
+  "recovery-walk": { family: "recovery", setting: "outdoor" },
+};
+
+const CURATED_WORKOUTS: WorkoutLibraryItem[] = CURATED_WORKOUTS_BASE.map((workout) => {
+  const facets = CURATED_FACETS[workout.id];
+  if (!facets) throw new Error(`Curated workout ${workout.id} has no family and setting.`);
+  return { ...workout, ...facets };
+});
+
+const TEMPLATE_FAMILY: Record<string, WorkoutFamily> = {
+  "upper-push": "push",
+  "upper-pull": "pull",
+  "lower-squat": "squat",
+  "lower-hinge": "hinge",
+  "core-stability": "core",
+  "zone-2": "cardio",
+  intervals: "cardio",
+  "mobility-flow": "mobility",
+  recovery: "recovery",
+  "full-body": "full",
+};
+
 type GeneratedWorkoutTemplate = {
   id: string;
   title: string;
@@ -761,7 +855,13 @@ const variants = [
   { id: "deload", label: "deload", minutes: -10, intensity: "Light", focus: "reduced recovery cost" },
 ];
 
-const formats = [
+const formats: Array<{
+  id: WorkoutSetting;
+  label: string;
+  equipmentSuffix: string;
+  minuteDelta: number;
+  focus: string;
+}> = [
   {
     id: "gym",
     label: "gym",
@@ -1017,6 +1117,10 @@ function generatedWorkouts(): WorkoutLibraryItem[] {
         minutes,
         intensity,
       }),
+      family: TEMPLATE_FAMILY[template.id],
+      setting: format.id,
+      templateId: template.id,
+      variantId: variant.id,
     };
     }),
     ),
@@ -1118,27 +1222,134 @@ export function resolveWorkout(ref: string): WorkoutLibraryItem | undefined {
     : undefined;
 }
 
-export function searchWorkouts(query: string, limit = workouts.length): WorkoutLibraryItem[] {
-  return rankedSearch(
-    workouts,
-    query,
-    (workout) => [
-      workout.title,
-      workout.focus,
-      workout.goal,
-      workout.category,
-      workout.categoryLabel,
-      workout.workoutType,
-      workout.equipment,
-      workout.intensity,
-      ...(workout.tags ?? []),
-      ...(workout.targetMuscles ?? []),
-      ...workout.bestFor,
-      ...workout.blocks.map((block) => `${block.name} ${block.detail}`),
-      ...getWorkoutExercisePlan(workout).map(
-        (exercise) => `${exercise.name} ${exercise.target} ${exercise.notes}`,
-      ),
-    ],
-    limit,
+type SearchIndexEntry = { workout: WorkoutLibraryItem; fields: Array<{ weight: number; words: string[] }> };
+
+let searchIndex: { entries: SearchIndexEntry[]; vocabulary: string[] } | null = null;
+
+function words(text: string) {
+  return normalizeSearchText(text).split(" ").filter(Boolean);
+}
+
+function buildSearchIndex() {
+  const vocabulary = new Set<string>();
+  const entries = workouts.map((workout) => {
+    const fields = [
+      { weight: 3, words: words(workout.title) },
+      {
+        weight: 2,
+        words: words(
+          [
+            workout.focus,
+            workout.goal,
+            workout.category,
+            workout.categoryLabel,
+            workout.workoutType,
+            workout.equipment,
+            workout.intensity,
+            FAMILY_LABEL[workout.family],
+            SETTING_LABEL[workout.setting],
+            ...(workout.tags ?? []),
+            ...(workout.targetMuscles ?? []),
+            ...workout.bestFor,
+          ].join(" "),
+        ),
+      },
+      {
+        weight: 1,
+        words: words(
+          [
+            ...workout.blocks.map((block) => `${block.name} ${block.detail}`),
+            ...getWorkoutExercisePlan(workout).map((exercise) => `${exercise.name} ${exercise.target}`),
+          ].join(" "),
+        ),
+      },
+    ];
+    for (const field of fields) for (const word of field.words) vocabulary.add(word);
+    return { workout, fields };
+  });
+  return { entries, vocabulary: [...vocabulary] };
+}
+
+/** Optimal string alignment distance capped at `max`, so "rdie" is one edit from "ride". */
+function editDistanceWithin(a: string, b: string, max: number) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  const rows: number[][] = Array.from({ length: a.length + 1 }, (_, i) =>
+    Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)),
   );
+  for (let i = 1; i <= a.length; i += 1) {
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      rows[i][j] = Math.min(rows[i - 1][j] + 1, rows[i][j - 1] + 1, rows[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        rows[i][j] = Math.min(rows[i][j], rows[i - 2][j - 2] + 1);
+      }
+    }
+  }
+  return rows[a.length][b.length];
+}
+
+/** 4 exact word, 3 word prefix, 1 typo (only when the term starts no word at all), 0 none. */
+function termQuality(term: string, word: string, allowTypo: boolean) {
+  if (word === term) return 4;
+  if (word.startsWith(term)) return 3;
+  if (!allowTypo || term.length < 4 || word.length < 3) return 0;
+  if (editDistanceWithin(word, term, 1) <= 1) return 1;
+  if (word.length > term.length && editDistanceWithin(word.slice(0, term.length), term, 1) <= 1) return 1;
+  return 0;
+}
+
+/**
+ * Word-aware workout search. A term matches the start of a word, never the
+ * middle, so "run" finds running but not time-crunch (fault 13). A term that
+ * starts no word anywhere in the library is treated as a typo and matched
+ * within one edit ("uppper", "rdie"). Every term must match; when none does
+ * for all of them, the closest workouts (half the terms) are returned.
+ */
+export function searchWorkouts(query: string, limit = workouts.length): WorkoutLibraryItem[] {
+  const terms = words(query);
+  if (terms.length === 0) return workouts.slice(0, limit);
+  searchIndex ??= buildSearchIndex();
+  const { entries, vocabulary } = searchIndex;
+  const termWords = terms.map((term) => {
+    const allowTypo = !vocabulary.some((word) => word.startsWith(term));
+    const qualities = new Map<string, number>();
+    for (const word of vocabulary) {
+      const quality = termQuality(term, word, allowTypo);
+      if (quality) qualities.set(word, quality);
+    }
+    return qualities;
+  });
+  const phrase = terms.join(" ");
+
+  const scored = entries.map(({ workout, fields }, order) => {
+    let matched = 0;
+    let score = 0;
+    for (const qualities of termWords) {
+      let best = 0;
+      if (qualities.size > 0) {
+        for (const field of fields) {
+          for (const word of field.words) {
+            const quality = qualities.get(word);
+            if (quality) best = Math.max(best, quality * field.weight);
+          }
+        }
+      }
+      if (best > 0) matched += 1;
+      score += best;
+    }
+    const title = normalizeSearchText(workout.title);
+    if (title === phrase) score += 40;
+    else if (title.startsWith(phrase)) score += 20;
+    return { workout, matched, score, order };
+  });
+
+  const rank = (rows: typeof scored) =>
+    rows
+      .sort((a, b) => b.score - a.score || a.order - b.order)
+      .slice(0, limit)
+      .map((row) => row.workout);
+  const strict = scored.filter((row) => row.matched === terms.length);
+  if (strict.length > 0) return rank(strict);
+  const needed = Math.max(1, Math.ceil(terms.length / 2));
+  return rank(scored.filter((row) => row.matched >= needed));
 }
