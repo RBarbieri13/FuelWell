@@ -4,7 +4,6 @@ import { CalendarDays, ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { SectionHeader } from "@/components/ui/section-header";
 import type { ArtifactCardProps } from "./contract";
 
 type PlanMeal = {
@@ -63,12 +62,12 @@ function DayMacroBar({ totals }: { totals: PlanDay["dayTotals"] }) {
       aria-label={segments
         .map((s) => `${round1(s.grams)}g ${s.label.toLowerCase()}`)
         .join(", ")}
-      className="mt-2 flex h-1.5 w-full gap-px overflow-hidden rounded-full bg-surface-sunken"
+      className="mt-2 flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-track"
     >
       {segments.map((segment) => (
         <span
           key={segment.key}
-          className="h-full first:rounded-l-full last:rounded-r-full"
+          className="h-full rounded-full"
           style={{ width: `${segment.pct}%`, backgroundColor: segment.tone }}
         />
       ))}
@@ -84,19 +83,19 @@ export function MealPlanCard({
 
   return (
     <Card padding="sm" className="min-w-0 max-w-full">
-      <SectionHeader
-        as="h3"
-        icon={CalendarDays}
-        title="Meal plan"
-        description={artifact.summary || undefined}
-        action={
-          days.length > 0 ? (
-            <Badge variant="default" size="sm" className="tabular-nums">
-              {days.length} day{days.length === 1 ? "" : "s"}
-            </Badge>
-          ) : undefined
-        }
-      />
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <div className="min-w-0">
+          <h3 className="type-card-title text-ink">Meal plan</h3>
+          {artifact.summary && (
+            <p className="mt-1 text-sm leading-normal text-ink-muted">{artifact.summary}</p>
+          )}
+        </div>
+        {days.length > 0 && (
+          <Badge variant="default" size="sm" className="shrink-0">
+            {days.length} day{days.length === 1 ? "" : "s"}
+          </Badge>
+        )}
+      </div>
 
       {days.length === 0 ? (
         <EmptyState
@@ -110,17 +109,15 @@ export function MealPlanCard({
           {days.map((day) => (
             <section
               key={day.day}
-              className="rounded-2xl bg-surface-muted p-3 ring-1 ring-inset ring-hairline"
+              className="rounded-inner bg-page p-3"
             >
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                <h4 className="text-[0.6875rem] font-black uppercase tracking-[0.12em] text-primary-700">
+                <h4 className="type-eyebrow text-primary-700">
                   Day {day.day}
                 </h4>
-                <p className="flex shrink-0 items-baseline gap-2 text-[0.6875rem] font-black tabular-nums text-ink-muted">
+                <p className="flex shrink-0 items-baseline gap-2 text-xs font-semibold text-ink-muted">
                   <span>{Math.round(day.dayTotals.calories)} kcal</span>
-                  <span aria-hidden="true" className="text-ink-faint">
-                    ·
-                  </span>
+                  <span aria-hidden="true">·</span>
                   <span>{round1(day.dayTotals.protein)}g protein</span>
                 </p>
               </div>
@@ -140,25 +137,25 @@ export function MealPlanCard({
                           input: { recipe_id: meal.recipeId },
                         })
                       }
-                      className="fw-press group grid min-h-11 w-full grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-2 rounded-xl px-2 py-2 text-left ring-1 ring-inset ring-transparent hover:bg-primary-50/70 hover:ring-primary-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-1 sm:grid-cols-[4.25rem_minmax(0,1fr)_auto]"
+                      className="fw-press group grid min-h-11 w-full grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-2 rounded-inner px-2 py-2 text-left transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-600 sm:grid-cols-[4.25rem_minmax(0,1fr)_auto]"
                     >
-                      <span className="truncate text-[0.625rem] font-black uppercase tracking-[0.1em] text-ink-muted">
+                      <span className="truncate text-xs font-semibold capitalize text-ink-muted">
                         {meal.slot}
                       </span>
-                      <span className="truncate text-sm font-bold text-ink group-hover:text-primary-800">
+                      <span className="truncate text-sm font-semibold text-ink">
                         {meal.title}
                       </span>
                       <span className="flex shrink-0 items-center gap-1">
                         {/* Units live on the figure, not only in the footnote —
                             a bare number in a chip has no scale. */}
-                        <span className="rounded-full bg-surface px-2 py-0.5 text-[0.6875rem] font-black tabular-nums text-ink-muted ring-1 ring-inset ring-hairline">
+                        <span className="rounded-full bg-surface px-2 py-0.5 text-xs font-bold text-ink">
                           {Math.round(meal.perServing.calories)}
-                          <span className="ml-0.5 font-bold text-ink-muted">kcal</span>
+                          <span className="ml-0.5 font-normal text-ink-muted">kcal</span>
                         </span>
                         <ChevronRight
                           aria-hidden="true"
                           strokeWidth={2}
-                          className="h-4 w-4 text-ink-faint transition-transform duration-200 ease-out-soft group-hover:translate-x-0.5 group-hover:text-primary-600"
+                          className="size-4 text-primary-700"
                         />
                       </span>
                     </button>
@@ -171,7 +168,7 @@ export function MealPlanCard({
       )}
 
       {days.length > 0 && (
-        <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-hairline pt-2.5">
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-hairline-soft pt-2.5">
           <ul
             aria-label="Day total macro legend"
             className="flex flex-wrap items-center gap-x-2.5 gap-y-1"
@@ -179,7 +176,7 @@ export function MealPlanCard({
             {MACRO_KEYS.map((macro) => (
               <li
                 key={macro.key}
-                className="flex items-center gap-1.5 text-[0.625rem] font-black uppercase tracking-wide text-ink-muted"
+                className="flex items-center gap-1.5 text-xs font-semibold text-ink-muted"
               >
                 <span
                   aria-hidden="true"
@@ -193,7 +190,7 @@ export function MealPlanCard({
           {/* Two scales live on this card: the day header and the composition
               bar are daily totals, the per-meal chip is one serving. The
               caption has to name both or it mislabels one of them. */}
-          <p className="text-[0.6875rem] font-bold text-ink-muted">
+          <p className="text-xs text-ink-muted">
             Day rows and bars are daily totals; meal chips are per serving.
           </p>
         </div>

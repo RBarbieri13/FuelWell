@@ -1,11 +1,10 @@
 "use client";
 
-import { Plus, Sparkles, Utensils } from "lucide-react";
+import { Plus, Utensils } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { SectionHeader } from "@/components/ui/section-header";
 import type { ArtifactCardProps } from "./contract";
 
 type Suggestion = {
@@ -25,38 +24,6 @@ type MealSuggestionsArtifact = {
 
 const grams = (n: number) => `${Math.round(n * 10) / 10}g`;
 
-/**
- * Canonical macro palette, shared verbatim by every coach card that prints a
- * macro figure. Bright `--color-macro-*` tokens are reserved for fills; text
- * uses the darker step so each figure clears 4.5:1 on the surfaces it sits on.
- */
-const MACRO_TEXT = {
-  calories: "var(--color-primary-800)",
-  protein: "var(--color-sky-700)",
-  carbs: "var(--color-lemon-700)",
-  fat: "var(--color-accent-700)",
-} as const;
-
-/**
- * Fixed four-cell metric strip so macros line up column-wise between rows.
- * The label shrinks, never the figure — clipped numbers are not acceptable.
- */
-function MetricCell({ label, value, tone }: { label: string; value: string; tone: string }) {
-  return (
-    <span className="flex min-h-6 min-w-0 items-baseline justify-between gap-1.5 rounded-lg bg-surface px-1.5 py-1 ring-1 ring-inset ring-hairline">
-      <span className="min-w-0 truncate text-[0.625rem] font-black uppercase tracking-wide text-ink-muted">
-        {label}
-      </span>
-      <span
-        className="shrink-0 text-[0.6875rem] font-black tabular-nums"
-        style={{ color: tone }}
-      >
-        {value}
-      </span>
-    </span>
-  );
-}
-
 export function MealSuggestionsCard({
   artifact,
   onAction,
@@ -65,17 +32,13 @@ export function MealSuggestionsCard({
 
   return (
     <Card padding="sm" className="min-w-0 max-w-full">
-      <SectionHeader
-        as="h3"
-        icon={Sparkles}
-        eyebrow="Coach picks"
-        title="Suggestions"
-        description={
-          suggestions.length > 0
-            ? `${suggestions.length} option${suggestions.length === 1 ? "" : "s"} that fit what's left today`
-            : undefined
-        }
-      />
+      <p className="type-eyebrow text-primary-700">Coach picks</p>
+      <h3 className="type-card-title mt-1 text-ink">Suggestions</h3>
+      {suggestions.length > 0 && (
+        <p className="mt-1 text-sm leading-normal text-ink-muted">
+          {`${suggestions.length} option${suggestions.length === 1 ? "" : "s"} that fit what's left today`}
+        </p>
+      )}
 
       {suggestions.length === 0 ? (
         <EmptyState
@@ -85,27 +48,23 @@ export function MealSuggestionsCard({
           description="No foods fit the remaining budget."
         />
       ) : (
-        <ul className="mt-3 space-y-2">
+        <ul className="mt-2 divide-y divide-hairline-soft">
           {suggestions.map((s) => (
-            <li
-              key={s.foodId}
-              className="rounded-2xl bg-surface-muted p-3 ring-1 ring-inset ring-hairline"
-            >
+            <li key={s.foodId} className="py-3 last:pb-0">
               <div className="fw-artifact-mobile-stack flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-black text-ink">{s.name}</p>
+                  <p className="truncate text-[15px] font-semibold leading-snug text-ink">{s.name}</p>
                   <p className="mt-1">
                     <Badge variant="neutral" size="sm" className="capitalize">
                       {s.slot}
                     </Badge>
                   </p>
                 </div>
-                {/* Tonal, not primary: a list of N equally-weighted options has
-                    no single primary action, and N glowing buttons flatten the
-                    hierarchy of the whole transcript. */}
+                {/* Secondary, not primary: a list of N equally-weighted options
+                    has no single primary action. */}
                 <Button
                   type="button"
-                  variant="tonal"
+                  variant="secondary"
                   size="sm"
                   aria-label={`Log ${s.name} to ${s.slot}`}
                   onClick={() =>
@@ -121,39 +80,20 @@ export function MealSuggestionsCard({
                   }
                   className="shrink-0"
                 >
-                  <Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
+                  <Plus className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
                   Log it
                 </Button>
               </div>
 
-              <div className="mt-2 grid grid-cols-2 gap-1 sm:grid-cols-4">
-                <MetricCell
-                  label="kcal"
-                  value={`${Math.round(s.macros.kcal)}`}
-                  tone={MACRO_TEXT.calories}
-                />
-                <MetricCell
-                  label="P"
-                  value={grams(s.macros.protein)}
-                  tone={MACRO_TEXT.protein}
-                />
-                <MetricCell
-                  label="C"
-                  value={grams(s.macros.carbs)}
-                  tone={MACRO_TEXT.carbs}
-                />
-                <MetricCell
-                  label="F"
-                  value={grams(s.macros.fat)}
-                  tone={MACRO_TEXT.fat}
-                />
+              {/* Macro tags wrap rather than truncate: clipped numbers are not acceptable. */}
+              <div className="mt-2 flex flex-wrap gap-1">
+                <Badge variant="default" size="sm">{`kcal ${Math.round(s.macros.kcal)}`}</Badge>
+                <Badge variant="info" size="sm">{`P ${grams(s.macros.protein)}`}</Badge>
+                <Badge variant="warning" size="sm">{`C ${grams(s.macros.carbs)}`}</Badge>
+                <Badge variant="error" size="sm">{`F ${grams(s.macros.fat)}`}</Badge>
               </div>
 
-              {s.why && (
-                <p className="mt-2 rounded-xl bg-surface px-2.5 py-1.5 text-xs font-semibold leading-5 text-ink-muted ring-1 ring-inset ring-hairline">
-                  {s.why}
-                </p>
-              )}
+              {s.why && <p className="mt-2 text-sm leading-normal text-ink-muted">{s.why}</p>}
             </li>
           ))}
         </ul>

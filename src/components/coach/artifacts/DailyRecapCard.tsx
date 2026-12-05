@@ -1,10 +1,9 @@
 "use client";
 
-import { ArrowRight, ClipboardList, Sparkles } from "lucide-react";
+import { ArrowRight, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { ProgressMeter } from "@/components/ui/progress-meter";
-import { SectionHeader } from "@/components/ui/section-header";
 import type { ArtifactSpec } from "@/lib/coach/types";
 import type { ArtifactCardProps } from "./contract";
 
@@ -36,22 +35,18 @@ export function DailyRecapCard({ artifact, onAction }: ArtifactCardProps<DailyRe
   const highlights = artifact.highlights ?? [];
 
   return (
-    <Card padding="sm" className="mt-3">
-      <SectionHeader
-        as="h3"
-        icon={ClipboardList}
-        title="Daily recap"
-        action={
-          <Badge variant="neutral" size="sm" className="tabular-nums">
-            {`${artifact.mealCount ?? 0} meals · ${artifact.workoutCount ?? 0} workouts`}
-          </Badge>
-        }
-      />
+    <Card padding="sm">
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <h3 className="type-card-title min-w-0 text-ink">Daily recap</h3>
+        <Badge variant="neutral" size="sm" className="shrink-0">
+          {`${artifact.mealCount ?? 0} meals · ${artifact.workoutCount ?? 0} workouts`}
+        </Badge>
+      </div>
 
-      {/* Sunken well groups the four meters into one comparison table so the
+      {/* One tile groups the four meters into a comparison table so the
           percentage column reads as a shared axis. */}
-      <div className="mt-4 rounded-[1.15rem] bg-surface-subtle p-3 ring-1 ring-inset ring-hairline">
-        <div className="flex items-baseline justify-between gap-2 text-[0.625rem] font-black uppercase tracking-[0.1em] text-ink-muted">
+      <div className="mt-3 rounded-inner bg-page p-3">
+        <div className="flex items-baseline justify-between gap-2 text-xs font-semibold text-ink-muted">
           <span className="min-w-0 truncate">Logged vs target</span>
           <span className="shrink-0">% of target</span>
         </div>
@@ -64,16 +59,10 @@ export function DailyRecapCard({ artifact, onAction }: ArtifactCardProps<DailyRe
             const pct = target > 0 ? Math.round((value / target) * 100) : null;
             return (
               <div key={key}>
-                <div className="flex items-baseline justify-between gap-2 text-xs">
-                  <span className="min-w-0 truncate font-bold text-ink-muted">{label}</span>
+                <div className="flex items-baseline justify-between gap-2 text-[13px]">
+                  <span className="min-w-0 truncate font-bold text-ink">{label}</span>
                   <span className="flex shrink-0 items-baseline gap-2">
-                    <span
-                      className={
-                        over
-                          ? "font-black tabular-nums text-accent-700"
-                          : "font-bold tabular-nums text-ink"
-                      }
-                    >
+                    <span className={over ? "font-bold text-accent-700" : "text-ink-muted"}>
                       {`${formatValue(value, unit)}/${formatValue(target, unit)} ${unit}`}
                     </span>
                     {/* Fixed-width percentage column keeps the four figures in
@@ -81,8 +70,8 @@ export function DailyRecapCard({ artifact, onAction }: ArtifactCardProps<DailyRe
                     <span
                       className={
                         over
-                          ? "w-10 text-right text-[0.6875rem] font-black tabular-nums text-accent-700"
-                          : "w-10 text-right text-[0.6875rem] font-bold tabular-nums text-ink-muted"
+                          ? "w-10 text-right text-xs font-bold text-accent-700"
+                          : "w-10 text-right text-xs font-bold text-ink"
                       }
                     >
                       {pct === null ? "—" : `${pct}%`}
@@ -104,12 +93,12 @@ export function DailyRecapCard({ artifact, onAction }: ArtifactCardProps<DailyRe
       </div>
 
       {highlights.length > 0 && (
-        <ul className="mt-4 space-y-2">
+        <ul className="mt-3 space-y-2">
           {highlights.map((h, i) => (
-            <li key={i} className="flex gap-2.5 text-xs font-semibold leading-5 text-ink-muted">
+            <li key={i} className="flex gap-2.5 text-sm leading-normal text-ink-muted">
               <Sparkles
                 aria-hidden="true"
-                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary-600"
+                className="mt-0.5 size-4 shrink-0 text-primary-700"
                 strokeWidth={2}
               />
               <span className="min-w-0">{h}</span>
@@ -123,22 +112,15 @@ export function DailyRecapCard({ artifact, onAction }: ArtifactCardProps<DailyRe
           type="button"
           aria-label="Ask the coach about this next move"
           onClick={() => onAction({ kind: "send_message", text: artifact.nextMove })}
-          className="fw-press mt-4 flex min-h-11 w-full items-center justify-between gap-3 rounded-[1.15rem] bg-primary-50 px-4 py-3 text-left ring-1 ring-inset ring-primary-100 hover:bg-primary-100 hover:ring-primary-200 active:bg-primary-200"
+          className="fw-press mt-3 flex min-h-11 w-full items-center justify-between gap-3 rounded-inner bg-page px-3.5 py-3 text-left transition-colors hover:bg-mint-block"
         >
           <span className="min-w-0">
-            <span className="block text-[0.625rem] font-black uppercase tracking-[0.1em] text-primary-700">
-              Next move
-            </span>
-            <span className="mt-0.5 block text-sm font-bold leading-5 text-primary-900">
+            <span className="type-eyebrow block text-primary-700">Next move</span>
+            <span className="mt-1 block text-[15px] font-semibold leading-snug text-ink">
               {artifact.nextMove}
             </span>
           </span>
-          <span
-            aria-hidden="true"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface text-primary-700 ring-1 ring-inset ring-primary-100"
-          >
-            <ArrowRight className="h-4 w-4" strokeWidth={2.25} />
-          </span>
+          <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-primary-700" strokeWidth={2.25} />
         </button>
       )}
     </Card>

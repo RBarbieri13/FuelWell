@@ -6,7 +6,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { SectionHeader } from "@/components/ui/section-header";
 import type { ArtifactSpec } from "@/lib/coach/types";
 import type { ArtifactCardProps } from "./contract";
 
@@ -26,26 +25,23 @@ export function WorkoutPlanCard({ artifact, onAction }: ArtifactCardProps<Workou
 
   return (
     <Card padding="sm" className="min-w-0 max-w-full">
-      {/* `capitalize` is applied in CSS, not by rewriting the string — the
-          focus label stays lowercase in the DOM. */}
-      <SectionHeader
-        as="h3"
-        icon={Dumbbell}
-        eyebrow="Workout plan"
-        title={focusLabel}
-        description={
-          exercises.length > 0
-            ? `${exercises.length} exercise${exercises.length === 1 ? "" : "s"}`
-            : undefined
-        }
-        action={
-          <Badge variant="neutral" size="sm" className="tabular-nums">
-            <Timer className="h-3 w-3" strokeWidth={2.25} aria-hidden="true" />
-            {Math.round(artifact.durationMin)} min
-          </Badge>
-        }
-        className="[&_h3]:capitalize"
-      />
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="type-eyebrow tracking-[0.14em] text-primary-700">Workout plan</div>
+          {/* `capitalize` is applied in CSS, not by rewriting the string — the
+              focus label stays lowercase in the DOM. */}
+          <h3 className="type-card-title mt-1.5 capitalize text-ink">{focusLabel}</h3>
+          {exercises.length > 0 && (
+            <p className="mt-1 text-sm leading-normal text-ink-muted">
+              {`${exercises.length} exercise${exercises.length === 1 ? "" : "s"}`}
+            </p>
+          )}
+        </div>
+        <Badge variant="neutral" size="sm" className="shrink-0">
+          <Timer className="size-3" strokeWidth={2.25} aria-hidden="true" />
+          {Math.round(artifact.durationMin)} min
+        </Badge>
+      </div>
 
       {exercises.length === 0 ? (
         <EmptyState
@@ -53,28 +49,27 @@ export function WorkoutPlanCard({ artifact, onAction }: ArtifactCardProps<Workou
           icon={Dumbbell}
           title="No exercises in this plan"
           description="Ask the coach to rebuild it with a focus and a time budget."
+          className="mt-3"
         />
       ) : (
         <>
-          <div className="mt-3 grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-baseline gap-x-2.5 px-2 pb-1 text-[0.625rem] font-black uppercase tracking-[0.1em] text-ink-muted">
+          <div className="mt-4 grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-baseline gap-x-2.5 px-3.5 pb-1.5 text-xs font-semibold text-ink-muted">
             <span aria-hidden="true" />
             <span>Exercise</span>
             <span className="text-right">Sets · rest</span>
           </div>
-          <ol className="divide-y divide-hairline rounded-2xl bg-surface-muted px-2 ring-1 ring-inset ring-hairline">
+          <ol className="divide-y divide-hairline-soft overflow-hidden rounded-inner border border-hairline">
             {exercises.map((e, i) => (
               <li
                 key={`${e.name}-${i}`}
-                className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-baseline gap-x-2.5 py-2.5 text-sm"
+                className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-baseline gap-x-2.5 px-3.5 py-3 text-sm"
               >
-                <span className="text-right text-xs font-black tabular-nums text-ink-faint">
-                  {i + 1}
-                </span>
-                <span className="min-w-0 truncate font-bold text-ink">{e.name}</span>
+                <span className="text-right text-xs text-ink-muted">{i + 1}</span>
+                <span className="min-w-0 truncate font-semibold text-ink">{e.name}</span>
                 {/* Sets and rest never truncate — the whole point of the row. */}
-                <span className="shrink-0 text-right text-xs font-black tabular-nums text-ink-muted">
+                <span className="shrink-0 text-right text-[13px] font-bold text-ink">
                   {e.sets}x{e.reps}
-                  <span className="ml-1.5 font-bold text-ink-muted">{e.restSec}s rest</span>
+                  <span className="ml-1.5 font-normal text-ink-muted">{e.restSec}s rest</span>
                 </span>
               </li>
             ))}
@@ -95,7 +90,7 @@ export function WorkoutPlanCard({ artifact, onAction }: ArtifactCardProps<Workou
         }
         className="mt-4 w-full"
       >
-        <Play className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
+        <Play className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
         Start workout
       </Button>}
     </Card>

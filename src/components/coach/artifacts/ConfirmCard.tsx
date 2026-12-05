@@ -1,6 +1,5 @@
 "use client";
 
-import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { CoachCardAction } from "./contract";
 
@@ -24,9 +23,9 @@ function summarizeInput(input: unknown): Array<{ key: string; value: string }> {
 }
 
 /**
- * The gate in front of a destructive tool call. Styled in the danger role
- * rather than the caution role so it never reads like the constructive
- * receipts it sits next to in the transcript.
+ * The gate in front of every Coach tool call that changes data. The coral edge
+ * and eyebrow keep it from reading like the receipts it sits next to in the
+ * transcript; `data-own-edge` stops the artifact scope from repainting that edge.
  */
 export function ConfirmCard({ toolName, input, prompt, token, onAction }: ConfirmCardProps) {
   const actionLabel = toolName.replaceAll("_", " ");
@@ -36,51 +35,39 @@ export function ConfirmCard({ toolName, input, prompt, token, onAction }: Confir
     <div
       role="group"
       aria-label={`Confirmation required: ${actionLabel}`}
+      data-own-edge
       // The action panel that shows this card does not scroll, and a card taller than the
       // panel pushed its own buttons out of reach. The card keeps to the panel's room at
       // both layouts and scrolls what it says, so Yes and Cancel always stay on screen.
-      className="flex max-h-[max(12rem,min(calc(72vh-18rem),calc(100vh-31rem)))] max-w-full flex-col overflow-hidden rounded-[24px] border border-red-200 bg-surface shadow-e2"
+      className="flex max-h-[max(12rem,min(calc(72vh-18rem),calc(100vh-31rem)))] max-w-full flex-col overflow-hidden rounded-card border border-accent-200 bg-surface shadow-e2"
     >
       <div
         role="region"
         aria-label={`What ${actionLabel} will change`}
         tabIndex={0}
-        className="min-h-0 overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-300"
+        className="min-h-0 overflow-y-auto px-3.5 pt-3.5 pb-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-600"
       >
-        <div className="flex items-start gap-3 border-b border-red-100 bg-red-50 px-3.5 py-3 sm:px-4">
-          <span
-            aria-hidden="true"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.9rem] bg-red-100 text-red-700 ring-1 ring-inset ring-red-200"
-          >
-            <AlertTriangle className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
-          </span>
-          <div className="min-w-0">
-            <p className="text-[0.6875rem] font-black uppercase tracking-[0.14em] text-red-700">
-              Needs your confirmation
-            </p>
-            <p className="mt-1 text-sm font-bold leading-6 text-ink [overflow-wrap:anywhere]">
-              {prompt}
-            </p>
-          </div>
-        </div>
+        <p className="type-eyebrow text-accent-700">Needs your confirmation</p>
+        <p className="type-card-title mt-1.5 text-[19px] text-ink [overflow-wrap:anywhere]">
+          {prompt}
+        </p>
 
-        <div className="px-3.5 py-3 sm:px-4">
-          <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-1 text-[0.6875rem] font-black uppercase tracking-[0.08em] text-red-700 ring-1 ring-inset ring-red-200">
-            <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />
+        <div className="mt-2.5">
+          <span className="inline-flex max-w-full items-center rounded-full bg-accent-50 px-2.5 py-1 text-xs font-bold text-accent-700">
             <span className="min-w-0 truncate">{actionLabel}</span>
           </span>
 
           {details.length > 0 && (
-            <dl className="mt-3 overflow-hidden rounded-[1rem] bg-surface-muted ring-1 ring-inset ring-hairline">
+            <dl className="mt-2.5 divide-y divide-hairline-soft overflow-hidden rounded-inner bg-page">
               {details.map((detail) => (
                 <div
                   key={detail.key}
-                  className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] items-baseline gap-3 border-t border-hairline px-3 py-2 first:border-t-0"
+                  className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] items-baseline gap-3 px-3 py-2"
                 >
-                  <dt className="min-w-0 truncate text-[10px] font-black uppercase tracking-[0.08em] text-ink-muted">
+                  <dt className="min-w-0 truncate text-xs font-semibold capitalize text-ink-muted">
                     {detail.key}
                   </dt>
-                  <dd className="min-w-0 break-words text-sm font-bold tabular-nums text-ink">
+                  <dd className="min-w-0 break-words text-[13px] font-semibold text-ink">
                     {detail.value}
                   </dd>
                 </div>
@@ -90,14 +77,14 @@ export function ConfirmCard({ toolName, input, prompt, token, onAction }: Confir
         </div>
       </div>
 
-      <div className="shrink-0 border-t border-hairline px-3.5 py-3 sm:px-4">
-        <div className="fw-artifact-actions flex flex-col gap-2 sm:flex-row">
+      <div className="shrink-0 border-t border-hairline-soft px-3.5 pt-3 pb-3.5">
+        <div className="fw-artifact-actions grid grid-cols-2 gap-2">
           <Button
             type="button"
-            variant="danger"
+            variant="primary"
             aria-label={`Confirm ${actionLabel}`}
             onClick={() => onAction({ kind: "confirm_tool", name: toolName, input, token })}
-            className="w-full bg-red-600 text-white shadow-e2 hover:bg-red-700 hover:text-white active:bg-red-800 sm:w-auto"
+            className="w-full"
           >
             Yes, do it
           </Button>
@@ -106,7 +93,7 @@ export function ConfirmCard({ toolName, input, prompt, token, onAction }: Confir
             variant="secondary"
             aria-label="Cancel this action"
             onClick={() => onAction({ kind: "cancel_confirm", name: toolName, input, token })}
-            className="w-full sm:w-auto"
+            className="w-full"
           >
             Cancel
           </Button>

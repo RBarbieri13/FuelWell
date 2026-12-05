@@ -1,13 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Store, UtensilsCrossed } from "lucide-react";
+import { Store } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { SectionHeader } from "@/components/ui/section-header";
-import { cn } from "@/lib/utils/cn";
+import { Chip } from "@/components/ui/chip";
 import type { ArtifactSpec } from "@/lib/coach/types";
 import type { ArtifactCardProps } from "./contract";
 
@@ -27,39 +26,6 @@ type RestaurantPicksArtifact = ArtifactSpec & {
 const SLOTS = ["breakfast", "lunch", "dinner", "snack"] as const;
 type Slot = (typeof SLOTS)[number];
 
-/**
- * Canonical macro palette, shared verbatim by every coach card that prints a
- * macro figure. Bright `--color-macro-*` tokens are reserved for fills; text
- * uses the darker step so each figure clears 4.5:1 on the surfaces it sits on.
- */
-const MACRO_TEXT = {
-  calories: "var(--color-primary-800)",
-  protein: "var(--color-sky-700)",
-  carbs: "var(--color-lemon-700)",
-  fat: "var(--color-accent-700)",
-} as const;
-
-/**
- * Fixed metric cell — macros align column-wise across every pick. Sits on the
- * sunken pick panel, so it takes the raised surface tone (one step up), and the
- * label is the only part allowed to truncate.
- */
-function MetricCell({ label, value, tone }: { label: string; value: string; tone: string }) {
-  return (
-    <span className="flex min-h-6 min-w-0 items-baseline justify-between gap-1.5 rounded-lg bg-surface px-1.5 py-1 ring-1 ring-inset ring-hairline">
-      <span className="min-w-0 truncate text-[0.625rem] font-black uppercase tracking-wide text-ink-muted">
-        {label}
-      </span>
-      <span
-        className="shrink-0 text-[0.6875rem] font-black tabular-nums"
-        style={{ color: tone }}
-      >
-        {value}
-      </span>
-    </span>
-  );
-}
-
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
 export function RestaurantPicksCard({ artifact, onAction }: ArtifactCardProps<RestaurantPicksArtifact>) {
@@ -68,17 +34,15 @@ export function RestaurantPicksCard({ artifact, onAction }: ArtifactCardProps<Re
 
   return (
     <Card padding="sm" className="min-w-0 max-w-full">
-      <SectionHeader
-        as="h3"
-        icon={artifact.restaurant ? Store : UtensilsCrossed}
-        eyebrow="Eating out"
-        title={artifact.restaurant ? `Picks at ${artifact.restaurant}` : "Restaurant picks"}
-        description={
-          picks.length > 0
-            ? `${picks.length} option${picks.length === 1 ? "" : "s"} · macros for the portion shown`
-            : undefined
-        }
-      />
+      <div className="type-eyebrow tracking-[0.14em] text-primary-700">Eating out</div>
+      <h3 className="type-card-title mt-1.5 text-ink">
+        {artifact.restaurant ? `Picks at ${artifact.restaurant}` : "Restaurant picks"}
+      </h3>
+      {picks.length > 0 && (
+        <p className="mt-1 text-sm leading-normal text-ink-muted">
+          {`${picks.length} option${picks.length === 1 ? "" : "s"} · macros for the portion shown`}
+        </p>
+      )}
 
       {picks.length === 0 ? (
         <EmptyState
@@ -86,48 +50,38 @@ export function RestaurantPicksCard({ artifact, onAction }: ArtifactCardProps<Re
           icon={Store}
           title="No picks found for this spot"
           description="Name a different restaurant and the coach will look again."
+          className="mt-3"
         />
       ) : (
         <>
           {/* The slot picker had no visible label — sighted users saw four
               pills with no stated effect. The eyebrow states what they set. */}
-          <div className="mt-3" role="group" aria-label="Meal slot">
-            <p
-              aria-hidden="true"
-              className="px-0.5 text-[0.625rem] font-black uppercase tracking-[0.12em] text-ink-muted"
-            >
+          <div className="mt-4" role="group" aria-label="Meal slot">
+            <p aria-hidden="true" className="type-eyebrow tracking-[0.14em] text-primary-700">
               Log to
             </p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
+            <div className="mt-2 flex flex-wrap gap-1.5">
               {SLOTS.map((s) => (
-                <button
+                <Chip
                   key={s}
-                  type="button"
+                  kind="choice"
                   aria-label={`Use ${s} slot`}
-                  aria-pressed={slot === s}
+                  selected={slot === s}
                   onClick={() => setSlot(s)}
-                  className={cn(
-                    "fw-press min-h-11 rounded-full px-3.5 text-xs font-black capitalize focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2 md:min-h-9",
-                    slot === s
-                      ? "bg-primary-600 text-white shadow-e1 ring-1 ring-inset ring-primary-700"
-                      : "bg-surface-muted text-ink-muted ring-1 ring-inset ring-hairline-strong hover:bg-primary-50 hover:text-primary-800 active:bg-primary-100"
-                  )}
+                  className="px-3.5 capitalize"
                 >
                   {s}
-                </button>
+                </Chip>
               ))}
             </div>
           </div>
 
-          <ul className="mt-3 space-y-2">
+          <ul className="mt-3 divide-y divide-hairline-soft overflow-hidden rounded-inner border border-hairline">
             {picks.map((pick) => (
-              <li
-                key={pick.foodId}
-                className="rounded-2xl bg-surface-muted p-3 ring-1 ring-inset ring-hairline"
-              >
+              <li key={pick.foodId} className="px-3.5 py-3">
                 <div className="fw-artifact-mobile-stack flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-black text-ink">{pick.name}</p>
+                    <p className="truncate text-[15px] font-semibold leading-snug text-ink">{pick.name}</p>
                     {pick.portion && (
                       <p className="mt-1">
                         <Badge variant="neutral" size="sm">
@@ -138,7 +92,7 @@ export function RestaurantPicksCard({ artifact, onAction }: ArtifactCardProps<Re
                   </div>
                   <Button
                     type="button"
-                    variant="tonal"
+                    variant="secondary"
                     size="sm"
                     aria-label={`Log ${pick.name} as ${slot}`}
                     onClick={() =>
@@ -164,33 +118,17 @@ export function RestaurantPicksCard({ artifact, onAction }: ArtifactCardProps<Re
                   </Button>
                 </div>
 
-                <div className="mt-2 grid grid-cols-2 gap-1 sm:grid-cols-4">
-                  <MetricCell
-                    label="kcal"
-                    value={`${Math.round(pick.macros.calories)}`}
-                    tone={MACRO_TEXT.calories}
-                  />
-                  <MetricCell
-                    label="P"
-                    value={`${round1(pick.macros.protein)}g`}
-                    tone={MACRO_TEXT.protein}
-                  />
-                  <MetricCell
-                    label="C"
-                    value={`${round1(pick.macros.carbs)}g`}
-                    tone={MACRO_TEXT.carbs}
-                  />
-                  <MetricCell
-                    label="F"
-                    value={`${round1(pick.macros.fat)}g`}
-                    tone={MACRO_TEXT.fat}
-                  />
-                </div>
+                <p className="mt-2 flex flex-wrap items-baseline gap-x-1.5">
+                  <span className="type-figure text-[20px] text-ink">
+                    {Math.round(pick.macros.calories)}
+                  </span>
+                  <span className="text-[13px] text-ink-muted">
+                    {`kcal · ${round1(pick.macros.protein)}g P · ${round1(pick.macros.carbs)}g C · ${round1(pick.macros.fat)}g F`}
+                  </span>
+                </p>
 
                 {pick.why && (
-                  <p className="mt-2 rounded-xl bg-surface px-2.5 py-1.5 text-xs font-semibold leading-5 text-ink-muted ring-1 ring-inset ring-hairline">
-                    {pick.why}
-                  </p>
+                  <p className="mt-1.5 text-sm leading-normal text-ink-muted">{pick.why}</p>
                 )}
               </li>
             ))}
