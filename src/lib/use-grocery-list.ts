@@ -19,6 +19,8 @@ export type RichGroceryItem = {
   category: GroceryCategory;
   source: string;
   checked: boolean;
+  /** Already in the kitchen: kept on the list but out of the trip count (PLN-11). */
+  have?: boolean;
   servingSize?: string;
   classification?: string;
   vitaminBenefit?: string;
@@ -116,13 +118,72 @@ export function inferGroceryDetails(
   return { servingSize, classification, vitaminBenefit, quantity };
 }
 
+// Phrases are checked before single words, so "peanut butter" is not dairy and
+// "black pepper" is not produce.
+const CATEGORY_PHRASES: Array<[string, GroceryCategory]> = [
+  ["ice cream", "Frozen"],
+  ["peanut butter", "Pantry"],
+  ["almond butter", "Pantry"],
+  ["nut butter", "Pantry"],
+  ["black pepper", "Pantry"],
+  ["red pepper flakes", "Pantry"],
+  ["cauliflower rice", "Produce"],
+  ["sweet potato", "Produce"],
+  ["green beans", "Produce"],
+  ["egg noodles", "Pantry"],
+  ["protein powder", "Protein"],
+  ["coconut milk", "Pantry"],
+  ["almond milk", "Dairy"],
+  ["oat milk", "Dairy"],
+  ["protein granola", "Pantry"],
+  ["corn tortilla", "Pantry"],
+  ["garlic powder", "Pantry"],
+  ["onion powder", "Pantry"],
+  ["fish sauce", "Pantry"],
+  ["chicken broth", "Pantry"],
+  ["chicken stock", "Pantry"],
+  ["vegetable broth", "Pantry"],
+];
+
+const CATEGORY_WORDS: Array<[GroceryCategory, string[]]> = [
+  ["Frozen", ["frozen", "ice"]],
+  // A dressing or sauce is a jar on a shelf, whatever fruit or herb it is made with.
+  ["Pantry", ["dressing", "glaze", "sauce", "vinaigrette", "seasoning", "marinade", "broth", "stock"]],
+  ["Protein", ["chicken", "turkey", "salmon", "beef", "pork", "shrimp", "tuna", "egg", "tofu", "tempeh", "protein", "steak", "cod", "tilapia", "lamb", "bison", "ham", "bacon", "sausage", "seitan", "prawn", "fish", "sirloin", "mince", "meatball"]],
+  ["Produce", ["spinach", "broccoli", "berry", "apple", "banana", "greens", "potato", "tomato", "pepper", "lettuce", "orange", "carrot", "cucumber", "avocado", "onion", "garlic", "lemon", "lime", "zucchini", "kale", "cabbage", "mushroom", "celery", "cilantro", "parsley", "basil", "ginger", "mango", "pineapple", "grape", "pear", "peach", "squash", "asparagus", "cauliflower", "eggplant", "arugula", "romaine", "scallion", "jalapeno", "herb", "mint", "dill", "radish", "beet", "edamame", "corn", "pea", "slaw", "kiwi", "melon", "cherry", "plum", "date", "fig", "chive", "shallot", "leek", "fruit", "salsa", "vegetable", "veggie"]],
+  ["Dairy", ["yogurt", "milk", "cheese", "cottage", "skyr", "kefir", "butter", "cream", "mozzarella", "parmesan", "feta", "ricotta", "cheddar"]],
+  ["Pantry", ["rice", "quinoa", "oat", "oats", "pasta", "tortilla", "bean", "bread", "granola", "cereal", "lentil", "flour", "chickpea", "noodle", "couscous", "barley", "farro", "bulgur", "cracker", "oil", "vinegar", "honey", "syrup", "sauce", "spice", "salt", "cumin", "paprika", "cinnamon", "seed", "nut", "almond", "walnut", "pecan", "cashew", "peanut", "broth", "stock", "wrap", "pita", "bagel", "bun", "muffin", "mustard", "mayo", "ketchup", "hummus", "tahini", "cocoa", "sugar", "raisin", "jam", "toast", "yeast", "turmeric", "cake"]],
+];
+
+/** Words in a name, lower case, without punctuation. */
+function nameWords(name: string) {
+  return name
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .split(/[^a-z]+/)
+    .filter(Boolean);
+}
+
+/** A word matches a keyword as itself, its plural, or a compound ending in it ("blueberries" ends in berry). */
+function wordMatches(word: string, keyword: string) {
+  if (word === keyword) return true;
+  const plurals = [`${keyword}s`, `${keyword}es`];
+  if (keyword.endsWith("y")) plurals.push(`${keyword.slice(0, -1)}ies`);
+  if (plurals.includes(word)) return true;
+  // Compounds only for keywords of five letters or more, so "ice" never matches "rice" and "egg" never "eggplant".
+  return keyword.length >= 5 && [keyword, ...plurals].some((form) => word.endsWith(form) && word.length > form.length);
+}
+
 export function inferGroceryCategory(name: string): GroceryCategory {
-  const lower = name.toLowerCase();
-  if (/chicken|turkey|salmon|beef|pork|shrimp|tuna|egg|tofu|tempeh|protein/.test(lower)) return "Protein";
-  if (/spinach|broccoli|berry|berries|apple|banana|greens|potato|tomato|pepper|lettuce|orange|carrot|cucumber|avocado/.test(lower)) return "Produce";
-  if (/yogurt|milk|cheese|cottage|skyr|kefir/.test(lower)) return "Dairy";
-  if (/frozen|ice/.test(lower)) return "Frozen";
-  if (/rice|quinoa|oat|pasta|tortilla|bean|bread|granola|cereal|lentil|flour/.test(lower)) return "Pantry";
+  const words = nameWords(name);
+  const joined = ` ${words.join(" ")} `;
+  for (const [phrase, category] of CATEGORY_PHRASES) {
+    if (joined.includes(` ${phrase} `) || joined.includes(` ${phrase}s `)) return category;
+  }
+  for (const [category, keywords] of CATEGORY_WORDS) {
+    if (words.some((word) => keywords.some((keyword) => wordMatches(word, keyword)))) return category;
+  }
   return "Other";
 }
 
