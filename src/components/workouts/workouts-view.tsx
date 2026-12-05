@@ -479,7 +479,7 @@ export function WorkoutsView({
 
       <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(0,1fr)_352px] md:items-start md:gap-10">
         {/* Path 1: Coach recommends */}
-        <MintBlock as="section" className="min-w-0">
+        <MintBlock as="section" className="min-w-0" data-testid="workout-recommendation">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="type-eyebrow text-primary-700">Coach recommends</h2>
             <span className={cn(tagClass, "hidden bg-surface text-primary-800 sm:inline-flex")}>

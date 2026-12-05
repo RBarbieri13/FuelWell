@@ -321,9 +321,9 @@ test("320px uses compact, readable controls instead of clipped desktop patterns"
     }
     await expect(timeline.getByText("Sample", { exact: true })).toHaveCount(0);
   } else {
-    const activityPanel = activityPage.locator(".fw-dark-panel").first();
+    const activityMetrics = activityPage.locator("main");
     for (const text of ["6,420", "Active calories", "7h 10m"]) {
-      await expect(activityPanel.getByText(text, { exact: true })).toBeVisible();
+      await expect(activityMetrics.getByText(text, { exact: true }).first()).toBeVisible();
     }
   }
   await activityPage.screenshot({
@@ -349,7 +349,7 @@ test("320px uses compact, readable controls instead of clipped desktop patterns"
   await settingsPage.close();
 
   const coachPage = await openRoute(page, "/app/coach", 320);
-  await expect(coachPage.getByText("Plan, log, and review", { exact: true })).toBeVisible();
+  await expect(coachPage.getByText("Plan, log, and review. Changes wait for your OK.", { exact: true })).toBeVisible();
   await expect(coachPage.getByRole("link", { name: "Move", exact: true })).toBeVisible();
   await coachPage.screenshot({
     path: testInfo.outputPath("320-coach-compact-header.png"),
@@ -358,7 +358,7 @@ test("320px uses compact, readable controls instead of clipped desktop patterns"
   await coachPage.close();
 
   const workoutsPage = await openRoute(page, "/app/workouts", 320);
-  const recommendationCard = workoutsPage.locator(".fw-dark-panel").first();
+  const recommendationCard = workoutsPage.getByTestId("workout-recommendation");
   const recommendationBox = await recommendationCard.boundingBox();
   expect(recommendationBox, "coach recommendation is missing").toBeTruthy();
   expect(
@@ -375,7 +375,7 @@ test("320px uses compact, readable controls instead of clipped desktop patterns"
   const workoutTitle = workoutPage.getByRole("heading", { level: 1 });
   await expect(workoutTitle).toBeVisible();
   const titleBox = await workoutTitle.boundingBox();
-  const heroBox = await workoutPage.locator(".fw-dark-panel").first().boundingBox();
+  const heroBox = await workoutPage.locator("main header").first().boundingBox();
   expect(titleBox, "workout title is missing").toBeTruthy();
   expect(heroBox, "workout hero is missing").toBeTruthy();
   expect(
