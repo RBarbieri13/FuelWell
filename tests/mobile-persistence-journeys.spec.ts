@@ -2,6 +2,20 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import { authenticateCandidate } from "./helpers/authenticate";
 
+const SALMON_RICE_PLATE_INGREDIENTS = ["Salmon fillet", "Cooked jasmine rice", "Broccoli florets", "Soy-ginger glaze", "Sesame seeds"];
+
+/** Mirrors the app's grocery match: whole name, case and plurals evened out. */
+function groceryNameKey(name: string) {
+  return name
+    .split(",")[0]
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(" ")
+    .map((word) => (word.length > 3 && word.endsWith("s") && !word.endsWith("ss") ? word.slice(0, -1) : word))
+    .join(" ");
+}
+
 type Journey = {
   round: number;
   kind: "new" | "existing";
@@ -295,14 +309,15 @@ async function runJourney(page: Page, journey: Journey, testInfo: TestInfo) {
         const payload = (await response.json()) as {
           items?: Array<{ name?: string; source?: string }>;
         };
-        return payload.items?.filter((item) => item.source === "Salmon rice plate").length ?? 0;
+        const listed = new Set((payload.items ?? []).map((item) => groceryNameKey(item.name ?? "")));
+        return SALMON_RICE_PLATE_INGREDIENTS.filter((name) => listed.has(groceryNameKey(name))).length;
       },
       {
-        message: "Expected the Salmon rice plate ingredients in the authenticated grocery list",
+        message: "Expected every Salmon rice plate ingredient on the authenticated grocery list, added now or already listed",
         timeout: 30_000,
       },
     )
-    .toBeGreaterThanOrEqual(5);
+    .toBe(SALMON_RICE_PLATE_INGREDIENTS.length);
   await page.goto("/app/grocery-list");
   await expect(page.getByLabel(/Edit item name for Soy.?ginger glaze/i).first()).toBeVisible({
     timeout: 30_000,
