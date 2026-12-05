@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
+  type RefObject,
 } from "react";
 import {
   Apple,
@@ -43,6 +44,11 @@ const DISC_SIZE = 46;
 // Distance from the pill's centre to the far edge of the last row.
 const COLUMN_REACH = FIRST_ROW_OFFSET + (actions.length - 1) * ROW_PITCH + DISC_SIZE / 2;
 const EDGE_GAP = 8;
+// Scrolling list, used when the column fits neither way: the gap between rows
+// and the padding that keeps their shadows inside the scroll box.
+const LIST_ROW_GAP = ROW_PITCH - DISC_SIZE;
+const LIST_PAD_X = 12;
+const LIST_PAD_Y = FIRST_ROW_OFFSET - PILL_HEIGHT / 2 - DISC_SIZE / 2;
 const DRAG_THRESHOLD = 6;
 const STORAGE_KEY = "fw-quick-log-position";
 
@@ -193,6 +199,32 @@ function bottomBoundary(isDesktop: boolean) {
   return (nav?.getBoundingClientRect().top ?? window.innerHeight) - EDGE_GAP;
 }
 
+// The saved lift is in pixels, so a shorter viewport (rotation, split view)
+// can put it above the screen. This is the most the current viewport allows,
+// measured from the rest line the probe sits on.
+function useMaxLift(active: boolean, probe: RefObject<HTMLElement | null>, restKey: string) {
+  const [maxLift, setMaxLift] = useState(Number.POSITIVE_INFINITY);
+
+  useEffect(() => {
+    if (!active) return;
+
+    function measure() {
+      const node = probe.current;
+      if (!node) return;
+      const rest = window.innerHeight - node.getBoundingClientRect().bottom;
+      setMaxLift(
+        Math.max(0, Math.floor(window.innerHeight - rest - PILL_HEIGHT - topBoundary(false)))
+      );
+    }
+
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [active, probe, restKey]);
+
+  return maxLift;
+}
+
 type Gesture = {
   pointerId: number;
   startX: number;
@@ -229,20 +261,28 @@ export function QuickLogMenu() {
   const [openOn, setOpenOn] = useState<string | null>(null);
   const [direction, setDirection] = useState<"up" | "down">("up");
   const [openShift, setOpenShift] = useState(0);
+  // Height of the scrolling list, or null when the full column fits.
+  const [listMax, setListMax] = useState<number | null>(null);
   const [drag, setDrag] = useState<{ left: number; bottom: number } | null>(null);
   const pillRef = useRef<HTMLButtonElement>(null);
+  const restProbeRef = useRef<HTMLSpanElement>(null);
   const rowRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const gesture = useRef<Gesture | null>(null);
   const suppressClick = useRef(false);
 
   const open = openOn === pathname && !modalOpen;
   const side: Side = isDesktop ? "right" : position.side;
-  const lift = isDesktop ? 0 : position.lift;
-  const restingLift = Math.max(0, lift + (open ? openShift : 0));
   const onCoach = pathname.startsWith("/app/coach");
   const composerClearance = useComposerClearance(onCoach && !isDesktop);
   const hiddenRoute =
     pathname.startsWith("/app/onboarding") || /^\/app\/workouts\/[^/]+\/live/.test(pathname);
+  const maxLift = useMaxLift(
+    !isDesktop && !hiddenRoute && !modalOpen,
+    restProbeRef,
+    `${onCoach}:${composerClearance}`
+  );
+  const lift = isDesktop ? 0 : Math.min(position.lift, maxLift);
+  const restingLift = Math.max(0, lift + (open ? openShift : 0));
 
   useEffect(() => {
     if (!open) return;
@@ -271,8 +311,17 @@ export function QuickLogMenu() {
       items[next]?.focus();
     }
 
+    // The open layout is measured once, so a rotation or resize closes it.
+    function onResize() {
+      setOpenOn(null);
+    }
+
     document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", onResize);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", onResize);
+    };
   }, [open]);
 
   if (hiddenRoute || modalOpen) return null;
@@ -289,17 +338,31 @@ export function QuickLogMenu() {
     const center = rect.top + rect.height / 2;
     const above = center - topBoundary(isDesktop);
     const below = bottomBoundary(isDesktop) - center;
+    // Sliding the pill down (never below its rest line) can make room above.
+    const shift = Math.min(0, Math.max(-lift, above - COLUMN_REACH));
+    const roomAbove = above - shift;
     if (above >= COLUMN_REACH) {
       setDirection("up");
       setOpenShift(0);
+      setListMax(null);
     } else if (below >= COLUMN_REACH) {
       setDirection("down");
       setOpenShift(0);
-    } else {
-      // Neither side has room: slide the pill down (never below its rest
-      // line) until the column fits above it, then open upward.
+      setListMax(null);
+    } else if (roomAbove >= COLUMN_REACH) {
       setDirection("up");
-      setOpenShift(Math.max(-lift, above - COLUMN_REACH));
+      setOpenShift(shift);
+      setListMax(null);
+    } else if (below > roomAbove) {
+      // Short viewports (small phones on Coach, landscape) fit the column
+      // neither way: the rows become a list that scrolls in the larger gap.
+      setDirection("down");
+      setOpenShift(0);
+      setListMax(Math.floor(below - PILL_HEIGHT / 2));
+    } else {
+      setDirection("up");
+      setOpenShift(shift);
+      setListMax(Math.floor(roomAbove - PILL_HEIGHT / 2));
     }
     setOpenOn(pathname);
   }
@@ -368,6 +431,7 @@ export function QuickLogMenu() {
     router.push(href);
   }
 
+  const scrolls = listMax !== null;
   const placement: CSSProperties = drag
     ? { left: drag.left, bottom: drag.bottom }
     : {
@@ -441,20 +505,54 @@ export function QuickLogMenu() {
           </span>
         </button>
 
-        <ul id={listId} aria-label="Quick log" className="pointer-events-none absolute inset-0">
+        <span
+          ref={restProbeRef}
+          aria-hidden="true"
+          className="pointer-events-none fixed left-0 size-0"
+          style={{ bottom: "var(--fw-ql-rest)" }}
+        />
+
+        <ul
+          id={listId}
+          aria-label="Quick log"
+          className={cn(
+            "absolute",
+            scrolls
+              ? "flex w-max overflow-y-auto overscroll-contain"
+              : "pointer-events-none inset-0",
+            scrolls && (direction === "up" ? "flex-col-reverse" : "flex-col"),
+            scrolls && (side === "right" ? "items-end" : "items-start"),
+            scrolls && !open && "pointer-events-none"
+          )}
+          style={
+            scrolls
+              ? {
+                  [side]: 3 - LIST_PAD_X,
+                  [direction === "up" ? "bottom" : "top"]: PILL_HEIGHT,
+                  maxHeight: listMax,
+                  gap: LIST_ROW_GAP,
+                  padding: `${LIST_PAD_Y}px ${LIST_PAD_X}px`,
+                }
+              : undefined
+          }
+        >
           {actions.map((action, index) => {
             const offset = FIRST_ROW_OFFSET + index * ROW_PITCH + PILL_HEIGHT / 2 - DISC_SIZE / 2;
             return (
               <li
                 key={action.href}
                 data-open={open}
-                className="fw-ladder-row pointer-events-auto absolute w-max"
+                className={cn(
+                  "fw-ladder-row pointer-events-auto w-max",
+                  scrolls ? "shrink-0" : "absolute"
+                )}
                 style={
                   {
                     "--fw-ladder-i": index,
                     "--fw-ladder-dir": direction === "up" ? 1 : -1,
-                    [side]: 3,
-                    [direction === "up" ? "bottom" : "top"]: offset,
+                    ...(scrolls
+                      ? null
+                      : { [side]: 3, [direction === "up" ? "bottom" : "top"]: offset }),
                     // Closed rows leave the hit test and the accessibility
                     // tree; visibility only transitions on the way out so the
                     // first row is focusable the moment the menu opens.
