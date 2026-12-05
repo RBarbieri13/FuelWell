@@ -75,9 +75,7 @@
   --color-ink-subtle: #6f8981;
   --color-ink-faint: #9db0aa;
   --color-surface: #ffffff;
-  --color-surface-subtle: #f8fbf9;
   --color-surface-muted: #f4f8f6;
-  --color-surface-sunken: #edf4f1;
   --color-hairline: #e2ebe6;
   --color-hairline-strong: #cfe0d8;
   --color-hairline-soft: #eef3f0;
@@ -94,14 +92,9 @@
      so the hundreds of existing neutral-* utilities read as one family with
      the greens instead of as flat grey. 900 and 500 are deliberately the same
      values as --color-ink and --color-ink-muted. */
-  --color-neutral-50: #f8fbf9;
-  --color-neutral-100: #f2f7f5;
-  --color-neutral-200: #e3ece8;
   --color-neutral-300: #cddcd7;
   --color-neutral-400: #9db0aa;
-  --color-neutral-500: #516b63;
   --color-neutral-600: #41564f;
-  --color-neutral-700: #2f443d;
   --color-neutral-800: #223b34;
   --color-neutral-900: #16302a;
   --color-neutral-950: #0b251f;
@@ -112,8 +105,6 @@
   --shadow-e2: 0 1px 2px rgba(16, 48, 40, 0.04), 0 8px 24px rgba(20, 90, 75, 0.06);
   --shadow-e3: 0 4px 14px rgba(11, 37, 31, 0.18);
   --shadow-e4: 0 18px 50px rgba(11, 37, 31, 0.28);
-  /* Legacy green glow: delete once no class uses shadow-glow. */
-  --shadow-glow: 0 14px 32px rgba(21, 145, 108, 0.24);
   /* Single-purpose Paper Lagoon shadows, named by the component that owns them. */
   --shadow-segment: 0 1px 3px rgba(16, 48, 40, 0.12);
   --shadow-disc: 0 4px 14px rgba(11, 37, 31, 0.2);
@@ -124,7 +115,6 @@
   --shadow-sheet: 0 -10px 40px rgba(11, 37, 31, 0.25);
 
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
   --animate-shimmer: shimmer 1.6s var(--ease-out-soft) infinite;
 
   --color-sidebar-ring: var(--sidebar-ring);
@@ -428,73 +418,11 @@ html {
     transform: scale(0.985);
   }
 
-  /* Hairline highlight along the top of raised surfaces — the detail that
-     separates a card from a plain rectangle at small sizes. */
-  .fw-lift-edge {
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.72),
-      var(--shadow-e2);
-  }
-
-  /* Legacy page classes restyled to Paper Lagoon (README section 7): the
-     surface is the flat page, and the header band is gone. Remove once no
-     page uses them. */
-  .fw-app-surface {
-    min-height: 100%;
-    background: var(--color-page);
-  }
-
-  .fw-page-header {
-    background: var(--color-page);
-  }
-
   .fw-page-inner {
     width: 100%;
     max-width: 92rem;
     margin-inline: auto;
     padding: 2rem;
-  }
-
-  .fw-heading {
-    color: var(--color-ink);
-    font-weight: 500;
-    letter-spacing: -0.015em;
-  }
-
-  .fw-muted {
-    color: var(--color-ink-muted);
-    font-weight: 400;
-  }
-
-  .fw-icon-chip {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 2.5rem;
-    height: 2.5rem;
-    border-radius: 0.8125rem;
-    background: #d6f0e8;
-    color: #15916c;
-  }
-
-  .fw-dark-panel {
-    border-color: rgba(10, 68, 54, 0.9);
-    background:
-      radial-gradient(circle at 88% 0%, rgba(30, 174, 132, 0.28), transparent 18rem),
-      linear-gradient(135deg, #0b251f 0%, #123d32 54%, #0a4436 100%);
-    color: white;
-    box-shadow: 0 26px 70px rgba(12, 46, 38, 0.24);
-  }
-
-  .fw-mint-panel {
-    border-color: var(--color-mint-line);
-    background: var(--color-mint-block);
-  }
-
-  .fw-soft-row {
-    border: 1px solid var(--color-hairline-soft);
-    background: var(--color-surface);
-    border-radius: var(--radius-inner);
   }
 
   .fw-coach-page {
@@ -508,23 +436,14 @@ html {
     mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5rem), transparent 100%);
   }
 
-  /* Forces unconverted artifact cards onto the one card recipe. A converted
-     card that needs its own edge (the coral confirm card) opts out with
-     data-own-edge. Remove once every artifact card uses the tokens. */
+  /* Keeps chat artifacts inside the transcript column. */
   .fw-artifact-scope > :is(div, article, section, button) {
     max-width: 100%;
     min-width: 0;
   }
 
-  .fw-artifact-scope > :is(div, article, section, button):not([data-own-edge]) {
-    border-color: var(--color-hairline) !important;
-    border-radius: var(--radius-card) !important;
-    box-shadow: var(--shadow-e2) !important;
-  }
-
   .fw-artifact-scope :is(h1, h2, h3, h4, p, span, li) {
     max-width: 100%;
-    letter-spacing: 0;
     overflow-wrap: anywhere;
   }
 
@@ -538,22 +457,6 @@ html {
     min-width: 0;
     overflow-x: auto;
     overscroll-behavior-inline: contain;
-  }
-
-  .fw-artifact-scope :is(h1, h2, h3, .text-neutral-900, .text-neutral-950) {
-    color: #16302a !important;
-  }
-
-  .fw-artifact-scope :is(.text-neutral-400, .text-neutral-500, .text-neutral-600, .text-neutral-700) {
-    color: #516b63 !important;
-  }
-
-  .fw-artifact-scope :is(.bg-neutral-50, .bg-neutral-100) {
-    background-color: rgba(242, 247, 245, 0.92) !important;
-  }
-
-  .fw-artifact-scope :is(.border-neutral-100, .border-neutral-200, .border-neutral-300) {
-    border-color: rgba(214, 231, 225, 0.86) !important;
   }
 
   /* ---- Paper Lagoon type roles (README 6.3) ----------------------------
@@ -728,10 +631,6 @@ html {
 }
 
 @media (max-width: 430px) {
-  .fw-artifact-scope > :is(div, article, section, button):not([data-own-edge]) {
-    padding: 0.75rem !important;
-  }
-
   .fw-artifact-scope :is(.fw-artifact-actions, .fw-artifact-mobile-stack) {
     align-items: stretch;
     flex-direction: column;
