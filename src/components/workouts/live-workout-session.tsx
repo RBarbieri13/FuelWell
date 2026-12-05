@@ -137,7 +137,7 @@ export function LiveWorkoutSession({ workout, exercises }: { workout: LiveWorkou
     const at = clockNow();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- device storage read after mount, see above
     setState((previous) => {
-      const stored = key ? readSession(key) : null;
+      const stored = key ? readSession(key, at) : null;
       if (stored) return stored;
       if (previous) return previous;
       const fresh = newSession(at);
@@ -813,7 +813,7 @@ export function LiveWorkoutSession({ workout, exercises }: { workout: LiveWorkou
         {restHint}
         {remainingChips}
       </div>
-      <div className="sticky bottom-0 z-20 mt-auto flex items-center gap-3 bg-page pb-2 pt-4">
+      <div className="sticky bottom-0 z-20 mt-auto flex items-center gap-3 bg-page pb-2 pt-4 after:absolute after:inset-x-0 after:top-full after:h-(--fw-main-pad-bottom) after:bg-page after:content-['']">
         {finishButton}
         {primaryButton}
       </div>

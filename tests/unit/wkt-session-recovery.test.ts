@@ -8,6 +8,7 @@ import {
   minutesLeft,
   newSession,
   pause,
+  isStale,
   restLeft,
   restSeconds,
   resume,
@@ -81,6 +82,12 @@ describe("live session (fault 6)", () => {
     state = resume(state, 100_000);
     expect(elapsedMs(state, 100_000)).toBe(20_000);
     expect(restLeft(state, 105_000)).toBe(45);
+  });
+
+  it("treats a session untouched for hours as abandoned", () => {
+    const state = markSet(newSession(0), plan[0], 0, 60_000, { lastSet: false });
+    expect(isStale(state, 60_000 + 2 * 3_600_000)).toBe(false);
+    expect(isStale(state, 60_000 + 4 * 3_600_000)).toBe(true);
   });
 
   it("reads the top of a rest range", () => {

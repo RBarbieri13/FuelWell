@@ -234,11 +234,28 @@ export function sessionStorageKey(scope: string, workoutId: string) {
   return `${SESSION_PREFIX}:${scope}:${workoutId}`;
 }
 
-export function readSession(key: string): SessionState | null {
+/** A session untouched for this long was abandoned, not paused mid-workout. */
+export const STALE_AFTER_MS = 3 * 60 * 60 * 1000;
+
+export function lastActivity(state: SessionState) {
+  return Math.max(state.startedAt, state.pausedAt ?? 0, ...Object.values(state.sets).map((set) => set.at));
+}
+
+export function isStale(state: SessionState, now: number) {
+  return now - lastActivity(state) > STALE_AFTER_MS;
+}
+
+export function readSession(key: string, now = Date.now()): SessionState | null {
   if (typeof window === "undefined") return null;
   try {
     const parsed = JSON.parse(window.localStorage.getItem(key) ?? "null") as SessionState | null;
-    return parsed && typeof parsed.startedAt === "number" && parsed.sets ? { ...newSession(parsed.startedAt), ...parsed } : null;
+    if (!parsed || typeof parsed.startedAt !== "number" || !parsed.sets) return null;
+    const state = { ...newSession(parsed.startedAt), ...parsed };
+    if (isStale(state, now)) {
+      window.localStorage.removeItem(key);
+      return null;
+    }
+    return state;
   } catch {
     return null;
   }
