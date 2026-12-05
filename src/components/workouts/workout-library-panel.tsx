@@ -371,12 +371,12 @@ export function WorkoutLibraryPanel({
           {empty}
           {!empty &&
             (isLg ? (
-              <ul className="grid grid-cols-2 gap-4">
+              <ul className="grid grid-cols-2 gap-4" data-testid="workout-results" data-result-count={results.length}>
                 {visibleCards.map((card) => {
                   const workout = card.kind === "single" ? card.workout : versionFor(card);
                   const selected = selectedCard?.key === card.key;
                   return (
-                    <li key={card.key} className="min-w-0">
+                    <li key={card.key} className="min-w-0" data-category={workout.category} data-type={workout.workoutType}>
                       <MediaCard
                         className="h-full"
                         onOpen={() => setSelectedKey(card.key)}
@@ -397,9 +397,14 @@ export function WorkoutLibraryPanel({
                 })}
               </ul>
             ) : (
-              <ul className="flex flex-col gap-3">
+              <ul className="flex flex-col gap-3" data-testid="workout-results" data-result-count={results.length}>
                 {visibleCards.map((card) => (
-                  <li key={card.key} className="min-w-0">
+                  <li
+                    key={card.key}
+                    className="min-w-0"
+                    data-category={(card.kind === "single" ? card.workout : versionFor(card)).category}
+                    data-type={(card.kind === "single" ? card.workout : versionFor(card)).workoutType}
+                  >
                     {card.kind === "single" ? (
                       <WorkoutRow workout={card.workout} />
                     ) : (

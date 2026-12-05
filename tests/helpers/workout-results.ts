@@ -1,41 +1,45 @@
 import { expect, type Page } from "@playwright/test";
 
+function results(page: Page) {
+  return page.getByTestId("workout-results");
+}
+
+async function resultCount(page: Page) {
+  return Number(await results(page).getAttribute("data-result-count"));
+}
+
+async function showAllResults(page: Page) {
+  const more = page.getByRole("button", { name: /^Show \d+ more$/ });
+  while (await more.isVisible()) await more.click();
+}
+
 export async function expectUpperStrengthResults(page: Page) {
-  const results = page.getByTestId("workout-results-scroll");
-  const upperPush = results.getByRole("link", { name: /^Upper push base\b/i });
-  await expect(upperPush).toBeVisible();
-  await expect(upperPush).toHaveAttribute("href", "/app/workouts/upper-push-base");
-  const rows = results.locator("tbody tr");
-  for (const row of await rows.all()) {
-    await expect(row.locator("td").nth(1)).toHaveText("Upper body");
-    await expect(row.locator("td").nth(2)).toHaveText("Strength");
+  const list = results(page);
+  await expect(list.getByText(/^Upper push base\b/).first()).toBeVisible();
+  await expect(page.locator('a[href="/app/workouts/upper-push-base"]').first()).toBeAttached();
+  await showAllResults(page);
+  const cards = await list.locator(":scope > li").all();
+  expect(cards.length).toBeGreaterThan(0);
+  for (const card of cards) {
+    await expect(card).toHaveAttribute("data-category", "upper");
+    await expect(card).toHaveAttribute("data-type", "Strength");
   }
 }
 
-// Cardio is the one body part whose library rows span several types (Cardio,
-// Recovery, Conditioning), so this is the check that fails if the type filter
-// is dropped: Upper and Lower are Strength only.
-export async function expectCardioRecoveryResults(page: Page) {
-  const results = page.getByTestId("workout-results-scroll");
-  const summary = page.getByText(/^Page \d+ of \d+ · Showing /);
-  await expect(summary).toBeVisible();
-  const unfilteredCardio = Number((await summary.innerText()).match(/ of (\d+)$/)?.[1]);
+// Cardio is the family whose workouts span two types (Cardio and
+// Conditioning), so this is the check that fails if the type filter is
+// dropped. Recovery is its own family since MOV-02.
+export async function expectCardioConditioningResults(page: Page) {
+  await expect(results(page)).toBeVisible();
+  const unfilteredCardio = await resultCount(page);
 
-  await page.getByRole("button", { name: "Recovery", exact: true }).click();
-  await expect(summary).toHaveText(/^Page 1 of \d+ · Showing 1-\d+ of \d+$/);
-  const filteredTotal = Number((await summary.innerText()).match(/ of (\d+)$/)?.[1]);
+  await page.getByRole("group", { name: "Type" }).getByRole("button", { name: /^Conditioning\b/ }).click();
+  await expect.poll(() => resultCount(page)).toBeLessThan(unfilteredCardio);
+  const filteredTotal = await resultCount(page);
   expect(filteredTotal).toBeGreaterThan(0);
-  expect(filteredTotal).toBeLessThan(unfilteredCardio);
 
-  const totalPages = Number((await summary.innerText()).match(/^Page 1 of (\d+)/)?.[1]);
-  let seen = 0;
-  for (let pageNumber = 1; pageNumber <= totalPages; pageNumber += 1) {
-    await expect(summary).toHaveText(new RegExp(`^Page ${pageNumber} of ${totalPages} · `));
-    for (const row of await results.locator("tbody tr").all()) {
-      await expect(row.locator("td").nth(2)).toHaveText("Recovery");
-      seen += 1;
-    }
-    if (pageNumber < totalPages) await page.getByRole("button", { name: "Next" }).click();
-  }
-  expect(seen).toBe(filteredTotal);
+  await showAllResults(page);
+  const cards = await results(page).locator(":scope > li").all();
+  expect(cards.length).toBeGreaterThan(0);
+  for (const card of cards) await expect(card).toHaveAttribute("data-type", "Conditioning");
 }
