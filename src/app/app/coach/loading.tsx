@@ -2,7 +2,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 /**
  * Chat-shaped route skeleton. It mirrors the loaded Coach column (header with
- * the New chat pill, the mint block, the prompt list card and the composer
+ * the New chat pill, the mint welcome, the two-column tiles and the composer
  * pill) so the swap lands on the same silhouette instead of reflowing.
  */
 export default function CoachLoading() {
@@ -34,18 +34,14 @@ export default function CoachLoading() {
             <Skeleton className="h-11 w-44 rounded-full" />
           </div>
 
-          <div className="space-y-2">
-            <Skeleton className="h-3 w-20 rounded-full" />
-            <div className="divide-y divide-hairline-soft overflow-hidden rounded-card border border-hairline bg-surface shadow-e2">
-              {["w-1/2", "w-3/4", "w-2/5"].map((width) => (
-                <div key={width} className="flex items-center justify-between gap-3 px-4 py-[15px]">
-                  <Skeleton className={`h-4 rounded-full ${width}`} />
-                  <Skeleton className="size-4 shrink-0 rounded-full" />
-                </div>
-              ))}
-            </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            {["a", "b", "c", "d"].map((key) => (
+              <div key={key} className="space-y-2 rounded-card border border-hairline bg-surface p-3.5 shadow-e2">
+                <Skeleton className="size-8 rounded-full" />
+                <Skeleton className="h-4 w-4/5 rounded-full" />
+              </div>
+            ))}
           </div>
-
         </div>
       </div>
 
