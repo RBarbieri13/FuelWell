@@ -74,6 +74,10 @@ function defaultMealTypeForNow(now = new Date()): MealType {
 const noopSubscribe = () => () => {};
 
 /** Device time decides the default slot, so the server render and hydration use a fixed one. */
+function useHydrated() {
+  return useSyncExternalStore(noopSubscribe, () => true, () => false);
+}
+
 function useDefaultMealType(): MealType {
   return useSyncExternalStore(noopSubscribe, () => defaultMealTypeForNow(), () => "lunch");
 }
@@ -94,6 +98,7 @@ function LogContent() {
   const tray = useMealTray();
   const { showUndo, undoToast } = useUndoToast();
   const autoMeal = useDefaultMealType();
+  const hydrated = useHydrated();
 
   const [mode, setMode] = useState<LogMode>(() =>
     LOG_MODES.includes(requestedMode as LogMode) ? (requestedMode as LogMode) : "search",
@@ -266,7 +271,8 @@ function LogContent() {
   const ModeIcon = mode === "search" ? null : MODE_TITLE[mode].icon;
 
   return (
-    <div className="mx-auto w-full min-w-0 px-4 pt-2 md:px-9 md:py-8">
+    // data-log-ready appears once React has hydrated, so tests click handlers that exist.
+    <div className="mx-auto w-full min-w-0 px-4 pt-2 md:px-9 md:py-8" data-log-ready={hydrated ? "" : undefined}>
       <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_400px]">
         <div className="min-w-0 space-y-4 md:space-y-5">
           <header className="space-y-1">
@@ -309,11 +315,11 @@ function LogContent() {
           {mode === "search" && (
             <>
               <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center">
-                <FoodSearchField ref={searchRef} value={query} onChange={setQuery} className="lg:min-w-64 lg:flex-1" />
+                <FoodSearchField ref={searchRef} value={query} onChange={setQuery} className="lg:min-w-48 lg:flex-1" />
                 <nav aria-label="Other ways to log" className={cn("grid grid-cols-4 gap-2 lg:flex lg:shrink-0", query && "max-lg:hidden")}>
                   {tiles.map((tile) => {
                     const className =
-                      "fw-press flex min-h-[72px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-card bg-surface px-1 text-[14px] font-bold text-ink ring-1 ring-inset ring-hairline transition-colors hover:bg-primary-50 lg:min-h-12 lg:flex-row lg:rounded-full lg:px-4 lg:text-primary-800";
+                      "fw-press flex min-h-[72px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-card bg-surface px-1 text-[14px] font-bold text-ink ring-1 ring-inset ring-hairline transition-colors hover:bg-primary-50 lg:min-h-12 lg:flex-row lg:rounded-full lg:px-3.5 lg:text-primary-800";
                     const inner = (
                       <>
                         <tile.icon className="size-[22px] shrink-0 text-primary-700 lg:size-[18px]" strokeWidth={2} aria-hidden="true" />

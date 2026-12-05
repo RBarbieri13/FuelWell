@@ -113,7 +113,7 @@ export const MealTrayBar = forwardRef<HTMLButtonElement, TrayProps & { onOpen: (
   return (
     <section
       aria-label={`Current ${mealWord(mealType)}`}
-      className="fixed inset-x-2 bottom-[calc(var(--fw-nav-clearance)+0.5rem)] z-30 rounded-card border border-mint-line bg-mint-block p-4 shadow-e4 md:hidden"
+      className="fixed inset-x-2 bottom-[calc(var(--fw-nav-clearance)+0.5rem)] z-30 rounded-card border border-mint-line bg-mint-block p-4 shadow-e4 lg:hidden"
     >
       <div className="flex items-center justify-between gap-3">
         <button

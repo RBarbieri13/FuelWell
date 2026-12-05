@@ -489,7 +489,7 @@ function ChainGrid({ chains, chainId, onPick }: { chains: Restaurant[]; chainId:
             )}
           >
             <BrandDisc restaurant={restaurant} selected={on} className={on ? "bg-surface" : undefined} />
-            <span className="min-w-0 truncate">{restaurant.name}</span>
+            <span className="min-w-0 break-words leading-tight">{restaurant.name}</span>
           </button>
         );
       })}
@@ -646,7 +646,7 @@ function NearMePanel(props: {
                     </span>
                   )}
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-bold text-ink">{place.name}</span>
+                    <span className="block break-words text-sm font-bold text-ink">{place.name}</span>
                     <span className="block text-xs text-ink-muted">
                       {place.distanceMiles} mi · {restaurant ? "Menu nutrition" : "No published menu yet"}
                     </span>
@@ -671,7 +671,7 @@ function NearMePanel(props: {
                 className="fw-press flex min-h-12 min-w-0 items-center gap-2 rounded-full bg-surface py-1.5 pl-1.5 pr-3 text-left text-[14px] font-bold text-ink ring-1 ring-inset ring-hairline hover:bg-primary-50"
               >
                 <BrandDisc restaurant={restaurant} selected={chainId === restaurant.id} />
-                <span className="min-w-0 truncate">{restaurant.name}</span>
+                <span className="min-w-0 break-words leading-tight">{restaurant.name}</span>
               </button>
             ))}
           </div>
