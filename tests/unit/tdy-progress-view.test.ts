@@ -60,7 +60,8 @@ describe("TDY-11 range days", () => {
     });
     expect(days).toHaveLength(7);
     expect(days[6]).toMatchObject({ label: "Today", calories: 850, source: "logged", mealCount: 2 });
-    expect(days[0]).toMatchObject({ source: "sample", mealCount: null });
+    expect(days[0]).toMatchObject({ source: "sample", mealCount: 4 });
+    expect(calendarLevel(days[0], 2250)).toBe("full");
   });
 
   it("reads account days and leaves missing ones empty", () => {
