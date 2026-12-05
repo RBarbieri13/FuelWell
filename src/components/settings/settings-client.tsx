@@ -29,7 +29,6 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils/cn";
 import {
-  DIET_FILTERS,
   clearPreferencesForUser,
   getPreferences,
   mergePreferences,
@@ -49,6 +48,7 @@ import { InitialsAvatar, NavRow, SoonTag } from "@/components/layout/nav-row";
 import { dangerFillClass, useSignOut } from "@/components/layout/sign-out-sheet";
 import { Sheet } from "@/components/ui/sheet";
 import { initialsFor } from "@/lib/initials";
+import { foodRulesUpdate, type FoodRulesChange } from "@/components/settings/food-rules";
 import { useGoalContextStore } from "@/lib/use-goal-context";
 import {
   readPreviewOnboardingOverride,
@@ -187,6 +187,15 @@ const ALLERGY_CHIP_OPTIONS = [
   "Shellfish",
   "Fish",
   "Wheat",
+];
+
+const FOOD_STYLE_OPTIONS: Array<[string, string]> = [
+  ["none", "No preference"],
+  ["vegetarian", "Vegetarian"],
+  ["vegan", "Vegan"],
+  ["pescatarian", "Pescatarian"],
+  ["keto", "Keto"],
+  ["paleo", "Paleo"],
 ];
 
 const CHECK_IN_OPTIONS = [
@@ -395,7 +404,7 @@ export function SettingsClient({
   const router = useRouter();
   const expectedOwner = useSessionOwner();
   const { units, setUnits } = useUnits();
-  const { diets, allergies } = usePreferences();
+  const { allergies } = usePreferences();
   const {
     integrationSummary,
     enablePreviewGarminSummary,
@@ -421,6 +430,9 @@ export function SettingsClient({
     profileInputs: normalizeProfileInputs(initialProfileInputs),
     intakePrefs: normalizeIntakePreferences(initialIntakePreferences),
   }));
+  const [savingFoodRules, setSavingFoodRules] = useState(false);
+  const [foodRulesNotice, setFoodRulesNotice] = useState<string | null>(null);
+  const [foodRulesError, setFoodRulesError] = useState<string | null>(null);
   const [goalConfirmation, setGoalConfirmation] = useState<GoalChangeConfirmation | null>(null);
   const [goalConfirmationRenewed, setGoalConfirmationRenewed] = useState(false);
   const [exportingData, setExportingData] = useState(false);
@@ -513,11 +525,9 @@ export function SettingsClient({
     }
   }, [isPreview, initialProfileInputs]);
 
-  // Known filters get their display label; free-form diets set via Coach
-  // (e.g. "vegetarian") render as-is so they don't silently disappear.
-  const dietLabels = diets.map(
-    (d) => DIET_FILTERS.find((f) => f.id === d)?.label ?? d
-  );
+  // An allergy the coach saved lives only in preferences until the next
+  // Targets save, so the chips show both lists and a change writes both.
+  const allergyRules = normalizeAllergies([...parseCommaList(profileInputs.allergies), ...allergies]);
 
   function updateIntakePreference(key: keyof IntakePreferences, value: string) {
     setIntakePrefs((current) => ({ ...current, [key]: value }));
@@ -545,7 +555,11 @@ export function SettingsClient({
     const weightKg = lbToKg(profileInputs.weightLb);
     const heightCm = inchesToCm(profileInputs.heightIn);
     const age = calculateAge(profileInputs.dateOfBirth);
-    const allergyList = normalizeAllergies(parseCommaList(profileInputs.allergies));
+    const foodRules = foodRulesUpdate({
+      allergies: profileInputs.allergies,
+      dietaryPreference: profileInputs.dietaryPreference,
+    });
+    const allergyList = foodRules.columns.allergies ?? [];
     // A confirmed save reuses the exact targets the confirmation was issued for.
     const macroTargets = confirmation?.targets ?? calculateMacroTargets({
       gender: profileInputs.gender,
@@ -588,7 +602,7 @@ export function SettingsClient({
         },
         macros: macroTargets,
       });
-      mergePreferences({ allergies: allergyList });
+      mergePreferences(foodRules.preferences);
       setShownCalories(macroTargets.calories);
       return;
     }
@@ -620,8 +634,59 @@ export function SettingsClient({
       undefined,
       confirmation?.token ?? undefined
     );
-    mergePreferences({ allergies: allergyList });
+    mergePreferences(foodRules.preferences);
     setShownCalories(macroTargets.calories);
+  }
+
+  // Units and food edits one rule at a time and saves it at once, through the
+  // same update Targets uses, so both sections and every suggestion agree.
+  async function saveFoodRules(change: FoodRulesChange, notice: string) {
+    const update = foodRulesUpdate(change);
+    const previousInputs = profileInputs;
+    const previousStored = storedHealthForm;
+    setProfileInputs((current) => ({ ...current, ...update.inputs }));
+    setStoredHealthForm((current) => ({ ...current, profileInputs: { ...current.profileInputs, ...update.inputs } }));
+    setFoodRulesError(null);
+    setFoodRulesNotice(null);
+    setSavingFoodRules(true);
+    try {
+      if (isPreview) {
+        const saved = readPreviewStorage<Partial<ProfileInputs>>(PREVIEW_PROFILE_INPUTS_KEY) ?? {};
+        writePreviewStorage(PREVIEW_PROFILE_INPUTS_KEY, { ...previousStored.profileInputs, ...saved, ...update.inputs });
+        const override = readPreviewOnboardingOverride();
+        if (override && update.inputs.dietaryPreference !== undefined) {
+          writePreviewOnboardingOverride({
+            ...override,
+            data: { ...override.data, dietaryPreference: update.inputs.dietaryPreference },
+          });
+        }
+      } else {
+        const supabase = createClient();
+        const owner = await confirmSessionOwner(expectedOwner, supabase);
+        if (!owner.ok) throw new Error(owner.reason === "unavailable" ? IDENTITY_UNAVAILABLE_MESSAGE : "Your session changed. Please sign in again.");
+        await updateProfileAndVerify(supabase as unknown as ProfileUpdateClient, owner.userId, update.columns);
+      }
+      if (update.preferences.allergies && !(await mergePreferences(update.preferences))) {
+        setFoodRulesError("Saved to your profile, but suggestions have not picked it up yet. Refresh before relying on it.");
+        return;
+      }
+      setFoodRulesNotice(notice);
+    } catch (saveError) {
+      setProfileInputs(previousInputs);
+      setStoredHealthForm(previousStored);
+      setFoodRulesError(saveError instanceof Error ? saveError.message : "That change did not save. Try again.");
+    } finally {
+      setSavingFoodRules(false);
+    }
+  }
+
+  function toggleFoodAllergy(option: string) {
+    const current = allergyRules;
+    const had = current.some((allergy) => allergy.toLocaleLowerCase() === option.toLocaleLowerCase());
+    void saveFoodRules(
+      { allergies: toggleAllergySelection(current, option).join(", ") },
+      had ? `${option} removed. Suggestions can include it again.` : `${option} added. Every suggestion avoids it now.`,
+    );
   }
 
   async function persistIntakePreferences() {
@@ -1196,14 +1261,7 @@ export function SettingsClient({
               label="Diet"
               value={profileInputs.dietaryPreference}
               onChange={(value) => updateProfileInput("dietaryPreference", value)}
-              options={[
-                ["none", "No preference"],
-                ["vegetarian", "Vegetarian"],
-                ["vegan", "Vegan"],
-                ["pescatarian", "Pescatarian"],
-                ["keto", "Keto"],
-                ["paleo", "Paleo"],
-              ]}
+              options={FOOD_STYLE_OPTIONS}
             />
             <SelectField
               label="Training level"
@@ -1263,46 +1321,50 @@ export function SettingsClient({
                 <Card>
                   <p className="text-[17px] font-bold text-ink">Food style</p>
                   <p className="mt-0.5 text-sm text-ink-muted">Recipes and coach ideas respect this.</p>
-                  <div className="mt-3">
-                    {dietLabels.length > 0 ? (
-                      <div className="flex flex-wrap gap-2">
-                        {dietLabels.map((label) => (
-                          <Badge key={label} variant="success">
-                            {label}
-                          </Badge>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="text-sm leading-normal text-ink-muted">
-                        No dietary filters selected. Choose some in Log or Recipes.
-                      </p>
-                    )}
+                  <div role="group" aria-label="Food style" className="mt-3 flex flex-wrap gap-2">
+                    {FOOD_STYLE_OPTIONS.map(([value, label]) => (
+                      <Chip
+                        key={value}
+                        selected={profileInputs.dietaryPreference === value}
+                        disabled={savingFoodRules}
+                        onClick={() => {
+                          if (profileInputs.dietaryPreference !== value) {
+                            void saveFoodRules({ dietaryPreference: value }, `Food style set to ${label}.`);
+                          }
+                        }}
+                      >
+                        {label}
+                      </Chip>
+                    ))}
                   </div>
                 </Card>
                 <Card>
                   <p className="text-[17px] font-bold text-ink">Allergies</p>
                   <p className="mt-0.5 text-sm text-ink-muted">Treated as a hard rule in every suggestion.</p>
-                  <div className="mt-3">
-                    {allergies.length > 0 ? (
-                      <div className="flex flex-wrap gap-2">
-                        {allergies.map((a) => (
-                          <Badge key={a} variant="warning">
-                            {a}
-                          </Badge>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="text-sm leading-normal text-ink-muted">No allergies recorded.</p>
-                    )}
+                  <div role="group" aria-label="Allergies" className="mt-3 flex flex-wrap gap-2">
+                    {[
+                      ...ALLERGY_CHIP_OPTIONS.filter((option) => option !== "None"),
+                      ...allergyRules.filter(
+                        (allergy) => !ALLERGY_CHIP_OPTIONS.some((option) => option.toLocaleLowerCase() === allergy.toLocaleLowerCase()),
+                      ),
+                    ].map((option) => (
+                      <Chip
+                        key={option}
+                        selected={allergyRules.some(
+                          (allergy) => allergy.toLocaleLowerCase() === option.toLocaleLowerCase(),
+                        )}
+                        disabled={savingFoodRules}
+                        onClick={() => toggleFoodAllergy(option)}
+                      >
+                        {option}
+                      </Chip>
+                    ))}
                   </div>
-                  <Link
-                    href={sectionHref("targets")}
-                    className="-ml-2 mt-2 inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-sm font-bold text-primary-700 hover:text-primary-800"
-                  >
-                    Change allergies in Targets and goal
-                    <ChevronRight aria-hidden="true" className="size-4" strokeWidth={2.4} />
-                  </Link>
                 </Card>
+                {foodRulesError && <InlineError message={foodRulesError} />}
+                {foodRulesNotice && !foodRulesError && (
+                  <p role="status" className="text-sm leading-normal text-ink-muted">{foodRulesNotice}</p>
+                )}
               </>
             )}
 
