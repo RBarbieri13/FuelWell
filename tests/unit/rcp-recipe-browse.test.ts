@@ -157,21 +157,23 @@ describe("empty state with no single fix", () => {
 });
 
 describe("grocery matching", () => {
-  it("matches whole words only", () => {
-    expect(matchesGroceryItem("Salmon fillet", "Salmon")).toBe(true);
-    expect(matchesGroceryItem("Broccoli florets", "broccoli")).toBe(true);
-    expect(matchesGroceryItem("Cooked jasmine rice", "Ice")).toBe(false);
+  it("matches the whole normalised name only", () => {
+    expect(matchesGroceryItem("Broccoli florets", "broccoli florets")).toBe(true);
     expect(matchesGroceryItem("Cherry tomatoes, halved", "Cherry tomato")).toBe(true);
-    expect(matchesGroceryItem("Sesame seeds", "Salmon")).toBe(false);
-    expect(matchesGroceryItem("Whole-grain tortilla", "High-fiber tortillas")).toBe(false);
-    expect(matchesGroceryItem("Whole-grain tortilla", "High-fiber tortillas", true)).toBe(true);
-    expect(matchesGroceryItem("Cooked jasmine rice", "Brown rice")).toBe(false);
-    expect(matchesGroceryItem("Lemon-tahini dressing", "Ranch dressing", true)).toBe(false);
+    expect(matchesGroceryItem("Salmon fillet", "Salmon fillets")).toBe(true);
+    expect(matchesGroceryItem("Sesame seeds", "SESAME SEED")).toBe(true);
+    expect(matchesGroceryItem("Butter", "Peanut butter")).toBe(false);
+    expect(matchesGroceryItem("Chicken thighs", "Chicken breast")).toBe(false);
+    expect(matchesGroceryItem("Rice", "Rice vinegar")).toBe(false);
+    expect(matchesGroceryItem("Milk", "Coconut milk")).toBe(false);
+    expect(matchesGroceryItem("Oil", "Olive oil")).toBe(false);
+    expect(matchesGroceryItem("Salmon fillet", "Salmon")).toBe(false);
+    expect(matchesGroceryItem("Cooked jasmine rice", "Ice")).toBe(false);
   });
   it("a recipe is from your list when two of its ingredients are on it", () => {
     const salmon = byId("salmon-rice-plate");
-    expect(recipeFromGroceryList(salmon, ["Salmon", "Broccoli", "Jasmine rice"])).toBe(true);
-    expect(recipeFromGroceryList(salmon, ["Salmon"])).toBe(false);
+    expect(recipeFromGroceryList(salmon, ["Salmon fillets", "Broccoli florets", "Milk"])).toBe(true);
+    expect(recipeFromGroceryList(salmon, ["Salmon fillets", "Rice"])).toBe(false);
   });
 });
 
