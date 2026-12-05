@@ -18,6 +18,8 @@ export interface Facet {
   eyebrow?: React.ReactNode;
   /** The choices. They apply live as the user taps; there is no Apply. */
   content: React.ReactNode;
+  /** Replaces `content` in the desktop `FilterPanel`, e.g. a body map above the chips. */
+  panelContent?: React.ReactNode;
   /** Clears this facet; shows the sheet's "Clear" pill. */
   onClear?: () => void;
 }
