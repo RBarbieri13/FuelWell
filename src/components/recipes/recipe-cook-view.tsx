@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { ArrowLeft, ArrowRight, Check, Timer, XIcon } from "lucide-react";
-import { Dialog, DialogPortal } from "@/components/ui/dialog";
+import { ArrowLeft, ArrowRight, Check, Timer } from "lucide-react";
+import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils/cn";
 import { ingredientsForStep, parseStepMinutes, scaledIngredients } from "@/lib/recipe-browse";
@@ -63,111 +62,98 @@ export function RecipeCookView({ recipe, servings, onClose }: { recipe: Recipe; 
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogPortal>
-        <DialogPrimitive.Popup
-          aria-describedby={undefined}
-          className="fixed inset-0 z-[60] flex flex-col bg-page text-ink outline-none"
-        >
-          <div className="mx-auto flex w-full max-w-2xl min-h-0 flex-1 flex-col">
-            <div className="flex items-center justify-between gap-3 px-4 pt-[calc(14px+env(safe-area-inset-top))] pb-2.5">
-              <DialogPrimitive.Close
-                aria-label="Close cook view"
-                className="fw-press flex size-11 shrink-0 items-center justify-center rounded-full bg-surface text-primary-700 ring-1 ring-inset ring-hairline-strong hover:bg-primary-50"
-              >
-                <XIcon aria-hidden="true" className="size-[18px]" strokeWidth={2} />
-              </DialogPrimitive.Close>
-              <DialogPrimitive.Title className="type-label min-w-0 truncate text-center text-ink">{recipe.title}</DialogPrimitive.Title>
-              <span className="type-meta min-w-11 shrink-0 text-right text-ink-muted">
-                {index + 1} of {steps.length}
-              </span>
+    <Sheet
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={recipe.title}
+      eyebrow={`Step ${index + 1} of ${steps.length}`}
+      closeLabel="Close cook view"
+      className="max-h-[92dvh] md:max-h-[88dvh] md:max-w-xl"
+      foot={
+        <>
+          <Button variant="secondary" size="lg" className="shrink-0" disabled={index === 0} onClick={() => setIndex(index - 1)}>
+            <ArrowLeft aria-hidden="true" className="size-4" strokeWidth={2.4} />
+            Back
+          </Button>
+          <Button size="lg" className="min-w-0 flex-1" onClick={() => (last ? onClose() : setIndex(index + 1))}>
+            {last ? "Done cooking" : "Next step"}
+            {!last && <ArrowRight aria-hidden="true" className="size-4" strokeWidth={2.4} />}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex gap-1" aria-hidden="true">
+        {steps.map((_, i) => (
+          <span key={i} className={cn("h-[5px] flex-1 rounded-full", i <= index ? "bg-primary-700" : "bg-track")} />
+        ))}
+      </div>
+
+      <div className="pt-5 pb-2">
+        <div className="flex flex-col gap-[18px]" aria-live="polite">
+          <p className="sr-only">Step {index + 1}</p>
+          <p className="font-heading text-[32px] leading-[1.15] font-[450] break-words text-ink md:text-[40px]">{step}</p>
+
+          {ingredients.length > 0 && (
+            <div className="rounded-card border border-hairline bg-surface p-4 shadow-e2">
+              <p className="type-eyebrow text-primary-700">For this step</p>
+              <ul className="mt-1.5 flex flex-col gap-1">
+                {ingredients.map((ingredient) => (
+                  <li key={ingredient.item} className="flex items-baseline justify-between gap-3">
+                    <span className="type-label min-w-0 break-words text-ink">{ingredient.item}</span>
+                    <span className="shrink-0 text-ink-muted">{ingredient.amount}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
-            <div className="flex gap-1 px-4" aria-hidden="true">
-              {steps.map((_, i) => (
-                <span key={i} className={cn("h-[5px] flex-1 rounded-full", i <= index ? "bg-primary-700" : "bg-track")} />
-              ))}
-            </div>
+          )}
+        </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-5 pb-6">
-              <div className="flex flex-col gap-[18px]" aria-live="polite">
-                <p className="type-eyebrow text-primary-700">Step {index + 1}</p>
-                <p className="font-heading text-[32px] leading-[1.15] font-[450] break-words text-ink md:text-[40px]">{step}</p>
-
-                {ingredients.length > 0 && (
-                  <div className="rounded-card border border-hairline bg-surface p-4 shadow-e2">
-                    <p className="type-eyebrow text-primary-700">For this step</p>
-                    <ul className="mt-1.5 flex flex-col gap-1">
-                      {ingredients.map((ingredient) => (
-                        <li key={ingredient.item} className="flex items-baseline justify-between gap-3">
-                          <span className="type-label min-w-0 break-words text-ink">{ingredient.item}</span>
-                          <span className="shrink-0 text-ink-muted">{ingredient.amount}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-
-              <div className="mt-[18px] flex flex-col gap-[18px]">
-                {timer ? (
-                  <div className="rounded-card border border-mint-line bg-mint-block p-4" role="timer" aria-label={`Timer from step ${timer.step + 1}`}>
-                    <p className="type-eyebrow text-primary-700" aria-live="polite">
-                      {done ? "Time is up" : running ? "Running" : "Paused"}
-                    </p>
-                    <div className="mt-1 flex items-center justify-between gap-3">
-                      <span className="font-heading text-[34px] font-medium tabular-nums text-ink">{clock(remaining)}</span>
-                      {done ? (
-                        <Button variant="secondary" size="sm" onClick={() => setTimer(null)}>
-                          <Check aria-hidden="true" className="size-4" strokeWidth={2.4} />
-                          Clear
-                        </Button>
-                      ) : (
-                        <Button variant="secondary" size="sm" onClick={togglePause}>
-                          {running ? "Pause" : "Resume"}
-                        </Button>
-                      )}
-                    </div>
-                    <p className="type-meta mt-1 text-ink-muted">
-                      From step {timer.step + 1}, {Math.round(timer.total / 60)} min
-                    </p>
-                  </div>
+        <div className="mt-[18px] flex flex-col gap-[18px]">
+          {timer ? (
+            <div className="rounded-card border border-mint-line bg-mint-block p-4" role="timer" aria-label={`Timer from step ${timer.step + 1}`}>
+              <p className="type-eyebrow text-primary-700" aria-live="polite">
+                {done ? "Time is up" : running ? "Running" : "Paused"}
+              </p>
+              <div className="mt-1 flex items-center justify-between gap-3">
+                <span className="font-heading text-[34px] font-medium tabular-nums text-ink">{clock(remaining)}</span>
+                {done ? (
+                  <Button variant="secondary" size="sm" onClick={() => setTimer(null)}>
+                    <Check aria-hidden="true" className="size-4" strokeWidth={2.4} />
+                    Clear
+                  </Button>
                 ) : (
-                  minutes && (
-                    <Button variant="secondary" size="lg" className="self-start" onClick={startTimer}>
-                      <Timer aria-hidden="true" className="size-4" strokeWidth={2.2} />
-                      Start {minutes} min timer
-                    </Button>
-                  )
-                )}
-                {timer && minutes && timer.step !== index && (
-                  <Button variant="secondary" className="self-start" onClick={startTimer}>
-                    <Timer aria-hidden="true" className="size-4" strokeWidth={2.2} />
-                    Replace with {minutes} min timer
+                  <Button variant="secondary" size="sm" onClick={togglePause}>
+                    {running ? "Pause" : "Resume"}
                   </Button>
                 )}
-
-                {!last && (
-                  <div className="flex flex-col gap-1">
-                    <p className="type-eyebrow text-ink-muted">Next</p>
-                    <p className="text-ink-muted">{steps[index + 1]}</p>
-                  </div>
-                )}
               </div>
+              <p className="type-meta mt-1 text-ink-muted">
+                From step {timer.step + 1}, {Math.round(timer.total / 60)} min
+              </p>
             </div>
+          ) : (
+            minutes && (
+              <Button variant="secondary" size="lg" className="self-start" onClick={startTimer}>
+                <Timer aria-hidden="true" className="size-4" strokeWidth={2.2} />
+                Start {minutes} min timer
+              </Button>
+            )
+          )}
+          {timer && minutes && timer.step !== index && (
+            <Button variant="secondary" className="self-start" onClick={startTimer}>
+              <Timer aria-hidden="true" className="size-4" strokeWidth={2.2} />
+              Replace with {minutes} min timer
+            </Button>
+          )}
 
-            <div className="flex shrink-0 items-center gap-2 border-t border-hairline bg-surface px-4 pt-3 pb-[calc(14px+env(safe-area-inset-bottom))] shadow-nav md:rounded-t-card">
-              <Button variant="secondary" size="lg" className="shrink-0" disabled={index === 0} onClick={() => setIndex(index - 1)}>
-                <ArrowLeft aria-hidden="true" className="size-4" strokeWidth={2.4} />
-                Back
-              </Button>
-              <Button size="lg" className="min-w-0 flex-1" onClick={() => (last ? onClose() : setIndex(index + 1))}>
-                {last ? "Done cooking" : "Next step"}
-                {!last && <ArrowRight aria-hidden="true" className="size-4" strokeWidth={2.4} />}
-              </Button>
+          {!last && (
+            <div className="flex flex-col gap-1">
+              <p className="type-eyebrow text-ink-muted">Next</p>
+              <p className="text-ink-muted">{steps[index + 1]}</p>
             </div>
-          </div>
-        </DialogPrimitive.Popup>
-      </DialogPortal>
-    </Dialog>
+          )}
+        </div>
+      </div>
+    </Sheet>
   );
 }
