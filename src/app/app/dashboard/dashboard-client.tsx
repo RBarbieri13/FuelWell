@@ -25,7 +25,7 @@ import { useDeviceDays } from "@/lib/use-device-days";
 import { useIsNewPreviewUser } from "@/lib/preview-user-kind";
 import { useCoachSentDay } from "@/lib/coach-activity";
 import { useUnits } from "@/components/settings/use-units";
-import { useBodyLog } from "@/lib/use-body-log";
+import { useLatestWeight } from "@/lib/latest-weight";
 import { useWorkoutLog } from "@/lib/use-workout-log";
 import { nextOpenMeal } from "@/lib/next-open-meal";
 import { firstDayActive, firstDaySteps, needsFirstDayStart, nextFirstDayStep, useFirstDayRecord, writeFirstDay } from "@/lib/first-day";
@@ -35,9 +35,7 @@ import {
   formatWeight,
   previewHistorySource,
   sampleMealCount,
-  sampleWeights,
   weightUnitFor,
-  withSampleWeights,
   type HistorySource,
   type WeightPoint,
 } from "@/lib/progress-view";
@@ -170,20 +168,13 @@ export function DashboardClient({
   const dayTargets = budget.loaded ? budget.context.targets : targets;
   const left = budget.loaded ? budget.context.remaining : remainingOf(totals, targets);
 
-  const { entries: bodyEntries } = useBodyLog();
-  const realWeights: WeightPoint[] = bodyEntries
-    .filter((entry) => typeof entry.weightKg === "number" && Number.isFinite(entry.weightKg))
-    .map((entry) => ({ date: entry.date, lb: (entry.weightKg as number) * LB_PER_KG }))
-    .sort((a, b) => a.date.localeCompare(b.date));
-  const loggedWeight = realWeights.at(-1) ?? null;
-  const weighedToday = loggedWeight?.date === today;
-  // The default sample user's own weigh-ins join the labelled sample series
-  // (lead decision G); a new preview user has only their own.
+  // Lead decision B: one weight, the latest weigh-in (sample series for the
+  // default sample user, setup answer before the first weigh-in).
+  const { weight: latestWeight } = useLatestWeight(setupWeightLb ? setupWeightLb / LB_PER_KG : null);
+  const weighedToday = latestWeight?.origin === "weigh-in" && latestWeight.date === today;
   const sampleUser = isPreview && !newUser;
-  const weights = sampleUser ? withSampleWeights(sampleWeights(today, 30), realWeights) : realWeights;
-  const latest = weights.at(-1) ?? null;
-  const sampleWeight = latest && sampleUser && !realWeights.some((point) => point.date === latest.date) ? latest : null;
-  const lastWeight = latest;
+  const lastWeight: WeightPoint | null = latestWeight?.date ? { date: latestWeight.date, lb: latestWeight.lb } : null;
+  const sampleWeight = latestWeight?.origin === "sample" ? lastWeight : null;
   const setupLb = isPreview ? Number(previewOverride?.data?.weightLb) || null : setupWeightLb;
 
   const { workouts } = useWorkoutLog();

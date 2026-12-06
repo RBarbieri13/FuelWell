@@ -20,6 +20,9 @@ import { toneFor, toneStyles } from "@/lib/design/tones";
 import { initialsFor } from "@/lib/initials";
 import { cn } from "@/lib/utils/cn";
 import { useUnits } from "@/components/settings/use-units";
+import { useLatestWeight } from "@/lib/latest-weight";
+import { goalLabel } from "@/lib/goal-labels";
+import { lbIn } from "@/lib/progress-view";
 import {
   readPreviewOnboardingOverride,
   usePreviewOnboardingOverride,
@@ -80,6 +83,11 @@ export function ProfileClient({
   const effectiveProteinTarget = Number(override?.macros?.protein) || proteinTarget;
   const effectiveCarbsTarget = Number(override?.macros?.carbs) || carbsTarget;
   const effectiveFatTarget = Number(override?.macros?.fat) || fatTarget;
+  // Lead decision B: the latest weigh-in, as Today and Settings show it.
+  const { weight: latestWeight, unit: weightUnit } = useLatestWeight(isPreview ? null : weightKg);
+  // A new preview user's height is their setup answer, never the sample person's.
+  const setupHeightIn = Number(override?.data?.heightIn) || null;
+  const effectiveHeightCm = setupHeightIn ? setupHeightIn * 2.54 : heightCm;
 
   async function handleSaveName() {
     const normalizedName = normalizeDisplayName(nameValue);
@@ -249,13 +257,13 @@ export function ProfileClient({
               <NavRow
                 icon={Scale}
                 label="Weight"
-                value={weightKg ? <Figure value={metric ? Math.round(weightKg) : Math.round(weightKg * 2.20462)} unit={metric ? "kg" : "lb"} /> : "Not set"}
+                value={latestWeight ? <Figure value={lbIn(weightUnit, latestWeight.lb).toFixed(1)} unit={weightUnit} /> : "Not set"}
                 href="/app/settings?section=targets"
               />
               <NavRow
                 icon={Ruler}
                 label="Height"
-                value={heightCm ? <Figure value={metric ? Math.round(heightCm) : Math.round(heightCm / 2.54)} unit={metric ? "cm" : "in"} /> : "Not set"}
+                value={effectiveHeightCm ? <Figure value={metric ? Math.round(effectiveHeightCm) : Math.round(effectiveHeightCm / 2.54)} unit={metric ? "cm" : "in"} /> : "Not set"}
                 href="/app/settings?section=targets"
               />
             </div>
@@ -288,7 +296,7 @@ function ProfileTag({ children, attention = false }: { children: React.ReactNode
   );
 }
 
-function Figure({ value, unit }: { value: number; unit: string }) {
+function Figure({ value, unit }: { value: number | string; unit: string }) {
   return (
     <span className="whitespace-nowrap text-ink">
       <span className="type-figure text-[19px]">{value}</span>{" "}
@@ -375,12 +383,7 @@ function macroSplit(protein: number, carbs: number, fat: number): [number, numbe
 }
 
 function formatGoal(goal: string): string {
-  const map: Record<string, string> = {
-    lose: "Lose weight",
-    maintain: "Maintain weight",
-    gain: "Gain weight",
-  };
-  return map[goal] || goal;
+  return goalLabel(goal) ?? goal;
 }
 
 function formatActivity(level: string): string {
