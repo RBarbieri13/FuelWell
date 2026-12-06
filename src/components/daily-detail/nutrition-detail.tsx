@@ -692,7 +692,7 @@ function MealCard({
                 <button
                   type="button"
                   onClick={() => onEdit()}
-                  className="text-left decoration-primary-300 underline-offset-4 hover:underline"
+                  className="relative text-left decoration-primary-300 underline-offset-4 after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:min-h-full after:-translate-y-1/2 after:content-[''] hover:underline"
                   aria-label={`Edit ${slot.toLowerCase()}: ${meal.name}`}
                 >
                   {meal.name}
