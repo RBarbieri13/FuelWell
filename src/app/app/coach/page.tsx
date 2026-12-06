@@ -36,6 +36,7 @@ import { MenuSteps, type MenuStage } from "@/components/coach/menu-steps";
 import { CoachHowItWorks } from "@/components/coach/coach-how-it-works";
 import { CoachFollowUp, followUpFor } from "@/components/coach/coach-follow-up";
 import { CoachUndoToast, undoToastText, type UndoToastState } from "@/components/coach/coach-undo-toast";
+import { GOAL_LABELS } from "@/lib/goal-labels";
 
 const INITIAL_PROFILE: CoachProfile = {
   displayName: undefined,
@@ -44,9 +45,7 @@ const INITIAL_PROFILE: CoachProfile = {
 };
 
 const GOAL_LABEL: Record<string, string> = {
-  lose: "Goal: lose fat",
-  maintain: "Goal: maintain",
-  gain: "Goal: build muscle",
+  ...Object.fromEntries(Object.entries(GOAL_LABELS).map(([key, label]) => [key, `Goal: ${label.toLowerCase()}`])),
   perform: "Goal: performance",
   recomp: "Goal: recomp",
 };

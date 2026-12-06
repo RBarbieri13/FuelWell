@@ -80,6 +80,7 @@ import { SETUP_CHAPTERS, chapterFill, chapterPosition, resumeStepId } from "@/co
 import { StatTile } from "@/components/ui/stat-tile";
 import { toneFor, toneStyles } from "@/lib/design/tones";
 import { cn } from "@/lib/utils/cn";
+import { GOAL_LABELS } from "@/lib/goal-labels";
 import {
   readPreviewOnboardingOverride,
   writePreviewOnboardingOverride,
@@ -273,9 +274,9 @@ const ACTIVITY_OPTIONS = [
 ] satisfies { value: ActivityLevel; label: string; desc: string; week: string; icon: LucideIcon }[];
 
 const GOAL_OPTIONS = [
-  { value: "lose", label: "Lose weight", desc: "A steady calorie deficit", icon: Scale },
-  { value: "maintain", label: "Maintain", desc: "Hold the current lane", icon: Target },
-  { value: "gain", label: "Gain weight", desc: "A controlled surplus", icon: Activity },
+  { value: "lose", label: GOAL_LABELS.lose, desc: "A steady calorie deficit", icon: Scale },
+  { value: "maintain", label: GOAL_LABELS.maintain, desc: "Hold the current lane", icon: Target },
+  { value: "gain", label: GOAL_LABELS.gain, desc: "A controlled surplus", icon: Activity },
 ] satisfies { value: Goal; label: string; desc: string; icon: LucideIcon }[];
 
 const TIMELINE_OPTIONS = [

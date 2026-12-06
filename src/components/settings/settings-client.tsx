@@ -55,6 +55,7 @@ import {
   readPreviewOnboardingOverride,
   usePreviewOnboardingOverride,
   writePreviewOnboardingOverride,
+  type PreviewOnboardingOverride,
 } from "@/lib/preview-onboarding";
 import {
   GOAL_AGGRESSIVENESS_OPTIONS,
@@ -99,6 +100,9 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { GOAL_SELECT_OPTIONS } from "@/lib/goal-labels";
+import { isNewPreviewUser, previewKeySegment } from "@/lib/preview-user-kind";
+import { useLatestWeight } from "@/lib/latest-weight";
 import {
   GoalChangeConfirmationRequiredError,
   clearUserScopedIdentityCaches,
@@ -150,8 +154,17 @@ type ProfileInputs = {
   experienceLevel: string;
 };
 
-const PREVIEW_PROFILE_INPUTS_KEY = "fuelwell:preview-profile-inputs";
-const PREVIEW_INTAKE_PREFERENCES_KEY = "fuelwell:preview-intake-preferences";
+const PREVIEW_PROFILE_INPUTS_PREFIX = "fuelwell:preview-profile-inputs";
+const PREVIEW_INTAKE_PREFERENCES_PREFIX = "fuelwell:preview-intake-preferences";
+
+// A new preview user's answers are kept apart from the sample user's on the same device.
+function previewProfileInputsKey() {
+  return `${PREVIEW_PROFILE_INPUTS_PREFIX}${previewKeySegment()}`;
+}
+
+function previewIntakePreferencesKey() {
+  return `${PREVIEW_INTAKE_PREFERENCES_PREFIX}${previewKeySegment()}`;
+}
 
 const DEFAULT_INTAKE: IntakePreferences = {
   goalTimeline: "steady",
@@ -165,11 +178,13 @@ const DEFAULT_INTAKE: IntakePreferences = {
   coachStyle: "direct_supportive",
 };
 
+// Body figures default to "not set" (0 or empty): nobody is shown or scored
+// against a made-up weight, height or birthday.
 const DEFAULT_PROFILE_INPUTS: ProfileInputs = {
-  dateOfBirth: "1988-05-01",
+  dateOfBirth: "",
   gender: "other",
-  heightIn: 71,
-  weightLb: 181,
+  heightIn: 0,
+  weightLb: 0,
   activityLevel: "moderate",
   goal: "lose",
   dietaryPreference: "none",
@@ -337,13 +352,45 @@ function normalizeIntakePreferences(raw?: Record<string, unknown>): IntakePrefer
   return normalized;
 }
 
-function normalizeProfileInputs(raw?: Partial<ProfileInputs>): ProfileInputs {
+export function normalizeProfileInputs(raw?: Partial<ProfileInputs>): ProfileInputs {
+  // A signed-in member's empty column arrives as an explicit undefined; it must
+  // fall back to "not set", not survive the spread as undefined or NaN.
+  const given = Object.fromEntries(
+    Object.entries(raw ?? {}).filter(([, value]) => value !== undefined && value !== null && !Number.isNaN(value)),
+  ) as Partial<ProfileInputs>;
   const normalized = {
     ...DEFAULT_PROFILE_INPUTS,
-    ...(raw ?? {}),
+    ...given,
   };
   normalized.allergies = normalizeAllergies(parseCommaList(normalized.allergies)).join(", ");
   return normalized;
+}
+
+/** The body figures targets are worked out from; empty means saving would invent one. */
+export function missingBodyInputs(inputs: Pick<ProfileInputs, "weightLb" | "heightIn" | "dateOfBirth">) {
+  const missing: string[] = [];
+  if (!(inputs.weightLb > 0)) missing.push("weight");
+  if (!(inputs.heightIn > 0)) missing.push("height");
+  if (!inputs.dateOfBirth) missing.push("date of birth");
+  return missing;
+}
+
+/** Setup answers in the shape the Targets form edits, for a new preview user. */
+export function profileInputsFromSetup(data: PreviewOnboardingOverride["data"] | undefined): Partial<ProfileInputs> {
+  if (!data) return {};
+  const inputs: Partial<ProfileInputs> = {};
+  if (data.dateOfBirth) inputs.dateOfBirth = data.dateOfBirth;
+  if (Number(data.weightLb) > 0) inputs.weightLb = Number(data.weightLb);
+  if (Number(data.heightIn) > 0) inputs.heightIn = Number(data.heightIn);
+  if (data.goal) inputs.goal = data.goal as Goal;
+  if (data.activityLevel) inputs.activityLevel = data.activityLevel as ActivityLevel;
+  if (data.dietaryPreference) inputs.dietaryPreference = data.dietaryPreference;
+  if (Array.isArray(data.allergies)) inputs.allergies = data.allergies.filter((item: string) => item !== "None").join(", ");
+  const extra = data as Record<string, unknown>;
+  if (typeof extra.gender === "string" && extra.gender) inputs.gender = extra.gender as Gender;
+  if (typeof extra.mealsPerDay === "number") inputs.mealsPerDay = extra.mealsPerDay;
+  if (typeof extra.experienceLevel === "string" && extra.experienceLevel) inputs.experienceLevel = extra.experienceLevel;
+  return inputs;
 }
 
 function lbToKg(value: number) {
@@ -454,6 +501,7 @@ export function SettingsClient({
   const searchParams = useSearchParams();
   const section = resolveSettingsSection(searchParams.get("section"), "");
   const [query, setQuery] = useState("");
+  const [otherAllergy, setOtherAllergy] = useState("");
   const [shownCalories, setShownCalories] = useState(calorieTarget);
   // Preview keeps its saved targets in the browser, where Profile and Today
   // read them, so the row reads the same copy on a fresh load.
@@ -479,13 +527,16 @@ export function SettingsClient({
       const savedProfileInputs = readPreviewStorage<
         Partial<ProfileInputs> & { displayName?: unknown }
       >(
-        PREVIEW_PROFILE_INPUTS_KEY
+        previewProfileInputsKey()
       );
+      // Lead decision A: a new preview user's form starts from their setup answers,
+      // never the sample person the server rendered.
+      const setupInputs = isNewPreviewUser() ? profileInputsFromSetup(readPreviewOnboardingOverride()?.data) : null;
       const stored: Partial<typeof storedHealthForm> = {};
-      if (savedProfileInputs) {
-        stored.profileInputs = normalizeProfileInputs(savedProfileInputs);
+      if (savedProfileInputs || setupInputs) {
+        stored.profileInputs = normalizeProfileInputs({ ...(setupInputs ?? {}), ...(savedProfileInputs ?? {}) });
         setProfileInputs(stored.profileInputs);
-        if (typeof savedProfileInputs.displayName === "string") {
+        if (typeof savedProfileInputs?.displayName === "string") {
           stored.displayName = savedProfileInputs.displayName;
           setDisplayNameValue(savedProfileInputs.displayName);
         }
@@ -501,7 +552,7 @@ export function SettingsClient({
 
       const savedIntakePreferences = readPreviewStorage<
         Partial<IntakePreferences> & { units?: unknown }
-      >(PREVIEW_INTAKE_PREFERENCES_KEY);
+      >(previewIntakePreferencesKey());
       if (savedIntakePreferences) {
         const { units: savedUnits, ...savedIntake } = savedIntakePreferences;
         stored.intakePrefs = normalizeIntakePreferences(savedIntake);
@@ -519,10 +570,13 @@ export function SettingsClient({
   // "No allergies recorded" never renders beside a profile restriction.
   useEffect(() => {
     const savedPreview = isPreview
-      ? readPreviewStorage<Partial<ProfileInputs>>(PREVIEW_PROFILE_INPUTS_KEY)?.allergies
+      ? readPreviewStorage<Partial<ProfileInputs>>(previewProfileInputsKey())?.allergies
+      : undefined;
+    const setupAllergies = isPreview && isNewPreviewUser()
+      ? profileInputsFromSetup(readPreviewOnboardingOverride()?.data).allergies ?? ""
       : undefined;
     const source =
-      typeof savedPreview === "string" ? savedPreview : initialProfileInputs?.allergies ?? "";
+      typeof savedPreview === "string" ? savedPreview : setupAllergies ?? initialProfileInputs?.allergies ?? "";
     const profileAllergies = normalizeAllergies(parseCommaList(source));
     if (profileAllergies.length === 0) return;
 
@@ -532,6 +586,26 @@ export function SettingsClient({
       mergePreferences({ allergies: merged });
     }
   }, [isPreview, initialProfileInputs]);
+
+  // Lead decision B: the weight field shows the latest weigh-in, as Today and
+  // Profile do. A field the member is editing is left alone, and nothing is
+  // recalculated until they press Save.
+  const { weight: latestWeight } = useLatestWeight(
+    !isPreview && initialProfileInputs?.weightLb ? initialProfileInputs.weightLb / 2.20462 : null,
+  );
+  const latestLb = latestWeight ? Math.round(latestWeight.lb * 10) / 10 : null;
+  useEffect(() => {
+    if (latestLb === null) return;
+    const frame = requestAnimationFrame(() => {
+      setStoredHealthForm((stored) => {
+        setProfileInputs((current) =>
+          current.weightLb === stored.profileInputs.weightLb ? { ...current, weightLb: latestLb } : current,
+        );
+        return { ...stored, profileInputs: { ...stored.profileInputs, weightLb: latestLb } };
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [latestLb]);
 
   // An allergy the coach saved lives only in preferences until the next
   // Targets save, so the chips show both lists and a change writes both.
@@ -560,6 +634,10 @@ export function SettingsClient({
   }
 
   async function persistProfileInputs(confirmation?: GoalChangeConfirmation) {
+    const missing = missingBodyInputs(profileInputs);
+    if (missing.length > 0) {
+      throw new Error(`Add your ${missing.join(", ")} so FuelWell can work out your targets. Nothing was saved.`);
+    }
     const weightKg = lbToKg(profileInputs.weightLb);
     const heightCm = inchesToCm(profileInputs.heightIn);
     const age = calculateAge(profileInputs.dateOfBirth);
@@ -595,7 +673,7 @@ export function SettingsClient({
           });
         }
       }
-      writePreviewStorage(PREVIEW_PROFILE_INPUTS_KEY, {
+      writePreviewStorage(previewProfileInputsKey(), {
         ...profileInputs,
         displayName: displayNameValue,
       });
@@ -661,8 +739,8 @@ export function SettingsClient({
     setSavingFoodRules(true);
     try {
       if (isPreview) {
-        const saved = readPreviewStorage<Partial<ProfileInputs>>(PREVIEW_PROFILE_INPUTS_KEY) ?? {};
-        writePreviewStorage(PREVIEW_PROFILE_INPUTS_KEY, { ...previousStored.profileInputs, ...saved, ...update.inputs });
+        const saved = readPreviewStorage<Partial<ProfileInputs>>(previewProfileInputsKey()) ?? {};
+        writePreviewStorage(previewProfileInputsKey(), { ...previousStored.profileInputs, ...saved, ...update.inputs });
         const override = readPreviewOnboardingOverride();
         if (override && update.inputs.dietaryPreference !== undefined) {
           writePreviewOnboardingOverride({
@@ -711,7 +789,7 @@ export function SettingsClient({
     const intakePayload = { ...intakePrefs, units };
 
     if (isPreview) {
-      writePreviewStorage(PREVIEW_INTAKE_PREFERENCES_KEY, intakePayload);
+      writePreviewStorage(previewIntakePreferencesKey(), intakePayload);
       return;
     }
 
@@ -1111,6 +1189,8 @@ export function SettingsClient({
                   label="Weight in kilograms"
                   hideLabel
                   suffix="kg"
+                  blankZero
+                  placeholder="Add your weight"
                   value={lbToKg(profileInputs.weightLb)}
                   onChange={(value) => updateProfileInput("weightLb", kgToLb(value))}
                 />
@@ -1119,6 +1199,8 @@ export function SettingsClient({
                   label="Weight in pounds"
                   hideLabel
                   suffix="lb"
+                  blankZero
+                  placeholder="Add your weight"
                   value={profileInputs.weightLb}
                   onChange={(value) => updateProfileInput("weightLb", value)}
                 />
@@ -1134,6 +1216,8 @@ export function SettingsClient({
                   label="Height in centimeters"
                   hideLabel
                   suffix="cm"
+                  blankZero
+                  placeholder="Add your height"
                   value={inchesToCm(profileInputs.heightIn)}
                   onChange={(value) => updateProfileInput("heightIn", cmToInches(value))}
                 />
@@ -1174,11 +1258,7 @@ export function SettingsClient({
                 hideLabel
                 value={profileInputs.goal}
                 onChange={(value) => updateProfileInput("goal", value as Goal)}
-                options={[
-                  ["lose", "Lose fat"],
-                  ["maintain", "Maintain"],
-                  ["gain", "Gain muscle"],
-                ]}
+                options={GOAL_SELECT_OPTIONS}
               />
             </HealthProfileRow>
             <HealthProfileRow
@@ -1186,44 +1266,17 @@ export function SettingsClient({
               label="Restrictions"
               detail="Allergies or foods FuelWell should avoid in suggestions."
             >
-              <div className="flex flex-wrap gap-2">
-                {ALLERGY_CHIP_OPTIONS.map((option) => {
-                  const currentList = normalizeAllergies(parseCommaList(profileInputs.allergies));
-                  const selected =
-                    option === "None"
-                      ? currentList.length === 0
-                      : currentList.some(
-                          (allergy) => allergy.toLocaleLowerCase() === option.toLocaleLowerCase()
-                        );
-                  return (
-                    <Chip
-                      key={option}
-                      selected={selected}
-                      onClick={() => {
-                        const previous = profileInputs.allergies;
-                        const next = toggleAllergySelection(currentList, option).join(", ");
-                        if (next === currentList.join(", ")) return;
-                        updateProfileInput("allergies", next);
-                        showUndo(
-                          option === "None" ? "Allergies cleared" : `${option} ${selected ? "removed" : "added"}`,
-                          () => updateProfileInput("allergies", previous),
-                        );
-                      }}
-                    >
-                      {option}
-                    </Chip>
-                  );
-                })}
-              </div>
-              <div className="mt-3">
-                <TextField
-                  label="Food restrictions and allergies"
-                  hideLabel
-                  value={profileInputs.allergies}
-                  onChange={(value) => updateProfileInput("allergies", value)}
-                  placeholder="Add others, separated by commas"
-                />
-              </div>
+              {/* Allergies are edited in one place, Units and food, and saved there at once. */}
+              <p className="text-[15px] text-ink">
+                {allergyRules.length > 0 ? allergyRules.join(", ") : "No allergies recorded"}
+              </p>
+              <Link
+                href="/app/settings?section=units"
+                className="mt-1 inline-flex min-h-11 items-center gap-1.5 text-[15px] font-bold text-primary-700 hover:text-primary-800"
+              >
+                Edit allergies in Units and food
+                <ChevronRight aria-hidden="true" className="size-4" strokeWidth={2.4} />
+              </Link>
             </HealthProfileRow>
             <HealthProfileRow
               icon={Activity}
@@ -1418,6 +1471,35 @@ export function SettingsClient({
                       </Chip>
                     ))}
                   </div>
+                  <form
+                    className="mt-3 flex flex-wrap items-end gap-2"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      const added = normalizeAllergies(parseCommaList(otherAllergy));
+                      if (added.length === 0) return;
+                      const current = allergyRules;
+                      const next = normalizeAllergies([...current, ...added]);
+                      setOtherAllergy("");
+                      if (next.length === current.length) return;
+                      void saveFoodRules(
+                        { allergies: next.join(", ") },
+                        `${added.join(", ")} added. Every suggestion avoids it now.`,
+                        { allergies: current.join(", ") },
+                      );
+                    }}
+                  >
+                    <div className="min-w-0 flex-1 basis-56">
+                      <TextField
+                        label="Other allergies or foods to avoid"
+                        value={otherAllergy}
+                        onChange={setOtherAllergy}
+                        placeholder="Add others, separated by commas"
+                      />
+                    </div>
+                    <Button type="submit" variant="secondary" disabled={savingFoodRules || otherAllergy.trim() === ""}>
+                      Add
+                    </Button>
+                  </form>
                 </Card>
                 {foodRulesError && <InlineError message={foodRulesError} />}
                 {foodRulesNotice && !foodRulesError && (
@@ -1966,12 +2048,17 @@ function NumberField({
   onChange,
   suffix,
   hideLabel = false,
+  blankZero = false,
+  placeholder,
 }: {
   label: string;
   value: number;
   onChange: (value: number) => void;
   suffix?: string;
   hideLabel?: boolean;
+  /** 0 means "not set": the field shows empty with its placeholder. */
+  blankZero?: boolean;
+  placeholder?: string;
 }) {
   return (
     <label className="block min-w-0">
@@ -1986,7 +2073,8 @@ function NumberField({
         <input
           type="number"
           min={0}
-          value={value}
+          value={blankZero && !(value > 0) ? "" : value}
+          placeholder={placeholder}
           onChange={(event) => onChange(Number(event.target.value))}
           className="h-full min-w-0 flex-1 bg-transparent text-base text-ink outline-none"
         />
