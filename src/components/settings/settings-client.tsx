@@ -1127,7 +1127,7 @@ export function SettingsClient({
                         Delete account
                       </Button>
                       {deleteError && !deleteDialogOpen && (
-                        <p className="text-xs font-semibold leading-5 text-accent-700">{deleteError}</p>
+                        <p className="text-xs font-semibold leading-5 text-rose-700">{deleteError}</p>
                       )}
                     </div>
                   </div>
@@ -1678,7 +1678,7 @@ export function SettingsClient({
                   <p className="text-xs font-semibold leading-5 text-primary-800">{exportMessage}</p>
                 )}
                 {exportError && (
-                  <p className="text-xs font-semibold leading-5 text-accent-700">{exportError}</p>
+                  <p className="text-xs font-semibold leading-5 text-rose-700">{exportError}</p>
                 )}
               </div>
             </ActionCard>
@@ -1870,10 +1870,10 @@ function InlineError({ message }: { message: string }) {
   return (
     <p
       role="alert"
-      className="flex gap-3 rounded-inner border border-accent-200 bg-accent-50 px-4 py-3"
+      className="flex gap-3 rounded-inner border border-rose-100 bg-rose-50 px-4 py-3"
     >
-      <ShieldAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent-700" strokeWidth={2} />
-      <span className="min-w-0 text-sm leading-normal text-accent-700">{message}</span>
+      <ShieldAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-rose-700" strokeWidth={2} />
+      <span className="min-w-0 text-sm leading-normal text-rose-700">{message}</span>
     </p>
   );
 }

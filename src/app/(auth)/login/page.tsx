@@ -85,7 +85,7 @@ function LoginForm() {
             )}
             {authError && (
               <p
-                className="flex items-start gap-2 rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-2.5 text-sm leading-5 text-accent-700"
+                className="flex items-start gap-2 rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-sm leading-5 text-rose-700"
                 role="alert"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2.25} />
@@ -103,7 +103,7 @@ function LoginForm() {
             <form onSubmit={handleEmailLogin} className="space-y-4">
               {error && !isCredentialError && (
                 <p
-                  className="flex items-start gap-2 rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-2.5 text-sm leading-5 text-accent-700"
+                  className="flex items-start gap-2 rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-sm leading-5 text-rose-700"
                   role="alert"
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2.25} />

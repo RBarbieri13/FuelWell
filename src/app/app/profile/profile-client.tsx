@@ -195,7 +195,7 @@ export function ProfileClient({
             )}
           </div>
           {nameError && (
-            <p role="alert" className="mt-3 rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-2.5 text-sm text-accent-700">
+            <p role="alert" className="mt-3 rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
               {nameError}
             </p>
           )}

@@ -1443,7 +1443,7 @@ export default function OnboardingPage() {
                       {data.allergies.length > 0 && (
                         <li className={cn(listRowClassName(), "text-sm font-semibold text-ink")}>
                           <ShieldCheck
-                            className="size-4 shrink-0 text-accent-700"
+                            className="size-4 shrink-0 text-rose-700"
                             strokeWidth={2}
                             aria-hidden="true"
                           />
@@ -1453,7 +1453,7 @@ export default function OnboardingPage() {
                     </ListCard>
                   </div>
                 ) : (
-                  <p className="flex items-start gap-2.5 rounded-inner border border-accent-200 bg-accent-50 px-4 py-3 text-sm leading-normal text-accent-700">
+                  <p className="flex items-start gap-2.5 rounded-inner border border-rose-100 bg-rose-50 px-4 py-3 text-sm leading-normal text-rose-700">
                     <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={2} />
                     <span className="min-w-0">
                       Missing required info. Go back and complete the highlighted steps.
@@ -1463,7 +1463,7 @@ export default function OnboardingPage() {
                 {error && (
                   <p
                     role="alert"
-                    className="rounded-inner border border-accent-200 bg-accent-50 px-4 py-3 text-sm leading-normal text-accent-700"
+                    className="rounded-inner border border-rose-100 bg-rose-50 px-4 py-3 text-sm leading-normal text-rose-700"
                   >
                     {error}
                   </p>
