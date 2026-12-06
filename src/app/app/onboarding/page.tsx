@@ -90,6 +90,7 @@ import {
   type GoalChangeConfirmation,
   type ProfileUpdateClient,
 } from "@/lib/profile-preferences";
+import { writePreviewKindCookie } from "@/lib/preview-kind-cookie";
 
 const LEGACY_STORAGE_KEY = "fuelwell:onboarding:v1";
 
@@ -475,6 +476,7 @@ export default function OnboardingPage() {
             window.localStorage.removeItem(storageKey);
             if (newUserPreview) {
               window.localStorage.setItem(PREVIEW_KIND_STORAGE_KEY, "new-user");
+              writePreviewKindCookie("new-user");
               window.history.replaceState(null, "", "/app/onboarding?preview=new-user");
             } else {
               dropResetParam();
@@ -860,6 +862,7 @@ export default function OnboardingPage() {
           macros,
         });
         window.localStorage.setItem(PREVIEW_KIND_STORAGE_KEY, "new-user");
+        writePreviewKindCookie("new-user");
       } catch {
         // Local-only preview completion can still continue without storage.
       }

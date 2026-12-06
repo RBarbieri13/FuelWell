@@ -7,7 +7,8 @@ import { sumMeals } from "@/lib/fuelwell-data";
 import { accountDayView, previewDayView } from "@/lib/nutrition-day-view";
 import { redirect } from "next/navigation";
 import { dayParamNeedsCleanUrl, parseDayParam } from "@/lib/nutrition-week";
-import { getSampleDay } from "@/lib/preview-session";
+import { getPreviewDay } from "@/lib/preview-session";
+import { serverPreviewKind } from "@/lib/server-preview-kind";
 import { loadDashboardGoalContext, resolveDashboardInputs } from "../dashboard/dashboard-data";
 import { DashboardUnavailable } from "../dashboard/dashboard-unavailable";
 
@@ -25,10 +26,11 @@ export default async function NutritionPage({
   const params = (await searchParams) ?? {};
   const identity = await resolveAppIdentity();
   if (identity.mode === "preview") {
-    const sample = getSampleDay();
+    const kind = await serverPreviewKind(identity.mode);
+    const sample = getPreviewDay(kind);
     const { date: today } = await serverCalendarDay();
     if (dayParamNeedsCleanUrl(params.date, today)) redirect("/app/nutrition");
-    const view = previewDayView(parseDayParam(params.date, today), today, sample.meals, sample.targets);
+    const view = previewDayView(parseDayParam(params.date, today), today, sample.meals, sample.targets, { history: kind !== "new-user" });
     return <NutritionDetailSurface meals={sample.meals} targets={sample.targets} view={view} />;
   }
 
