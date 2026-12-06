@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Activity, ChevronRight, Footprints, Pencil, Plus, RefreshCw, Trash2, Dumbbell } from "lucide-react";
 import { Tag } from "@/components/ui/badge";
@@ -13,6 +13,7 @@ import { LogActivityCard } from "@/components/workouts/log-activity-card";
 import {
   buildActivityLog,
   calculateFitnessTotals,
+  daySteps,
   fitnessTargets,
   useActivitySource,
   type ActivityRecord,
@@ -26,7 +27,6 @@ import {
   buildManualWorkoutEntry,
   estimateWorkoutCalories,
   formatSteps,
-  stepsToday,
 } from "@/lib/workout-estimates";
 import { workouts as libraryWorkouts } from "@/lib/workout-library";
 import { useReadiness } from "./use-readiness";
@@ -67,15 +67,14 @@ export function TotalsView() {
   const activityLog = useMemo(() => buildActivityLog(source), [source]);
   const totals = useMemo(() => calculateFitnessTotals(activityLog), [activityLog]);
   const goalContext = useGoalContextStore();
-  const workoutIds = useMemo(() => new Set(workouts.map((entry) => entry.id)), [workouts]);
-  // Sample rows carry their own step count; counting them keeps the ring in line with the list above it.
-  const sampleSteps = activityLog
-    .filter((record) => !workoutIds.has(record.id))
-    .reduce((sum, record) => sum + Number(record.items?.find((item) => item.label === "Steps")?.value.replace(/,/g, "") ?? 0), 0);
-  const steps = stepsToday({ integration: goalContext.integrationSummary, workouts, sampleSteps: sampleSteps || undefined });
-  const { readiness, sample } = useReadiness();
+  const steps = daySteps(source, goalContext.integrationSummary);
+  const { readiness, basisLine } = useReadiness();
   const { showUndo, undoToast } = useUndoToast();
   const [openId, setOpenId] = useState<string | null>(null);
+  // A row opened near the bottom of a phone would put its actions under the tab bar.
+  useEffect(() => {
+    if (openId) document.getElementById(`row-actions-${openId}`)?.scrollIntoView({ block: "nearest" });
+  }, [openId]);
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<WorkoutEntry | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -170,7 +169,7 @@ export function TotalsView() {
         </p>
       )}
       {steps?.origin === "estimated" && (
-        <p className="mt-2 text-center text-[12px] text-ink-muted">Steps estimated from logged walks.</p>
+        <p className="mt-2 text-center text-[12px] text-ink-muted">{steps.sourceLabel}.</p>
       )}
     </section>
   );
@@ -185,10 +184,10 @@ export function TotalsView() {
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-[16px] font-bold text-ink">
-          {readiness ? `Readiness ${readiness.score} of 100` : "Readiness needs a check-in"}
+          {readiness ? `Readiness ${readiness.score} of 100 · estimate` : "Readiness needs a check-in"}
         </span>
         <span className="block text-[13px] text-ink-muted">
-          {readiness ? `${readiness.verdict}.${sample ? " Sample check-in." : ""}` : "Add sleep, water or soreness to see it."}
+          {readiness ? `${readiness.verdict}. ${basisLine ?? ""}` : "Add sleep, water or soreness to see it."}
         </span>
       </span>
       <span className={cn(secondarySm, "hidden shrink-0 md:inline-flex")}>
@@ -245,7 +244,7 @@ export function TotalsView() {
               </span>
             </button>
             {open && (
-              <div className="flex flex-wrap gap-2 px-4 pb-3 pl-[72px]">
+              <div id={`row-actions-${record.id}`} className="flex scroll-mb-32 flex-wrap gap-2 px-4 pb-3 pl-[72px] lg:scroll-mb-4">
                 {entry && (
                   <Button variant="secondary" size="sm" onClick={() => setEditing(entry)}>
                     <Pencil aria-hidden="true" className="size-4" strokeWidth={2.2} />
@@ -371,7 +370,7 @@ export function TotalsView() {
           <ul className="overflow-hidden rounded-card border border-hairline bg-surface shadow-e2">{activityLog.map(row)}</ul>
         )}
         {error && (
-          <p role="alert" className="mt-3 rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-2.5 text-sm text-accent-700">
+          <p role="alert" className="mt-3 rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
             Not saved. {error}
           </p>
         )}
@@ -402,7 +401,7 @@ export function TotalsView() {
         <div className="min-w-0 lg:order-1">{activitySection}</div>
       </div>
       <Sheet open={addOpen} onOpenChange={setAddOpen} eyebrow="Add to today" title="What did you do?" closeLabel="Close add activity">
-        <LogActivityCard recentNames={recentNames} onAdd={addWithUndo} onAdded={() => setAddOpen(false)} />
+        <LogActivityCard recentNames={recentNames} onAdd={addWithUndo} onAdded={() => setAddOpen(false)} search />
       </Sheet>
       <EditSheet
         entry={editing}
@@ -458,11 +457,11 @@ function EditSheet({
         <div className="flex flex-col gap-4">
           <div className="flex items-center justify-between gap-3">
             <span className="text-[15px] font-semibold text-ink">Minutes</span>
-            <Stepper label="Minutes" value={current.minutes} onChange={(minutes) => setDraft({ ...current, minutes })} min={1} max={600} unit="min" repeat />
+            <Stepper label="Minutes" value={current.minutes} onChange={(minutes) => setDraft({ ...current, minutes })} min={1} max={600} unit="min" repeat typeable />
           </div>
           <div className="flex items-center justify-between gap-3">
             <span className="text-[15px] font-semibold text-ink">Calories</span>
-            <Stepper label="Calories" value={current.calories} onChange={(calories) => setDraft({ ...current, calories })} min={0} max={5000} step={10} unit="kcal" repeat />
+            <Stepper label="Calories" value={current.calories} onChange={(calories) => setDraft({ ...current, calories })} min={0} max={5000} step={10} unit="kcal" repeat typeable />
           </div>
         </div>
       )}

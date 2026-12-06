@@ -5,7 +5,10 @@ import { Activity, Bike, Dumbbell, Footprints, HeartPulse, type LucideIcon } fro
 import { usePreviewIdentity, useSessionOwner } from "@/components/auth/preview-identity";
 import type { Tone } from "@/lib/design/tones";
 import type { WorkoutEntry } from "@/lib/coach/types";
+import type { IntegrationDailySummary } from "@/lib/goal-context";
+import { usePreviewOnboardingOverride } from "@/lib/preview-onboarding";
 import { useWorkoutLog, type WorkoutLogPersistence } from "@/lib/use-workout-log";
+import { stepsToday, type StepsReading } from "@/lib/workout-estimates";
 import {
   resolveActivityLogState,
   resolveActivitySource,
@@ -26,22 +29,32 @@ export type ActivityRecord = {
   items: { label: string; value: string; tone: Tone }[];
   icon: LucideIcon;
   workoutHref?: string;
+  /** Minutes after midnight, for ordering against meals and the NOW line. */
+  clock: number;
 };
+
+/**
+ * The sample day's one walk. Timeline, Totals, Daily review, Today and the
+ * steps ring all read it from here so the same walk appears everywhere.
+ */
+export const SAMPLE_WALK = { name: "Walking", durationMin: 24, distanceMiles: 1.4 } as const;
+const SAMPLE_WALK_WORKOUT = { id: "sample-morning-walk", ...SAMPLE_WALK };
 
 export const baseActivityLog: ActivityRecord[] = [
   {
     id: "morning-walk",
     type: "walk",
     title: "Morning walk",
-    subtitle: "Easy neighborhood loop",
+    subtitle: `${SAMPLE_WALK.distanceMiles} mi easy`,
     time: "8:10 AM",
-    duration: "24 min",
+    clock: 8 * 60 + 10,
+    duration: `${SAMPLE_WALK.durationMin} min`,
     calories: 118,
     intensity: "Easy",
     source: "Estimated",
     icon: Footprints,
     items: [
-      { label: "Steps", value: "2,850", tone: "neutral" },
+      { label: "Steps", value: (stepsToday({ workouts: [SAMPLE_WALK_WORKOUT] })?.steps ?? 0).toLocaleString("en-US"), tone: "neutral" },
       { label: "Pace", value: "Easy", tone: "neutral" },
       { label: "Zone", value: "1", tone: "neutral" },
       { label: "Load", value: "Low", tone: "neutral" },
@@ -53,6 +66,7 @@ export const baseActivityLog: ActivityRecord[] = [
     title: "Zone 2 ride",
     subtitle: "Conversational aerobic base",
     time: "5:30 PM",
+    clock: 17 * 60 + 30,
     duration: "42 min",
     calories: 310,
     intensity: "Easy",
@@ -72,6 +86,7 @@ export const baseActivityLog: ActivityRecord[] = [
     title: "Mobility reset",
     subtitle: "Hips and upper back",
     time: "Tonight",
+    clock: 20 * 60 + 30,
     duration: "18 min",
     calories: 55,
     intensity: "Light",
@@ -114,6 +129,7 @@ export function activityFromWorkout(workout: WorkoutEntry): ActivityRecord {
     title: workout.name,
     subtitle: workout.notes || workout.category,
     time,
+    clock: new Date(workout.loggedAt).getHours() * 60 + new Date(workout.loggedAt).getMinutes(),
     duration: `${workout.durationMin} min`,
     calories: Math.round(workout.calories ?? 0),
     intensity: workout.met && workout.met >= 7 ? "Hard" : workout.met && workout.met >= 5 ? "Moderate" : "Easy",
@@ -138,6 +154,32 @@ export function buildActivityLog({ workouts, includeSamples }: ActivitySource) {
   return includeSamples ? [...logged, ...baseActivityLog] : logged;
 }
 
+/** Steps for the day from the one source: the wearable if connected, else logged walks plus the sample walk. */
+export function daySteps(source: ActivitySource, integration?: IntegrationDailySummary): StepsReading | null {
+  const reading = stepsToday({
+    integration,
+    workouts: source.includeSamples ? [...source.workouts, SAMPLE_WALK_WORKOUT] : source.workouts,
+  });
+  if (reading?.origin === "estimated" && source.includeSamples) {
+    return { ...reading, sourceLabel: "Estimated from walks, sample walk included" };
+  }
+  return reading;
+}
+
+export type ActivityInputs = { count: number; minutes: number; steps: StepsReading | null; connected: boolean };
+
+/** What Today's Activity input and the Movement page count for the day. */
+export function dayActivityInputs(source: ActivitySource, integration?: IntegrationDailySummary): ActivityInputs {
+  const totals = calculateFitnessTotals(buildActivityLog(source));
+  const done = buildActivityLog(source).filter((record) => record.source !== "Planned").length;
+  return {
+    count: done,
+    minutes: totals.minutes,
+    steps: daySteps(source, integration),
+    connected: integration?.status === "connected" || integration?.status === "preview_sample",
+  };
+}
+
 export function useActivitySource(): ActivitySource & {
   persistence: WorkoutLogPersistence;
   logState: ActivityLogState;
@@ -145,9 +187,10 @@ export function useActivitySource(): ActivitySource & {
   const { workouts, persistence } = useWorkoutLog();
   const preview = usePreviewIdentity();
   const owner = useSessionOwner();
+  const newPreviewUser = usePreviewOnboardingOverride() !== null;
   const source = useMemo(
-    () => resolveActivitySource({ preview, owner, persistence, workouts }),
-    [preview, owner, persistence, workouts]
+    () => resolveActivitySource({ preview, owner, persistence, workouts, newPreviewUser }),
+    [preview, owner, persistence, workouts, newPreviewUser]
   );
   const logState = resolveActivityLogState({ preview, owner, persistence });
   return { ...source, persistence, logState };

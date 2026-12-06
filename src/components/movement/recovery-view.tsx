@@ -23,7 +23,6 @@ import {
   type SorenessArea,
 } from "@/lib/recovery";
 import { useBodyLog } from "@/lib/use-body-log";
-import { useGoalContextStore } from "@/lib/use-goal-context";
 import { restoreRecoveryEntry, saveRecoveryEntry } from "@/lib/use-recovery-log";
 import { cn } from "@/lib/utils/cn";
 import { useReadiness } from "./use-readiness";
@@ -43,6 +42,52 @@ function Tick({ done }: { done: boolean }) {
     >
       {done && <Check className="size-4" strokeWidth={3} />}
     </span>
+  );
+}
+
+/** Joint soreness has no muscle region, so it is drawn as dots on the front figure's joints (236 x 120 viewBox at md). */
+const JOINTS = [
+  [33, 50], [87, 50], [24, 92], [96, 92], [47, 120], [73, 120], [48, 172], [72, 172],
+] as const;
+
+function JointDots({ value }: { value: number }) {
+  const opacity = 0.35 + Math.min(1, value / 10) * 0.65;
+  return (
+    <svg aria-hidden="true" viewBox="0 0 120 236" width={120} height={236} className="pointer-events-none absolute inset-0 m-auto">
+      {JOINTS.map(([x, y]) => (
+        <circle key={`${x}-${y}`} cx={x} cy={y} r={4.5} className="fill-surface stroke-rose-700" strokeWidth={2} style={{ opacity }} />
+      ))}
+    </svg>
+  );
+}
+
+function SleepArt() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 160 96" className="h-24 w-full rounded-inner bg-violet-50">
+      <circle cx={100} cy={40} r={30} className="fill-violet-100" />
+      <rect x={22} y={72} width={120} height={6} rx={3} className="fill-violet-100" />
+      <path d="M44 70 L62 46 L80 68 L118 68" fill="none" strokeWidth={9} strokeLinecap="round" strokeLinejoin="round" className="stroke-violet-700" />
+      <circle cx={128} cy={62} r={8} className="fill-violet-700" />
+    </svg>
+  );
+}
+
+function BottleArt({ filled }: { filled: number }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 160 96" className="h-24 w-full rounded-inner bg-sky-50">
+      <circle cx={80} cy={58} r={34} className="fill-sky-100" />
+      {Array.from({ length: BOTTLE_TARGET }, (_, index) => {
+        const x = 47 + index * 26;
+        const full = index < filled;
+        return (
+          <g key={index}>
+            <rect x={x + 5} y={22} width={12} height={8} rx={2} className={full ? "fill-sky-700" : "fill-none stroke-sky-500"} strokeWidth={2} strokeDasharray={full ? undefined : "3 3"} />
+            <rect x={x} y={30} width={22} height={52} rx={7} className={full ? "fill-sky-500" : "fill-surface stroke-sky-500"} strokeWidth={2} strokeDasharray={full ? undefined : "4 4"} />
+            {full && <rect x={x + 5} y={38} width={4} height={34} rx={2} className="fill-white/40" />}
+          </g>
+        );
+      })}
+    </svg>
   );
 }
 
@@ -73,8 +118,8 @@ function ReasonRow({
       <span aria-hidden="true" className={cn("flex size-9 shrink-0 items-center justify-center rounded-full", tint)}>
         <Icon className="size-[18px]" strokeWidth={2} />
       </span>
-      <span className="min-w-0 flex-1 text-[16px] font-semibold leading-tight text-ink">{label}</span>
-      {note && <span className="shrink-0 text-right text-[12px] max-[359px]:max-w-[4.5rem] md:text-[13px] leading-tight text-ink-muted">{note}</span>}
+      <span className="min-w-0 flex-1 text-[16px] font-semibold leading-tight text-ink min-[360px]:whitespace-nowrap">{label}</span>
+      {note && <span className="min-w-0 max-w-[5.5rem] text-right text-[12px] leading-tight text-ink-muted md:max-w-none md:text-[13px]">{note}</span>}
       {value ? (
         <span className="whitespace-nowrap font-heading text-[22px] leading-none text-ink">{value}</span>
       ) : onAdd ? (
@@ -87,15 +132,13 @@ function ReasonRow({
 }
 
 export function RecoveryView() {
-  const { inputs, readiness, sample, sorenessFrom, scope, day, waterMl, today } = useReadiness();
+  const { inputs, readiness, sample, sorenessFrom, sleepFrom, scope, day, waterMl, today, connected, wearableLabel, basisLine } = useReadiness();
   const { addBodyLogEntry } = useBodyLog();
-  const goalContext = useGoalContextStore();
   const { showUndo, undoToast } = useUndoToast();
   const [panel, setPanel] = useState<Panel>(null);
   const [why, setWhy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const connected = goalContext.integrationSummary.status === "connected";
   const sorest = readiness?.sorest ?? null;
   const bottles = inputs.bottles;
   const soreness = inputs.soreness ?? {};
@@ -134,23 +177,25 @@ export function RecoveryView() {
         <Ring
           value={readiness?.score ?? 0}
           target={100}
-          label={readiness ? `Readiness ${readiness.score} of 100` : "Readiness not known yet"}
+          label={readiness ? `Readiness estimate ${readiness.score} of 100` : "Readiness not known yet"}
           color="var(--color-violet-500)"
           className="size-32 max-[359px]:size-24"
         >
           <span className="font-heading text-[34px] leading-none text-ink">{readiness ? readiness.score : "–"}</span>
           <span className="mt-1 text-[12px] font-semibold text-ink-muted">readiness</span>
+          {readiness && <span className="text-[11px] text-ink-muted">estimate</span>}
         </Ring>
         <p className="min-w-0 flex-1 font-heading text-[20px] leading-snug text-ink md:text-[22px]">
           {readiness ? readiness.statement : "Check in below to see how ready you are today."}
         </p>
       </div>
+      {basisLine && <p className="mt-3 text-[13px] text-ink-muted">{basisLine}</p>}
       <ul className="mt-4 flex flex-col gap-2">
         <ReasonRow
           icon={Moon}
           tint="bg-violet-50 text-violet-700"
           label="Sleep"
-          note={inputs.sleepQuality ? SLEEP_QUALITY_LABEL[inputs.sleepQuality] : undefined}
+          note={inputs.sleepQuality ? SLEEP_QUALITY_LABEL[inputs.sleepQuality] : sleepFrom === "wearable" ? "From watch" : undefined}
           value={inputs.sleepMinutes !== undefined ? formatSleep(inputs.sleepMinutes) : undefined}
           onAdd={() => setPanel("sleep")}
         />
@@ -170,7 +215,7 @@ export function RecoveryView() {
           value={sorest ? `${sorest.value}/10` : undefined}
           onAdd={() => setPanel("soreness")}
         />
-        <ReasonRow icon={Watch} tint="bg-surface text-ink-muted" label="Wearable" note={connected ? "Connected" : "Not connected"} dashed />
+        <ReasonRow icon={Watch} tint="bg-surface text-ink-muted" label="Wearable" note={connected ? `${wearableLabel}, connected` : "Not connected"} dashed />
       </ul>
       <Link href="/app/workouts" className={cn(buttonBaseStyles, buttonVariantStyles.primary, buttonSizeStyles.lg, "mt-4 min-h-12 w-full")}>
         {capped ? "Pick a lower-intensity workout" : "Pick a workout"}
@@ -190,7 +235,10 @@ export function RecoveryView() {
         </Button>
       </div>
       <div className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4">
-        <BodyMap tone="rose" sides="front" size="md" captions={false} highlight={highlight} label="Soreness map" />
+        <div className="relative">
+          <BodyMap tone="rose" sides="front" size="md" captions={false} highlight={highlight} label="Soreness map" />
+          {(soreness.joints ?? 0) > 0 && <JointDots value={soreness.joints ?? 0} />}
+        </div>
         <div>
           {hasSoreness ? (
             <dl className="flex flex-col gap-2.5">
@@ -207,7 +255,11 @@ export function RecoveryView() {
           ) : (
             <p className="text-[14px] text-ink-muted">No soreness entered today. Finish a workout or tap Add.</p>
           )}
-          {hasSoreness && <p className="mt-3 text-[13px] text-ink-muted">Darker means more sore.</p>}
+          {hasSoreness && (
+            <p className="mt-3 text-[13px] text-ink-muted">
+              Darker means more sore.{(soreness.joints ?? 0) > 0 && <> Joint dots show {soreness.joints}/10.</>}
+            </p>
+          )}
         </div>
       </div>
       {hasSoreness && (
@@ -221,9 +273,7 @@ export function RecoveryView() {
   const sleepCard = (
     <section aria-labelledby="sleep-title" className="flex flex-col rounded-card border border-hairline bg-surface p-3 shadow-e2">
       <button type="button" onClick={() => setPanel("sleep")} className="fw-press text-left" aria-label="Edit sleep">
-        <span aria-hidden="true" className="flex h-24 items-center justify-center rounded-inner bg-violet-50 text-violet-500">
-          <Moon className="size-12" strokeWidth={1.6} />
-        </span>
+        <SleepArt />
       </button>
       <h2 id="sleep-title" className="mt-2.5 font-sans text-[13px] text-ink-muted">
         Sleep
@@ -232,7 +282,7 @@ export function RecoveryView() {
       {inputs.sleepMinutes !== undefined ? (
         <Tag variant="recovery" className="mt-1.5 self-start">
           {inputs.sleepQuality ? `${SLEEP_QUALITY_LABEL[inputs.sleepQuality]} · ` : ""}
-          {sample && today?.sleepMinutes === undefined ? "sample" : "user-entered"}
+          {sleepFrom === "wearable" ? `from ${wearableLabel}` : sleepFrom === "sample" ? "sample" : "user-entered"}
         </Tag>
       ) : (
         <Button variant="secondary" size="sm" onClick={() => setPanel("sleep")} className="mt-1.5 self-start">
@@ -244,17 +294,7 @@ export function RecoveryView() {
 
   const waterCard = (
     <section aria-labelledby="water-title" className="flex flex-col rounded-card border border-hairline bg-surface p-3 shadow-e2">
-      <span aria-hidden="true" className="flex h-24 items-end justify-center gap-2 rounded-inner bg-sky-50 pb-3">
-        {Array.from({ length: BOTTLE_TARGET }, (_, index) => (
-          <span
-            key={index}
-            className={cn(
-              "h-14 w-5 rounded-t-[8px] rounded-b-[4px]",
-              index < (bottles ?? 0) ? "bg-sky-500" : "border-2 border-dashed border-sky-500 bg-transparent",
-            )}
-          />
-        ))}
-      </span>
+      <BottleArt filled={bottles ?? 0} />
       <h2 id="water-title" className="mt-2.5 font-sans text-[13px] text-ink-muted">
         Hydration
       </h2>
@@ -269,9 +309,9 @@ export function RecoveryView() {
     <section aria-label="Recovery check-ins" className="overflow-hidden rounded-card border border-hairline bg-surface shadow-e2">
       <ul className="divide-y divide-hairline-soft">
         {[
-          { label: "Sleep entered", done: inputs.sleepMinutes !== undefined, onOpen: () => setPanel("sleep") },
-          { label: "Hydration check", done: bottles !== undefined && bottles > 0, onOpen: () => void (bottles === undefined || bottles < BOTTLE_TARGET ? addBottle() : undefined) },
-          { label: "Soreness check", done: hasSoreness, onOpen: () => setPanel("soreness") },
+          { label: "Sleep entered", done: sleepFrom === "entered" || sleepFrom === "wearable", onOpen: () => setPanel("sleep") },
+          { label: "Hydration check", done: (waterMl ?? 0) > 0, onOpen: () => void (bottles === undefined || bottles < BOTTLE_TARGET ? addBottle() : undefined) },
+          { label: "Soreness check", done: Object.keys(today?.soreness ?? {}).length > 0, onOpen: () => setPanel("soreness") },
         ].map((item) => (
           <li key={item.label}>
             <button type="button" onClick={item.onOpen} className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left">
@@ -285,7 +325,7 @@ export function RecoveryView() {
           <Tick done={connected} />
           <span className="min-w-0 flex-1">
             <span className="block text-[16px] font-semibold text-ink">Wearable sync</span>
-            <span className="block text-[13px] text-ink-muted">Adds heart-rate variability</span>
+            <span className="block text-[13px] text-ink-muted">{connected ? `${wearableLabel} fills in sleep` : "Fills in sleep from your watch"}</span>
           </span>
           {!connected && (
             <Link href="/app/settings" className={cn(secondarySm, "px-4")}>
@@ -319,7 +359,7 @@ export function RecoveryView() {
           {holds("soreness") && sorest && <li>{AREA_LABEL[sorest.area]} soreness is {sorest.value} of 10.</li>}
           {holds("sleep") && <li>Sleep was short or restless.</li>}
           {holds("hydration") && <li>Water is under {BOTTLE_TARGET} bottles.</li>}
-          <li>Readiness is an estimate from what you entered, not a medical measure.</li>
+          <li>Readiness is an estimate, not a medical measure.</li>
         </ul>
       )}
     </section>
@@ -332,7 +372,7 @@ export function RecoveryView() {
         {sample && <Tag variant="warning">Sample</Tag>}
       </div>
       {error && (
-        <p role="alert" className="rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-2.5 text-sm text-accent-700">
+        <p role="alert" className="rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
           Not saved. {error}
         </p>
       )}
@@ -423,7 +463,7 @@ function SleepSheet({
     >
       <div className="flex items-center justify-between gap-3">
         <span className="text-[15px] font-semibold text-ink">Hours</span>
-        <Stepper label="Hours slept" value={hours} onChange={(value) => setDraft({ hours: value, quality })} min={0} max={14} step={0.25} unit="h" repeat />
+        <Stepper label="Hours slept" value={hours} onChange={(value) => setDraft({ hours: value, quality })} min={0} max={14} step={0.25} unit="h" repeat typeable />
       </div>
       <fieldset className="mt-4">
         <legend className="text-[15px] font-semibold text-ink">How did you sleep?</legend>
