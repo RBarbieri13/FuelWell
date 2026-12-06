@@ -4,7 +4,6 @@ import {
   useEffect,
   useMemo,
   useState,
-  type ReactNode,
 } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils/cn";
@@ -20,7 +19,6 @@ import {
   ChevronDown,
   ChevronRight,
   Info,
-  Pencil,
   Moon,
   Plus,
   Salad,
@@ -35,11 +33,10 @@ import {
   buttonSizeStyles,
   buttonVariantStyles,
 } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
 import { ListCard, listRowClassName } from "@/components/ui/list-card";
 import { MintBlock } from "@/components/ui/mint-block";
 import { Skeleton } from "@/components/ui/skeleton";
-import { toneFor, toneStyles, type Tone } from "@/lib/design/tones";
+import { toneFor, toneStyles } from "@/lib/design/tones";
 import {
   CalorieBalanceChart,
   type ActivityOutputSignal,
@@ -90,15 +87,6 @@ function activityOutputSignal(activity: ActivityRecord): ActivityOutputSignal {
 }
 
 
-/**
- * Tints come from the shared tone registry; tags and tiles are ringless
- * (README 7, Badge row), so the registry's inset ring is switched off here.
- */
-function toneTint(tone: Tone) {
-  return cn(toneStyles[tone].pill, "ring-0");
-}
-
-const secondaryButtonSm = cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.sm);
 const primaryButtonMd = cn(buttonBaseStyles, buttonVariantStyles.primary, buttonSizeStyles.md);
 const secondaryButtonMd = cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.md);
 
@@ -324,16 +312,9 @@ export function DailyReviewSurface({
                 ) : (
                   <div data-testid="workout-log-ready" className="divide-y divide-hairline-soft">
                     {activityLog.length === 0 ? (
-                      <EmptyState
-                        size="inline"
-                        icon={Activity}
-                        title="No activity logged today."
-                        description="Workouts and activities you log will show up here."
-                        action={{ label: "Add workout", href: "/app/workouts" }}
-                        className="bg-surface"
-                      />
+                      <ActivityEmpty />
                     ) : (
-                      activityLog.map((activity) => <ActivityLogCard key={activity.id} activity={activity} flat />)
+                      activityLog.map((activity) => <ActivityRow key={activity.id} activity={activity} />)
                     )}
                   </div>
                 )}
@@ -564,13 +545,13 @@ function ActivityLogUnavailable({
   return (
     <div
       role="alert"
-      className="flex flex-col gap-3 rounded-inner border border-accent-200 bg-accent-50 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+      className="flex flex-col gap-3 rounded-inner border border-rose-100 bg-rose-50 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
     >
       <span className="flex min-w-0 items-start gap-3">
-        <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-accent-700" strokeWidth={2} />
+        <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-rose-700" strokeWidth={2} />
         <span className="min-w-0">
-          <p className="text-sm font-bold text-accent-700">Activity log could not load</p>
-          <p className="mt-1 text-sm leading-normal text-accent-700">
+          <p className="text-sm font-bold text-rose-700">Activity log could not load</p>
+          <p className="mt-1 text-sm leading-normal text-rose-700">
             Today&apos;s activity is unknown until your saved workouts load.
             {error ? ` ${error}` : ""}
           </p>
@@ -585,64 +566,71 @@ function ActivityLogUnavailable({
 
 const STAT_LINK_CLASS = "fw-press group block min-w-0 rounded-inner";
 
-function ActivityLogCard({ activity, flat = false }: { activity: ActivityRecord; flat?: boolean }) {
+/** Same row as the Movement page's Totals list; editing lives there. */
+function ActivityRow({ activity }: { activity: ActivityRecord }) {
   const Icon = activity.icon;
-  // Flat inside a rows card (Daily review), so cards do not nest.
-  const Frame = flat ? FlatSection : ListCard;
-
+  const planned = activity.source === "Planned";
+  const minutes = Number.parseInt(activity.duration, 10);
   return (
-    <Frame as="section" className="min-w-0">
-      <div className="flex min-w-0 items-start gap-3 px-4 py-3.5">
-        <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary-700" strokeWidth={2} />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h2 className="min-w-0 break-words type-card-title text-ink">{activity.title}</h2>
-            <Badge
-              variant={activity.source === "Logged" ? "success" : "neutral"}
-              size="sm"
-              dot={activity.source === "Logged"}
-            >
-              {activity.source}
-            </Badge>
-          </div>
-          <p className="mt-0.5 text-xs leading-normal text-ink-muted">
-            {activity.subtitle} · {activity.time}
-          </p>
-        </div>
-        <div className="shrink-0 text-right">
-          <p className="type-figure whitespace-nowrap text-[19px] text-ink">{activity.duration}</p>
-          <p className={cn("mt-0.5 whitespace-nowrap text-xs font-semibold", toneStyles[toneFor("activity")].text)}>
-            {activity.calories > 0
-              ? `${activity.calories.toLocaleString()} active kcal`
-              : "burn not estimated"}
-          </p>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap gap-2 px-4 py-3">
-        <Link href="/app/fitness#edit-activity" className={secondaryButtonSm}>
-          <Pencil className="size-3.5" strokeWidth={2.4} />
-          Edit routine
-        </Link>
-        {activity.workoutHref && (
-          <Link href={activity.workoutHref} className={secondaryButtonSm}>
-            Open workout
-            <ArrowRight className="size-3.5" strokeWidth={2.4} />
-          </Link>
+    <Link
+      href={planned && activity.workoutHref ? activity.workoutHref : "/app/fitness#edit-activity"}
+      className={cn(listRowClassName(false, true), "min-h-16 items-center gap-3 py-3")}
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          "flex size-11 shrink-0 items-center justify-center rounded-full",
+          planned ? "bg-surface text-ink ring-1 ring-inset ring-hairline-strong" : "bg-teal-50 text-teal-700",
         )}
-      </div>
-
-      <div className="grid grid-cols-2 gap-2 px-4 py-3 sm:grid-cols-4">
-        {activity.items.map((item) => (
-          <SmallStat key={`${activity.id}-${item.label}`} {...item} />
-        ))}
-      </div>
-    </Frame>
+      >
+        <Icon className="size-5" strokeWidth={2} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[16px] font-semibold text-ink">{activity.title}</span>
+        <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[13px] text-ink-muted">
+          {activity.time} ·{" "}
+          <Badge variant={activity.source === "Logged" ? "success" : activity.source === "Estimated" ? "warning" : "neutral"} size="sm">
+            {activity.source}
+          </Badge>
+        </span>
+      </span>
+      <span className="shrink-0 text-right">
+        <span className="block font-heading text-[20px] leading-tight text-ink">
+          {Number.isFinite(minutes) ? minutes : activity.duration}
+          <span className="ml-1 font-sans text-[13px] text-ink-muted">min</span>
+        </span>
+        {activity.calories > 0 && (
+          <span className={cn("block text-[13px] font-semibold", planned ? "text-ink-muted" : "text-teal-700")}>{activity.calories} kcal</span>
+        )}
+      </span>
+    </Link>
   );
 }
 
-function FlatSection({ className, children }: { as?: "section"; className?: string; children: ReactNode }) {
-  return <section className={cn("divide-y divide-hairline-soft", className)}>{children}</section>;
+/** WKT-09's empty day, short form: the Movement page holds the quick starts. */
+function ActivityEmpty() {
+  return (
+    <div className="mx-4 my-3 rounded-card border-[1.5px] border-dashed border-mint-line bg-mint-block p-4">
+      <div className="flex items-center gap-3">
+        <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-surface text-primary-700 shadow-e1">
+          <Activity className="size-5" strokeWidth={2.2} />
+        </span>
+        <span className="min-w-0">
+          <span className="block font-heading text-[20px] leading-tight text-ink">No activity yet today</span>
+          <span className="block text-[14px] text-ink-muted">Add a walk or start a workout and it lands here.</span>
+        </span>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Link href="/app/fitness#edit-activity" className={primaryButtonMd}>
+          <Plus className="size-4" strokeWidth={2.4} />
+          Add to today
+        </Link>
+        <Link href="/app/workouts" className={secondaryButtonMd}>
+          Choose a workout
+        </Link>
+      </div>
+    </div>
+  );
 }
 
 /** One logged meal as a flat row; editing lives on Nutrition. */
@@ -693,23 +681,3 @@ function MealIcon({ mealType, muted = false }: { mealType: MealType; muted?: boo
   );
 }
 
-function SmallStat({
-  label,
-  value,
-  tone,
-}: {
-  label: string;
-  value: string;
-  tone: Tone;
-}) {
-  return (
-    // min-w-0 (not a pixel floor): four of these sit in a row inside a 2-up
-    // grid at 320px, and any fixed minimum pushes the row past the card.
-    <div className={cn("min-w-0 rounded-inner px-1.5 py-2 text-center sm:px-3", toneTint(tone))}>
-      <p className="truncate text-sm font-bold">{value}</p>
-      <p className="mt-0.5 truncate text-[11px] font-semibold uppercase tracking-[0.06em]">
-        {label}
-      </p>
-    </div>
-  );
-}

@@ -511,7 +511,7 @@ export function DashboardClient({
                     {contributor.score !== null ? (
                       <span className="font-bold text-ink">{contributor.score}</span>
                     ) : (
-                      "No inputs"
+                      contributor.inputs ?? "No inputs"
                     )}
                   </span>
                 </Link>

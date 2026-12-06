@@ -71,7 +71,7 @@ describe("Daily review fitness log for a signed-in account", () => {
     const html = render();
     expect(html).toContain("Loading your activity log...");
     expect(html).not.toContain("Activity log could not load");
-    expect(html).not.toContain("No activity logged today.");
+    expect(html).not.toContain("No activity yet today");
   });
 
   it("shows an unavailable message with a retry after a failed first load", () => {
@@ -81,14 +81,14 @@ describe("Daily review fitness log for a signed-in account", () => {
     expect(html).toContain("Activity log could not load");
     expect(html).toContain("Try again");
     expect(html).not.toContain("Loading your activity log...");
-    expect(html).not.toContain("No activity logged today.");
+    expect(html).not.toContain("No activity yet today");
     expect(html).not.toContain("My saved ride");
   });
 
   it("shows the empty state only after a load that returned no rows", () => {
     state.persistence = loaded;
     const html = render();
-    expect(html).toContain("No activity logged today.");
+    expect(html).toContain("No activity yet today");
     expect(html).not.toContain("Loading your activity log...");
     expect(html).not.toContain("Activity log could not load");
   });
@@ -98,7 +98,7 @@ describe("Daily review fitness log for a signed-in account", () => {
     state.workouts = [saved];
     const html = render();
     expect(html).toContain("My saved ride");
-    expect(html).not.toContain("No activity logged today.");
+    expect(html).not.toContain("No activity yet today");
   });
 });
 
