@@ -1,11 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { Check, CheckCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { GradientButton } from "@/components/ui/gradient-button";
-import { CheckCircle, Sparkles } from "lucide-react";
 import {
   PREMIUM_FOUNDERS_ANNUAL_PRICE,
   PREMIUM_FOUNDERS_MONTHLY_PRICE,
@@ -144,10 +142,10 @@ export function SignupForm({
     return (
       <>
         <Toast visible={toastVisible} message={successTitle} />
-        <div className="text-center space-y-4 py-12">
-          <CheckCircle className="w-16 h-16 text-fw-accent mx-auto" />
-          <h3>{successTitle}</h3>
-          <p className="text-muted-foreground">{successMessage}</p>
+        <div className="mx-auto max-w-xl space-y-3 rounded-card border border-hairline bg-surface px-5 py-10 text-center shadow-e2">
+          <CheckCircle className="mx-auto h-12 w-12 text-primary-700" strokeWidth={1.75} aria-hidden="true" />
+          <h2 className="type-sheet-title text-ink">{successTitle}</h2>
+          <p className="text-[15px] leading-relaxed text-ink-muted">{successMessage}</p>
         </div>
       </>
     );
@@ -156,13 +154,10 @@ export function SignupForm({
   return (
     <>
       <Toast visible={toastVisible} message={successTitle} />
-      <form onSubmit={handleSubmit} className="fw-marketing-card mx-auto max-w-xl space-y-6 p-5 sm:p-7">
-      {/* First / Last name */}
+      <form onSubmit={handleSubmit} className="mx-auto max-w-xl space-y-5 rounded-card border border-hairline bg-surface p-5 shadow-e2 sm:p-7">
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-2">
-          <Label htmlFor="firstName">
-            First name <span className="text-fw-orange">*</span>
-          </Label>
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="firstName">First name</FieldLabel>
           <Input
             id="firstName"
             maxLength={100}
@@ -172,13 +167,10 @@ export function SignupForm({
             onChange={(e) => setFirstName(e.target.value)}
             required
             autoComplete="given-name"
-            className="h-12 rounded-[0.875rem] border-fw-border bg-white text-base"
           />
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="lastName">
-            Last name <span className="text-fw-orange">*</span>
-          </Label>
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="lastName">Last name</FieldLabel>
           <Input
             id="lastName"
             maxLength={100}
@@ -188,16 +180,12 @@ export function SignupForm({
             onChange={(e) => setLastName(e.target.value)}
             required
             autoComplete="family-name"
-            className="h-12 rounded-[0.875rem] border-fw-border bg-white text-base"
           />
         </div>
       </div>
 
-      {/* Email */}
-      <div className="space-y-2">
-        <Label htmlFor="email">
-          Email <span className="text-fw-orange">*</span>
-        </Label>
+      <div className="space-y-1.5">
+        <FieldLabel htmlFor="email">Email</FieldLabel>
         <Input
           id="email"
           maxLength={254}
@@ -206,47 +194,35 @@ export function SignupForm({
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
-          className="h-12 rounded-[0.875rem] border-fw-border bg-white text-base"
         />
       </div>
 
-      {/* Informational pricing (founders-100 only) */}
       {showFoundersPricing && (
-        <div className="space-y-4 rounded-[1rem] border border-emerald-200 bg-emerald-50/50 p-5">
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-emerald-700" />
-            <Label className="text-sm font-semibold text-foreground">
-              {SIGNUP_FORM_PRICING_HEADING}
-            </Label>
-          </div>
-          <p className="text-xs text-muted-foreground leading-relaxed">
+        <div className="space-y-3 rounded-card border border-mint-line bg-mint-block p-4 sm:p-5">
+          <p className="text-sm font-bold text-ink">{SIGNUP_FORM_PRICING_HEADING}</p>
+          <p className="text-[13px] leading-relaxed text-neutral-600">
             {SIGNUP_FORM_NO_PAYMENT_NOTE}
           </p>
 
-          <div className="grid sm:grid-cols-2 gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             {founders100Pricing.map((tier) => (
-              <div
-                key={tier.key}
-                className="space-y-3 rounded-[0.875rem] border border-fw-border bg-white p-4 shadow-sm"
-              >
+              <div key={tier.key} className="space-y-3 rounded-inner bg-surface p-4">
                 <div>
-                  <p className="font-semibold text-sm text-foreground">{tier.name}</p>
-                  <p className="mt-1 text-xs leading-snug text-muted-foreground">
+                  <p className="text-sm font-bold text-ink">{tier.name}</p>
+                  <p className="mt-1 text-[13px] leading-snug text-ink-muted">
                     {tier.description}
                   </p>
                 </div>
-                <ul className="space-y-1.5 text-xs">
+                <ul className="space-y-1.5 text-[13px]">
                   {tier.plans.map((plan) => (
-                    <li
-                      key={plan.period}
-                      className="flex items-center justify-between gap-2"
-                    >
-                      <span className="text-muted-foreground">{plan.period}</span>
+                    <li key={plan.period} className="flex flex-wrap items-center justify-between gap-x-2">
+                      <span className="text-ink-muted">{plan.period}</span>
                       <span className="flex items-baseline gap-2">
-                        <span className="text-xs text-muted-foreground/60 line-through">
+                        <span className="text-ink-muted line-through">
+                          <span className="sr-only">Regular </span>
                           {plan.regular}
                         </span>
-                        <span className="font-semibold text-fw-accent">
+                        <span className="font-bold text-primary-800">
                           {plan.founders}
                         </span>
                       </span>
@@ -259,39 +235,41 @@ export function SignupForm({
         </div>
       )}
 
-      {/* Error */}
-      {error && <p className="text-fw-error text-sm text-center">{error}</p>}
+      {error && (
+        <p role="alert" className="rounded-inner bg-rose-50 px-4 py-3 text-center text-sm font-semibold text-rose-700">
+          {error}
+        </p>
+      )}
 
-      {/* Submit */}
-      <div className="pt-2">
-        <GradientButton type="submit" disabled={submitting} className="w-full">
+      <div className="pt-1">
+        <Button type="submit" size="lg" disabled={submitting} className="w-full">
           {submitting ? "Saving your spot..." : submitLabel}
-        </GradientButton>
+        </Button>
       </div>
       </form>
     </>
   );
 }
 
+function FieldLabel({ htmlFor, children }: { htmlFor: string; children: React.ReactNode }) {
+  return (
+    <label htmlFor={htmlFor} className="block text-[13px] font-semibold text-ink">
+      {children} <span className="text-ink-muted" aria-hidden="true">*</span>
+    </label>
+  );
+}
+
 function Toast({ visible, message }: { visible: boolean; message: string }) {
   return (
-    <AnimatePresence>
+    <div className="pointer-events-none fixed inset-x-4 top-6 z-50 flex justify-center" role="status" aria-live="polite">
       {visible && (
-        <motion.div
-          initial={{ opacity: 0, y: -24, scale: 0.95 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -12, scale: 0.95 }}
-          transition={{ type: "spring", stiffness: 380, damping: 28 }}
-          className="fixed top-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none"
-          role="status"
-          aria-live="polite"
-        >
-          <div className="flex items-center gap-3 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 px-5 py-3 text-white shadow-[0_10px_30px_rgba(16,185,129,0.35)] ring-1 ring-emerald-400/40 backdrop-blur-sm">
-            <CheckCircle className="h-5 w-5 shrink-0" />
-            <span className="text-sm font-semibold">{message}</span>
-          </div>
-        </motion.div>
+        <div className="flex items-center gap-3 rounded-inner bg-primary-950 px-4 py-3 text-white shadow-e3">
+          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary-300 text-primary-950" aria-hidden="true">
+            <Check className="h-3.5 w-3.5" strokeWidth={3} />
+          </span>
+          <span className="text-sm font-semibold">{message}</span>
+        </div>
       )}
-    </AnimatePresence>
+    </div>
   );
 }

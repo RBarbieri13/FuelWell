@@ -38,11 +38,6 @@ const sizeStyles = {
   lg: "px-[11px] py-1.5 text-xs gap-1.5",
 };
 
-// Tags carry no ring in the product. Legacy marketing pages render the default
-// md badge and rely on its ring, so it is kept for that scope only.
-const marketingRing =
-  "in-[.fw-legacy-marketing]:ring-1 in-[.fw-legacy-marketing]:ring-inset in-[.fw-legacy-marketing]:ring-primary-100";
-
 export function Badge({
   children,
   variant = "default",
@@ -55,7 +50,6 @@ export function Badge({
       className={cn(
         "inline-flex items-center rounded-full font-bold",
         variantStyles[variant],
-        variant === "default" && marketingRing,
         sizeStyles[size],
         className
       )}
