@@ -19,7 +19,7 @@ import { InitialsAvatar, NavRow, SoonTag } from "@/components/layout/nav-row";
 import { useShellIdentity } from "@/components/layout/shell-identity";
 import { useSignOut } from "@/components/layout/sign-out-sheet";
 import { sessionModeLabel } from "@/components/layout/session-mode-label";
-import { useIsNewPreviewUser } from "@/lib/preview-user-kind";
+import { usePreviewKind } from "@/lib/preview-user-kind";
 import { cn } from "@/lib/utils/cn";
 
 export type UserMenuSession = "authenticated" | "preview" | "anonymous";
@@ -52,7 +52,9 @@ export function UserMenu({ session = "anonymous" }: { session?: UserMenuSession 
   const { requestSignOut, signOutSheet } = useSignOut();
   const close = () => setOpen(false);
 
-  const modeLabel = sessionModeLabel(session, useIsNewPreviewUser());
+  const kind = usePreviewKind();
+  // Which preview user this is is known only on the device; say nothing until then.
+  const modeLabel = session === "preview" && kind === null ? null : sessionModeLabel(session, kind === "new-user");
   const sampleMode = modeLabel !== null;
 
   return (
