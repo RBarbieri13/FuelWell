@@ -165,8 +165,8 @@ export default function PreviewHubPage() {
                   <Monitor className="h-5 w-5" strokeWidth={2} />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="truncate font-sans text-sm font-bold">Web app preview</h2>
-                  <p className="truncate text-xs font-semibold text-ink-muted">
+                  <h2 className="font-sans text-sm font-bold sm:truncate">Web app preview</h2>
+                  <p className="text-xs font-semibold sm:truncate text-ink-muted">
                     Desktop-width product review
                   </p>
                 </div>
@@ -193,8 +193,8 @@ export default function PreviewHubPage() {
                   <Smartphone className="h-5 w-5" strokeWidth={2} />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="truncate font-sans text-sm font-bold">iOS simulator</h2>
-                  <p className="truncate text-xs font-semibold tabular-nums text-ink-muted">
+                  <h2 className="font-sans text-sm font-bold sm:truncate">iOS simulator</h2>
+                  <p className="text-xs font-semibold sm:truncate tabular-nums text-ink-muted">
                     375 × 812 phone viewport
                   </p>
                 </div>

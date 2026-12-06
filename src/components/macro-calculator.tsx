@@ -74,7 +74,7 @@ export function MacroCalculator() {
             <p id={`${ids}-sex`} className={groupLabel}>Sex</p>
             <div className="mt-2 grid grid-cols-2 gap-2">
               {(["male", "female"] as const).map((s) => (
-                <Chip key={s} selected={sex === s} onClick={() => setSex(s)} className="capitalize">
+                <Chip key={s} selected={sex === s} onClick={() => setSex(s)} className="min-h-11 capitalize">
                   {s}
                 </Chip>
               ))}
@@ -124,7 +124,7 @@ export function MacroCalculator() {
             <p id={`${ids}-goal`} className={groupLabel}>Goal</p>
             <div className="mt-2 grid grid-cols-3 gap-2">
               {(Object.keys(GOAL_DELTA) as Goal[]).map((g) => (
-                <Chip key={g} selected={goal === g} onClick={() => setGoal(g)}>
+                <Chip key={g} selected={goal === g} onClick={() => setGoal(g)} className="min-h-11">
                   {GOAL_DELTA[g].label.split(" ")[0]}
                 </Chip>
               ))}

@@ -93,8 +93,8 @@ export default function NewUserPreviewPage() {
                   <Monitor className="h-5 w-5" strokeWidth={2} />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="truncate font-sans text-sm font-bold">Desktop signup + intake</h2>
-                  <p className="truncate text-xs font-semibold text-ink-muted">
+                  <h2 className="font-sans text-sm font-bold sm:truncate">Desktop signup + intake</h2>
+                  <p className="text-xs font-semibold sm:truncate text-ink-muted">
                     Full-width first-run experience
                   </p>
                 </div>
@@ -121,8 +121,8 @@ export default function NewUserPreviewPage() {
                   <Smartphone className="h-5 w-5" strokeWidth={2} />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="truncate font-sans text-sm font-bold">Phone signup + intake</h2>
-                  <p className="truncate text-xs font-semibold tabular-nums text-ink-muted">
+                  <h2 className="font-sans text-sm font-bold sm:truncate">Phone signup + intake</h2>
+                  <p className="text-xs font-semibold sm:truncate tabular-nums text-ink-muted">
                     375 × 812 first-run viewport
                   </p>
                 </div>
