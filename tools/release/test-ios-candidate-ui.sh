@@ -42,6 +42,33 @@ fail() {
   exit 1
 }
 
+# xcodebuild resolves a destination given by name against the newest installed iOS only. A hosted
+# runner can carry a device on an older runtime and not on the newest one, which fails the gate
+# before a single test runs. Create the named device on the newest runtime when it is missing there.
+ensure_simulator() {
+  local device="$1"
+  local developer_dir="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+  local runtime
+  runtime="$(DEVELOPER_DIR="${developer_dir}" xcrun simctl list runtimes available -j | /usr/bin/python3 -c '
+import json, sys
+runtimes = [r for r in json.load(sys.stdin)["runtimes"] if r.get("platform") == "iOS" and r.get("isAvailable")]
+runtimes.sort(key=lambda r: [int(part) for part in r["version"].split(".")])
+print(runtimes[-1]["identifier"] if runtimes else "")
+')"
+  [[ -n "${runtime}" ]] || fail "no iOS simulator runtime is installed"
+  if DEVELOPER_DIR="${developer_dir}" xcrun simctl list devices available -j | /usr/bin/python3 -c '
+import json, sys
+runtime, name = sys.argv[1], sys.argv[2]
+devices = json.load(sys.stdin)["devices"].get(runtime, [])
+sys.exit(0 if any(d.get("name") == name and d.get("isAvailable") for d in devices) else 1)
+' "${runtime}" "${device}"; then
+    return 0
+  fi
+  echo "Creating ${device} on ${runtime}"
+  DEVELOPER_DIR="${developer_dir}" xcrun simctl create "${device}" "${device}" "${runtime}" >/dev/null \
+    || fail "could not create the ${device} simulator on ${runtime}"
+}
+
 if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
   usage
   exit 0
@@ -245,6 +272,7 @@ for raw_device in "${devices[@]}"; do
   fi
   rm -rf "${device_result_path}"
 
+  ensure_simulator "${device}"
   echo "Running candidate UI tests on ${device}"
   DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" \
     xcodebuild \
