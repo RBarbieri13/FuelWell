@@ -868,7 +868,7 @@ export function SettingsClient({
         throw new Error(payload.error ?? "Account deletion failed.");
       }
 
-      clearUserScopedIdentityCaches(payload.deletedUserId);
+      clearUserScopedIdentityCaches(payload.deletedUserId, "account-deleted");
       clearPreferencesForUser(payload.deletedUserId);
       await supabase.auth.signOut().catch(() => undefined);
       router.replace("/login?accountDeleted=1");

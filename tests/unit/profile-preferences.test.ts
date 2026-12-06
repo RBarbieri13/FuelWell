@@ -14,6 +14,11 @@ import {
   updateProfileAndVerify,
   type ProfileUpdateClient,
 } from "@/lib/profile-preferences";
+import { coachSentKey } from "@/lib/coach-activity";
+import { readDeviceState, writeDeviceState } from "@/lib/use-device-state";
+import { readRecoveryEntry, recoveryStorageKey, saveRecoveryEntry } from "@/lib/use-recovery-log";
+import { waistKey } from "@/lib/waist-log";
+import { sessionStorageKey } from "@/lib/workout-session";
 
 class MemoryStorage {
   private values = new Map<string, string>();
@@ -116,5 +121,79 @@ describe("verified profile saves", () => {
     expect(storage.getItem("fuelwell-body-log-user-v2:user-1:2026-08-09")).toBeNull();
     expect(storage.getItem("fuelwell-grocery-user-v2:user-1:2026-08-09")).toBeNull();
     expect(storage.getItem("fuelwell-day-log-preview-v1:2026-08-09")).toBe("preview");
+  });
+
+  describe("device keys at sign-out and account deletion, two accounts on one device", () => {
+    const day = "2026-12-05";
+    const accounts = ["user-1", "user-10", "preview"] as const;
+    const shortLived = (id: string) => [
+      sessionStorageKey(id, "workout-a"),
+      `fuelwell-workout-swaps-v1:${id}:workout-a`,
+      `fuelwell-workout-kit-v1:${id}:workout-a`,
+      coachSentKey(id),
+    ];
+    const deviceOnly = (id: string) => [waistKey(id), recoveryStorageKey(id, day)];
+
+    function seed() {
+      const storage = new MemoryStorage();
+      vi.stubGlobal("window", { localStorage: storage });
+      for (const id of accounts) {
+        for (const key of [...shortLived(id), ...deviceOnly(id)]) storage.setItem(key, `"${id}"`);
+      }
+      return storage;
+    }
+
+    function expectUntouched(storage: MemoryStorage, id: string) {
+      for (const key of [...shortLived(id), ...deviceOnly(id)]) expect(storage.getItem(key)).toBe(`"${id}"`);
+    }
+
+    it("sign-out clears the short-lived keys and keeps the waist log and check-ins", () => {
+      const storage = seed();
+
+      clearUserScopedIdentityCaches("user-1");
+
+      for (const key of shortLived("user-1")) expect(storage.getItem(key)).toBeNull();
+      for (const key of deviceOnly("user-1")) expect(storage.getItem(key)).toBe('"user-1"');
+      expectUntouched(storage, "user-10");
+      expectUntouched(storage, "preview");
+    });
+
+    it("sign-out by name behaves as the default", () => {
+      const storage = seed();
+
+      clearUserScopedIdentityCaches("user-1", "sign-out");
+
+      for (const key of shortLived("user-1")) expect(storage.getItem(key)).toBeNull();
+      for (const key of deviceOnly("user-1")) expect(storage.getItem(key)).toBe('"user-1"');
+    });
+
+    it("account deletion removes every device key of that account and no other", () => {
+      const storage = seed();
+
+      clearUserScopedIdentityCaches("user-1", "account-deleted");
+
+      for (const key of [...shortLived("user-1"), ...deviceOnly("user-1")]) expect(storage.getItem(key)).toBeNull();
+      expectUntouched(storage, "user-10");
+      expectUntouched(storage, "preview");
+    });
+
+    it("forgets values held in memory so a later sign-in on the tab reads storage afresh", () => {
+      vi.stubGlobal("window", { localStorage: new MemoryStorage() });
+      const swaps = "fuelwell-workout-swaps-v1:user-1:workout-b";
+      const otherSwaps = "fuelwell-workout-swaps-v1:user-10:workout-b";
+      writeDeviceState(swaps, { squat: "goblet" });
+      writeDeviceState(otherSwaps, { squat: "split" });
+      saveRecoveryEntry("user-1", { sleepMinutes: 420 }, day);
+
+      clearUserScopedIdentityCaches("user-1");
+
+      expect(readDeviceState(swaps, {})).toEqual({});
+      expect(readDeviceState(otherSwaps, {})).toEqual({ squat: "split" });
+      expect(readRecoveryEntry("user-1", day)).toEqual({ sleepMinutes: 420 });
+
+      clearUserScopedIdentityCaches("user-1", "account-deleted");
+
+      expect(readRecoveryEntry("user-1", day)).toBeNull();
+    });
   });
 });

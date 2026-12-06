@@ -39,6 +39,14 @@ export function writeDeviceState(key: string, value: unknown) {
   listeners.forEach((listener) => listener());
 }
 
+/** Drops remembered values whose key matches, so a later sign-in on this tab reads storage afresh. */
+export function forgetDeviceState(matches: (key: string) => boolean) {
+  for (const key of [...cache.keys()]) {
+    if (matches(key)) cache.delete(key);
+  }
+  listeners.forEach((listener) => listener());
+}
+
 export function readDeviceState<T>(key: string, fallback: T): T {
   const text = raw(key);
   if (text === null) return fallback;
