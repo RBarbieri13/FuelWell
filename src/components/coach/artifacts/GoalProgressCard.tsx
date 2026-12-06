@@ -1,11 +1,12 @@
 "use client";
 
-import { Activity, UtensilsCrossed } from "lucide-react";
+import { Activity, UtensilsCrossed, Target } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { ProgressMeter } from "@/components/ui/progress-meter";
 import type { GoalPlan, IntegrationDailySummary } from "@/lib/goal-context";
 import type { MacroTotals } from "@/lib/fuelwell-data";
 import type { ArtifactCardProps } from "./contract";
+import { CardHead } from "./card-family";
 
 type GoalProgressArtifact = {
   id: string;
@@ -61,11 +62,12 @@ export function GoalProgressCard({ artifact }: ArtifactCardProps<GoalProgressArt
 
   return (
     <Card padding="sm" className="max-w-full">
-      <p className="type-eyebrow text-primary-700">Active goal</p>
-      <h3 className="type-card-title mt-1 capitalize text-ink">
-        {`${goal.primaryGoal} · ${goal.trainingPriority}`}
-      </h3>
-      <p className="mt-1 text-sm leading-normal text-ink-muted">{artifact.guidance.headline}</p>
+      <CardHead
+        icon={Target}
+        eyebrow="Active goal"
+        title={<span className="capitalize">{`${goal.primaryGoal} · ${goal.trainingPriority}`}</span>}
+        meta={artifact.guidance.headline}
+      />
 
       <div className="mt-3 grid grid-cols-2 gap-2 min-[380px]:grid-cols-4">
         {cells.map((cell) => (

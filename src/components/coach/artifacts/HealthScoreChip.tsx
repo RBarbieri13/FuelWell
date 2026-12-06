@@ -22,13 +22,13 @@ type HealthScoreArtifact = ArtifactSpec & {
 function bandColor(score: number): string {
   if (score >= 80) return "var(--color-primary-500)";
   if (score >= 60) return "var(--color-lemon-500)";
-  return "var(--color-accent-500)";
+  return "var(--color-rose-500)";
 }
 
 function bandTextClass(score: number): string {
   if (score >= 80) return "text-primary-700";
   if (score >= 60) return "text-lemon-700";
-  return "text-accent-700";
+  return "text-rose-700";
 }
 
 /**

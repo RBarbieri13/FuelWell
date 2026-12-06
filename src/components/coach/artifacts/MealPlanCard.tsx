@@ -1,10 +1,10 @@
 "use client";
 
 import { CalendarDays, ChevronRight } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { ArtifactCardProps } from "./contract";
+import { CardHead } from "./card-family";
 
 type PlanMeal = {
   slot: string;
@@ -83,19 +83,12 @@ export function MealPlanCard({
 
   return (
     <Card padding="sm" className="min-w-0 max-w-full">
-      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-        <div className="min-w-0">
-          <h3 className="type-card-title text-ink">Meal plan</h3>
-          {artifact.summary && (
-            <p className="mt-1 text-sm leading-normal text-ink-muted">{artifact.summary}</p>
-          )}
-        </div>
-        {days.length > 0 && (
-          <Badge variant="default" size="sm" className="shrink-0">
-            {days.length} day{days.length === 1 ? "" : "s"}
-          </Badge>
-        )}
-      </div>
+      <CardHead
+        icon={CalendarDays}
+        eyebrow="Meal plan"
+        aside={days.length > 0 ? `${days.length} day${days.length === 1 ? "" : "s"}` : undefined}
+        title={artifact.summary || "Your meal plan"}
+      />
 
       {days.length === 0 ? (
         <EmptyState

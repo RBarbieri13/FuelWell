@@ -127,7 +127,7 @@ describe("ArtifactRenderer envelope", () => {
     } as ArtifactSpec);
     expect(html).toContain("upper body");
     expect(html).toContain("Bench press");
-    expect(html).toContain("4x8");
+    expect(html).toContain("4 × 8");
     expect(html).toContain("Start workout");
   });
 

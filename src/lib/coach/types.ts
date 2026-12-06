@@ -40,6 +40,8 @@ export type GroceryItem = {
   name: string;
   checked: boolean;
   quantity?: string;
+  /** Already in the kitchen: on the list but not to buy (PLN-11). */
+  have?: boolean;
 };
 
 export type BodyLogEntry = { date: string; weightKg?: number; mood?: number; waterMl?: number };
@@ -157,12 +159,23 @@ export type CoachToolDef<S extends z.ZodTypeAny = z.ZodTypeAny> = {
 // SSE protocol for /api/coach/turn
 // ---------------------------------------------------------------------------
 
+/**
+ * Display-only facts about what a confirm card changes. Never signed and never sent back:
+ * the card returns `input` and `token` unchanged.
+ */
+export type CoachConfirmSubject = {
+  kind: "meal" | "workout";
+  name: string;
+  slot?: string;
+  before?: { calories: number; protein: number; carbs: number; fat: number };
+};
+
 export type CoachSseEvent =
   | { type: "text_delta"; text: string }
   | { type: "tool_start"; name: string; toolUseId: string }
   | { type: "artifact"; artifact: ArtifactSpec; toolName: string }
   | { type: "mutation"; mutations: CoachMutation[] }
-  | { type: "confirm_required"; toolName: string; input: unknown; prompt: string; token: string }
+  | { type: "confirm_required"; toolName: string; input: unknown; prompt: string; token: string; subject?: CoachConfirmSubject }
   | {
       type: "turn_done";
       usage: { inputTokens: number; outputTokens: number; costUsdCents: number; model: string };
@@ -200,4 +213,14 @@ export type CoachTurnRequest = {
   snapshot?: CoachDaySnapshot;
   /** Set when the user explicitly confirmed a pending destructive action. */
   confirmedTool?: CoachCardToolRequest;
+  /** Sample mode only: the workout plans already shown in this chat, so a card's Start can find its plan. */
+  sampleWorkoutPlans?: SampleWorkoutPlan[];
+};
+
+export type SampleWorkoutPlan = {
+  planId: string;
+  focus: string;
+  durationMin: number;
+  exercises: Array<{ name: string; sets: number; reps: number; restSec: number }>;
+  title?: string;
 };

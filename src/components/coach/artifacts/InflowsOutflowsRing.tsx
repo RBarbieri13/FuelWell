@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronDown, Flame } from "lucide-react";
+import { ChevronDown, Flame, Scale } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { toneFor, toneStyles } from "@/lib/design/tones";
 import type { ArtifactSpec } from "@/lib/coach/types";
 import type { ArtifactCardProps } from "./contract";
+import { CardHead } from "./card-family";
 
 type InflowsOutflowsArtifact = ArtifactSpec & {
   window: string;
@@ -117,7 +118,7 @@ export function InflowsOutflowsRing({ artifact }: ArtifactCardProps<InflowsOutfl
   // The bar can carry the mid-tone fill; the readout needs the darker step to
   // clear 4.5:1 on the tile.
   const netTextClass =
-    net > 0 ? "text-accent-700" : net < 0 ? "text-primary-700" : "text-ink";
+    net > 0 ? "text-rose-700" : net < 0 ? "text-primary-700" : "text-ink";
   // Half-width bar: zero sits at the centre, so surplus and deficit read as
   // opposite directions rather than as the same clamped fill.
   const netWidth = Math.min(Math.abs(net) / max, 1) * 50;
@@ -125,7 +126,7 @@ export function InflowsOutflowsRing({ artifact }: ArtifactCardProps<InflowsOutfl
   return (
     <Card padding="sm">
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-        <h3 className="type-card-title min-w-0 text-ink">Energy balance</h3>
+        <CardHead icon={Scale} eyebrow="Energy balance" className="min-w-0" />
         <Badge variant="neutral" size="sm" className="shrink-0">
           {windowLabel}
         </Badge>
