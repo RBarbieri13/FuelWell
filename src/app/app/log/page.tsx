@@ -374,7 +374,7 @@ function LogContent() {
             )}
             <div className="flex items-end justify-between gap-3">
               <div className="min-w-0">
-                <h1 className="type-display text-[36px] leading-[1.05] text-ink md:text-[44px]">Log a meal</h1>
+                <h1 className="type-display text-ink">Log a meal</h1>
                 <p className="mt-1.5 text-[15px] text-ink-muted" role="status">
                   {left ? (
                     <>
