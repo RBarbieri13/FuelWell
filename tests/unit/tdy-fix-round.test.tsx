@@ -140,16 +140,12 @@ describe("lead decision A: a new preview user gets no sample data", () => {
 
   it("builds the new user's Progress from their own days only", async () => {
     await freshPreviewDay("new-user");
-    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const text =
       (await show(<ProgressClient scope="preview" serverToday={TODAY} history={{ kind: "sample" }} meals={SAMPLE_MEALS} targets={SAMPLE_TARGETS} />))
         .textContent ?? "";
     expect(text).toContain("Your progress starts with today.");
     expect(text).not.toMatch(/Sample|Down \d|First weigh-in|29 of 30|50 meals/);
     expect(text).toMatch(/0 of 30 days/);
-    // A fresh [] for serverMeals looped in the browser; jsdom does not reproduce it, the shot script does.
-    expect(errors.mock.calls.flat().join(" ")).not.toMatch(/Maximum update depth/);
-    errors.mockRestore();
 
     const days = progressView.buildRangeDays({
       today: "2026-12-06",
