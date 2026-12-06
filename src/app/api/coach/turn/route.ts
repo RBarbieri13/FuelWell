@@ -12,6 +12,9 @@ import { readAppIdentity } from "@/lib/app-identity";
 import { SAMPLE_USER } from "@/lib/preview-session";
 import { readCoachActionRevision, readCoachUndo, checkCoachConfirmationUnused, commitCoachConfirmation, type VerifiedCoachAction } from "@/lib/coach/atomic-confirmation";
 import { loadCoachDaySnapshot } from "@/lib/coach/server-snapshot";
+import { coachHistorySource } from "@/lib/coach/history";
+import { loadMealsByDay } from "@/lib/day-log-repository";
+import { previewKindCookieValue, previewKindFor } from "@/lib/preview-kind-cookie";
 import { confirmSubjectFrom } from "@/lib/coach/confirm-subject";
 import { buildSystemPrompt } from "@/lib/coach/system-prompt";
 import {
@@ -426,6 +429,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "Sign in to use Coach." }, { status: 401 });
   }
   const isPreview = identity.mode === "preview";
+  const previewKind = previewKindFor(identity.mode, previewKindCookieValue(request.headers.get("cookie")));
   const user = identity.mode === "authenticated" ? identity.user : null;
   const supabase = identity.mode === "authenticated" ? identity.supabase : null;
   const expectedOwner = request.headers.get("x-fuelwell-expected-owner");
@@ -637,6 +641,11 @@ export async function POST(request: Request) {
         // Facts about this request for tools that must not take the model's word:
         // an image on this turn or the one before it, and only the text the user typed now.
         turn: { hasImage: imageDerived, userText: submission.content },
+        history: coachHistorySource({
+          mode: identity.mode,
+          previewKind,
+          loadDays: user ? (from, to) => loadMealsByDay(storageClient, userId, from, to, timeZone) : undefined,
+        }),
         applyMutation: (m: CoachMutation) => applySnapshotMutation(snapshot, m),
         newArtifactId: () => `art-${Date.now().toString(36)}-${++artifactCounter}`,
         // Sample mode keeps no server draft, so the plans shown in its chat come with the turn.
