@@ -11,6 +11,9 @@ import { resetGroceryListForIdentity } from "@/lib/use-grocery-list";
 import { assertAuthenticatedResponseOwner } from "@/lib/authenticated-storage-types";
 import type { MacroTargets } from "@/lib/fuelwell-data";
 import { coachSentKey } from "@/lib/coach-activity";
+import { firstDayKey } from "@/lib/first-day";
+import { recentAddsKey } from "@/lib/grocery-logic";
+import { MEAL_TRAY_STORAGE_PREFIX } from "@/lib/log/meal-tray";
 import { forgetDeviceState } from "@/lib/use-device-state";
 import { forgetRecoveryEntries, recoveryStorageKey } from "@/lib/use-recovery-log";
 import { waistKey } from "@/lib/waist-log";
@@ -141,11 +144,12 @@ function deviceDataMatcher(userId: string, reason: IdentityClearReason) {
   const prefixes = [
     ...WORKOUT_DEVICE_PREFIXES.map((prefix) => `${prefix}:${userId}:`),
     sessionStorageKey(userId, ""),
+    `${MEAL_TRAY_STORAGE_PREFIX}:${userId}:`,
   ];
-  const exact = [coachSentKey(userId)];
+  const exact = [coachSentKey(userId), recentAddsKey(userId)];
   if (reason === "account-deleted") {
     prefixes.push(recoveryStorageKey(userId, ""));
-    exact.push(waistKey(userId));
+    exact.push(waistKey(userId), firstDayKey(userId));
   }
   return (key: string) => exact.includes(key) || prefixes.some((prefix) => key.startsWith(prefix));
 }

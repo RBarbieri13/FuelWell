@@ -139,7 +139,7 @@ test.describe("grocery iPhone responsive gate", () => {
         sessionStorage.setItem(
           "fuelwell-coach-chat-v1:preview",
           JSON.stringify({
-            date: new Date().toISOString().split("T")[0],
+            date: new Date().toLocaleDateString("en-CA"),
             items: [
               {
                 id: "grocery-mobile-fixture",

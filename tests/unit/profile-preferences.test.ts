@@ -15,6 +15,9 @@ import {
   type ProfileUpdateClient,
 } from "@/lib/profile-preferences";
 import { coachSentKey } from "@/lib/coach-activity";
+import { firstDayKey } from "@/lib/first-day";
+import { recentAddsKey } from "@/lib/grocery-logic";
+import { mealTrayKey } from "@/lib/log/meal-tray";
 import { readDeviceState, writeDeviceState } from "@/lib/use-device-state";
 import { readRecoveryEntry, recoveryStorageKey, saveRecoveryEntry } from "@/lib/use-recovery-log";
 import { waistKey } from "@/lib/waist-log";
@@ -131,8 +134,10 @@ describe("verified profile saves", () => {
       `fuelwell-workout-swaps-v1:${id}:workout-a`,
       `fuelwell-workout-kit-v1:${id}:workout-a`,
       coachSentKey(id),
+      mealTrayKey(id, day, "breakfast"),
+      recentAddsKey(id),
     ];
-    const deviceOnly = (id: string) => [waistKey(id), recoveryStorageKey(id, day)];
+    const deviceOnly = (id: string) => [waistKey(id), recoveryStorageKey(id, day), firstDayKey(id)];
 
     function seed() {
       const storage = new MemoryStorage();
