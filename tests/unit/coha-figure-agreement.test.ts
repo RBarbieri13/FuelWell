@@ -51,7 +51,7 @@ const source = (workouts: WorkoutEntry[] = []) =>
   resolveActivitySource({
     preview: true,
     owner: null,
-    persistence: { mode: "preview", status: "saved", userId: null, error: null },
+    persistence: { mode: "preview", userId: null },
     workouts,
     newPreviewUser: isNewPreviewUser(),
   });
