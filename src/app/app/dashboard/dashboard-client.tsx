@@ -301,7 +301,7 @@ export function DashboardClient({
             }
             primary={
               nextFirst?.step.id === "coach"
-                ? { href: "/app/coach", label: "Ask coach" }
+                ? { href: "/app/coach", label: "Ask Coach" }
                 : { href: todaysMeals.length === 0 ? "/app/log" : slotHref, label: todaysMeals.length === 0 ? "Log first meal" : `Log ${formatMealType(slot).toLowerCase()}` }
             }
             secondary={{ href: `${slotHref}&mode=photo`, label: "Snap photo", photo: true }}
@@ -358,7 +358,7 @@ export function DashboardClient({
             </p>
             <Link href="/app/coach" className={cn(SMALL_LINK, "mt-3")}>
               <MessageSquare aria-hidden="true" className="size-4" strokeWidth={2.2} />
-              Ask coach
+              Ask Coach
             </Link>
           </section>
         </>

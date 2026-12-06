@@ -44,7 +44,7 @@ export function FirstDayGuide({
       detail: "Send one message. Coach knows your plan",
       action: (
         <Link href="/app/coach" onClick={onAskCoach} className={SMALL_LINK}>
-          Ask coach
+          Ask Coach
         </Link>
       ),
     },
