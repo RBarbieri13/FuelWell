@@ -59,7 +59,7 @@ export function Toast({ children, onDismiss, duration = 2600, variant = "done", 
       }}
       className={cn(
         "fw-anim-toast fixed inset-x-4 bottom-[calc(var(--fw-bottom-clearance,calc(92px+env(safe-area-inset-bottom)))+12px)] z-[70] flex items-center gap-2.5 rounded-inner bg-primary-950 px-3.5 py-3 text-sm font-semibold text-white shadow-toast md:inset-x-auto md:right-6 md:bottom-6 md:max-w-sm",
-        action && "py-1.5 pr-1.5",
+        action && "pr-2",
         className
       )}
     >
@@ -69,12 +69,12 @@ export function Toast({ children, onDismiss, duration = 2600, variant = "done", 
       >
         {variant === "undo" ? <Undo2 className="size-3" strokeWidth={3} /> : <Check className="size-3" strokeWidth={3} />}
       </span>
-      <span className="min-w-0 flex-1">{children}</span>
+      <span className="min-w-0 flex-1 break-words">{children}</span>
       {action && (
         <button
           type="button"
           onClick={action.onAction}
-          className="fw-press -my-0.5 inline-flex h-11 shrink-0 items-center rounded-full px-4 text-sm font-bold text-primary-300 hover:bg-white/10"
+          className="fw-press relative inline-flex h-9 shrink-0 items-center rounded-full bg-white px-3.5 text-[13px] font-bold text-primary-950 after:absolute after:inset-x-0 after:-inset-y-1 after:content-[''] hover:bg-primary-50"
         >
           {action.label}
         </button>
