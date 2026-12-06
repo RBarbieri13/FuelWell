@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { MacroMeter, MACRO_COLOR } from "@/components/coach/artifacts/card-family";
 import type { MealRecord, MacroTotals } from "@/lib/fuelwell-data";
 import { cn } from "@/lib/utils/cn";
+import { SampleTag, isSampleMeal } from "@/components/patterns/sample-tag";
 
 const fmt = (n: number) => Math.round(n).toLocaleString();
 
@@ -17,7 +18,6 @@ export type TodayPaneData = {
   left: MacroTotals | null;
   meals: MealRecord[];
   next: string | null;
-  sample: boolean;
 };
 
 /** COA-03 right pane: what Coach sees about today, pinned while you talk. */
@@ -65,7 +65,10 @@ export function TodayPane({ data, onAsk, showNext }: { data: TodayPaneData; onAs
             return (
               <li key={meal.id} className="flex items-center gap-3 px-4 py-3">
                 <div className="min-w-0 flex-1">
-                  <p className="type-eyebrow text-primary-700">{meal.mealType}</p>
+                  <p className="flex items-center gap-2">
+                    <span className="type-eyebrow text-primary-700">{meal.mealType}</span>
+                    {isSampleMeal(meal) && <SampleTag />}
+                  </p>
                   <p className="mt-0.5 truncate text-sm font-bold text-ink">{meal.name}</p>
                 </div>
                 <span className="type-figure text-[19px] text-ink">{fmt(kcal)}</span>
@@ -78,7 +81,6 @@ export function TodayPane({ data, onAsk, showNext }: { data: TodayPaneData; onAs
           Nothing logged yet today.
         </p>
       )}
-      {data.sample && meals.length > 0 && <p className="type-meta text-ink-muted">Sample meals</p>}
 
       {showNext && data.next && (
         <div className="rounded-card border border-mint-line bg-mint-block p-4">

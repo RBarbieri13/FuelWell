@@ -16,7 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { usePreviewIdentity, useSessionOwner } from "@/components/auth/preview-identity";
-import { Badge, Tag } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonBaseStyles, buttonSizeStyles, buttonVariantStyles } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { useUndoToast } from "@/components/ui/toast";
@@ -36,7 +36,8 @@ import { useGoalContextStore } from "@/lib/use-goal-context";
 import { useWorkoutLog } from "@/lib/use-workout-log";
 import { cn } from "@/lib/utils/cn";
 import { MANUAL_ACTIVITY_OPTIONS, buildManualWorkoutEntry, estimateWorkoutCalories } from "@/lib/workout-estimates";
-import { repeatCandidates, useWorkoutHistory, weekStrip, type WeekDay } from "@/lib/workout-history";
+import { activityWeek, repeatCandidates, useWorkoutHistory, type WeekDay } from "@/lib/workout-history";
+import { SampleTag } from "@/components/patterns/sample-tag";
 
 type Kind = "meal" | "walk" | "ride" | "workout" | "mobility";
 
@@ -65,12 +66,10 @@ const KIND_ICON: Record<Kind, LucideIcon> = {
 
 const LUNCH_GAP_AT = 12 * 60 + 30;
 
-/** Sample week for the default sample user; today's bar is the live log. */
 function clockNow() {
   return Date.now();
 }
 
-const SAMPLE_WEEK = [42, 28, 0, 55, 25, 34];
 const DAILY_TARGET = 30;
 
 function kindOf(text: string): Kind {
@@ -297,7 +296,7 @@ function WeekChart({ days, sample }: { days: WeekDay[]; sample: boolean }) {
             <span className="ml-1.5 font-sans text-[15px] text-ink-muted">of {goal} min</span>
           </p>
         </div>
-        {sample && <Tag variant="warning">Sample</Tag>}
+        {sample && <SampleTag />}
       </div>
       <div className="relative mt-3 h-28" role="img" aria-label={days.map((day) => `${day.isToday ? "Today" : day.label} ${day.minutes} min`).join(", ")}>
         <div
@@ -399,15 +398,7 @@ export function TimelineView() {
     () => buildTimeline({ meals: ownMeals ? dayLog.meals : [], records, workouts: source.workouts, nowMinutes }),
     [ownMeals, dayLog.meals, records, source.workouts, nowMinutes],
   );
-  const week = useMemo(() => {
-    const strip = weekStrip(today, history.days);
-    if (!sampleDay) return strip;
-    const pastDays = strip.filter((day) => !day.isToday && !day.isFuture);
-    return strip.map((day) => {
-      const sampleIndex = pastDays.indexOf(day);
-      return sampleIndex >= 0 && day.minutes === 0 ? { ...day, minutes: SAMPLE_WEEK[sampleIndex % SAMPLE_WEEK.length] } : day;
-    });
-  }, [history.days, sampleDay, today]);
+  const week = useMemo(() => activityWeek(today, history.days, sampleDay), [history.days, sampleDay, today]);
   const repeat = repeatCandidates(today, history.days, 1)[0];
   const doneCount = timeline.filter((entry) => entry.status === "done").length;
   const plannedCount = timeline.filter((entry) => entry.status === "next").length;
@@ -475,7 +466,7 @@ export function TimelineView() {
         {ready && timeline.length > 0 && (
           <span className="flex items-center gap-2 text-[13px] text-ink-muted">
             {doneCount} done{plannedCount ? ` · ${plannedCount} planned` : ""}
-            {sampleDay && <Tag variant="warning">Sample</Tag>}
+            {sampleDay && <SampleTag />}
           </span>
         )}
       </div>

@@ -37,6 +37,7 @@ import {
 } from "@/lib/workout-library";
 import { QUICK_PICKS } from "@/lib/workout-filters";
 import { FamilyPlate, WorkoutPlate, liveWorkoutHref } from "./workout-cards";
+import { SampleTag } from "@/components/patterns/sample-tag";
 
 const CUSTOMIZE_HREF =
   "/app/coach?prompt=Help%20me%20customize%20today%27s%20workout%20recommendation.";
@@ -61,11 +62,7 @@ export function WeekStrip({
         <h2 id="week-strip-heading" className="text-[15px] font-bold text-ink">
           This week
         </h2>
-        {sample && (
-          <span className="inline-flex h-7 items-center rounded-full px-3 text-xs font-bold text-ink ring-1 ring-inset ring-hairline-strong">
-            Sample
-          </span>
-        )}
+        {sample && <SampleTag />}
       </div>
       <ol className="mt-3 grid grid-cols-7 gap-1">
         {days.map((day) => {

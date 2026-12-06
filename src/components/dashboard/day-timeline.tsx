@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { Barcode, Camera, Cookie, Dumbbell, Plus, Scale, Search, type LucideIcon } from "lucide-react";
 import { SplitBar } from "@/components/ui/split-bar";
-import { Tag } from "@/components/ui/badge";
 import { Timeline, TimelineItem, TimelineNow } from "@/components/ui/timeline";
 import { SMALL_LINK } from "@/components/dashboard/next-step-mint";
 import { cn } from "@/lib/utils/cn";
 import { formatMealType, sumMealItems, type MealRecord, type MealType } from "@/lib/fuelwell-data";
+import { SampleTag, isSampleMeal } from "@/components/patterns/sample-tag";
 
 const SLOTS: readonly MealType[] = ["breakfast", "lunch", "dinner", "snack"];
 
@@ -63,7 +63,7 @@ export function DayTimeline({
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-2">
                     <span className="type-eyebrow text-primary-700">{formatMealType(meal.mealType)}</span>
-                    {sampleMeals && meal.id.startsWith("sample-") && <Tag variant="warning" size="sm">Sample</Tag>}
+                    {sampleMeals && isSampleMeal(meal) && <SampleTag />}
                   </p>
                   <p className="type-card-title mt-1.5 text-ink">{meal.name}</p>
                   <div className="mt-2.5 w-[120px] max-w-full">

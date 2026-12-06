@@ -18,6 +18,7 @@ import {
   type MealType,
 } from "@/lib/fuelwell-data";
 import { formatServings, portionLabelFor } from "@/lib/log/meal-tray";
+import { SampleTag, isSampleMeal } from "@/components/patterns/sample-tag";
 
 type FieldKey = "calories" | "protein" | "carbs" | "fat";
 type ItemPatch = Partial<Omit<MealItem, "id">>;
@@ -136,9 +137,12 @@ function MealCard({ meal, onEdit }: { meal: MealRecord; onEdit: (itemId?: string
     <article className="rounded-card border border-hairline bg-surface p-4 shadow-e2">
         {/* Edit sits on the eyebrow row so the title only shares its row with the figure, and long words fit. */}
         <div className="-mt-1 flex items-center justify-between gap-2">
-          <p className="type-eyebrow min-w-0 text-primary-700">
-            {formatMealType(meal.mealType)}
-            {time && ` · ${time}`}
+          <p className="flex min-w-0 items-center gap-2">
+            <span className="type-eyebrow min-w-0 text-primary-700">
+              {formatMealType(meal.mealType)}
+              {time && ` · ${time}`}
+            </span>
+            {isSampleMeal(meal) && <SampleTag />}
           </p>
           <button
             type="button"

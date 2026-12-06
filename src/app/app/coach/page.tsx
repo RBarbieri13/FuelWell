@@ -258,7 +258,6 @@ export default function CoachPage() {
           ? `${nextMeal.charAt(0).toUpperCase()}${nextMeal.slice(1)} with about ${Math.round(Math.min(left.protein, 60))}g protein.`
           : `A light ${nextMeal} fits what is left.`
         : null,
-    sample: preview,
   };
 
   const confirmDay: ConfirmDay | undefined = loaded

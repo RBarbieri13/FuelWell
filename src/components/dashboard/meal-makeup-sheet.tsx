@@ -7,6 +7,7 @@ import { Tag } from "@/components/ui/badge";
 import { PRIMARY_LINK, SMALL_LINK } from "@/components/dashboard/next-step-mint";
 import { cn } from "@/lib/utils/cn";
 import { formatMealType, sumMealItems, type MacroTargets, type MacroTotals, type MealRecord, type MealType } from "@/lib/fuelwell-data";
+import { SampleTag, isSampleMeal } from "@/components/patterns/sample-tag";
 
 const MAIN: readonly MealType[] = ["breakfast", "lunch", "dinner"];
 
@@ -63,7 +64,7 @@ export function MealMakeupSheet({
                     <div className="min-w-0">
                       <p className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-ink">
                         {formatMealType(type)}
-                        {sampleMeals && meal.id.startsWith("sample-") && <Tag variant="warning" size="sm">Sample</Tag>}
+                        {sampleMeals && isSampleMeal(meal) && <SampleTag />}
                       </p>
                       <p className="mt-0.5 text-[13px] leading-snug text-ink-muted">
                         {meal.items.map((item) => item.name).join(", ") || meal.name}
