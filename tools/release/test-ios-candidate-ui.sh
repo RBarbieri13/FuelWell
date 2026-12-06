@@ -274,6 +274,10 @@ for raw_device in "${devices[@]}"; do
 
   ensure_simulator "${device}"
   echo "Running candidate UI tests on ${device}"
+  # TEST_RUNNER_ variables reach the UI test runner as environment, so the sign-in never depends on
+  # the scheme's $(FUELWELL_UI_TEST_*) build-setting expansion and never appears on a command line.
+  TEST_RUNNER_FUELWELL_CANDIDATE_EMAIL="${FUELWELL_UI_TEST_EMAIL}" \
+  TEST_RUNNER_FUELWELL_CANDIDATE_PASSWORD="${FUELWELL_UI_TEST_PASSWORD}" \
   DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" \
     xcodebuild \
       -project "${temporary_project}/FuelWellApp.xcodeproj" \
