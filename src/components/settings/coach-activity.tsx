@@ -12,9 +12,9 @@ type AuditRow = { tool: string; summary: string | null; ts?: string };
 
 function formatTimestamp(ts: string) {
   const date = new Date(ts);
-  const time = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const time = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   if (date.toDateString() === new Date().toDateString()) return time;
-  return `${date.toLocaleDateString([], { month: "short", day: "numeric" })}, ${time}`;
+  return `${date.toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${time}`;
 }
 
 export function CoachActivity() {

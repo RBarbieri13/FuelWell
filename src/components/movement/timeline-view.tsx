@@ -84,7 +84,7 @@ const KIND_LABEL: Record<Kind, string> = { meal: "Meal", walk: "Walk", ride: "Ca
 
 function clockOf(iso: string) {
   const date = new Date(iso);
-  return { minutes: date.getHours() * 60 + date.getMinutes(), time: date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) };
+  return { minutes: date.getHours() * 60 + date.getMinutes(), time: date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) };
 }
 
 /**
@@ -192,7 +192,7 @@ const secondarySm = cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSi
 
 function nowLabel(minutes: number) {
   const at = new Date(2000, 0, 1, Math.floor(minutes / 60), minutes % 60);
-  return at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 }
 
 function ActivityTimeline({ entries, nowMinutes }: { entries: TimelineEntry[]; nowMinutes: number | null }) {

@@ -26,7 +26,7 @@ function TodayLabel() {
   const date = new Date(`${today}T12:00:00`);
   return (
     <p className="hidden shrink-0 whitespace-nowrap text-sm font-bold text-ink lg:block">
-      {date.toLocaleDateString("en-US", { weekday: "long" })}{" "}
+      {date.toLocaleDateString("en-US", { weekday: "long" })},{" "}
       <span className="font-normal text-ink-muted">
         {date.toLocaleDateString("en-US", { month: "short", day: "numeric" })}
       </span>
