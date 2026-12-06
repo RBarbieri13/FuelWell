@@ -33,7 +33,7 @@ final class FuelWellCriticalPathUITests: XCTestCase {
                 name: "06-daily-review",
                 navLabel: "Quick log",
                 quickLogTile: "Daily review",
-                destinationLabel: "Daily detail"
+                destinationLabel: "Daily review"
             ),
         ]
 
@@ -69,7 +69,7 @@ final class FuelWellCriticalPathUITests: XCTestCase {
             Route(navLabel: "Coach", destinationLabel: "Message Coach"),
             Route(navLabel: "Move", destinationLabel: "Workouts"),
             Route(navLabel: "Quick log", quickLogTile: "Add groceries", destinationLabel: "Grocery list"),
-            Route(navLabel: "Quick log", quickLogTile: "Daily review", destinationLabel: "Daily detail"),
+            Route(navLabel: "Quick log", quickLogTile: "Daily review", destinationLabel: "Daily review"),
             Route(navLabel: "Home", destinationLabel: "Today"),
         ]
 
