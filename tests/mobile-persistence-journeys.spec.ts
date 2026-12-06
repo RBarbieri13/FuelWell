@@ -2,6 +2,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import { authenticateCandidate } from "./helpers/authenticate";
 import { fillActivity } from "./helpers/log-activity";
+import { inspectReviewSection } from "./helpers/review-sections";
 
 const SALMON_RICE_PLATE_INGREDIENTS = ["Salmon fillet", "Cooked jasmine rice", "Broccoli florets", "Soy-ginger glaze", "Sesame seeds"];
 
@@ -274,8 +275,11 @@ async function runJourney(page: Page, journey: Journey, testInfo: TestInfo) {
   await assertPhoneFit(page, `${prefix} meals`);
 
   await page.goto("/app/workouts");
-  await page.getByRole("button", { name: "Log activity" }).click();
-  const planner = page.locator("#custom-activity-planner");
+  // MOV-09: on phone "Other activity" opens the Log activity sheet; the desktop card is not rendered below md.
+  await page.getByRole("button", { name: "Other activity" }).click();
+  const activitySheet = page.getByRole("dialog", { name: "Log activity" });
+  await expect(activitySheet).toBeVisible();
+  const planner = activitySheet.locator("#custom-activity-planner");
   const activityMinutes = 24 + journey.round;
   const addButton = await fillActivity(planner, journey.activity, activityMinutes);
   const saved = page.waitForResponse(
@@ -470,26 +474,20 @@ async function runJourney(page: Page, journey: Journey, testInfo: TestInfo) {
     });
   }
 
-  // NUT-03: the review's meals and activity sit behind disclosure rows.
-  const openReviewLogs = async () => {
-    for (const name of [/^Meals/, /^Activity/]) {
-      const row = page.getByRole("button", { name });
-      await expect(async () => {
-        if ((await row.getAttribute("aria-expanded")) === "false") await row.click();
-        await expect(row).toHaveAttribute("aria-expanded", "true", { timeout: 1_000 });
-      }).toPass({ timeout: 30_000 });
-    }
+  // NUT-03: the review's meals and activity sit behind rows, which expand in place or open a sheet.
+  const checkReviewLogs = async () => {
+    await inspectReviewSection(page, /^Meals/, page.locator("#nutrition-log"), async (section) => {
+      for (const meal of mealNames) await expect(section.getByText(meal).first()).toBeVisible();
+    });
+    await inspectReviewSection(page, /^Activity/, page.locator("main"), async (section) => {
+      await expect(section.getByTestId("workout-log-ready")).toBeVisible({ timeout: 30_000 });
+      await expect(section.getByText(journey.activity).last()).toBeVisible({ timeout: 30_000 });
+    });
   };
   await page.goto("/app/daily-review");
-  await openReviewLogs();
-  for (const meal of mealNames) await expect(page.locator("#nutrition-log").getByText(meal).first()).toBeVisible();
-  await expect(page.getByTestId("workout-log-ready")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText(journey.activity).last()).toBeVisible({ timeout: 30_000 });
+  await checkReviewLogs();
   await page.reload();
-  await openReviewLogs();
-  for (const meal of mealNames) await expect(page.locator("#nutrition-log").getByText(meal).first()).toBeVisible();
-  await expect(page.getByTestId("workout-log-ready")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText(journey.activity).last()).toBeVisible({ timeout: 30_000 });
+  await checkReviewLogs();
   await assertPhoneFit(page, `${prefix} review`);
   await page.screenshot({
     path: testInfo.outputPath(`${prefix}-review.png`),
