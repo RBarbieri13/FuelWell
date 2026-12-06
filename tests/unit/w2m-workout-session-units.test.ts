@@ -6,6 +6,6 @@ describe("Coach workout session set weights", () => {
     expect(setWeightLabel(61.235, "kg")).toBe("61.2 kg");
   });
   it("print in lb for an imperial member", () => {
-    expect(setWeightLabel(61.235, "lb")).toBe("135 lb");
+    expect(setWeightLabel(61.235, "lb")).toBe("135.0 lb");
   });
 });

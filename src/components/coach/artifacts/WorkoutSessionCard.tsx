@@ -5,16 +5,17 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils/cn";
 import { usePreviewIdentity } from "@/components/auth/preview-identity";
 import { useUnits } from "@/components/settings/use-units";
-import { LB_PER_KG, weightUnitFor, type WeightUnit } from "@/lib/progress-view";
+import { weightUnitFor, type WeightUnit } from "@/lib/progress-view";
 import type { ArtifactSpec } from "@/lib/coach/types";
 import type { ArtifactCardProps } from "./contract";
 import { CardPill, CoachCard } from "./card-family";
+import { kgWeightLabel } from "./weight-label";
 
 type LoggedSet = { exercise: string; weightKg: number; reps: number };
 
 /** Stored in kg; shown in the unit chosen in Settings, as every other weight is. */
 export function setWeightLabel(weightKg: number, unit: WeightUnit) {
-  return unit === "kg" ? `${Math.round(weightKg * 10) / 10} kg` : `${Math.round(weightKg * LB_PER_KG)} lb`;
+  return kgWeightLabel(weightKg, unit);
 }
 
 type WorkoutSessionArtifact = ArtifactSpec & {

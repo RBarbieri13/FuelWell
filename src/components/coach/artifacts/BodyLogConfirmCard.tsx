@@ -1,8 +1,11 @@
 "use client";
 
 import type { ArtifactSpec } from "@/lib/coach/types";
+import { useUnits } from "@/components/settings/use-units";
+import { weightUnitFor } from "@/lib/progress-view";
 import type { ArtifactCardProps } from "./contract";
 import { CoachReceipt } from "./card-family";
+import { loggedWeightLabel } from "./weight-label";
 
 type BodyLogConfirmArtifact = ArtifactSpec & {
   kind: "weight" | "mood" | "water";
@@ -11,12 +14,9 @@ type BodyLogConfirmArtifact = ArtifactSpec & {
   displayValue?: string;
 };
 
-function kgToLb(value: number) {
-  return Math.round(value * 2.20462 * 10) / 10;
-}
-
 export function BodyLogConfirmCard({ artifact }: ArtifactCardProps<BodyLogConfirmArtifact>) {
   const { kind, value } = artifact;
+  const weightUnit = weightUnitFor(useUnits().units);
 
   let label = "Logged";
   let figure = "";
@@ -25,10 +25,7 @@ export function BodyLogConfirmCard({ artifact }: ArtifactCardProps<BodyLogConfir
   switch (kind) {
     case "weight":
       label = "Weight logged";
-      figure = String(
-        artifact.unit === "lb" ? Math.round(value * 10) / 10 : kgToLb(value)
-      );
-      unit = "lb";
+      figure = loggedWeightLabel(artifact, weightUnit);
       break;
     case "mood":
       label = "Mood logged";
