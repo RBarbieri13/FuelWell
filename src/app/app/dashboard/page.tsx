@@ -20,13 +20,11 @@ export const metadata: Metadata = {
 export default async function DashboardPage() {
   const identity = await resolveAppIdentity();
   if (identity.mode === "preview") {
-    const kind = await serverPreviewKind(identity.mode);
-    const sample = getPreviewDay(kind);
+    const sample = getPreviewDay(await serverPreviewKind(identity.mode));
     const { date: today } = await serverCalendarDay();
     return (
       <DashboardClient
         scope="preview"
-        newPreviewUser={kind === "new-user"}
         serverToday={today}
         history={{ kind: "sample" }}
         displayName={sample.user.displayName}

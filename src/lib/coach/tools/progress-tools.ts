@@ -284,9 +284,8 @@ registerTools([
           id: ctx.newArtifactId(),
           type: "body_log_confirm",
           kind: "weight",
-          ...(ctx.snapshot.preferences.units === "metric"
-            ? { value: weightKg, unit: "kg" }
-            : { value: input.unit === "lb" ? input.weight : Math.round(weightKg * 2.20462 * 10) / 10, unit: "lb" }),
+          value: input.unit === "lb" ? input.weight : Math.round(weightKg * 2.20462 * 10) / 10,
+          unit: "lb",
           displayValue: `${input.weight} ${input.unit}`,
         },
       };

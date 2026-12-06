@@ -10,7 +10,9 @@ const { PREVIEW_KIND_COOKIE, previewKindCookieValue, previewKindFor, writePrevie
 );
 const { serverPreviewKind } = await import("@/lib/server-preview-kind");
 const { getPreviewDay, getSampleDay } = await import("@/lib/preview-session");
-const { PREVIEW_KIND_STORAGE_KEY, useIsNewPreviewUser } = await import("@/lib/preview-user-kind");
+const { PREVIEW_KIND_STORAGE_KEY, PreviewKindServerProvider, useIsNewPreviewUser, usePreviewKind } = await import(
+  "@/lib/preview-user-kind"
+);
 
 function clearCookie() {
   document.cookie = `${PREVIEW_KIND_COOKIE}=; Path=/; Max-Age=0`;
@@ -78,13 +80,14 @@ describe("server preview day", () => {
   });
 });
 
-describe("useIsNewPreviewUser server frame", () => {
-  function Probe({ server }: { server?: boolean }) {
-    return <span>{String(useIsNewPreviewUser(server))}</span>;
+describe("server frame preview kind", () => {
+  function Probe() {
+    return <span>{`${String(useIsNewPreviewUser())}/${String(usePreviewKind())}`}</span>;
   }
 
-  it("renders the server's answer, so the first frame and hydration agree", () => {
-    expect(renderToString(<Probe server />)).toContain("true");
-    expect(renderToString(<Probe />)).toContain("false");
+  it("renders the cookie's answer, so the first frame and hydration agree", () => {
+    expect(renderToString(<PreviewKindServerProvider newPreviewUser><Probe /></PreviewKindServerProvider>)).toContain("true/new-user");
+    expect(renderToString(<PreviewKindServerProvider newPreviewUser={false}><Probe /></PreviewKindServerProvider>)).toContain("false/null");
+    expect(renderToString(<Probe />)).toContain("false/null");
   });
 });

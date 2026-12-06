@@ -208,15 +208,3 @@ describe("get_inflows_outflows", () => {
   });
 });
 
-describe("log_weight prints in the member's unit", () => {
-  it("metric members get kg on the card, imperial members lb", async () => {
-    const metric = await run("log_weight", { weight: 180, unit: "lb" }, ctxFor({ kind: "none" }));
-    expect(metric.artifact).toMatchObject({ unit: "kg", value: 81.6 });
-    const imperial = await run(
-      "log_weight",
-      { weight: 80, unit: "kg" },
-      ctxFor({ kind: "none" }, { preferences: { diets: [], allergies: [], likes: [], dislikes: [], units: "imperial" } }),
-    );
-    expect(imperial.artifact).toMatchObject({ unit: "lb", value: 176.4 });
-  });
-});

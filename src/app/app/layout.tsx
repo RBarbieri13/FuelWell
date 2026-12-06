@@ -2,6 +2,7 @@ import type { Viewport } from "next";
 import { CalendarDaySync } from "@/components/calendar-day-sync";
 import { getPreviewDay, hasSupabaseConfig } from "@/lib/preview-session";
 import { serverPreviewKind } from "@/lib/server-preview-kind";
+import { PreviewKindServerProvider } from "@/lib/preview-user-kind";
 import { resolveAppIdentity } from "@/lib/app-identity";
 import { Sidebar } from "@/components/layout/sidebar";
 import { MobileNav } from "@/components/layout/mobile-nav";
@@ -52,6 +53,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       observeAuth={hasSupabaseConfig()}
     >
       <ShellIdentityProvider identity={shellIdentity}>
+      <PreviewKindServerProvider newPreviewUser={(await serverPreviewKind(identity.mode)) === "new-user"}>
       <div className="fw-shell flex h-dvh overflow-hidden bg-page">
         <NavRouteFlag />
         <CalendarDaySync />
@@ -97,6 +99,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <MobileNav />
         </div>
       </div>
+      </PreviewKindServerProvider>
       </ShellIdentityProvider>
     </IdentityStoreBoundary>
   );
