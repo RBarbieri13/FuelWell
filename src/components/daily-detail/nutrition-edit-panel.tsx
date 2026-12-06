@@ -116,7 +116,7 @@ export function QuickAddSheet({
           <MacroInput label="Fat g" value={fat} onChange={setFat} />
         </div>
         <p
-          className={cn("text-xs leading-normal", error ? "font-semibold text-accent-700" : "text-ink-muted")}
+          className={cn("text-xs leading-normal", error ? "font-semibold text-rose-700" : "text-ink-muted")}
           aria-live="polite"
         >
           {error ??

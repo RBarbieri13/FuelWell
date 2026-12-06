@@ -424,7 +424,7 @@ function LogContent() {
           {(receipt || saveError) && (
             <div className="space-y-2" aria-live="polite">
               {saveError && (
-                <p role="alert" className="rounded-inner border border-accent-200 bg-accent-50 px-4 py-3 text-sm leading-normal text-accent-700">
+                <p role="alert" className="rounded-inner border border-rose-100 bg-rose-50 px-4 py-3 text-sm leading-normal text-rose-700">
                   Meal could not be saved. {saveError}
                 </p>
               )}

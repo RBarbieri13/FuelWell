@@ -214,7 +214,7 @@ export function RecipePlanSheet({
                   : `${dayName} is not planned yet. It is added with this ${slot.toLowerCase()}.`}
           </p>
           {error && (
-            <p role="alert" className="text-sm text-accent-700">
+            <p role="alert" className="text-sm text-rose-700">
               Plan was not saved: {error}
             </p>
           )}

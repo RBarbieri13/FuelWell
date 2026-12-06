@@ -384,7 +384,7 @@ function EditItemBody({
               aria-invalid={parsed[field.key] === null ? "true" : undefined}
               className={cn(
                 "h-12 w-full min-w-0 rounded-full bg-surface px-4 text-base text-ink ring-1 ring-inset focus:outline-none focus-visible:outline-none! focus:ring-2",
-                parsed[field.key] === null ? "ring-accent-400 focus:ring-accent-400" : "ring-hairline-strong focus:ring-primary-500",
+                parsed[field.key] === null ? "ring-rose-500 focus:ring-rose-500" : "ring-hairline-strong focus:ring-primary-500",
               )}
             />
           </div>
@@ -414,7 +414,7 @@ function EditItemBody({
         )}
       </div>
       {!valid && (
-        <p role="alert" className="text-[13px] text-accent-700">
+        <p role="alert" className="text-[13px] text-rose-700">
           {name.trim() ? "Enter a number of 0 or more in every field." : "Add a name."}
         </p>
       )}

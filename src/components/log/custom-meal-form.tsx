@@ -28,7 +28,7 @@ const PORTIONS = ["Serving", "Bowl", "Plate"] as const;
 const FIELD_BASE =
   "h-12 w-full min-w-0 rounded-full bg-surface px-4 text-base text-ink ring-1 ring-inset transition-shadow placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none! focus:ring-2";
 const FIELD_OK = "ring-hairline-strong focus:ring-primary-500";
-const FIELD_INVALID = "ring-accent-400 focus:ring-accent-400";
+const FIELD_INVALID = "ring-rose-500 focus:ring-rose-500";
 
 function parseMacro(value: string, max: number): number | null {
   if (value.trim() === "") return null;
@@ -133,7 +133,7 @@ export function CustomMealForm({
           className={cn(FIELD_BASE, touched && !nameValid ? FIELD_INVALID : FIELD_OK)}
         />
         {touched && !nameValid && (
-          <p className="mt-1 px-1 text-[13px] text-accent-700" role="alert">
+          <p className="mt-1 px-1 text-[13px] text-rose-700" role="alert">
             Add a meal name.
           </p>
         )}
@@ -216,7 +216,7 @@ export function CustomMealForm({
           </div>
         )}
         {touched && !numbersValid && (
-          <p className="mt-2 px-1 text-[13px] leading-5 text-accent-700" role="alert">
+          <p className="mt-2 px-1 text-[13px] leading-5 text-rose-700" role="alert">
             {overMax
               ? "Values above 10,000 calories or 1,000 g per macro usually mean a typo. Check the numbers."
               : "Enter protein, carbs and fat as 0 or more."}

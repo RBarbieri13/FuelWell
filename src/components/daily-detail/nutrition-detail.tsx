@@ -262,7 +262,7 @@ function TodayNutrition({
       {(actionError || persistence?.status === "error") && (
         <p
           role="alert"
-          className="rounded-inner border border-accent-200 bg-accent-50 px-4 py-3 text-sm font-semibold text-accent-700"
+          className="rounded-inner border border-rose-100 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700"
         >
           {actionError ??
             persistence?.error ??

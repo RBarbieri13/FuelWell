@@ -208,7 +208,7 @@ export function PhotoEstimateReview({
         )}
 
         {error && (
-          <p role="alert" className="flex items-start gap-2 rounded-inner border border-accent-200 bg-accent-50 px-4 py-3 text-sm leading-5 text-accent-700">
+          <p role="alert" className="flex items-start gap-2 rounded-inner border border-rose-100 bg-rose-50 px-4 py-3 text-sm leading-5 text-rose-700">
             <AlertCircle className="mt-0.5 size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
             {error}
           </p>

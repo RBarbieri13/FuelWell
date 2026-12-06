@@ -130,11 +130,11 @@ function PortionBody({ food, mealType, source, eaten, targets, onAddToTray, onLo
             aria-invalid={grams.trim() !== "" && !typedValid ? "true" : undefined}
             className={cn(
               "h-12 w-full min-w-0 rounded-full bg-surface px-4 text-base text-ink ring-1 ring-inset transition-shadow focus:outline-none focus-visible:outline-none! focus:ring-2",
-              grams.trim() !== "" && !typedValid ? "ring-accent-400 focus:ring-accent-400" : "ring-hairline-strong focus:ring-primary-500",
+              grams.trim() !== "" && !typedValid ? "ring-rose-500 focus:ring-rose-500" : "ring-hairline-strong focus:ring-primary-500",
             )}
           />
           {grams.trim() !== "" && !typedValid && (
-            <p className="mt-1.5 text-[13px] leading-5 text-accent-700" role="alert">
+            <p className="mt-1.5 text-[13px] leading-5 text-rose-700" role="alert">
               {typed > MAX_AMOUNT
                 ? `Amounts above ${MAX_AMOUNT.toLocaleString()} ${unit} usually mean a typo. Check the number.`
                 : "Enter an amount greater than 0."}
