@@ -218,7 +218,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
       sessionStorage.setItem(
         "fuelwell-coach-chat-v1:preview",
         JSON.stringify({
-          date: new Date().toISOString().split("T")[0],
+          date: new Date().toLocaleDateString("en-CA"),
           items: Array.from({ length: 8 }, (_, index) => ({
             id: `earlier-${index}`,
             role: index % 2 ? "assistant" : "user",
@@ -308,6 +308,43 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     await page.screenshot({ path: test.info().outputPath(`coa06-removed-${viewport.width}.png`) });
   });
 }
+
+test("sample mode starts a workout from a plan shown on an earlier turn", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const plan = {
+    id: "sample-plan-card", type: "workout_plan", planId: "sample-plan-1", focus: "push", durationMin: 30,
+    exercises: [
+      { name: "Push-up", sets: 3, reps: 12, restSec: 60 },
+      { name: "Dumbbell Shoulder Press", sets: 3, reps: 10, restSec: 90 },
+    ],
+  };
+  let planned = false;
+  const startBodies: Record<string, unknown>[] = [];
+  await page.route("**/api/coach/turn", async (route) => {
+    if (!planned) {
+      planned = true;
+      return route.fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: [
+          { type: "artifact", toolName: "plan_workout", artifact: plan },
+          { type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "playwright-deterministic-fixture" } },
+        ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
+      });
+    }
+    startBodies.push(route.request().postDataJSON());
+    return route.continue();
+  });
+  await page.goto("/app/coach");
+  await send(page, "Plan a 30 minute push workout");
+  const card = page.getByTestId("artifact-workout_plan");
+  await card.getByRole("button", { name: /start push workout/i }).click();
+  await expect(page.getByTestId("artifact-workout_session")).toBeVisible({ timeout: 30_000 });
+  expect(startBodies[0]?.sampleWorkoutPlans).toEqual([expect.objectContaining({ planId: "sample-plan-1" })]);
+  await expect(page.getByText(/sign in to (confirm|track)/i)).toHaveCount(0);
+  await expect(page.getByText(/unknown plan id/i)).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("coa-e-sample-start-390.png") });
+});
 
 test.describe("agentic Coach", { tag: "@live" }, () => {
   test.describe.configure({ mode: "serial" });

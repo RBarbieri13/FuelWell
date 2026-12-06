@@ -213,4 +213,14 @@ export type CoachTurnRequest = {
   snapshot?: CoachDaySnapshot;
   /** Set when the user explicitly confirmed a pending destructive action. */
   confirmedTool?: CoachCardToolRequest;
+  /** Sample mode only: the workout plans already shown in this chat, so a card's Start can find its plan. */
+  sampleWorkoutPlans?: SampleWorkoutPlan[];
+};
+
+export type SampleWorkoutPlan = {
+  planId: string;
+  focus: string;
+  durationMin: number;
+  exercises: Array<{ name: string; sets: number; reps: number; restSec: number }>;
+  title?: string;
 };

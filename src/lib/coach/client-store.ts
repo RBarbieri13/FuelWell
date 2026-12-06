@@ -45,6 +45,7 @@ import type {
   CoachAttachment,
   CoachDaySnapshot,
   CoachCardToolRequest,
+  SampleWorkoutPlan,
   CoachConfirmSubject,
   CoachMutation,
   CoachSseEvent,
@@ -125,6 +126,21 @@ async function fetchProviderHealthNotice(): Promise<string | null> {
 }
 
 type QuietUndo = { artifactId: string };
+
+/** The workout plans shown in a sample chat, newest last, so a plan card's Start can act on a later turn. */
+export function sampleWorkoutPlans(items: ChatItem[]): SampleWorkoutPlan[] {
+  return items
+    .flatMap((item) => item.artifacts)
+    .filter((artifact) => artifact.type === "workout_plan" && typeof artifact.planId === "string" && Array.isArray(artifact.exercises))
+    .slice(-19)
+    .map((artifact) => ({
+      planId: artifact.planId as string,
+      focus: String(artifact.focus),
+      durationMin: Number(artifact.durationMin),
+      exercises: artifact.exercises as SampleWorkoutPlan["exercises"],
+      ...(typeof artifact.title === "string" ? { title: artifact.title } : {}),
+    }));
+}
 
 type TranscriptWriter = {
   write: (identity: CoachTurnIdentity, update: (current: { items: ChatItem[] }) => { items: ChatItem[] }) => unknown;
@@ -891,7 +907,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
           body: JSON.stringify({
             conversationId: transcriptRef.current.read().conversationId,
             ...(turnIdentity.scope === PREVIEW_COACH_CHAT_SCOPE
-              ? { messages: history, snapshot: buildSnapshot() }
+              ? { messages: history, snapshot: buildSnapshot(), sampleWorkoutPlans: sampleWorkoutPlans(transcriptRef.current.read().items) }
               : { messages: history.slice(-1) }),
             confirmedTool,
           }),

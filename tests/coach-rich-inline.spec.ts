@@ -152,8 +152,7 @@ async function runRichInlineTurn(page: Page, screenshotName: string) {
   await expect(page.getByTestId("artifact-recipe_detail").getByText("Chicken Grain Bowl")).toBeVisible();
   const workout = page.getByTestId("artifact-workout_plan");
   await expect(workout.getByText("Bench press", { exact: true })).toBeVisible();
-  await expect(workout.getByText("Sign in to track this workout across messages.")).toBeVisible();
-  await expect(workout.getByRole("button", { name: /start .*workout/i })).toHaveCount(0);
+  await expect(workout.getByRole("button", { name: /start .*workout/i })).toBeVisible();
   await expect(page.getByTestId("artifact-daily_recap").getByText("Daily recap")).toBeVisible();
 
   const overflow = await page.evaluate(() => ({

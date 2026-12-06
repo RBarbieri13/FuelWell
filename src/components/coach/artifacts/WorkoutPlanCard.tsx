@@ -1,6 +1,5 @@
 "use client";
 
-import { usePreviewIdentity } from "@/components/auth/preview-identity";
 import { Dumbbell, Play } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { ArtifactSpec } from "@/lib/coach/types";
@@ -17,7 +16,6 @@ type WorkoutPlanArtifact = ArtifactSpec & {
 };
 
 export function WorkoutPlanCard({ artifact, onAction }: ArtifactCardProps<WorkoutPlanArtifact>) {
-  const preview = usePreviewIdentity();
   const exercises = artifact.exercises ?? [];
   const focusLabel = (artifact.focus ?? "workout").replace(/_/g, " ");
 
@@ -27,12 +25,11 @@ export function WorkoutPlanCard({ artifact, onAction }: ArtifactCardProps<Workou
       eyebrow="Workout plan"
       aside={`${Math.round(artifact.durationMin)} min`}
       title={<span className="capitalize">{focusLabel}</span>}
-      meta={preview ? "Sign in to track this workout across messages." : undefined}
       label={`Workout plan: ${focusLabel}`}
       bodyClassName="pt-1"
       actions={
         <>
-          {exercises.length > 0 && !preview && (
+          {exercises.length > 0 && (
             <CardPill
               primary
               aria-label={`Start ${focusLabel} workout`}

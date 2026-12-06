@@ -304,6 +304,21 @@ const requestSchema = z.object({
   confirmedTool: z
     .object({ name: z.string(), input: z.unknown(), token: z.string().max(4096).optional(), mode: z.enum(["propose", "cancel"]).optional() })
     .optional(),
+  sampleWorkoutPlans: z
+    .array(z.object({
+      planId: z.string().min(1).max(200),
+      focus: z.enum(["upper", "lower", "legs", "core", "full_body", "cardio", "push", "pull"]),
+      durationMin: z.number().min(1).max(600),
+      exercises: z.array(z.object({
+        name: z.string().min(1).max(120),
+        sets: z.number().min(0).max(100),
+        reps: z.number().min(0).max(1000),
+        restSec: z.number().min(0).max(3600),
+      })).max(30),
+      title: z.string().max(200).optional(),
+    }))
+    .max(19)
+    .optional(),
 });
 
 function sse(event: CoachSseEvent): string {
@@ -624,6 +639,10 @@ export async function POST(request: Request) {
         turn: { hasImage: imageDerived, userText: submission.content },
         applyMutation: (m: CoachMutation) => applySnapshotMutation(snapshot, m),
         newArtifactId: () => `art-${Date.now().toString(36)}-${++artifactCounter}`,
+        // Sample mode keeps no server draft, so the plans shown in its chat come with the turn.
+        ...(isPreview && body.sampleWorkoutPlans?.length
+          ? { workoutDraft: { plans: body.sampleWorkoutPlans as NonNullable<ToolContext["workoutDraft"]>["plans"] } }
+          : {}),
       };
 
       const failCommit = (tool: string, error: unknown): never => {
