@@ -443,6 +443,55 @@ test("nothing from the old Coach is lost: How Coach works, follow-ups, Daily rev
   await page.screenshot({ path: test.info().outputPath("coa-f-storage-390.png"), fullPage: true });
 });
 
+test("at 320 the dock title, recipe titles and placeholder show in full, and the tools tray closes on Escape", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.route("**/api/coach/turn", (route) => route.fulfill({
+    status: 200,
+    contentType: "text/event-stream",
+    body: [
+      {
+        type: "artifact", toolName: "search_recipes",
+        artifact: {
+          id: "recipes-320", type: "recipe_list",
+          recipes: [
+            { id: "r1", title: "Salmon rice bowl with cucumber and sesame", meal: "dinner", minutes: 25, perServing: { calories: 520, protein: 38, carbs: 55, fat: 16, fiber: 6 }, tags: ["high protein"] },
+            { id: "r2", title: "Turkey avocado wrap with crunchy slaw", meal: "lunch", minutes: 10, perServing: { calories: 430, protein: 32, carbs: 38, fat: 15, fiber: 7 }, tags: [] },
+          ],
+        },
+      },
+      { type: "confirm_required", toolName: "edit_meal", input: { meal_id: "m-lunch", patch: { kcal: 780 } }, prompt: "Update lunch?", token: "t-320", subject: { kind: "meal", name: "Chicken bowl", slot: "lunch", before: { calories: 520, protein: 30, carbs: 50, fat: 15 } } },
+      { type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "playwright-deterministic-fixture" } },
+    ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
+  }));
+  await page.goto("/app/coach");
+
+  const input = page.getByLabel("Message Coach");
+  const placeholderFits = await input.evaluate((element: HTMLInputElement) => {
+    const style = getComputedStyle(element, "::placeholder");
+    const context = document.createElement("canvas").getContext("2d")!;
+    context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const room = element.clientWidth - parseFloat(getComputedStyle(element).paddingLeft) - parseFloat(getComputedStyle(element).paddingRight);
+    return { text: context.measureText(element.placeholder).width, room };
+  });
+  expect(placeholderFits.text, JSON.stringify(placeholderFits)).toBeLessThanOrEqual(placeholderFits.room);
+
+  const plus = page.getByRole("button", { name: "Add a photo or file" });
+  await plus.click();
+  await expect(page.getByRole("button", { name: "Close photo and file tools" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Add a photo or file" })).toBeFocused();
+
+  await send(page, "Recipes for dinner, and make lunch 780");
+  const dockTitle = page.getByText("Lunch edit waits for your OK");
+  await expect(dockTitle).toBeVisible();
+  for (const element of [dockTitle, page.getByText("Salmon rice bowl with cucumber and sesame"), page.getByText("Turkey avocado wrap with crunchy slaw")]) {
+    const clipped = await element.evaluate((node) => node.scrollWidth > node.clientWidth + 1 || getComputedStyle(node).textOverflow === "ellipsis");
+    expect(clipped).toBe(false);
+  }
+  await expect(page.locator("main")).toHaveCount(1);
+  await page.screenshot({ path: test.info().outputPath("coa-320-dock-recipes.png") });
+});
+
 test.describe("agentic Coach", { tag: "@live" }, () => {
   test.describe.configure({ mode: "serial" });
 

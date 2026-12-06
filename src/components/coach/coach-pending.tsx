@@ -65,8 +65,8 @@ export function PendingDock({ pending, onReview, day }: { pending: PendingConfir
         <CircleAlert className="size-4" strokeWidth={2} />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-bold leading-tight text-ink">{title}</p>
-        <p className="truncate text-xs text-ink-muted">{detail}</p>
+        <p className="text-sm font-bold leading-tight text-ink [overflow-wrap:anywhere]">{title}</p>
+        <p className="line-clamp-2 text-xs text-ink-muted [overflow-wrap:anywhere]">{detail}</p>
       </div>
       <button
         type="button"

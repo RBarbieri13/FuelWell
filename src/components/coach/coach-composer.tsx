@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useId } from "react";
+import { forwardRef, useEffect, useId, useRef } from "react";
 import { AlertCircle, ArrowUp, Camera, Eye, FileText, ImageIcon, Paperclip, Plus, ScanText, X, type LucideIcon } from "lucide-react";
 import type { CoachAttachment } from "@/lib/coach/types";
 import { cn } from "@/lib/utils/cn";
@@ -44,6 +44,17 @@ export const CoachComposer = forwardRef<HTMLFormElement, ComposerProps>(function
   ref,
 ) {
   const trayId = useId();
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!toolsOpen) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      onToolsOpen(false);
+      toggleRef.current?.focus();
+    };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [toolsOpen, onToolsOpen]);
   const canSend = (input.trim().length > 0 || attachments.length > 0) && !busy;
 
   return (
@@ -87,6 +98,7 @@ export const CoachComposer = forwardRef<HTMLFormElement, ComposerProps>(function
 
       <div className="flex min-w-0 items-center rounded-full bg-surface p-0.5 shadow-composer ring-1 ring-inset ring-hairline-strong transition-shadow duration-200 ease-out-soft focus-within:ring-2 focus-within:ring-primary-500">
         <button
+          ref={toggleRef}
           type="button"
           onClick={() => onToolsOpen(!toolsOpen)}
           aria-expanded={toolsOpen}
@@ -119,7 +131,8 @@ export const CoachComposer = forwardRef<HTMLFormElement, ComposerProps>(function
         />
         <label
           className={cn(
-            "flex size-11 shrink-0 items-center justify-center rounded-full text-primary-700",
+            // Below 360px the + tray's Food photo stands in for it, so the placeholder fits.
+            "flex size-11 shrink-0 items-center justify-center rounded-full text-primary-700 max-[359px]:hidden",
             attachDisabled ? "cursor-not-allowed opacity-50" : "fw-press cursor-pointer hover:bg-primary-50",
             "has-[input:focus-visible]:outline-3 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-primary-600",
           )}
