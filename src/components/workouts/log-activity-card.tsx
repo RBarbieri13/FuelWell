@@ -10,6 +10,7 @@ import {
   Info,
   Plus,
   Route,
+  Search,
   Waves,
   Wind,
   type LucideIcon,
@@ -54,6 +55,49 @@ export function activityTileOrder(recentNames: readonly string[], options = MANU
   return ids.slice(0, 5);
 }
 
+function withinOneEdit(a: string, b: string) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  let j = 0;
+  let edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      i += 1;
+      j += 1;
+      continue;
+    }
+    edits += 1;
+    if (edits > 1) return false;
+    if (a.length > b.length) i += 1;
+    else if (b.length > a.length) j += 1;
+    else {
+      i += 1;
+      j += 1;
+    }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1;
+}
+
+/** Activities for a typed query: whole-label matches, then word starts, then one-letter typos ("swiming"). */
+export function searchActivities(query: string, options = MANUAL_ACTIVITY_OPTIONS) {
+  const text = query.trim().toLowerCase();
+  if (!text) return [];
+  const words = (option: ManualActivityOption) => option.label.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  const rank = (option: ManualActivityOption) => {
+    const label = option.label.toLowerCase();
+    if (label.startsWith(text)) return 0;
+    if (words(option).some((word) => word.startsWith(text))) return 1;
+    if (label.includes(text)) return 2;
+    if (text.length >= 4 && words(option).some((word) => withinOneEdit(word.slice(0, text.length + 1), text) || withinOneEdit(word, text))) return 3;
+    return null;
+  };
+  return options
+    .map((option) => ({ option, score: rank(option) }))
+    .filter((item): item is { option: ManualActivityOption; score: number } => item.score !== null)
+    .sort((a, b) => a.score - b.score)
+    .map((item) => item.option);
+}
+
 /**
  * Log activity (MOV-09): five tiles plus More, a minutes stepper with
  * presets, optional distance and a live burn estimate. Logging is one tap
@@ -64,6 +108,7 @@ export function LogActivityCard({
   onAdd,
   onAdded,
   heading,
+  search = false,
   className,
 }: {
   recentNames: readonly string[];
@@ -71,11 +116,14 @@ export function LogActivityCard({
   onAdded?: (entry: WorkoutEntry) => void;
   /** Visible card heading; omit inside a sheet that already names it. */
   heading?: React.ReactNode;
+  /** The Add sheet's search field over every activity (WKT-06). */
+  search?: boolean;
   className?: string;
 }) {
   const tiles = useMemo(() => activityTileOrder(recentNames), [recentNames]);
   const [activityId, setActivityId] = useState(tiles[0] ?? MANUAL_ACTIVITY_OPTIONS[0].id);
   const [showMore, setShowMore] = useState(false);
+  const [query, setQuery] = useState("");
   const [minutes, setMinutes] = useState(30);
   const [distance, setDistance] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -87,7 +135,7 @@ export function LogActivityCard({
   const resolvedMinutes = distanceMinutes > 0 ? distanceMinutes : minutes;
   const calories = estimateWorkoutCalories({ met: option.met, minutes: resolvedMinutes });
   const shownTiles = tiles.includes(option.id) ? tiles : [...tiles.slice(0, 4), option.id];
-  const others = MANUAL_ACTIVITY_OPTIONS.filter((activity) => !shownTiles.includes(activity.id));
+  const matches = searchActivities(query);
   const label = (activity: ManualActivityOption) => SHORT_LABEL[activity.id] ?? activity.label;
 
   const tileClass = (on: boolean) =>
@@ -126,6 +174,48 @@ export function LogActivityCard({
           <span className="type-meta text-ink-muted">Recent first</span>
         </div>
       )}
+      {search && (
+        <label className="flex h-12 min-w-0 items-center gap-2.5 rounded-full border border-hairline-strong bg-surface px-4 focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-500">
+          <Search aria-hidden="true" className="size-[18px] shrink-0 text-ink-muted" strokeWidth={2} />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={`Search ${MANUAL_ACTIVITY_OPTIONS.length} activities`}
+            aria-label="Search activities"
+            aria-controls="activity-matches"
+            className="h-full min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-subtle focus-visible:outline-none!"
+          />
+        </label>
+      )}
+      {search && query.trim() && (
+        <div id="activity-matches" role="group" aria-label="Matching activities" aria-live="polite" className="flex flex-wrap gap-2">
+          {matches.length ? (
+            matches.map((activity) => (
+              <button
+                key={activity.id}
+                type="button"
+                aria-pressed={activity.id === option.id}
+                onClick={() => {
+                  setActivityId(activity.id);
+                  setQuery("");
+                }}
+                className={cn(
+                  "fw-press relative inline-flex h-10 items-center rounded-full px-3.5 text-[13px] font-bold after:absolute after:inset-x-0 after:-inset-y-0.5 after:content-['']",
+                  activity.id === option.id
+                    ? "bg-primary-700 text-white"
+                    : "bg-surface text-primary-800 ring-1 ring-inset ring-hairline-strong hover:bg-primary-50",
+                )}
+              >
+                {activity.label}
+              </button>
+            ))
+          ) : (
+            <p className="text-sm text-ink-muted">No activity matches &ldquo;{query.trim()}&rdquo;. Try All {MANUAL_ACTIVITY_OPTIONS.length}.</p>
+          )}
+        </div>
+      )}
+      {!heading && <p className="text-[13px] font-semibold text-ink-muted">Recent and common</p>}
       <div role="group" aria-label="Activity type" className="grid grid-cols-3 gap-2">
         {shownTiles.map((id) => {
           const activity = MANUAL_ACTIVITY_OPTIONS.find((item) => item.id === id)!;
@@ -146,21 +236,26 @@ export function LogActivityCard({
           className={tileClass(false)}
         >
           <Ellipsis aria-hidden="true" className="size-5" strokeWidth={2} />
-          <span>{others.length} more</span>
+          <span>All {MANUAL_ACTIVITY_OPTIONS.length}</span>
         </button>
       </div>
       {showMore && (
-        <div id="more-activities" role="group" aria-label="More activities" className="flex flex-wrap gap-2">
-          {others.map((activity) => (
+        <div id="more-activities" role="group" aria-label="All activities" className="flex flex-wrap gap-2">
+          {MANUAL_ACTIVITY_OPTIONS.map((activity) => (
             <button
               key={activity.id}
               type="button"
-              aria-pressed={false}
+              aria-pressed={activity.id === option.id}
               onClick={() => {
                 setActivityId(activity.id);
                 setShowMore(false);
               }}
-              className="fw-press relative inline-flex h-10 items-center rounded-full bg-surface px-3.5 text-[13px] font-bold text-primary-800 ring-1 ring-inset ring-hairline-strong after:absolute after:inset-x-0 after:-inset-y-0.5 after:content-[''] hover:bg-primary-50"
+              className={cn(
+                "fw-press relative inline-flex h-10 items-center rounded-full px-3.5 text-[13px] font-bold after:absolute after:inset-x-0 after:-inset-y-0.5 after:content-['']",
+                activity.id === option.id
+                  ? "bg-primary-700 text-white"
+                  : "bg-surface text-primary-800 ring-1 ring-inset ring-hairline-strong hover:bg-primary-50",
+              )}
             >
               {activity.label}
             </button>
@@ -179,6 +274,7 @@ export function LogActivityCard({
         min={1}
         max={600}
         repeat
+        typed
         className="flex w-full justify-between bg-page p-1.5"
       />
       <div role="group" aria-label="Minute presets" className="grid grid-cols-4 gap-2">
@@ -237,7 +333,7 @@ export function LogActivityCard({
       {saveError && (
         <p
           role="alert"
-          className="flex items-start gap-2 rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-2.5 text-sm text-accent-700"
+          className="flex items-start gap-2 rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700"
         >
           <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={2} />
           <span className="min-w-0">{saveError}</span>

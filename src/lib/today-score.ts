@@ -1,17 +1,22 @@
 "use client";
 
 import { useEffect } from "react";
+import { dayActivityInputs, useActivitySource } from "@/components/daily-detail/activity-log";
+import { useReadiness } from "@/components/movement/use-readiness";
 import {
   buildScoreContributors,
   calculateHealthScore,
   nutritionScoreParts,
+  type DaySignals,
   sumMeals,
   type MacroTargets,
   type MacroTotals,
   type MealRecord,
 } from "@/lib/fuelwell-data";
 import type { PreviewOnboardingOverride } from "@/lib/preview-onboarding";
+import { formatSleep } from "@/lib/recovery";
 import { useDayLog } from "@/lib/use-day-log";
+import { useGoalContextStore } from "@/lib/use-goal-context";
 
 type DayLogMode = "unknown" | "authenticated" | "preview" | "anonymous";
 
@@ -37,16 +42,18 @@ export function todayScore({
   serverMeals,
   fallbackTotals,
   targets,
+  signals,
 }: {
   liveMeals: MealRecord[];
   mode: DayLogMode;
   serverMeals: MealRecord[];
   fallbackTotals?: MacroTotals;
   targets: MacroTargets;
+  signals?: DaySignals;
 }) {
   const meals = mode === "unknown" ? serverMeals : liveMeals;
   const totals = sumMeals(meals, mode === "preview" || mode === "anonymous" ? undefined : fallbackTotals);
-  const contributors = buildScoreContributors(totals, targets, meals.length);
+  const contributors = buildScoreContributors(totals, targets, meals.length, signals);
   const healthScore = calculateHealthScore(contributors);
   const parts = healthScore === null ? [] : nutritionScoreParts(totals, targets) ?? [];
   return { meals, totals, mealCount: meals.length, contributors, healthScore, parts };
@@ -59,8 +66,21 @@ export function useTodayScore(input: {
   targets: MacroTargets;
 }) {
   const { meals: liveMeals, persistence, hydrateDayLog } = useDayLog();
+  const source = useActivitySource();
+  const { integrationSummary } = useGoalContextStore();
+  const { inputs: recoveryInputs, wearableLabel } = useReadiness();
   useEffect(() => {
     hydrateDayLog(input.serverMeals);
   }, [hydrateDayLog, input.serverMeals]);
-  return todayScore({ ...input, liveMeals, mode: persistence.mode });
+  const activity = source.logState === "ready" ? dayActivityInputs(source, integrationSummary) : null;
+  const signals: DaySignals = {
+    activity: activity
+      ? { count: activity.count, minutes: activity.minutes, steps: activity.steps?.steps, connectedLabel: wearableLabel ?? undefined }
+      : undefined,
+    recovery: {
+      sleepLabel: recoveryInputs.sleepMinutes !== undefined ? formatSleep(recoveryInputs.sleepMinutes) : undefined,
+      connectedLabel: wearableLabel ?? undefined,
+    },
+  };
+  return todayScore({ ...input, liveMeals, mode: persistence.mode, signals });
 }

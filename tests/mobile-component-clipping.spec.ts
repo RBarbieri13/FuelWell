@@ -225,6 +225,35 @@ async function candidateLog<T>(page: Page, path: "workout-log" | "day-log"): Pro
   return log;
 }
 
+/** Leaf text in main that carries a digit, and any of it cut off by the viewport, an ancestor or its own box. */
+async function visibleFigures(page: Page) {
+  return page.evaluate(() => {
+    const vw = window.innerWidth;
+    const all: string[] = [];
+    const clipped: string[] = [];
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>("main *"))) {
+      if (el.children.length > 0 || el.closest("[aria-hidden='true'], .sr-only, svg")) continue;
+      const text = (el.textContent ?? "").trim();
+      if (!/\d/.test(text) || text.length > 40) continue;
+      const rect = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      if (rect.width === 0 || rect.height === 0 || style.visibility === "hidden") continue;
+      all.push(text);
+      let cut = rect.left < -1 || rect.right > vw + 1 || el.scrollWidth > el.clientWidth + 1;
+      for (let parent = el.parentElement; parent && !cut; parent = parent.parentElement) {
+        const parentStyle = getComputedStyle(parent);
+        if (/auto|scroll/.test(parentStyle.overflowX)) break;
+        if (/hidden|clip/.test(parentStyle.overflowX)) {
+          const box = parent.getBoundingClientRect();
+          cut = rect.left < box.left - 1 || rect.right > box.right + 1;
+        }
+      }
+      if (cut) clipped.push(text);
+    }
+    return { all: Array.from(new Set(all)), clipped };
+  });
+}
+
 async function openRoute(page: Page, route: string, width: number) {
   const routePage = await page.context().newPage();
   await routePage.emulateMedia({ reducedMotion: "reduce" });
@@ -320,9 +349,16 @@ test("320px uses compact, readable controls instead of clipped desktop patterns"
     }
     await expect(timeline.getByText("Sample", { exact: true })).toHaveCount(0);
   } else {
-    const activityMetrics = activityPage.locator("main");
-    for (const text of ["6,420", "Active calories", "7h 10m"]) {
-      await expect(activityMetrics.getByText(text, { exact: true }).first()).toBeVisible();
+    // The figures are read from each Movement view, so a changed sample day cannot leave this check passing for nothing.
+    for (const route of ["/app/activity", "/app/fitness", "/app/recovery"] as const) {
+      const movementPage = route === "/app/activity" ? activityPage : await openRoute(page, route, 320);
+      const figures = await visibleFigures(movementPage);
+      expect(figures.all.length, `${route} shows no figures at 320`).toBeGreaterThanOrEqual(3);
+      expect(figures.clipped, `${route} clips figures at 320`).toEqual([]);
+      for (const text of figures.all.slice(0, 6)) {
+        await expect(movementPage.locator("main").getByText(text, { exact: true }).first()).toBeVisible();
+      }
+      if (route !== "/app/activity") await movementPage.close();
     }
   }
   await activityPage.screenshot({

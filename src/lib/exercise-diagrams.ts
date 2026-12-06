@@ -424,6 +424,8 @@ const NAME_ALIASES: Record<string, string> = {
 };
 
 const MUSCLE_HINTS: Array<{ pattern: RegExp; muscles: string[]; equipment?: string }> = [
+  // Pressed overhead from one knee, so the trunk braces instead of a bench.
+  { pattern: /half-kneeling press/i, muscles: ["Shoulders", "Core"] },
   { pattern: /press|push|dip|fly/i, muscles: ["Chest", "Shoulders", "Triceps"] },
   { pattern: /row|pull|pulldown|curl|hang/i, muscles: ["Back", "Lats", "Biceps"] },
   { pattern: /squat|lunge|step|calf|leg/i, muscles: ["Quads", "Glutes", "Calves"] },

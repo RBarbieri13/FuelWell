@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Activity, Footprints, LibraryBig, Scale } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import Link from "next/link";
 import { PageHeader } from "@/components/ui/page-header";
 import { Sheet } from "@/components/ui/sheet";
 import { useUndoToast } from "@/components/ui/toast";
@@ -289,6 +290,8 @@ export function WorkoutsView({
         </div>
       </div>
 
+      <MovementEntry />
+
       <div className="grid min-w-0 gap-5 md:grid-cols-[minmax(0,1fr)_340px] md:items-start md:gap-8 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex min-w-0 flex-col gap-5 md:gap-6">
           <WeekStrip days={strip} sample={sample} onToday={() => setActivityOpen(true)} />
@@ -339,9 +342,38 @@ export function WorkoutsView({
           recentNames={recentActivityNames}
           onAdd={logWithUndo}
           onAdded={() => setActivityOpen(false)}
+          search
         />
       </Sheet>
       {undoToast}
     </div>
+  );
+}
+
+/** The way into Today's movement from the Move tab (DECISIONS lead call D). */
+function MovementEntry() {
+  const views = [
+    { label: "Timeline", href: "/app/activity" },
+    { label: "Totals", href: "/app/fitness" },
+    { label: "Recovery", href: "/app/recovery" },
+  ];
+  return (
+    <nav
+      aria-label="Today's movement"
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-hairline bg-surface px-4 py-3 shadow-e1"
+    >
+      <span className="font-heading text-[19px] text-ink">Today&apos;s movement</span>
+      <span className="flex flex-1 flex-wrap gap-2 md:flex-none">
+        {views.map((view) => (
+          <Link
+            key={view.href}
+            href={view.href}
+            className="fw-press inline-flex min-h-11 items-center rounded-full bg-track px-4 text-[14px] font-bold text-primary-800 hover:bg-primary-50 md:min-h-9"
+          >
+            {view.label}
+          </Link>
+        ))}
+      </span>
+    </nav>
   );
 }

@@ -27,7 +27,7 @@ export interface StepperProps {
   caption?: React.ReactNode;
   /** Puts minus and plus in the Tab order too; off by default, where the spinbutton's arrow keys step. */
   tabbableButtons?: boolean;
-  /** "lg" only: tapping the figure turns it into a number field, so a big change is typed, not stepped. */
+  /** Tapping the figure (or Enter on it) turns it into a number field, so a big change is typed, not stepped. */
   typed?: boolean;
   className?: string;
 }
@@ -187,6 +187,33 @@ export function Stepper({
       )}
     >
       {button(-1)}
+      {typed && draft !== null ? (
+        <input
+          autoFocus
+          type="text"
+          inputMode={step < 1 ? "decimal" : "numeric"}
+          enterKeyHint="done"
+          aria-label={label}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value.replace(/[^0-9.,]/g, ""))}
+          onFocus={(event) => event.currentTarget.select()}
+          onBlur={commitDraft}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              commitDraft();
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              setDraft(null);
+            }
+          }}
+          className={cn(
+            "type-figure min-h-9 w-[5ch] min-w-11 rounded-full bg-surface px-1 text-center text-ink tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-primary-700",
+            size === "sm" && "text-lg",
+          )}
+        />
+      ) : (
       <div
         role="spinbutton"
         tabIndex={disabled ? -1 : 0}
@@ -196,10 +223,10 @@ export function Stepper({
         aria-valuemax={max}
         aria-valuetext={spoken}
         aria-disabled={disabled || undefined}
-        onClick={large && typed && !disabled ? () => setDraft(shown) : undefined}
+        onClick={typed && !disabled ? () => setDraft(shown) : undefined}
         onKeyDown={(event) => {
           if (disabled) return;
-          if (large && typed && event.key === "Enter") {
+          if (typed && event.key === "Enter") {
             event.preventDefault();
             setDraft(shown);
             return;
@@ -212,7 +239,7 @@ export function Stepper({
         className={cn(
           "flex min-h-9 min-w-11 items-center justify-center rounded-full px-1 tabular-nums outline-offset-0",
           large && "min-w-0 flex-1 flex-col rounded-inner",
-          large && typed && !disabled && "cursor-text",
+          typed && !disabled && "cursor-text",
         )}
       >
         <span className="flex items-baseline gap-1">
@@ -229,6 +256,7 @@ export function Stepper({
         </span>
         {large && caption ? <span className="type-meta mt-1.5 text-center text-ink-muted">{caption}</span> : null}
       </div>
+      )}
       {button(1)}
     </div>
   );

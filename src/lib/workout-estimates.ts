@@ -230,3 +230,52 @@ export function buildManualWorkoutEntry({
       : option.detail,
   };
 }
+
+const STEPS_PER_MILE = 2000;
+const STEPS_PER_MINUTE: Record<string, number> = { walking: 100, hiking: 90, running: 160, "golf-walking": 90 };
+
+export type StepsReading = {
+  steps: number;
+  /** "device" when a connected (or preview sample) wearable reports them. */
+  origin: "device" | "estimated";
+  sourceLabel: string;
+};
+
+/**
+ * One source for today's steps (fault 9). A wearable summary wins when it has
+ * a count; otherwise steps are estimated from logged walks, hikes and runs
+ * (distance when given, else minutes at an easy cadence). Null when neither
+ * exists, so nothing shows a made-up figure.
+ */
+export function stepsToday({
+  integration,
+  workouts,
+  sampleSteps = 0,
+}: {
+  integration?: { status: string; steps?: number; sourceLabel?: string };
+  workouts: readonly Pick<WorkoutEntry, "id" | "name" | "durationMin" | "distanceMiles">[];
+  sampleSteps?: number;
+}): StepsReading | null {
+  if (
+    integration &&
+    (integration.status === "connected" || integration.status === "preview_sample") &&
+    typeof integration.steps === "number"
+  ) {
+    return { steps: integration.steps, origin: "device", sourceLabel: integration.sourceLabel || "Wearable" };
+  }
+  let steps = sampleSteps;
+  for (const workout of workouts) {
+    const option = MANUAL_ACTIVITY_OPTIONS.find(
+      (item) => workout.id.startsWith(`manual-${item.id}-`) || item.label === workout.name,
+    );
+    if (!option || !(option.id in STEPS_PER_MINUTE)) continue;
+    steps += workout.distanceMiles
+      ? Math.round(workout.distanceMiles * STEPS_PER_MILE)
+      : Math.round(workout.durationMin * STEPS_PER_MINUTE[option.id]);
+  }
+  return steps > 0 ? { steps, origin: "estimated", sourceLabel: "Estimated from logged walks" } : null;
+}
+
+export function formatSteps(steps: number) {
+  return steps >= 1000 ? `${(Math.round(steps / 100) / 10).toFixed(1).replace(/\.0$/, "")}k` : String(steps);
+}
