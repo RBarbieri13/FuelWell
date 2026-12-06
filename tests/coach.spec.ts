@@ -197,6 +197,35 @@ test("failed turn shows a readable provider state and Try again recovers", async
   await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
 });
 
+test("an error card says what happened in plain words, in rose, with no provider text", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/coach/provider-health", (route) =>
+    route.fulfill({ contentType: "application/json", body: JSON.stringify({ state: "healthy", healthy: true, configured: true, lastSuccessAt: null, lastFailureClass: null }) }));
+  await page.route("**/api/coach/turn", (route) => route.fulfill({
+    status: 502,
+    contentType: "application/json",
+    body: JSON.stringify({ error: "Provider overloaded (anthropic 529)" }),
+  }));
+  await page.goto("/app/coach");
+  await send(page, "Log a banana");
+  const card = page.getByRole("alert").filter({ hasText: "Coach could not answer that" });
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("Coach couldn't answer just now.");
+  await expect(page.getByText(/anthropic|529|overloaded/i)).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Try again" })).toBeVisible();
+  const border = await card.evaluate((element) => getComputedStyle(element).borderTopColor);
+  const rose = await page.evaluate(() => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--color-rose-100)";
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  });
+  expect(border).toBe(rose);
+  await page.screenshot({ path: test.info().outputPath("coa08-error-plain-390.png") });
+});
+
 test("cost cap blocks the turn and preserves the composer", async ({ page }) => {
   await page.route("**/api/coach/turn", route => route.fulfill({
     // Authenticated dispatch has already opened the SSE response when the

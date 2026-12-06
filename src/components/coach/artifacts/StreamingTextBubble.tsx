@@ -22,7 +22,7 @@ export function StreamingTextBubble({ text, streaming, error = false }: Streamin
         // A live reply carries a faint primary edge, so an in-flight answer is
         // distinguishable from a settled one without moving anything.
         error
-          ? "border-accent-200 bg-accent-50 text-accent-700"
+          ? "border-rose-100 bg-rose-50 text-rose-700"
           : streaming
             ? "border-primary-200 bg-surface text-ink"
             : "border-hairline bg-surface text-ink",

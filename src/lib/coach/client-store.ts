@@ -53,6 +53,7 @@ import type {
 } from "@/lib/coach/types";
 import type { CoachCardAction } from "@/components/coach/artifacts/contract";
 import { describeProviderHealthForUser } from "@/lib/coach/provider-health";
+import { BUDGET_EXCEEDED_MESSAGE } from "@/lib/coach/cost";
 import {
   clearCoachChatScope,
   coachChatStorageKey,
@@ -154,6 +155,25 @@ export function markArtifactUndone(transcript: TranscriptWriter, identity: Coach
         : item
     ),
   }));
+}
+
+const PLAIN_TURN_ERROR = "Coach couldn't answer just now.";
+const MEMBER_FACING_ERRORS = new Set([
+  BUDGET_EXCEEDED_MESSAGE,
+  "Too many Coach requests. Try again in a minute.",
+  "Coach is temporarily unavailable. Your app data is still safe, and you can try again in a moment.",
+  "This Coach request is too large.",
+]);
+
+/**
+ * What an error card may say. Only copy FuelWell wrote for members is shown; any other server or
+ * provider text goes to the console for debugging and the card says what happened in plain words.
+ */
+export function plainTurnError(raw: unknown, budgetExceeded = false): string {
+  if (budgetExceeded) return BUDGET_EXCEEDED_MESSAGE;
+  if (typeof raw === "string" && MEMBER_FACING_ERRORS.has(raw)) return raw;
+  if (raw) console.warn("[coach] turn failed:", raw);
+  return PLAIN_TURN_ERROR;
 }
 
 let itemIdCounter = 0;
@@ -929,7 +949,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
             hidden: false,
             confirm: null,
             text: [
-              err?.error ?? "Coach is unavailable right now. Try again in a moment.",
+              plainTurnError(err?.error ?? `HTTP ${res.status}`, Boolean(err?.budgetExceeded)),
               healthNotice,
             ]
               .filter(Boolean)
@@ -1056,10 +1076,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
                   // A confirm chip from a failed turn must not stay actionable
                   // next to "try again" copy.
                   confirm: null,
-                  text:
-                    cur.text ||
-                    event.message ||
-                    "Coach is temporarily unavailable. Try again in a moment.",
+                  text: cur.text || plainTurnError(event.message),
                 }));
                 break;
             }
@@ -1244,12 +1261,14 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
         const response = await fetch("/api/coach/history", { method: "DELETE", headers: { [EXPECTED_OWNER_HEADER]: scope } });
         if (!response.ok) {
           const body = await response.json().catch(() => ({}));
-          throw new Error(body.error ?? "Unable to archive this conversation.");
+          console.warn("[coach] archive failed:", response.status, body.error);
+          throw new Error("Couldn't start a new chat.");
         }
         if (!identityGuardRef.current.isCurrent(identity)) return;
       } catch (error) {
         if (!identityGuardRef.current.isCurrent(identity)) return;
-        const text = `${error instanceof Error ? error.message : "Unable to archive this conversation."} Your current conversation was kept. Try again.`;
+        if (!(error instanceof Error && error.message === "Couldn't start a new chat.")) console.warn("[coach] archive failed:", error);
+        const text = "Couldn't start a new chat. Your current conversation was kept. Try again.";
         transcriptRef.current.write(identity, (current) => ({
           items: [...current.items, { id: nextItemId(), role: "assistant", text, artifacts: [], error: true }],
         }));

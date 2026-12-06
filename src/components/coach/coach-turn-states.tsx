@@ -47,16 +47,19 @@ export function WorkingSteps({ tools, writing }: { tools: string[]; writing: boo
 export function TurnErrorCard({
   text,
   changed,
+  startedWrite = false,
   canRetry,
   onRetry,
 }: {
   text: string;
   changed: boolean;
+  /** Coach began a tool that saves, and no save was acknowledged before it stopped. */
+  startedWrite?: boolean;
   canRetry: boolean;
   onRetry: () => void;
 }) {
   return (
-    <div role="alert" className="max-w-[88%] rounded-card border border-rose-200 bg-rose-50 p-3.5">
+    <div role="alert" className="max-w-[88%] rounded-card border border-rose-100 bg-rose-50 p-3.5">
       <div className="flex items-start gap-3">
         <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-surface text-rose-700">
           <CloudOff className="size-4" strokeWidth={2} />
@@ -66,7 +69,9 @@ export function TurnErrorCard({
           <p className="mt-1 text-sm leading-normal text-rose-700">
             {changed
               ? "Part of this was saved before it stopped. Check today's log before you try again."
-              : "Nothing in your day changed."}
+              : startedWrite
+                ? "Coach had started a change when it stopped. Check today's log before you try again."
+                : "Nothing in your day changed."}
           </p>
           {text && <p className="mt-1.5 whitespace-pre-line text-[13px] leading-normal text-ink-muted [overflow-wrap:anywhere]">{text}</p>}
           <div className="mt-3 flex flex-wrap items-center gap-2">

@@ -92,6 +92,8 @@ async function readAttachment(file: File): Promise<CoachAttachment> {
   return { ...base, data: dataUrl.split(",")[1] ?? "" };
 }
 
+const SAVING_TOOL = /^(log|edit|delete|add|update|set|remove|check|clear|swap|start|finish|save|move|undo)_/;
+
 const INTENT_PROMPT: Record<AttachIntent, string | null> = {
   photo: "Estimate this meal and log it for me.",
   menu: "Rank what on this menu fits what I have left today.",
@@ -452,6 +454,7 @@ export default function CoachPage() {
                                 <TurnErrorCard
                                   text={item.text}
                                   changed={!!item.changed}
+                                  startedWrite={(item.tools ?? []).some((tool) => SAVING_TOOL.test(tool))}
                                   canRetry={isLast && !busy}
                                   onRetry={retryLastTurn}
                                 />
