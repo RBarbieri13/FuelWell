@@ -32,10 +32,10 @@ export function AttachToCoach({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6 lg:gap-y-5 lg:space-y-0">
       <section
         aria-labelledby="attach-title"
-        className="rounded-card border-[1.5px] border-dashed border-mint-line bg-mint-block px-4 py-6 text-center"
+        className="rounded-card lg:col-start-1 border-[1.5px] border-dashed border-mint-line bg-mint-block px-4 py-6 text-center"
       >
         <span aria-hidden="true" className="mx-auto flex size-12 items-center justify-center rounded-full bg-surface text-primary-700">
           <ImagePlus className="size-6" strokeWidth={2} />
@@ -75,7 +75,7 @@ export function AttachToCoach({
         </p>
       </section>
 
-      <section aria-labelledby="attach-back-title">
+      <section aria-labelledby="attach-back-title" className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
         <h2 id="attach-back-title" className="type-eyebrow text-primary-700">
           What comes back
         </h2>
@@ -130,7 +130,7 @@ export function AttachToCoach({
         </ul>
       </section>
 
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Coach reads">
+      <div className="flex flex-wrap items-center gap-1.5 lg:col-start-1" role="group" aria-label="Coach reads">
         <span className="mr-1 text-[13px] text-ink-muted">Reads</span>
         {["Images", "PDF", "Email", "CSV, JSON, text"].map((item) => (
           <span key={item} className="inline-flex h-8 items-center rounded-full bg-surface px-3 text-[13px] font-bold text-ink ring-1 ring-inset ring-hairline-strong">

@@ -13,7 +13,7 @@ export default async function CoachAttachmentsPage() {
   const storageCheck = checks.find((check) => check.id === "file-storage");
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 pt-2 pb-8 md:px-9 md:py-8">
+    <div className="mx-auto w-full max-w-2xl px-4 pt-2 pb-8 md:px-9 md:py-8 lg:max-w-5xl">
       <Link
         href="/app/coach"
         className="fw-press -ml-2 inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-sm font-bold text-primary-700 hover:bg-primary-50"

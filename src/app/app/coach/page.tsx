@@ -360,7 +360,7 @@ export default function CoachPage() {
       className={cn(
         "fw-coach-page relative flex h-full min-h-0",
         columnAtLg && "lg:grid lg:grid-cols-[minmax(0,1fr)_22rem]",
-        "xl:grid xl:grid-cols-[16rem_minmax(0,1fr)_21rem]",
+        "xl:grid xl:grid-cols-[14rem_minmax(0,1fr)_18.5rem]",
       )}
     >
       <aside className="relative hidden min-h-0 border-r border-hairline px-4 pt-8 pb-6 xl:block">
