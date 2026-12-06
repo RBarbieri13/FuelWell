@@ -1,6 +1,7 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { createContext, createElement, useContext, useSyncExternalStore, type ReactNode } from "react";
+import { writePreviewKindCookie } from "@/lib/preview-kind-cookie";
 
 /** Set by preview signup and setup; "new-user" is someone who started from nothing. */
 export const PREVIEW_KIND_STORAGE_KEY = "fuelwell:preview-user-kind";
@@ -12,6 +13,13 @@ export function readPreviewKind(): string | null {
   } catch {
     return null;
   }
+}
+
+// The device value is the source; a device set before the cookie existed, or
+// changed in another tab, brings the cookie in line for the next server frame.
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  writePreviewKindCookie(readPreviewKind());
+  window.addEventListener("storage", () => writePreviewKindCookie(readPreviewKind()));
 }
 
 /**
@@ -46,11 +54,30 @@ function subscribe(onChange: () => void) {
   return () => window.removeEventListener("storage", onChange);
 }
 
-/** Null on the server and during hydration, so first paint never commits to either kind's data. */
+/**
+ * What the server frame knows from the preview cookie: true only for a new
+ * preview user. Hydration reads the same value, so both frames agree.
+ */
+const ServerNewPreviewUser = createContext(false);
+
+export function PreviewKindServerProvider({ newPreviewUser, children }: { newPreviewUser: boolean; children: ReactNode }) {
+  return createElement(ServerNewPreviewUser.Provider, { value: newPreviewUser }, children);
+}
+
+/**
+ * On the server and during hydration: "new-user" when the preview cookie says
+ * so, otherwise null, so first paint never commits to the sample user's data.
+ */
 export function usePreviewKind(): "new-user" | "sample" | null {
-  return useSyncExternalStore(subscribe, () => (isNewPreviewUser() ? "new-user" : "sample"), () => null);
+  const serverNewUser = useContext(ServerNewPreviewUser);
+  return useSyncExternalStore(
+    subscribe,
+    () => (isNewPreviewUser() ? "new-user" : "sample"),
+    () => (serverNewUser ? "new-user" : null),
+  );
 }
 
 export function useIsNewPreviewUser(): boolean {
-  return useSyncExternalStore(subscribe, isNewPreviewUser, () => false);
+  const serverNewUser = useContext(ServerNewPreviewUser);
+  return useSyncExternalStore(subscribe, isNewPreviewUser, () => serverNewUser);
 }
