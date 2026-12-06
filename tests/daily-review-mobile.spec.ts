@@ -51,10 +51,13 @@ test.describe("Daily Review mobile energy ledger", () => {
       await page.setViewportSize({ width, height: 844 });
       await authenticateCandidate(page, "/app/daily-review");
 
+      // W2F #24: on a phone the ledger row opens the ledger in a sheet.
       const row = page.getByRole("button", { name: /^Energy ledger/ });
+      const sheet = page.getByRole("dialog", { name: "Energy ledger" });
+      await expect(row).toHaveAttribute("aria-haspopup", "dialog", { timeout: 30_000 });
       await expect(async () => {
-        if ((await row.getAttribute("aria-expanded")) === "false") await row.click();
-        await expect(row).toHaveAttribute("aria-expanded", "true", { timeout: 1_000 });
+        if ((await sheet.count()) === 0) await row.click({ timeout: 2_000 });
+        await expect(sheet).toBeVisible({ timeout: 1_000 });
       }).toPass({ timeout: 30_000 });
       await expect(page.getByRole("heading", { name: "Intake and burn by day" })).toBeVisible();
 

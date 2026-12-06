@@ -6,16 +6,19 @@ const PHONE_WIDTHS = [320, 375, 390, 430] as const;
 // the two wide collapse buttons with one row of filter chips; these checks
 // keep the original intent: sensible phone defaults, a fully open desktop
 // review, contained controls and independent intake and output series.
+// W2F #24: on a phone the ledger row opens the ledger in a sheet, not inline.
 
 async function openLedgerOnPhone(page: Page) {
   const row = page.getByRole("button", { name: /^Energy ledger/ });
   await expect(row).toHaveAttribute("aria-expanded", "false", { timeout: 20_000 });
-  // A click that lands before hydration is lost, so retry until the row opens.
+  await expect(row).toHaveAttribute("aria-haspopup", "dialog");
+  const sheet = page.getByRole("dialog", { name: "Energy ledger" });
+  // A click that lands before hydration is lost, so retry until the sheet opens.
   await expect(async () => {
-    if ((await row.getAttribute("aria-expanded")) === "false") await row.click();
-    await expect(row).toHaveAttribute("aria-expanded", "true", { timeout: 1_000 });
+    if ((await sheet.count()) === 0) await row.click({ timeout: 2_000 });
+    await expect(sheet).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 20_000 });
-  await expect(page.getByRole("heading", { name: "Intake and burn by day" })).toBeVisible();
+  await expect(sheet.getByRole("heading", { name: "Intake and burn by day" })).toBeVisible();
 }
 
 test.describe("Daily Review energy ledger", () => {
@@ -91,12 +94,15 @@ test.describe("Daily Review energy ledger", () => {
     await openLedgerOnPhone(page);
 
     await page.getByRole("button", { name: /^Today: .*Open breakdown$/ }).click();
-    const sheet = page.getByRole("dialog");
+    // The breakdown opens over the ledger sheet; Escape closes only the breakdown.
+    await expect(page.getByRole("dialog")).toHaveCount(2);
+    const sheet = page.getByRole("dialog").last();
     await expect(sheet).toBeVisible();
     await expect(sheet.getByRole("link", { name: /Today's meals/ })).toHaveAttribute("href", "/app/nutrition");
     await expect(sheet.getByRole("link", { name: /Today's output/ })).toHaveAttribute("href", "/app/fitness");
     await expect(sheet.getByText("Planned, not counted").first()).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(sheet).toBeHidden();
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+    await expect(page.getByRole("dialog", { name: "Energy ledger" })).toBeVisible();
   });
 });

@@ -3,6 +3,7 @@
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import Link from "next/link";
@@ -36,6 +37,8 @@ import {
 import { ListCard, listRowClassName } from "@/components/ui/list-card";
 import { MintBlock } from "@/components/ui/mint-block";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ResponsiveSheet } from "@/components/patterns/responsive-sheet";
+import { MD_UP, useMediaQuery } from "@/components/patterns/use-media-query";
 import { toneFor, toneStyles } from "@/lib/design/tones";
 import {
   CalorieBalanceChart,
@@ -128,6 +131,13 @@ export function DailyReviewSurface({
     activity: false,
   });
   const toggle = (key: keyof typeof open) => setOpen((value) => ({ ...value, [key]: !value[key] }));
+  // Phone (#24): each section opens in a sheet instead of pushing the page down.
+  const mdUp = useMediaQuery(MD_UP);
+  const [sheet, setSheet] = useState<keyof typeof open | null>(null);
+  const ledgerAnchor = useRef<HTMLButtonElement>(null);
+  const mealsAnchor = useRef<HTMLButtonElement>(null);
+  const activityAnchor = useRef<HTMLButtonElement>(null);
+  const openSheet = mdUp ? null : sheet;
 
   useEffect(() => {
     hydrateDayLog(serverMeals);
@@ -175,6 +185,57 @@ export function DailyReviewSurface({
       />
     </section>
   );
+
+  const mealsList = (
+    <ul className="divide-y divide-hairline-soft">
+      {meals.length === 0 && (
+        <li className="px-4 py-3.5 text-sm text-ink-muted">Nothing logged yet today.</li>
+      )}
+      {sortedMeals.map((meal) => (
+        <li key={meal.id}>
+          <MealRow meal={meal} />
+        </li>
+      ))}
+      <li>
+        <Link href={meals.length === 0 ? "/app/log" : "/app/nutrition"} className={cn(listRowClassName(false, true), "py-3.5")}>
+          {meals.length === 0 ? (
+            <Plus aria-hidden="true" className="size-5 shrink-0 text-primary-700" strokeWidth={2} />
+          ) : (
+            <Salad aria-hidden="true" className="size-5 shrink-0 text-primary-700" strokeWidth={2} />
+          )}
+          <span className="min-w-0 flex-1 text-[15px] font-semibold text-primary-700">
+            {meals.length === 0 ? "Log a meal" : "Open nutrition detail"}
+          </span>
+          <ChevronRight aria-hidden="true" className="size-[18px] shrink-0 text-primary-700" strokeWidth={2} />
+        </Link>
+      </li>
+    </ul>
+  );
+  const activityList = (
+    <>
+      <p className="px-4 text-xs text-ink-muted">{activitySignalsDetail(logState, done.length)}</p>
+      {logState === "loading" ? (
+        <ActivityLogLoading detail="FuelWell is checking your saved workouts before showing today's review." />
+      ) : logState === "unavailable" ? (
+        <ActivityLogUnavailable error={workoutPersistence.error} retrying={retrying} onRetry={retry} />
+      ) : (
+        <div data-testid="workout-log-ready" className="divide-y divide-hairline-soft">
+          {activityLog.length === 0 ? (
+            <ActivityEmpty />
+          ) : (
+            activityLog.map((activity) => <ActivityRow key={activity.id} activity={activity} />)
+          )}
+        </div>
+      )}
+    </>
+  );
+  const mealsMeta =
+    meals.length === 0
+      ? "Nothing logged yet"
+      : `${meals.length} logged · ${totals.calories.toLocaleString()} kcal · ${mealSlots.join(", ")}`;
+  const activityMeta = known
+    ? `${done.length} done · ${planned.length} planned · ${fitnessTotals.calories.toLocaleString()} kcal burned`
+    : activitySignalsDetail(logState, activityLog.length);
 
   return (
     <div className={PAGE_CLASS}>
@@ -236,7 +297,15 @@ export function DailyReviewSurface({
           </MintBlock>
 
           <ListCard className="order-5">
-            <div className="lg:hidden">
+            <SheetRow
+              ref={ledgerAnchor}
+              icon={BarChart3}
+              title="Energy ledger"
+              meta="Intake and burn, last 7 days"
+              open={openSheet === "ledger"}
+              onOpen={() => setSheet("ledger")}
+            />
+            <div className="hidden md:block lg:hidden">
               <DisclosureRow
                 icon={BarChart3}
                 title="Energy ledger"
@@ -254,74 +323,52 @@ export function DailyReviewSurface({
               />
             </div>
             <div>
-              <DisclosureRow
+              <SheetRow
+                ref={mealsAnchor}
                 icon={Salad}
                 title="Meals"
-                meta={
-                  meals.length === 0
-                    ? "Nothing logged yet"
-                    : `${meals.length} logged · ${totals.calories.toLocaleString()} kcal · ${mealSlots.join(", ")}`
-                }
+                meta={mealsMeta}
+                open={openSheet === "meals"}
+                onOpen={() => setSheet("meals")}
+              />
+              <DisclosureRow
+                className="hidden md:flex"
+                icon={Salad}
+                title="Meals"
+                meta={mealsMeta}
                 expanded={open.meals}
                 controls="nutrition-log"
                 onToggle={() => toggle("meals")}
               />
-              <div id="nutrition-log" hidden={!open.meals} className="scroll-mt-24 border-t border-hairline-soft">
-                <ul className="divide-y divide-hairline-soft">
-                  {meals.length === 0 && (
-                    <li className="px-4 py-3.5 text-sm text-ink-muted">Nothing logged yet today.</li>
-                  )}
-                  {sortedMeals.map((meal) => (
-                    <li key={meal.id}>
-                      <MealRow meal={meal} />
-                    </li>
-                  ))}
-                  <li>
-                    <Link href={meals.length === 0 ? "/app/log" : "/app/nutrition"} className={cn(listRowClassName(false, true), "py-3.5")}>
-                      {meals.length === 0 ? (
-                        <Plus aria-hidden="true" className="size-5 shrink-0 text-primary-700" strokeWidth={2} />
-                      ) : (
-                        <Salad aria-hidden="true" className="size-5 shrink-0 text-primary-700" strokeWidth={2} />
-                      )}
-                      <span className="min-w-0 flex-1 text-[15px] font-semibold text-primary-700">
-                        {meals.length === 0 ? "Log a meal" : "Open nutrition detail"}
-                      </span>
-                      <ChevronRight aria-hidden="true" className="size-[18px] shrink-0 text-primary-700" strokeWidth={2} />
-                    </Link>
-                  </li>
-                </ul>
-              </div>
+              {openSheet !== "meals" && (
+                <div id="nutrition-log" hidden={!open.meals} className="scroll-mt-24 border-t border-hairline-soft">
+                  {mealsList}
+                </div>
+              )}
             </div>
             <div>
-              <DisclosureRow
+              <SheetRow
+                ref={activityAnchor}
                 icon={Activity}
                 title="Activity"
-                meta={
-                  known
-                    ? `${done.length} done · ${planned.length} planned · ${fitnessTotals.calories.toLocaleString()} kcal burned`
-                    : activitySignalsDetail(logState, activityLog.length)
-                }
+                meta={activityMeta}
+                open={openSheet === "activity"}
+                onOpen={() => setSheet("activity")}
+              />
+              <DisclosureRow
+                className="hidden md:flex"
+                icon={Activity}
+                title="Activity"
+                meta={activityMeta}
                 expanded={open.activity}
                 controls="fitness-log"
                 onToggle={() => toggle("activity")}
               />
-              <div id="fitness-log" hidden={!open.activity} className="scroll-mt-24 space-y-3 border-t border-hairline-soft pt-3 pb-4">
-                {/* Content is rebuilt by the activity owner; here it only loses the card-in-card nesting. */}
-                <p className="px-4 text-xs text-ink-muted">{activitySignalsDetail(logState, done.length)}</p>
-                {logState === "loading" ? (
-                  <ActivityLogLoading detail="FuelWell is checking your saved workouts before showing today's review." />
-                ) : logState === "unavailable" ? (
-                  <ActivityLogUnavailable error={workoutPersistence.error} retrying={retrying} onRetry={retry} />
-                ) : (
-                  <div data-testid="workout-log-ready" className="divide-y divide-hairline-soft">
-                    {activityLog.length === 0 ? (
-                      <ActivityEmpty />
-                    ) : (
-                      activityLog.map((activity) => <ActivityRow key={activity.id} activity={activity} />)
-                    )}
-                  </div>
-                )}
-              </div>
+              {openSheet !== "activity" && (
+                <div id="fitness-log" hidden={!open.activity} className="scroll-mt-24 space-y-3 border-t border-hairline-soft pt-3 pb-4">
+                  {activityList}
+                </div>
+              )}
             </div>
           </ListCard>
         </div>
@@ -379,10 +426,23 @@ export function DailyReviewSurface({
           </section>
 
           <div id="energy-ledger-panel" className={cn("order-6 min-w-0", !open.ledger && "hidden lg:block")}>
-            {ledger}
+            {openSheet !== "ledger" && ledger}
           </div>
         </div>
       </div>
+
+      {(["ledger", "meals", "activity"] as const).map((key) => (
+        <ResponsiveSheet
+          key={key}
+          open={openSheet === key}
+          onOpenChange={(next) => setSheet(next ? key : null)}
+          anchor={key === "ledger" ? ledgerAnchor : key === "meals" ? mealsAnchor : activityAnchor}
+          title={key === "ledger" ? "Energy ledger" : key === "meals" ? "Meals" : "Activity"}
+          closeLabel={`Close ${key === "ledger" ? "energy ledger" : key}`}
+        >
+          {key === "ledger" ? ledger : key === "meals" ? <div className="-mx-5">{mealsList}</div> : <div className="-mx-5 space-y-3">{activityList}</div>}
+        </ResponsiveSheet>
+      ))}
     </div>
   );
 }
@@ -491,6 +551,7 @@ function DisclosureRow({
   expanded,
   controls,
   onToggle,
+  className,
 }: {
   icon: LucideIcon;
   title: string;
@@ -498,6 +559,7 @@ function DisclosureRow({
   expanded: boolean;
   controls: string;
   onToggle: () => void;
+  className?: string;
 }) {
   return (
     <button
@@ -505,7 +567,7 @@ function DisclosureRow({
       onClick={onToggle}
       aria-expanded={expanded}
       aria-controls={controls}
-      className="fw-press flex w-full min-w-0 items-center gap-3 px-4 py-3.5 text-left hover:bg-primary-50/50"
+      className={cn("fw-press flex w-full min-w-0 items-center gap-3 px-4 py-3.5 text-left hover:bg-primary-50/50", className)}
     >
       <Icon aria-hidden="true" className="size-5 shrink-0 text-primary-700" strokeWidth={2} />
       <span className="min-w-0 flex-1">
@@ -517,6 +579,41 @@ function DisclosureRow({
         className={cn("size-[18px] shrink-0 text-primary-700 transition-transform duration-200 ease-out-soft", expanded && "rotate-180")}
         strokeWidth={2.2}
       />
+    </button>
+  );
+}
+
+/** Phone only: the row opens its section in a sheet. Same name as the desktop row, so tests find either. */
+function SheetRow({
+  ref,
+  icon: Icon,
+  title,
+  meta,
+  open,
+  onOpen,
+}: {
+  ref: React.Ref<HTMLButtonElement>;
+  icon: LucideIcon;
+  title: string;
+  meta: string;
+  open: boolean;
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      ref={ref}
+      type="button"
+      onClick={onOpen}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      className="fw-press flex w-full min-w-0 items-center gap-3 px-4 py-3.5 text-left hover:bg-primary-50/50 md:hidden"
+    >
+      <Icon aria-hidden="true" className="size-5 shrink-0 text-primary-700" strokeWidth={2} />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-semibold text-ink">{title}</span>
+        <span className="mt-0.5 block text-xs text-ink-muted">{meta}</span>
+      </span>
+      <ChevronRight aria-hidden="true" className="size-[18px] shrink-0 text-primary-700" strokeWidth={2.2} />
     </button>
   );
 }

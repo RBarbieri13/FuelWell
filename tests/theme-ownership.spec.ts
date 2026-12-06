@@ -40,12 +40,23 @@ for (const width of [320, 1280]) {
     await captureState("initial");
     await toggle.focus();
     await page.keyboard.press("Space");
-    await expect(toggle).toBeFocused();
-    await expect(toggle).toHaveAttribute("aria-expanded", String(!initiallyOpen));
-    const panelId = await toggle.getAttribute("aria-controls");
-    const panel = page.locator(`[id="${panelId}"]`);
-    if (initiallyOpen) await expect(panel).toHaveCount(0);
-    else await expect(panel).toBeVisible();
+    if (width < 768) {
+      // W2F #24: on a phone the row opens its meals in a sheet; Escape returns focus to the row.
+      const sheet = page.getByRole("dialog", { name: "Meals" });
+      await expect(sheet).toBeVisible();
+      await expect(sheet.getByRole("listitem").first()).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(sheet).toHaveCount(0);
+      await expect(toggle).toBeFocused();
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    } else {
+      await expect(toggle).toBeFocused();
+      await expect(toggle).toHaveAttribute("aria-expanded", String(!initiallyOpen));
+      const panelId = await toggle.getAttribute("aria-controls");
+      const panel = page.locator(`[id="${panelId}"]`);
+      if (initiallyOpen) await expect(panel).toHaveCount(0);
+      else await expect(panel).toBeVisible();
+    }
     await expect(toggle).toBeInViewport();
     await captureState("toggled");
   });
