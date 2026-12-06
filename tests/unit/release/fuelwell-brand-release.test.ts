@@ -129,11 +129,13 @@ describe("FuelWell revised release brand", () => {
     expect(layout).toContain('alt: "FuelWell Health"');
   });
 
-  it("uses the inverse lockup on the dark preview deck", () => {
+  // The preview deck moved from a dark glass page to the Paper Lagoon page
+  // colour (COH #37), so it now carries the standard lockup.
+  it("uses the real lockup on the preview deck", () => {
     const preview = readFileSync(absolute("src/app/preview/page.tsx"), "utf8");
     expect(preview).toContain('import { Logo } from "@/components/ui/logo"');
     expect(preview).toContain(
-      '<Logo href="" size="lg" tone="inverse" className="mb-3" />'
+      '<Logo href="" size="lg" className="mb-3" />'
     );
     expect(preview).not.toContain("FuelWell live preview");
   });
