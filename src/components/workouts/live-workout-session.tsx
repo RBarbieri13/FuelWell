@@ -17,6 +17,7 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 import { usePreviewIdentity, useSessionOwner } from "@/components/auth/preview-identity";
+import { isSigningOut } from "@/components/layout/signing-out";
 import { ExercisePhoto } from "@/components/patterns/exercise-photo";
 import { Stepper } from "@/components/patterns/stepper";
 import { useMediaQuery } from "@/components/patterns/use-media-query";
@@ -159,8 +160,8 @@ export function LiveWorkoutSession({ workout, exercises }: { workout: LiveWorkou
   }, [key, scope, workout.id]);
 
   useEffect(() => {
-    if (key && state && !logged) writeSession(key, state);
-  }, [key, state, logged]);
+    if (key && state && !logged && !isSigningOut(scope)) writeSession(key, state);
+  }, [key, scope, state, logged]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(clockNow()), 1000);
