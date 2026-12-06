@@ -24,6 +24,7 @@ import {
 } from "@/lib/recovery";
 import { useBodyLog } from "@/lib/use-body-log";
 import { restoreRecoveryEntry, saveRecoveryEntry } from "@/lib/use-recovery-log";
+import { cardSurfaceClass } from "@/components/ui/card";
 import { cn } from "@/lib/utils/cn";
 import { useReadiness } from "./use-readiness";
 import { SampleTag } from "@/components/patterns/sample-tag";
@@ -226,7 +227,7 @@ export function RecoveryView() {
   );
 
   const sorenessCard = (
-    <section aria-labelledby="soreness-title" className="rounded-card border border-hairline bg-surface p-4 shadow-e2 md:p-5">
+    <section aria-labelledby="soreness-title" className={cn(cardSurfaceClass, "p-4 md:p-5")}>
       <div className="flex items-center justify-between gap-3">
         <h2 id="soreness-title" className="font-heading text-[22px] text-ink">
           Soreness
@@ -272,7 +273,7 @@ export function RecoveryView() {
   );
 
   const sleepCard = (
-    <section aria-labelledby="sleep-title" className="flex flex-col rounded-card border border-hairline bg-surface p-3 shadow-e2">
+    <section aria-labelledby="sleep-title" className={cn(cardSurfaceClass, "flex flex-col p-3")}>
       <button type="button" onClick={() => setPanel("sleep")} className="fw-press text-left" aria-label="Edit sleep">
         <SleepArt />
       </button>
@@ -294,7 +295,7 @@ export function RecoveryView() {
   );
 
   const waterCard = (
-    <section aria-labelledby="water-title" className="flex flex-col rounded-card border border-hairline bg-surface p-3 shadow-e2">
+    <section aria-labelledby="water-title" className={cn(cardSurfaceClass, "flex flex-col p-3")}>
       <BottleArt filled={bottles ?? 0} />
       <h2 id="water-title" className="mt-2.5 font-sans text-[13px] text-ink-muted">
         Hydration
@@ -307,7 +308,7 @@ export function RecoveryView() {
   );
 
   const checklist = (
-    <section aria-label="Recovery check-ins" className="overflow-hidden rounded-card border border-hairline bg-surface shadow-e2">
+    <section aria-label="Recovery check-ins" className={cn(cardSurfaceClass, "overflow-hidden")}>
       <ul className="divide-y divide-hairline-soft">
         {[
           { label: "Sleep entered", done: sleepFrom === "entered" || sleepFrom === "wearable", onOpen: () => setPanel("sleep") },
@@ -339,7 +340,7 @@ export function RecoveryView() {
   );
 
   const tonight = (
-    <section aria-labelledby="tonight-title" className="rounded-card border border-hairline bg-surface p-4 shadow-e2">
+    <section aria-labelledby="tonight-title" className={cn(cardSurfaceClass, "p-4")}>
       <h2 id="tonight-title" className="font-sans text-[17px] font-semibold text-ink">
         Tonight
       </h2>

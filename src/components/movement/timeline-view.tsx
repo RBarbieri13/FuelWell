@@ -34,6 +34,7 @@ import { useDayLog } from "@/lib/use-day-log";
 import { useLatestWeight } from "@/lib/latest-weight";
 import { useGoalContextStore } from "@/lib/use-goal-context";
 import { useWorkoutLog } from "@/lib/use-workout-log";
+import { cardSurfaceClass } from "@/components/ui/card";
 import { cn } from "@/lib/utils/cn";
 import { MANUAL_ACTIVITY_OPTIONS, buildManualWorkoutEntry, estimateWorkoutCalories } from "@/lib/workout-estimates";
 import { activityWeek, repeatCandidates, useWorkoutHistory, type WeekDay } from "@/lib/workout-history";
@@ -285,7 +286,7 @@ function WeekChart({ days, sample }: { days: WeekDay[]; sample: boolean }) {
   const goal = DAILY_TARGET * 7;
   const top = Math.max(DAILY_TARGET * 1.6, ...days.map((day) => day.minutes));
   return (
-    <section aria-labelledby="week-minutes" className="rounded-card border border-hairline bg-surface p-4 shadow-e2">
+    <section aria-labelledby="week-minutes" className={cn(cardSurfaceClass, "p-4")}>
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 id="week-minutes" className="text-[14px] text-ink-muted">
