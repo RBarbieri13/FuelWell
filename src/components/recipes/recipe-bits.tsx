@@ -13,7 +13,7 @@ const FILL: Record<MacroKey, string> = {
   fat: "bg-macro-fat",
 };
 
-/** Flat meter (kit `.meter`). Past 100% it fills coral, the over role. */
+/** Flat meter (kit `.meter`). Past 100% it fills rose, the over role. */
 export function MacroMeter({
   macro,
   ratio,
@@ -32,7 +32,7 @@ export function MacroMeter({
       className={cn("relative block overflow-hidden rounded-full bg-track", size === "sm" ? "h-1.5" : "h-[9px]", className)}
     >
       <span
-        className={cn("block h-full rounded-full", over ? "bg-macro-fat" : FILL[macro])}
+        className={cn("block h-full rounded-full", over ? "bg-rose-500" : FILL[macro])}
         style={{ width: `${Math.max(0, Math.min(ratio, 1)) * 100}%` }}
       />
     </span>
@@ -43,7 +43,7 @@ export const pct = (ratio: number) => (Number.isFinite(ratio) ? Math.round(ratio
 
 /**
  * RCP-06: the share of today's remaining kcal and protein one serving uses.
- * When the kcal go over, one coral line says by how much.
+ * When the kcal go over, one rose line says by how much.
  */
 export function FitBars({ recipe, left, className }: { recipe: Recipe; left: MacrosLeft; className?: string }) {
   const fit = recipeFit(recipe, left);
@@ -52,7 +52,7 @@ export function FitBars({ recipe, left, className }: { recipe: Recipe; left: Mac
       <div className={cn("flex w-full min-w-0 flex-col gap-1.5", className)}>
         <p className="text-xs text-ink-muted">
           <b className="font-bold text-ink">{recipe.perServing.calories} kcal</b> is{" "}
-          <b className="font-bold text-accent-700">{fit.kcalOver.toLocaleString()} over</b> what&apos;s left today
+          <b className="font-bold text-rose-700">{fit.kcalOver.toLocaleString()} over</b> what&apos;s left today
         </p>
         <span className="flex min-w-0 items-center gap-2 text-xs text-ink-muted">
           <MacroMeter macro="calories" ratio={fit.kcalShare} className="flex-1" />
@@ -85,7 +85,7 @@ export function FitBars({ recipe, left, className }: { recipe: Recipe; left: Mac
         </span>
       </div>
       {otherOver.length > 0 && (
-        <p className="text-xs font-semibold text-accent-700">Over on {otherOver.join(" and ")} left today</p>
+        <p className="text-xs font-semibold text-rose-700">Over on {otherOver.join(" and ")} left today</p>
       )}
     </div>
   );

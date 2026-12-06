@@ -573,7 +573,7 @@ function DayPicture({
                       </>
                     ) : gramsOver > 0 ? (
                       <>
-                        <b className="font-bold text-accent-700">
+                        <b className="font-bold text-rose-700">
                           {gramsOver}g
                         </b>{" "}
                         over · {fmt(eaten)}/{fmt(target)}
@@ -599,7 +599,7 @@ function DayPicture({
                     style={{
                       width: `${target > 0 ? Math.min(100, (eaten / target) * 100) : 0}%`,
                       backgroundColor:
-                        eaten > target ? "var(--color-accent-400)" : color,
+                        eaten > target ? "var(--color-rose-500)" : color,
                     }}
                   />
                 </div>
