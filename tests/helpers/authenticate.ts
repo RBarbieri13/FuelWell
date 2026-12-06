@@ -22,7 +22,8 @@ export async function authenticateCandidate(page: Page, destination = "/app/dash
     await expect(async () => {
       if (new URL(page.url()).pathname.startsWith("/app/")) return;
       await page.getByLabel("Email").fill(email!, { timeout: 5_000 });
-      await page.getByLabel("Password").fill(password!, { timeout: 5_000 });
+      // Exact: the "Forgot your password?" link's aria-label also contains "password".
+      await page.getByLabel("Password", { exact: true }).fill(password!, { timeout: 5_000 });
       await page.getByRole("button", { name: "Sign in" }).click({ timeout: 5_000 });
       await page.waitForURL((url) => url.pathname.startsWith("/app/"), { timeout: 15_000 });
     }).toPass({ timeout: AUTH_TIMEOUT });

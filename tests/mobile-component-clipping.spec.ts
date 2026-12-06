@@ -335,13 +335,17 @@ test("320px uses compact, readable controls instead of clipped desktop patterns"
   const activityPage = await openRoute(page, "/app/activity", 320);
   if (candidate) {
     const log = await candidateLog<{ workouts: WorkoutEntry[] }>(activityPage, "workout-log");
-    const timeline = activityPage.locator("section").filter({ has: activityPage.getByRole("heading", { name: "Today’s timeline" }) });
-    await expect(timeline.getByRole("listitem")).toHaveCount(log.workouts.length);
-    if (log.workouts.length === 0) {
+    const dayLog = await candidateLog<{ meals: MealRecord[] }>(activityPage, "day-log");
+    // MOV: the timeline lists the day's meals beside its activities (and a lunch-gap row), so only the rows
+    // that open the activity view are the logged workouts.
+    const timeline = activityPage.getByRole("region", { name: "Today’s timeline" });
+    const activityRows = timeline.getByRole("listitem").filter({ has: activityPage.locator('a[href="/app/fitness"]') });
+    await expect(activityRows).toHaveCount(log.workouts.length);
+    if (log.workouts.length === 0 && dayLog.meals.length === 0) {
       await expect(timeline.getByText("Your timeline will show the workouts and activities you log today.")).toBeVisible();
     } else {
       for (const workout of log.workouts) {
-        const rows = timeline.getByRole("listitem").filter({ hasText: workout.name });
+        const rows = activityRows.filter({ hasText: workout.name });
         const label = activitySourceLabel(workout);
         expect(ACTIVITY_SOURCE_LABELS).toContain(label);
         await expect(rows.getByText(label, { exact: true }).first()).toBeVisible();

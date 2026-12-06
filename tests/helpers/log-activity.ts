@@ -5,8 +5,8 @@ export async function fillActivity(planner: Locator, activity: string, minutes: 
   if (await tile.count()) {
     await tile.click();
   } else {
-    await planner.getByRole("group", { name: "Activity type" }).getByRole("button", { name: /^\d+ more$/ }).click();
-    await planner.getByRole("group", { name: "More activities" }).getByRole("button", { name: activity, exact: true }).click();
+    await planner.getByRole("group", { name: "Activity type" }).getByRole("button", { name: /^All \d+$/ }).click();
+    await planner.getByRole("group", { name: "All activities" }).getByRole("button", { name: activity, exact: true }).click();
   }
 
   await planner.getByRole("button", { name: "30 min", exact: true }).click();
