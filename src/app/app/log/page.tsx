@@ -394,9 +394,9 @@ function LogContent() {
 
           {mode === "search" && (
             <>
-              <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center">
-                <FoodSearchField ref={searchRef} value={query} onChange={setQuery} className="lg:min-w-48 lg:flex-1" />
-                <nav aria-label="Other ways to log" className={cn("grid grid-cols-4 gap-2 lg:flex lg:shrink-0", query && "max-lg:hidden")}>
+              <div className="flex min-w-0 flex-col gap-3 xl:flex-row xl:items-center">
+                <FoodSearchField ref={searchRef} value={query} onChange={setQuery} className="xl:min-w-48 xl:flex-1" />
+                <nav aria-label="Other ways to log" className={cn("grid grid-cols-4 gap-2 lg:flex lg:flex-wrap xl:shrink-0", query && "max-lg:hidden")}>
                   {tiles.map((tile) => {
                     const className =
                       "fw-press flex min-h-[72px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-card bg-surface px-1 text-[13px] font-bold text-ink ring-1 min-[360px]:text-[14px] ring-inset ring-hairline transition-colors hover:bg-primary-50 lg:min-h-12 lg:flex-row lg:rounded-full lg:px-3.5 lg:text-primary-800";
