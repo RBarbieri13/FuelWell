@@ -19,6 +19,7 @@ import {
 } from "@/lib/fuelwell-data";
 import { formatServings, portionLabelFor } from "@/lib/log/meal-tray";
 import { SampleTag, isSampleMeal } from "@/components/patterns/sample-tag";
+import { formatClockTime } from "@/lib/calendar-day";
 
 type FieldKey = "calories" | "protein" | "carbs" | "fat";
 type ItemPatch = Partial<Omit<MealItem, "id">>;
@@ -30,11 +31,8 @@ const FIELDS: { key: FieldKey; label: string; color: string }[] = [
   { key: "fat", label: "Fat g", color: "var(--color-macro-fat)" },
 ];
 
-const TIME = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
-
 function timeOf(meal: MealRecord) {
-  const date = new Date(meal.loggedAt);
-  return Number.isNaN(date.getTime()) ? "" : TIME.format(date).replace(/\s?[AP]M$/i, "");
+  return formatClockTime(meal.loggedAt);
 }
 
 function itemLine(item: MealItem) {

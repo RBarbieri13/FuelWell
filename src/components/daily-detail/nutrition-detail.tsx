@@ -67,7 +67,7 @@ import {
 } from "@/lib/nutrition-day";
 import type { DayView } from "@/lib/nutrition-day-view";
 import { useClientDay } from "./use-day-view";
-import { weekdayLong } from "@/lib/nutrition-week";
+import { formatWeekday } from "@/lib/calendar-day";
 import {
   addMeal,
   addMealRecord,
@@ -433,7 +433,7 @@ function PastNutritionDay({
   view: DayView & { failed?: boolean };
 }) {
   const past = view.past!;
-  const weekday = weekdayLong(view.week.selected);
+  const weekday = formatWeekday(view.week.selected);
   const logged = past.totals.calories > 0;
   return (
     <div className={PAGE_CLASS}>

@@ -8,6 +8,7 @@ import { MacroMeter, type MacroKey } from "@/components/recipes/recipe-bits";
 import { cn } from "@/lib/utils/cn";
 import { isPlanned, plannedMacros, type PlanMacros, type WeekSlot } from "@/lib/meal-plan-logic";
 import type { PlanDay, PlannedMeal } from "@/lib/meal-plan-types";
+import { formatShortDate } from "@/lib/calendar-day";
 
 export const mealPlate = (meal: Pick<PlannedMeal, "title" | "slot">) => (
   <Plate kind="food" subject={meal.title} hints={{ category: meal.slot }} />
@@ -50,7 +51,7 @@ export function DayStrip({
             onClick={() => onSelect(slot.iso)}
             aria-pressed={selected}
             aria-current={slot.iso === todayIso ? "date" : undefined}
-            aria-label={`${slot.label}, ${slot.date}${slot.iso === todayIso ? ", today" : ""}${
+            aria-label={`${formatShortDate(slot.iso)}${slot.iso === todayIso ? ", today" : ""}${
               slot.day ? `, ${planned} of ${slot.day.meals.length} planned` : ", not planned"
             }`}
             className={cn(

@@ -63,14 +63,13 @@ import { useGroceryList } from "@/lib/use-grocery-list";
 import { formatMealType, remaining, sumMeals, type MealType } from "@/lib/fuelwell-data";
 import { nextOpenMeal } from "@/lib/next-open-meal";
 import { usePreviewOnboardingOverride } from "@/lib/preview-onboarding";
+import { formatWeekday } from "@/lib/calendar-day";
 
 const RECIPE_BATCH_SIZE = 12;
 const XL_UP = "(min-width: 80rem)";
 const RECIPE_NOUN = { one: "recipe", other: "recipes" };
 type View = "all" | "yours";
 type SortChoice = RecipeSort | "match";
-
-const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function toGoLine(loggedTypes: MealType[], now: Date) {
   const next = nextOpenMeal(loggedTypes, now);
@@ -448,8 +447,7 @@ export default function RecipesPage() {
           const recipe = byTitle.get(titleKey(meal.name));
           if (!recipe || seen.has(recipe.id)) continue;
           seen.add(recipe.id);
-          const [y, m, d] = day.date.split("-").map(Number);
-          const dayName = index === 0 ? "today" : index === 1 ? "yesterday" : DAY_NAMES[new Date(y, m - 1, d).getDay()];
+          const dayName = index === 0 ? "today" : index === 1 ? "yesterday" : formatWeekday(day.date, "short");
           entries.push({ recipe, slot: meal.mealType, when: `${formatMealType(meal.mealType)} ${dayName}` });
         }
       });

@@ -86,7 +86,7 @@ describe("sample history dates", () => {
   it("labels sample days with real weekdays and ISO dates counted back from today", () => {
     const days = buildSampleHistory(buildToday([], [], TODAY), TODAY);
     const yesterday = days[days.length - 2];
-    expect(yesterday).toMatchObject({ label: "Fri", dateLabel: "Fri 4 Dec", date: "2026-12-04" });
+    expect(yesterday).toMatchObject({ label: "Fri", dateLabel: "Fri, Dec 4", date: "2026-12-04" });
     expect(sampleHistoryTotals(0)).toBeNull();
     expect(sampleHistoryTotals(30)).toBeNull();
   });

@@ -4,8 +4,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { SMALL_LINK } from "@/components/dashboard/next-step-mint";
 import { cn } from "@/lib/utils/cn";
-import { dayHref, weekdayLong } from "@/lib/nutrition-week";
-import { shortDateLabel, type WeekRingDay } from "@/lib/today-view";
+import { dayHref } from "@/lib/nutrition-week";
+import { formatLongDate, formatShortDate } from "@/lib/calendar-day";
+import { type WeekRingDay } from "@/lib/today-view";
 import { SampleTag } from "@/components/patterns/sample-tag";
 
 const R = 9;
@@ -65,7 +66,7 @@ export function WeekRings({ days, today, unavailable = false, className }: { day
                   disabled={day.isFuture}
                   aria-pressed={isSelected}
                   aria-current={day.isToday ? "date" : undefined}
-                  aria-label={`${day.isToday ? "Today, " : ""}${weekdayLong(day.date)} ${day.dayOfMonth}, ${status}`}
+                  aria-label={`${day.isToday ? "Today, " : ""}${formatLongDate(day.date)}, ${status}`}
                   onClick={() => setSelected(day.date)}
                   className={cn(
                     "fw-press flex w-full max-w-12 flex-col items-center gap-1 rounded-full py-2 transition-colors disabled:cursor-default",
@@ -97,7 +98,7 @@ export function WeekRings({ days, today, unavailable = false, className }: { day
           className="flex items-center justify-between gap-3 rounded-card border border-hairline bg-surface px-4 py-3 shadow-e2"
         >
           <div className="min-w-0">
-            <p className="text-[15px] font-semibold text-ink">{shortDateLabel(chosen.date)}</p>
+            <p className="text-[15px] font-semibold text-ink">{formatShortDate(chosen.date)}</p>
             <p className="text-[13px] text-ink-muted">
               {chosen.calories > 0 ? (
                 <>

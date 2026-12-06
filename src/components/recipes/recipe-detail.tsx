@@ -11,6 +11,7 @@ import { FacetChoices } from "@/components/patterns/facet-bar";
 import { Stepper } from "@/components/patterns/stepper";
 import { PreferenceToggle } from "@/components/food/preference-toggle";
 import { cn } from "@/lib/utils/cn";
+import { formatMonthDay, formatShortDate } from "@/lib/calendar-day";
 import { formatMealType, remaining, todayIsoDate, type MealType } from "@/lib/fuelwell-data";
 import {
   mealTypeOf,
@@ -188,7 +189,7 @@ export function RecipePlanSheet({
               mode="single"
               choices={offered.map((candidate) => ({
                 value: candidate.iso,
-                label: `${candidate.iso === today ? "Today" : candidate.label}, ${candidate.date}`,
+                label: candidate.iso === today ? `Today, ${formatMonthDay(candidate.iso)}` : formatShortDate(candidate.iso),
               }))}
               selected={choice ? [choice.iso] : []}
               onChange={(next) => next[0] && setDayIso(next[0])}

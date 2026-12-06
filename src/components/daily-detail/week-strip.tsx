@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
-import { dayHref, weekdayLong, type WeekView } from "@/lib/nutrition-week";
+import { dayHref, type WeekView } from "@/lib/nutrition-week";
+import { formatDateRange, formatLongDate } from "@/lib/calendar-day";
 
 /**
  * Seven days with a dot for complete or partly logged days. Each day is a
@@ -24,7 +25,7 @@ export function WeekStrip({ view, path, className }: { view: WeekView; path: str
         ) : (
           <span className="size-11" aria-hidden="true" />
         )}
-        <p className="min-w-0 truncate text-[15px] font-semibold text-ink">{view.rangeLabel}</p>
+        <p className="min-w-0 truncate text-[15px] font-semibold text-ink">{formatDateRange(view.days[0].date, view.days[view.days.length - 1].date)}</p>
         {view.next ? (
           <Link href={dayHref(path, view.next, view.today)} aria-label="Next week" className={arrow}>
             <ChevronRight aria-hidden="true" className="size-5" strokeWidth={2.2} />
@@ -75,14 +76,14 @@ export function WeekStrip({ view, path, className }: { view: WeekView; path: str
           return (
             <li key={day.date} className="flex min-w-0 justify-center">
               {day.isFuture ? (
-                <span className={cn(shape, "opacity-70")} aria-label={`${weekdayLong(day.date)} ${day.dayOfMonth}, not yet`}>
+                <span className={cn(shape, "opacity-70")} aria-label={`${formatLongDate(day.date)}, not yet`}>
                   {body}
                 </span>
               ) : (
                 <Link
                   href={dayHref(path, day.date, view.today)}
                   aria-current={selected ? "date" : undefined}
-                  aria-label={`${day.isToday ? "Today" : weekdayLong(day.date)} ${day.dayOfMonth}, ${statusText}`}
+                  aria-label={`${day.isToday ? "Today, " : ""}${formatLongDate(day.date)}, ${statusText}`}
                   className={cn(shape, "fw-press transition-colors", !selected && "hover:bg-primary-50")}
                 >
                   {body}
