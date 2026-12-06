@@ -149,6 +149,7 @@ describe("plan text matches the moves (WKT-11)", () => {
     const main = getWorkoutPlanBlocks(workout).find((block) => block.main)!;
     expect(main.detail.toLowerCase()).toBe(names.join(", "));
     expect(exerciseMuscles("Dumbbell press")).toBe("Chest, shoulders, triceps");
+    expect(exerciseMuscles("Half-kneeling press")).toBe("Shoulders, core");
     expect(exerciseMuscles("Lat pulldown")).not.toMatch(/chest/i);
   });
 });

@@ -471,21 +471,34 @@ export function WorkoutDetail({ id }: { id: string }) {
           <div className="divide-y divide-hairline-soft overflow-hidden rounded-card border border-hairline bg-surface shadow-e2 lg:hidden">
             {infoRow(<UtensilsCrossed className="size-5" strokeWidth={1.8} />, "Fuel", workout.fuel)}
             {infoRow(<Sparkles className="size-5" strokeWidth={1.8} />, "Why this one", workout.why)}
-            {similar.length > 0 &&
-              infoRow(
-                <ArrowLeftRight className="size-5" strokeWidth={1.8} />,
-                "Close matches",
-                <ul className="flex flex-col">
+            {similar.length > 0 && (
+              <details className="group">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 px-4 py-3.5 [&::-webkit-details-marker]:hidden">
+                  <ArrowLeftRight aria-hidden="true" className="size-5 shrink-0 text-ink" strokeWidth={1.8} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[17px] font-semibold text-ink">Close matches</span>
+                    <span className="block truncate text-[13px] text-ink-muted">
+                      {similar
+                        .slice(0, 2)
+                        .map((item) => item.title)
+                        .join(" · ")}
+                      {similar.length > 2 ? ` · ${similar.length - 2} more` : ""}
+                    </span>
+                  </span>
+                  <ChevronRight aria-hidden="true" className="size-[18px] shrink-0 text-primary-700 transition-transform group-open:rotate-90" strokeWidth={2} />
+                </summary>
+                <ul className="flex flex-col px-4 pb-3 pl-12">
                   {similar.map((item) => (
                     <li key={item.id}>
-                      <Link href={workoutHref(item.id)} className="flex min-h-11 items-center justify-between gap-2 text-primary-800 hover:underline">
+                      <Link href={workoutHref(item.id)} className="flex min-h-11 items-center justify-between gap-2 text-[15px] text-primary-800 hover:underline">
                         <span className="min-w-0 truncate">{item.title}</span>
                         <ChevronRight aria-hidden="true" className="size-4 shrink-0" strokeWidth={2} />
                       </Link>
                     </li>
                   ))}
-                </ul>,
-              )}
+                </ul>
+              </details>
+            )}
           </div>
 
           <div className="hidden gap-4 lg:grid lg:grid-cols-3">
@@ -537,7 +550,7 @@ export function WorkoutDetail({ id }: { id: string }) {
             </nav>
           )}
           {logError && (
-            <p role="alert" className="rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-2.5 text-sm text-accent-700">
+            <p role="alert" className="rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
               Not logged. {logError}
             </p>
           )}
