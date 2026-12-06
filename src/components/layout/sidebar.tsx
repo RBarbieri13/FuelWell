@@ -57,7 +57,6 @@ const navGroups = [
 const activeAliases: Record<string, string> = {
   "/app/fitness": "/app/workouts",
   "/app/activity": "/app/workouts",
-  "/app/recovery": "/app/workouts",
   "/app/nutrition": "/app/log",
   "/app/meal-plan": "/app/recipes",
 };

@@ -250,6 +250,13 @@ test("Progress: owns fitness navigation and keeps the activity deep link", async
   await expect(mainNavigation.getByRole("link", { name: "Progress" })).not.toHaveAttribute("aria-current", "page");
 });
 
+test("Recovery: the rail marks Recovery, not Workouts", async ({ page }) => {
+  await page.goto("/app/recovery");
+  const mainNavigation = page.getByRole("navigation", { name: "Main" });
+  await expect(mainNavigation.getByRole("link", { name: "Recovery" })).toHaveAttribute("aria-current", "page");
+  await expect(mainNavigation.getByRole("link", { name: "Workouts" })).not.toHaveAttribute("aria-current", "page");
+});
+
 test("Settings: page loads with sign out", async ({ page }) => {
   await page.goto("/app/settings");
   await expect(page.getByRole("button", { name: /Sign out/i })).toBeVisible();
