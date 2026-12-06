@@ -26,7 +26,7 @@ import { useIsNewPreviewUser } from "@/lib/preview-user-kind";
 import { useCoachSentDay } from "@/lib/coach-activity";
 import { useUnits } from "@/components/settings/use-units";
 import { useLatestWeight } from "@/lib/latest-weight";
-import { useWorkoutLog } from "@/lib/use-workout-log";
+import { dayWorkoutSummary, useActivitySource } from "@/components/daily-detail/activity-log";
 import { nextOpenMeal } from "@/lib/next-open-meal";
 import { firstDayActive, firstDaySteps, needsFirstDayStart, nextFirstDayStep, useFirstDayRecord, writeFirstDay } from "@/lib/first-day";
 import { buildWeekRings, firstName, greetingFor, longDateLabel, monthDayLabel, nextStep } from "@/lib/today-view";
@@ -177,13 +177,8 @@ export function DashboardClient({
   const sampleWeight = latestWeight?.origin === "sample" ? lastWeight : null;
   const setupLb = isPreview ? Number(previewOverride?.data?.weightLb) || null : setupWeightLb;
 
-  const { workouts } = useWorkoutLog();
-  const todaysWorkouts = workouts.filter((workout) => localIsoDate(new Date(workout.loggedAt)) === today);
-  const workoutSummary = todaysWorkouts.length
-    ? `${todaysWorkouts[0].name} · ${todaysWorkouts[0].durationMin} min${
-        todaysWorkouts.length > 1 ? ` · ${todaysWorkouts.length - 1} more` : ""
-      }`
-    : null;
+  const activitySource = useActivitySource();
+  const workoutSummary = dayWorkoutSummary(activitySource);
 
   const steps = firstDaySteps({ mealCount: todaysMeals.length, weighedToday, coachAsked: coachSentDay === today });
   const showFirstDay = firstDayActive(firstDay, today, steps);

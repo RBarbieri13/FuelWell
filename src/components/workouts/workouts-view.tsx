@@ -25,7 +25,8 @@ import {
   type WorkoutFilterState,
   type WorkoutSort,
 } from "@/lib/workout-filters";
-import { movedSummary, repeatCandidates, useWorkoutHistory, weekStrip } from "@/lib/workout-history";
+import { activityWeek, movedSummary, repeatCandidates, useWorkoutHistory } from "@/lib/workout-history";
+import { useActivitySource } from "@/components/daily-detail/activity-log";
 import { workouts, type WorkoutCategory as Category } from "@/lib/workout-library";
 import { LogActivityCard } from "./log-activity-card";
 import { DoItAgain, TodayActivity } from "./today-activity";
@@ -156,7 +157,8 @@ export function WorkoutsView({
       ),
     };
   }, [allEntries, coach]);
-  const strip = useMemo(() => weekStrip(today, history.days), [history.days, today]);
+  const { includeSamples } = useActivitySource();
+  const strip = useMemo(() => activityWeek(today, history.days, includeSamples), [history.days, includeSamples, today]);
   const moved = movedSummary(strip);
   const repeats = useMemo(() => repeatCandidates(today, history.days), [history.days, today]);
   const recentActivityNames = useMemo(
@@ -264,7 +266,7 @@ export function WorkoutsView({
     );
   }
 
-  const sample = history.mode === "preview";
+  const sample = includeSamples;
   const verdictLine =
     history.loaded && moved.moved > 0
       ? `Moved ${moved.moved} of ${moved.sofar} ${moved.sofar === 1 ? "day" : "days"} so far this week.`

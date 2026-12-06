@@ -180,6 +180,15 @@ export function dayActivityInputs(source: ActivitySource, integration?: Integrat
   };
 }
 
+/** Today's "Workout" line, from the same records the Movement timeline shows (cohesion audit #13). */
+export function dayWorkoutSummary(source: ActivitySource): string | null {
+  const done = buildActivityLog(source)
+    .filter((record) => record.source !== "Planned")
+    .sort((a, b) => a.clock - b.clock);
+  if (done.length === 0) return null;
+  return `${done[0].title} · ${done[0].duration}${done.length > 1 ? ` · ${done.length - 1} more` : ""}`;
+}
+
 export function useActivitySource(): ActivitySource & {
   persistence: WorkoutLogPersistence;
   logState: ActivityLogState;
