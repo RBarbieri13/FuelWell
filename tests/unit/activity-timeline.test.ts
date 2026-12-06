@@ -18,12 +18,12 @@ vi.mock("@/lib/use-workout-log", () => ({
 it("shows an empty authenticated timeline, the loaded owner's activity, and separate preview examples", () => {
   const render = () => renderToStaticMarkup(createElement(ActivityPage));
   expect(render()).toContain("Your timeline will show");
-  expect(render()).not.toContain("Breakfast logged");
+  expect(render()).not.toContain("Morning walk");
   state.populated = true;
   expect(render()).toContain("My saved ride");
-  expect(render()).not.toContain("Walk detected");
+  expect(render()).not.toContain("Morning walk");
   state.owner = "owner-b";
   expect(render()).not.toContain("My saved ride");
   state.preview = true;
-  expect(render()).toContain("Walk detected");
+  expect(render()).toContain("Morning walk");
 });

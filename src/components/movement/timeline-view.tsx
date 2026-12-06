@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -27,8 +27,10 @@ import {
   type ActivitySourceLabel,
   type ActivitySourceOrigin,
 } from "@/app/app/activity/timeline-source";
+import { buildActivityLog, useActivitySource, type ActivityRecord } from "@/components/daily-detail/activity-log";
 import type { WorkoutEntry } from "@/lib/coach/types";
-import { todayIsoDate } from "@/lib/fuelwell-data";
+import { formatMealType, todayIsoDate, type MealRecord } from "@/lib/fuelwell-data";
+import { useDayLog } from "@/lib/use-day-log";
 import { useGoalContextStore } from "@/lib/use-goal-context";
 import { useWorkoutLog } from "@/lib/use-workout-log";
 import { cn } from "@/lib/utils/cn";
@@ -42,11 +44,11 @@ type TimelineEntry = {
   time: string;
   minutes: number;
   title: string;
-  detail: string;
+  /** Small line above the title, e.g. "Walk" or "Breakfast". */
+  kindLabel: string;
   kind: Kind;
   figure?: { value: string; unit: string };
-  source: "Sample" | ActivitySourceLabel;
-  origin?: ActivitySourceOrigin;
+  badge?: { label: ActivitySourceLabel; origin: ActivitySourceOrigin };
   status: "done" | "watch" | "next";
   href?: string;
   action?: { label: string; href: string };
@@ -60,14 +62,9 @@ const KIND_ICON: Record<Kind, LucideIcon> = {
   mobility: HeartPulse,
 };
 
-const sampleTimeline: TimelineEntry[] = [
-  { id: "sample-breakfast", time: "7:20 AM", minutes: 7 * 60 + 20, title: "Breakfast logged", detail: "Protein-forward meal", kind: "meal", figure: { value: "31g", unit: "protein" }, source: "Sample", status: "done", href: "/app/log" },
-  { id: "sample-walk", time: "10:45 AM", minutes: 10 * 60 + 45, title: "Walk detected", detail: "1.8 mi easy", kind: "walk", figure: { value: "24", unit: "min" }, source: "Sample", status: "done", href: "/app/fitness" },
-  { id: "sample-lunch", time: "12:30 PM", minutes: 12 * 60 + 30, title: "Lunch gap", detail: "Carbs light before training", kind: "meal", source: "Sample", status: "watch", action: { label: "Log", href: "/app/log" } },
-  { id: "sample-planned", time: "5:30 PM", minutes: 17 * 60 + 30, title: "Planned workout", detail: "Zone 2 ride", kind: "ride", source: "Sample", status: "next", action: { label: "Start", href: "/app/workouts/zone-2-ride/live" } },
-];
+const LUNCH_GAP_AT = 12 * 60 + 30;
 
-/** Sample week for the preview user; today's bar is the live log. */
+/** Sample week for the default sample user; today's bar is the live log. */
 function clockNow() {
   return Date.now();
 }
@@ -75,39 +72,115 @@ function clockNow() {
 const SAMPLE_WEEK = [42, 28, 0, 55, 25, 34];
 const DAILY_TARGET = 30;
 
-function kindOf(workout: WorkoutEntry): Kind {
-  const text = `${workout.category} ${workout.name}`.toLowerCase();
-  if (/walk|hike|errand/.test(text)) return "walk";
-  if (/ride|bike|cycl|run|swim|row|cardio/.test(text)) return "ride";
-  if (/mobility|yoga|stretch|pilates/.test(text)) return "mobility";
+function kindOf(text: string): Kind {
+  const lower = text.toLowerCase();
+  if (/walk|hike|errand/.test(lower)) return "walk";
+  if (/ride|bike|cycl|run|swim|row|cardio/.test(lower)) return "ride";
+  if (/mobility|yoga|stretch|pilates/.test(lower)) return "mobility";
   return "workout";
 }
 
-function loggedTimelineEntries(workouts: WorkoutEntry[]): TimelineEntry[] {
-  return workouts.map((workout) => {
-    const loggedAt = new Date(workout.loggedAt);
-    const calories = Math.round(workout.calories ?? 0);
-    const source = activitySource(workout);
+const KIND_LABEL: Record<Kind, string> = { meal: "Meal", walk: "Walk", ride: "Cardio", workout: "Workout", mobility: "Mobility" };
+
+function clockOf(iso: string) {
+  const date = new Date(iso);
+  return { minutes: date.getHours() * 60 + date.getMinutes(), time: date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) };
+}
+
+/**
+ * Today's rows in clock order: meals from the day log, activity from the same
+ * record list Totals and Daily review read, and a lunch gap once lunchtime has
+ * passed with meals logged but no lunch. Planned rows stay "next" even when
+ * their time has passed; the NOW line is placed by clock, not by status.
+ */
+export function buildTimeline({
+  meals,
+  records,
+  workouts,
+  nowMinutes,
+}: {
+  meals: MealRecord[];
+  records: ActivityRecord[];
+  workouts: WorkoutEntry[];
+  nowMinutes: number | null;
+}): TimelineEntry[] {
+  const byId = new Map(workouts.map((workout) => [workout.id, workout]));
+  const mealRows = meals.map((meal): TimelineEntry => {
+    const at = clockOf(meal.loggedAt);
+    const protein = Math.round(meal.items.reduce((sum, item) => sum + item.protein, 0));
     return {
-      id: workout.id,
-      time: loggedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
-      minutes: loggedAt.getHours() * 60 + loggedAt.getMinutes(),
-      title: workout.name,
-      detail: `${workout.category}${calories > 0 ? ` · ${calories} active kcal` : ""}`,
-      kind: kindOf(workout),
-      figure: { value: String(workout.durationMin), unit: "min" },
-      source: source.label,
-      origin: source.origin,
+      id: `meal-${meal.id}`,
+      time: at.time,
+      minutes: at.minutes,
+      title: meal.name,
+      kindLabel: formatMealType(meal.mealType),
+      kind: "meal",
+      figure: { value: `${protein}g`, unit: "protein" },
       status: "done",
-      href: "/app/fitness",
+      href: "/app/log",
     };
   });
+  const activityRows = records.map((record): TimelineEntry => {
+    const planned = record.source === "Planned";
+    const workout = byId.get(record.id);
+    const kind = record.type === "walk" ? "walk" : record.type === "mobility" ? "mobility" : kindOf(`${record.title} ${record.subtitle}`);
+    const source = workout ? activitySource(workout) : null;
+    return {
+      id: record.id,
+      time: record.time,
+      minutes: record.clock,
+      title: record.title,
+      kindLabel: planned ? "Planned" : KIND_LABEL[kind],
+      kind,
+      figure: planned ? undefined : { value: String(Number.parseInt(record.duration, 10) || 0), unit: "min" },
+      badge: source ? { label: source.label, origin: source.origin } : undefined,
+      status: planned ? "next" : "done",
+      href: planned ? undefined : "/app/fitness",
+      action: planned && record.workoutHref ? { label: "Start", href: `${record.workoutHref}/live` } : undefined,
+    };
+  });
+  const rows = [...mealRows, ...activityRows];
+  const hasLunch = meals.some((meal) => meal.mealType === "lunch");
+  if (meals.length > 0 && !hasLunch && nowMinutes !== null && nowMinutes >= 13 * 60) {
+    rows.push({
+      id: "lunch-gap",
+      time: "12:30 PM",
+      minutes: LUNCH_GAP_AT,
+      title: "Lunch gap",
+      kindLabel: "No lunch logged",
+      kind: "meal",
+      status: "watch",
+      action: { label: "Log", href: "/app/log" },
+    });
+  }
+  return rows.sort((first, second) => first.minutes - second.minutes);
+}
+
+/** Index of the first row after now; rows.length puts NOW at the end. */
+export function nowIndex(entries: Pick<TimelineEntry, "minutes">[], nowMinutes: number) {
+  const index = entries.findIndex((entry) => entry.minutes > nowMinutes);
+  return index === -1 ? entries.length : index;
+}
+
+function subscribeMinute(onChange: () => void) {
+  const timer = setInterval(onChange, 30_000);
+  return () => clearInterval(timer);
+}
+
+function minuteOfDay() {
+  const now = new Date();
+  return now.getHours() * 60 + now.getMinutes();
+}
+
+/** Null on the server so the NOW line only draws once the device clock is known. */
+function useMinuteOfDay() {
+  return useSyncExternalStore(subscribeMinute, minuteOfDay, () => null);
 }
 
 const originVariant = { logged: "success", manual: "info", estimated: "warning" } as const;
 
-function SourceBadge({ children, origin }: { children: string; origin?: ActivitySourceOrigin }) {
-  const variant = origin ? originVariant[origin] : "warning";
+function SourceBadge({ children, origin }: { children: string; origin: ActivitySourceOrigin }) {
+  const variant = originVariant[origin];
   return (
     <Badge variant={variant} size="sm" className="whitespace-nowrap">
       {children}
@@ -117,13 +190,13 @@ function SourceBadge({ children, origin }: { children: string; origin?: Activity
 
 const secondarySm = cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.sm);
 
-function nowLabel() {
-  return new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+function nowLabel(minutes: number) {
+  const at = new Date(2000, 0, 1, Math.floor(minutes / 60), minutes % 60);
+  return at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
-function ActivityTimeline({ entries, showNow }: { entries: TimelineEntry[]; showNow: boolean }) {
-  const firstNext = entries.findIndex((entry) => entry.status !== "done");
-  const nowAt = showNow ? (firstNext === -1 ? entries.length : entries.findIndex((entry) => entry.status === "next")) : -1;
+function ActivityTimeline({ entries, nowMinutes }: { entries: TimelineEntry[]; nowMinutes: number | null }) {
+  const nowAt = nowMinutes === null ? -1 : nowIndex(entries, nowMinutes);
   return (
     <ol className="relative flex flex-col gap-3 before:absolute before:bottom-6 before:left-[21px] before:top-6 before:w-0.5 before:bg-hairline-strong">
       {entries.map((entry, index) => {
@@ -135,8 +208,8 @@ function ActivityTimeline({ entries, showNow }: { entries: TimelineEntry[]; show
               <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-ink-muted">
                 <time>{entry.time}</time>
                 <span aria-hidden="true">·</span>
-                <span>{entry.detail}</span>
-                <SourceBadge origin={entry.origin}>{entry.source}</SourceBadge>
+                <span>{entry.kindLabel}</span>
+                {entry.badge && <SourceBadge origin={entry.badge.origin}>{entry.badge.label}</SourceBadge>}
               </span>
               <span className="mt-0.5 block text-[16px] font-semibold text-ink">{entry.title}</span>
             </span>
@@ -150,7 +223,7 @@ function ActivityTimeline({ entries, showNow }: { entries: TimelineEntry[]; show
         );
         return (
           <li key={entry.id} className="relative flex flex-col gap-3">
-            {index === nowAt && <NowMarker />}
+            {index === nowAt && <NowMarker minutes={nowMinutes} />}
             <div className="flex items-start gap-3">
               <span
                 aria-hidden="true"
@@ -188,7 +261,7 @@ function ActivityTimeline({ entries, showNow }: { entries: TimelineEntry[]; show
       })}
       {nowAt === entries.length && (
         <li className="relative">
-          <NowMarker />
+          <NowMarker minutes={nowMinutes} />
         </li>
       )}
     </ol>
@@ -196,13 +269,13 @@ function ActivityTimeline({ entries, showNow }: { entries: TimelineEntry[]; show
 }
 
 /** Ink, not coral: coral is kept for fat, delete and needs-your-OK. */
-function NowMarker() {
+function NowMarker({ minutes }: { minutes: number | null }) {
   return (
     <div className="flex items-center gap-3 pl-[15px]">
       <span aria-hidden="true" className="relative z-10 size-3 rounded-full bg-ink ring-4 ring-track" />
       <span className="pl-3 text-[11px] font-extrabold uppercase tracking-[0.12em] text-ink">Now</span>
       <span aria-hidden="true" className="h-0.5 flex-1 bg-hairline-strong" />
-      <span className="text-[13px] text-ink-muted">{nowLabel()}</span>
+      <span className="text-[13px] text-ink-muted">{minutes === null ? "" : nowLabel(minutes)}</span>
     </div>
   );
 }
@@ -301,30 +374,38 @@ function NextStep() {
 const WALKING = MANUAL_ACTIVITY_OPTIONS.find((option) => option.id === "walking") ?? MANUAL_ACTIVITY_OPTIONS[0];
 
 export function TimelineView() {
-  const { workouts, persistence, addWorkout, removeWorkout } = useWorkoutLog();
+  const { workouts, addWorkout, removeWorkout } = useWorkoutLog();
+  const source = useActivitySource();
+  const { logState } = source;
   const preview = usePreviewIdentity();
   const owner = useSessionOwner();
+  const dayLog = useDayLog();
   const goalContext = useGoalContextStore();
   const today = todayIsoDate();
   const history = useWorkoutHistory(today);
+  const nowMinutes = useMinuteOfDay();
   const { showUndo, undoToast } = useUndoToast();
   const [addOpen, setAddOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const signal = activitySignalNotice(goalContext.integrationSummary, goalContext.integrationLoaded);
-  const ownLog = (preview && persistence.mode === "preview") || (owner && persistence.mode === "authenticated" && persistence.userId === owner);
+  const sampleDay = source.includeSamples;
+  const ownMeals =
+    (preview && dayLog.persistence.mode === "preview") ||
+    (owner !== null && dayLog.persistence.mode === "authenticated" && dayLog.persistence.userId === owner);
+  const records = useMemo(() => buildActivityLog(source), [source]);
   const timeline = useMemo(
-    () => [...(preview ? sampleTimeline : []), ...loggedTimelineEntries(ownLog ? workouts : [])].sort((a, b) => a.minutes - b.minutes),
-    [workouts, preview, ownLog],
+    () => buildTimeline({ meals: ownMeals ? dayLog.meals : [], records, workouts: source.workouts, nowMinutes }),
+    [ownMeals, dayLog.meals, records, source.workouts, nowMinutes],
   );
   const week = useMemo(() => {
     const strip = weekStrip(today, history.days);
-    if (!preview) return strip;
+    if (!sampleDay) return strip;
     const pastDays = strip.filter((day) => !day.isToday && !day.isFuture);
     return strip.map((day) => {
       const sampleIndex = pastDays.indexOf(day);
       return sampleIndex >= 0 && day.minutes === 0 ? { ...day, minutes: SAMPLE_WEEK[sampleIndex % SAMPLE_WEEK.length] } : day;
     });
-  }, [history.days, preview, today]);
+  }, [history.days, sampleDay, today]);
   const repeat = repeatCandidates(today, history.days, 1)[0];
   const doneCount = timeline.filter((entry) => entry.status === "done").length;
   const plannedCount = timeline.filter((entry) => entry.status === "next").length;
@@ -381,7 +462,7 @@ export function TimelineView() {
     </div>
   ) : null;
 
-  const ready = preview || (owner && owner === persistence.userId && persistence.mode === "authenticated");
+  const ready = logState === "ready";
 
   const timelineSection = (
     <section className="min-w-0 space-y-3" aria-labelledby="todays-timeline">
@@ -390,20 +471,21 @@ export function TimelineView() {
           Today’s timeline
         </h2>
         {ready && timeline.length > 0 && (
-          <span className="text-[13px] text-ink-muted">
+          <span className="flex items-center gap-2 text-[13px] text-ink-muted">
             {doneCount} done{plannedCount ? ` · ${plannedCount} planned` : ""}
+            {sampleDay && <Tag variant="warning">Sample</Tag>}
           </span>
         )}
       </div>
       {quickAdd}
       {signalNotice}
       {error && (
-        <p role="alert" className="rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-2.5 text-sm text-accent-700">
+        <p role="alert" className="rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
           Not saved. {error}
         </p>
       )}
-      {persistence.status === "error" && !preview ? (
-        <p role="alert" className="rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-3 text-sm text-accent-700">
+      {logState === "unavailable" ? (
+        <p role="alert" className="rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-3 text-sm text-rose-700">
           Activity is unavailable. Refresh to try again.
         </p>
       ) : !ready ? (
@@ -411,7 +493,7 @@ export function TimelineView() {
           Loading activity…
         </p>
       ) : timeline.length ? (
-        <ActivityTimeline entries={timeline} showNow={preview} />
+        <ActivityTimeline entries={timeline} nowMinutes={nowMinutes} />
       ) : (
         <p className="rounded-card border-[1.5px] border-dashed border-primary-200 p-[18px] text-center text-sm text-ink-muted">
           Your timeline will show the workouts and activities you log today.
@@ -424,8 +506,8 @@ export function TimelineView() {
     <>
       <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-8">
         <div className="flex min-w-0 flex-col gap-4 lg:order-2">
-          <WeekChart days={week} sample={preview} />
-          {preview && <NextStep />}
+          <WeekChart days={week} sample={sampleDay} />
+          {sampleDay && <NextStep />}
         </div>
         <div className="min-w-0 lg:order-1">{timelineSection}</div>
       </div>
@@ -434,6 +516,7 @@ export function TimelineView() {
           recentNames={[...workouts].reverse().map((entry) => entry.name)}
           onAdd={addWithUndo}
           onAdded={() => setAddOpen(false)}
+          search
         />
       </Sheet>
       {undoToast}
