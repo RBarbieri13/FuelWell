@@ -6,6 +6,9 @@ import {
   calculateNutritionScore,
 } from "@/lib/fuelwell-data";
 import type { CoachDaySnapshot } from "../types";
+import { inverseMatchesTarget, type CardUndoTarget } from "../card-undo";
+
+const NOT_LATEST = "That card's change is no longer the latest one Coach made, so nothing was undone.";
 
 /**
  * Meta tools: explain app metrics, undo the last coach write, deep-link to a
@@ -126,7 +129,10 @@ registerTools([
   {
     name: "undo_last_action",
     destructive: true,
-    confirmationTarget: (_input, ctx) => {
+    confirmationTarget: (input, ctx) => {
+      const target = (input as { target?: CardUndoTarget }).target;
+      // A card names the change it shows; only the member's latest saved undo may match it.
+      if (target && (!ctx.savedUndo || !inverseMatchesTarget(ctx.savedUndo.inverse, target))) return { refusal: NOT_LATEST };
       if (ctx.savedUndo) return { state: ctx.savedUndo.id, label: `Undo ${ctx.savedUndo.label}?` };
       const action = ctx.isPreview ? ctx.pendingUndo : undefined;
       if (!action || action.inverse.length !== 1) return null;
@@ -137,10 +143,19 @@ registerTools([
     },
     description:
       "Undo the coach's most recent write (meal, workout, grocery, etc.) within the last 5 minutes. Use when the user says undo, revert, or that the last action was a mistake.",
-    schema: z.object({}),
-    run: (_input, ctx) => {
+    schema: z.object({
+      target: z
+        .object({ kind: z.enum(["remove_meal", "remove_workout", "add_meal", "add_workout"]), id: z.string().min(1).max(200) })
+        .optional()
+        .describe("Set only by a card's Undo button. Never set it yourself."),
+    }),
+    run: (input, ctx) => {
+      const target = (input as { target?: CardUndoTarget }).target;
       const cached = ctx.isPreview && ctx.pendingUndo && Date.now() - ctx.pendingUndo.at < 300_000 ? ctx.pendingUndo : null;
       const last = ctx.savedUndo ? { label: ctx.savedUndo.label, inverse: [ctx.savedUndo.inverse] } : cached;
+      if (last && target && !(last.inverse.length === 1 && inverseMatchesTarget(last.inverse[0], target))) {
+        return { persisted: false, modelResult: { undone: false, reason: NOT_LATEST } };
+      }
       if (!last) {
         return {
           persisted: false,

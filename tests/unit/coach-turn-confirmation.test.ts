@@ -405,7 +405,7 @@ describe("signed-in Coach turns", () => {
     expect(token).toBeTruthy();
     target = "updated lunch";
     expect(await (await POST(submit({ ...action, token }))).text()).toContain("fresh card");
-    expect(await (await POST(submit({ ...action, token, mode: "cancel" }))).text()).toContain("Cancelled");
+    expect(await (await POST(submit({ ...action, token, mode: "cancel" }))).text()).toContain("Dismissed, nothing changed.");
     target = "first version";
     expect(await (await POST(submit({ ...action, token }))).text()).toContain("already used");
     expect(run).not.toHaveBeenCalled();

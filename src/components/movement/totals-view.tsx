@@ -457,11 +457,11 @@ function EditSheet({
         <div className="flex flex-col gap-4">
           <div className="flex items-center justify-between gap-3">
             <span className="text-[15px] font-semibold text-ink">Minutes</span>
-            <Stepper label="Minutes" value={current.minutes} onChange={(minutes) => setDraft({ ...current, minutes })} min={1} max={600} unit="min" repeat typeable />
+            <Stepper label="Minutes" value={current.minutes} onChange={(minutes) => setDraft({ ...current, minutes })} min={1} max={600} unit="min" repeat typed />
           </div>
           <div className="flex items-center justify-between gap-3">
             <span className="text-[15px] font-semibold text-ink">Calories</span>
-            <Stepper label="Calories" value={current.calories} onChange={(calories) => setDraft({ ...current, calories })} min={0} max={5000} step={10} unit="kcal" repeat typeable />
+            <Stepper label="Calories" value={current.calories} onChange={(calories) => setDraft({ ...current, calories })} min={0} max={5000} step={10} unit="kcal" repeat typed />
           </div>
         </div>
       )}

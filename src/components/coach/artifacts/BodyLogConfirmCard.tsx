@@ -1,9 +1,8 @@
 "use client";
 
-import { Check } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import type { ArtifactSpec } from "@/lib/coach/types";
 import type { ArtifactCardProps } from "./contract";
+import { CoachReceipt } from "./card-family";
 
 type BodyLogConfirmArtifact = ArtifactSpec & {
   kind: "weight" | "mood" | "water";
@@ -45,32 +44,11 @@ export function BodyLogConfirmCard({ artifact }: ArtifactCardProps<BodyLogConfir
   }
 
   return (
-    <div
-      role="group"
-      aria-label={figure ? `${label}: ${figure}${unit ? ` ${unit}` : ""}` : label}
-      data-own-edge
-      className="flex max-w-full items-center gap-3 rounded-card border border-mint-line bg-mint-block px-3.5 py-3"
-    >
-      <span
-        aria-hidden="true"
-        className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-700 text-white"
-      >
-        <Check className="size-3.5" strokeWidth={3} />
-      </span>
-
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-bold leading-snug text-ink">{label}</p>
-        {figure && (
-          <p className="mt-0.5 text-xs text-neutral-600 [overflow-wrap:anywhere]">
-            {figure}
-            {unit && ` ${unit}`}
-          </p>
-        )}
-      </div>
-
-      <Badge variant="success" size="sm" dot className="shrink-0 bg-surface">
-        Saved
-      </Badge>
-    </div>
+    <CoachReceipt
+      label={figure ? `${label}: ${figure}${unit ? ` ${unit}` : ""}` : label}
+      title={label}
+      detail={figure ? `${figure}${unit ? ` ${unit}` : ""}` : undefined}
+      aside="Saved"
+    />
   );
 }

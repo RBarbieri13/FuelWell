@@ -344,7 +344,7 @@ export function LiveWorkoutSession({ workout, exercises }: { workout: LiveWorkou
       step={5}
       unit="lb"
       repeat
-      typeable
+      typed
       className={desktop ? undefined : "flex w-full justify-between"}
     />
   );
@@ -359,7 +359,7 @@ export function LiveWorkoutSession({ workout, exercises }: { workout: LiveWorkou
       max={100}
       unit="reps"
       repeat
-      typeable
+      typed
       className={desktop ? undefined : "flex w-full justify-between"}
     />
   );

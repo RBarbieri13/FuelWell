@@ -1,26 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseTyped } from "@/components/patterns/stepper-logic";
 import { searchActivities } from "@/components/workouts/log-activity-card";
 import { buildSessionEntry, markSet, newSession, plannedReps, repsFor, setReps, type SessionWorkout } from "@/lib/workout-session";
-
-describe("typed stepper value (decision G)", () => {
-  it("clamps to the bounds without snapping to a coarse step", () => {
-    expect(parseTyped("42", { min: 0, max: 600, step: 5 })).toBe(42);
-    expect(parseTyped("1234", { min: 0, max: 5000, step: 10 })).toBe(1234);
-    expect(parseTyped("900", { min: 1, max: 600 })).toBe(600);
-    expect(parseTyped("0", { min: 1, max: 600 })).toBe(1);
-  });
-
-  it("keeps the step's precision and reads a comma decimal", () => {
-    expect(parseTyped("7,5", { min: 0, max: 14, step: 0.25 })).toBe(7.5);
-    expect(parseTyped("7.333", { min: 0, max: 14, step: 0.25 })).toBe(7.33);
-  });
-
-  it("returns null for empty or non-numeric text, so the old value stays", () => {
-    expect(parseTyped("", { min: 0 })).toBeNull();
-    expect(parseTyped("abc", { min: 0 })).toBeNull();
-  });
-});
 
 const workout: SessionWorkout = { id: "w", title: "Push", duration: "30 min", workoutType: "Strength", estimatedBurn: "200 kcal" };
 const press = { id: "a", name: "Press", target: "", sets: 3, reps: "8-10", time: "", rest: "60 sec", notes: "", graphicHint: "" };

@@ -124,6 +124,40 @@ function readCache(key: string): BodyLogEntry[] | null {
   }
 }
 
+/**
+ * The preview cache is keyed by day, but the entries are the whole history. A new day used to
+ * start from nothing, so every sample weigh-in vanished overnight; carry the latest day forward.
+ */
+export function latestPreviewEntries(storage: Pick<Storage, "length" | "key" | "getItem">, today: string) {
+  let latestDay = "";
+  for (let index = 0; index < storage.length; index += 1) {
+    const key = storage.key(index);
+    if (!key?.startsWith(`${PREVIEW_CACHE_PREFIX}:`)) continue;
+    const day = key.slice(PREVIEW_CACHE_PREFIX.length + 1);
+    if (day < today && day > latestDay) latestDay = day;
+  }
+  if (!latestDay) return null;
+  try {
+    const parsed = JSON.parse(storage.getItem(previewCacheKey(latestDay)) ?? "null") as
+      | BodyLogEntry[]
+      | { entries?: BodyLogEntry[] }
+      | null;
+    if (Array.isArray(parsed)) return parsed;
+    return parsed && Array.isArray(parsed.entries) ? parsed.entries : null;
+  } catch {
+    return null;
+  }
+}
+
+function readCarriedPreview(): BodyLogEntry[] | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return latestPreviewEntries(window.localStorage, date);
+  } catch {
+    return null;
+  }
+}
+
 function writeCache(key: string, entries: BodyLogEntry[]) {
   if (typeof window === "undefined") return;
   try {
@@ -198,7 +232,7 @@ export async function initializeBodyLog(refresh = false): Promise<boolean> {
       initializedIdentityKey = identityKey(activeIdentity);
       const isPreview = activeIdentity?.mode !== "anonymous";
       const signedOutEntries = isPreview
-        ? readCache(previewCacheKey(date)) ?? readCache(LEGACY_STORAGE_KEY) ?? EMPTY
+        ? readCache(previewCacheKey(date)) ?? readCarriedPreview() ?? readCache(LEGACY_STORAGE_KEY) ?? EMPTY
         : EMPTY;
       if (isPreview) writeCache(previewCacheKey(date), signedOutEntries);
       setEntries(signedOutEntries, {
@@ -299,6 +333,56 @@ export function addBodyLogEntry(entry: BodyLogEntry): Promise<MutationResult<Bod
       if (operationGeneration !== identityGeneration) {
         return { ok: false, error: "The active account changed before the body log was saved." };
       }
+      setEntries(before, { status: "error", error: message });
+      return { ok: false, error: message };
+    }
+  });
+}
+
+/**
+ * Takes the weight off one day, leaving any mood or water on it. Used by Undo
+ * after a weigh-in on a day that had no weight before.
+ */
+export function clearBodyLogWeight(day: string): Promise<MutationResult<void>> {
+  const queuedGeneration = identityGeneration;
+  return enqueue(async () => {
+    if (queuedGeneration !== identityGeneration || !(await initializeBodyLog())) {
+      return { ok: false, error: snapshot.persistence.error || "Body log did not initialize." };
+    }
+    const before = snapshot.entries;
+    const optimistic = before.flatMap((entry) => {
+      if (entry.date !== day) return [entry];
+      const rest = { ...entry };
+      delete rest.weightKg;
+      return rest.mood === undefined && rest.waterMl === undefined ? [] : [rest];
+    });
+    if (snapshot.persistence.mode === "preview") {
+      writeCache(previewCacheKey(date), optimistic);
+      setEntries(optimistic, { status: "saved", error: null });
+      return { ok: true, value: undefined };
+    }
+    if (snapshot.persistence.mode !== "authenticated" || !snapshot.persistence.userId) {
+      return { ok: false, error: "Authentication state is unknown; body log was not changed." };
+    }
+    const operationUserId = snapshot.persistence.userId;
+    setEntries(optimistic, { status: "saving", error: null });
+    try {
+      const body = await readResponse(await fetch("/api/body-log", {
+        method: "DELETE",
+        headers: { "content-type": "application/json", [EXPECTED_OWNER_HEADER]: operationUserId },
+        body: JSON.stringify({ date: day, field: "weightKg" }),
+      }));
+      if (queuedGeneration !== identityGeneration) {
+        return { ok: false, error: "The active account changed before the body log was saved." };
+      }
+      if (!body.signedIn || body.userId !== operationUserId) {
+        throw new Error("Authenticated body log response did not match the current user.");
+      }
+      writeCache(userCacheKey(body.userId, date), body.entries);
+      setEntries(body.entries, { status: "saved", error: null });
+      return { ok: true, value: undefined };
+    } catch (error) {
+      const message = errorText(error);
       setEntries(before, { status: "error", error: message });
       return { ok: false, error: message };
     }

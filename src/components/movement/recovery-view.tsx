@@ -463,7 +463,7 @@ function SleepSheet({
     >
       <div className="flex items-center justify-between gap-3">
         <span className="text-[15px] font-semibold text-ink">Hours</span>
-        <Stepper label="Hours slept" value={hours} onChange={(value) => setDraft({ hours: value, quality })} min={0} max={14} step={0.25} unit="h" repeat typeable />
+        <Stepper label="Hours slept" value={hours} onChange={(value) => setDraft({ hours: value, quality })} min={0} max={14} step={0.25} unit="h" repeat typed />
       </div>
       <fieldset className="mt-4">
         <legend className="text-[15px] font-semibold text-ink">How did you sleep?</legend>

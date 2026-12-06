@@ -138,7 +138,7 @@ export function buildCoachKnowledgeBase(userId: string, snapshot: CoachDaySnapsh
   );
 
   const latestBody = bodyLog.at(-1);
-  const neededGrocery = grocery.filter((item) => !item.checked);
+  const neededGrocery = grocery.filter((item) => !item.checked && !item.have);
   const likedRecipes = RECIPES.filter((recipe) => preferences.likes.includes(recipe.id));
   const dislikedRecipes = RECIPES.filter((recipe) => preferences.dislikes.includes(recipe.id));
   const remainingCalories = remaining(totals.calories, targets.calories);

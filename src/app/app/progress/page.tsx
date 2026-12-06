@@ -1,5 +1,7 @@
 import { serverCalendarDay } from "@/lib/server-calendar-day";
-import { loadDayMeals } from "@/lib/day-log-repository";
+import { loadDayMeals, loadMealsByDay } from "@/lib/day-log-repository";
+import { addDays } from "@/lib/nutrition-week";
+import { accountDaysFrom, type HistorySource } from "@/lib/progress-view";
 import type { Metadata } from "next";
 import { ProgressClient } from "./progress-client";
 import { resolveAppIdentity } from "@/lib/app-identity";
@@ -24,7 +26,17 @@ export default async function ProgressPage() {
   const identity = await resolveAppIdentity();
   if (identity.mode === "preview") {
     const sample = getSampleDay();
-    return <ProgressClient meals={sample.meals} targets={sample.targets} />;
+    const { date: today } = await serverCalendarDay();
+    return (
+      <ProgressClient
+        scope="preview"
+        serverToday={today}
+        history={{ kind: "sample" }}
+        meals={sample.meals}
+        targets={sample.targets}
+        goal={sample.user.goal}
+      />
+    );
   }
 
   const { supabase, user } = identity;
@@ -41,7 +53,7 @@ export default async function ProgressPage() {
   ]);
 
   const inputs = resolveDashboardInputs(profileResult);
-  if (inputs.unavailable) return <DashboardUnavailable />;
+  if (inputs.unavailable) return <DashboardUnavailable page="Progress" />;
   const goalResult = await loadDashboardGoalContext(supabase, {
     userId: user.id,
     date: today,
@@ -50,8 +62,26 @@ export default async function ProgressPage() {
     targets: inputs.profileTargets,
     profile: { goal: inputs.profile?.goal },
   });
-  if (goalResult.unavailable) return <DashboardUnavailable />;
+  if (goalResult.unavailable) return <DashboardUnavailable page="Progress" />;
   const { goalContext } = goalResult;
 
-  return <ProgressClient meals={meals} targets={goalContext.targets} />;
+  // One read covers the longest range (90 days). A failed read leaves the past
+  // days empty and labelled, rather than taking the page down.
+  let history: HistorySource;
+  try {
+    history = { kind: "account", days: accountDaysFrom(await loadMealsByDay(supabase, user.id, addDays(today, -89), addDays(today, -1), timeZone)) };
+  } catch {
+    history = { kind: "unavailable" };
+  }
+
+  return (
+    <ProgressClient
+      scope={user.id}
+      serverToday={today}
+      history={history}
+      meals={meals}
+      targets={goalContext.targets}
+      goal={inputs.profile?.goal ?? undefined}
+    />
+  );
 }

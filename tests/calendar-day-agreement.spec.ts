@@ -91,6 +91,10 @@ test.describe("rollover with the tab open", () => {
     await page.goto("/app/daily-review");
     await expect.poll(() => requests.length).toBeGreaterThan(0);
     expect(requests.every((request) => request.date === "2026-12-03")).toBe(true);
+    // The 3 Dec answer must land before the jump: a reply that arrives after
+    // midnight is (correctly) dropped as stale, so it would never be cached.
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("fuelwell-day-log-preview-v1:2026-12-03") !== null))
+      .toBe(true);
     const refreshesBefore = serverRefreshes.length;
     const requestsBefore = requests.length;
 

@@ -93,14 +93,11 @@ test("Coach contains rich responses and stacks artifacts from 320px through 430p
   for (const width of [320, 430]) {
     await page.setViewportSize({ width, height: 812 });
     await page.reload();
-    const closeDrawer = page.getByRole("button", { name: "Close coach action panel" });
-    await expect(closeDrawer).toBeVisible();
-    await closeDrawer.click();
     await expect(page.getByTestId("artifact-todays_plate")).toBeVisible();
 
     const layout = await page.evaluate(() => {
       const composer = document.querySelector<HTMLInputElement>('[aria-label="Message Coach"]');
-      const attach = document.querySelector<HTMLElement>('[aria-label^="Attach screenshot"]')?.closest("label");
+      const attach = document.querySelector<HTMLElement>('[aria-label="Add a photo or file"]');
       const send = document.querySelector<HTMLElement>('[aria-label="Send"]');
       const mealCards = Array.from(
         document.querySelectorAll<HTMLElement>(
@@ -123,9 +120,9 @@ test("Coach contains rich responses and stacks artifacts from 320px through 430p
         documentFits: document.documentElement.scrollWidth <= window.innerWidth + 1,
         controls: [attach, send].map((item) => item?.getBoundingClientRect().width ?? 0),
         inputWidth: composer?.getBoundingClientRect().width ?? 0,
-        actionMetrics: actions.map((item) => ({ x: item.x, y: item.y, width: item.width })),
+        actionMetrics: actions.map((item) => ({ x: item.x, y: item.y, width: item.width, height: item.height })),
         mealsStacked: mealCards.length === 2 && Math.abs(mealCards[0].x - mealCards[1].x) < 1 && mealCards[1].y > mealCards[0].y,
-        actionsStacked: actions.length === 3 && actions.every((item, index) => index === 0 || item.y > actions[index - 1].y),
+        actionsInOneRow: actions.length === 3 && actions.every((item) => Math.abs(item.y - actions[0].y) < item.height / 2),
         scrollerMetrics,
         scrollersContained: richScrollers.length >= 3 && scrollerMetrics.every((item) => item.width <= item.parentWidth + 1),
       };
@@ -135,7 +132,7 @@ test("Coach contains rich responses and stacks artifacts from 320px through 430p
     expect(layout.controls).toEqual([48, 48]);
     expect(layout.inputWidth).toBeGreaterThan(100);
     expect(layout.mealsStacked).toBe(true);
-    expect(layout.actionsStacked, `${width}px: ${JSON.stringify(layout.actionMetrics)}`).toBe(true);
+    expect(layout.actionsInOneRow, `${width}px: ${JSON.stringify(layout.actionMetrics)}`).toBe(true);
     expect(layout.scrollersContained, JSON.stringify(layout.scrollerMetrics)).toBe(true);
   }
 });
@@ -196,8 +193,37 @@ test("failed turn shows a readable provider state and Try again recovers", async
   await retry.click();
   await expect(page.getByText("Recovered fine.")).toBeVisible();
   // The failed pair is replaced, not duplicated, and the retry affordance clears.
-  await expect(page.getByText("Log a banana")).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Conversation" }).getByText("Log a banana")).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+});
+
+test("an error card says what happened in plain words, in rose, with no provider text", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/coach/provider-health", (route) =>
+    route.fulfill({ contentType: "application/json", body: JSON.stringify({ state: "healthy", healthy: true, configured: true, lastSuccessAt: null, lastFailureClass: null }) }));
+  await page.route("**/api/coach/turn", (route) => route.fulfill({
+    status: 502,
+    contentType: "application/json",
+    body: JSON.stringify({ error: "Provider overloaded (anthropic 529)" }),
+  }));
+  await page.goto("/app/coach");
+  await send(page, "Log a banana");
+  const card = page.getByRole("alert").filter({ hasText: "Coach could not answer that" });
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("Coach couldn't answer just now.");
+  await expect(page.getByText(/anthropic|529|overloaded/i)).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Try again" })).toBeVisible();
+  const border = await card.evaluate((element) => getComputedStyle(element).borderTopColor);
+  const rose = await page.evaluate(() => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--color-rose-100)";
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  });
+  expect(border).toBe(rose);
+  await page.screenshot({ path: test.info().outputPath("coa08-error-plain-390.png") });
 });
 
 test("cost cap blocks the turn and preserves the composer", async ({ page }) => {
@@ -212,6 +238,258 @@ test("cost cap blocks the turn and preserves the composer", async ({ page }) => 
   await expect(page.getByText(/catch its breath/i).first()).toBeVisible();
   await expect(page.locator('[data-testid^="artifact-"]')).toHaveCount(0);
   await expect(page.getByLabel("Message Coach")).toBeEnabled();
+});
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+  test(`${viewport.width}px a workout plan arriving below the fold keeps the page in place`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.addInitScript(() => {
+      sessionStorage.setItem(
+        "fuelwell-coach-chat-v1:preview",
+        JSON.stringify({
+          date: new Date().toLocaleDateString("en-CA"),
+          items: Array.from({ length: 8 }, (_, index) => ({
+            id: `earlier-${index}`,
+            role: index % 2 ? "assistant" : "user",
+            text: `Earlier message ${index} with enough words to take a full line in the conversation column.`,
+            artifacts: [],
+          })),
+        })
+      );
+    });
+    const plan = {
+      id: "below-fold-plan", type: "workout_plan", planId: "p-fold", focus: "upper push", durationMin: 35,
+      exercises: [
+        { name: "Dumbbell press", sets: 4, reps: 8, restSec: 90 },
+        { name: "Landmine press", sets: 3, reps: 10, restSec: 75 },
+        { name: "Cable fly", sets: 3, reps: 12, restSec: 60 },
+        { name: "Triceps pressdown", sets: 3, reps: 12, restSec: 60 },
+      ],
+    };
+    await page.route("**/api/coach/turn", (route) => route.fulfill({
+      status: 200,
+      contentType: "text/event-stream",
+      body: [
+        { type: "text_delta", text: "Here is a 35 minute push session." },
+        { type: "artifact", toolName: "plan_workout", artifact: plan },
+        { type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "playwright-deterministic-fixture" } },
+      ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
+    }));
+    await page.goto("/app/coach");
+    await send(page, "Plan a 35 min push workout");
+    await expect(page.getByTestId("artifact-workout_plan")).toBeVisible();
+    await page.waitForTimeout(600);
+    const shell = await page.evaluate(() => {
+      const main = document.getElementById("fw-main-content");
+      return { scrollTop: main?.scrollTop ?? -1, overflow: (main?.scrollHeight ?? 0) - (main?.clientHeight ?? 0) };
+    });
+    expect(shell.scrollTop, JSON.stringify(shell)).toBe(0);
+    await expect(page.getByRole("heading", { name: "Coach", level: 1 })).toBeInViewport();
+    await expect(page.getByTestId("artifact-workout_plan")).toBeInViewport({ ratio: 0.2 });
+    await expect(page.getByLabel("Message Coach")).toBeInViewport();
+  });
+}
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+  test(`${viewport.width}px a saved meal shows the Undo toast and one tap turns the card into a removed receipt`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const meal = {
+      id: "toast-meal-1", mealType: "snack", name: "Banana", loggedAt: new Date().toISOString(),
+      items: [{ id: "toast-item-1", name: "Banana", quantity: 1, unit: "medium", calories: 105, protein: 1, carbs: 27, fat: 0 }],
+    };
+    let turns = 0;
+    await page.route("**/api/coach/turn", (route) => {
+      turns += 1;
+      return route.fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: [
+          { type: "tool_start", name: "log_meal" },
+          { type: "mutation", mutations: [{ kind: "add_meal", meal }] },
+          {
+            type: "artifact", toolName: "log_meal",
+            artifact: {
+              id: "toast-card", type: "meal_logged", undoable: true,
+              meal: { id: meal.id, slot: "Snack", name: "Banana", macros: { calories: 105, protein: 1, carbs: 27, fat: 0 } },
+              remaining: { calories: 1200, protein: 90 },
+            },
+          },
+          { type: "text_delta", text: "Logged a banana as a snack." },
+          { type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "playwright-deterministic-fixture" } },
+        ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
+      });
+    });
+    await page.goto("/app/coach");
+    await send(page, "Log a banana");
+    const toast = page.getByTestId("coach-undo-toast");
+    await expect(toast).toContainText("Logged Banana");
+    const toastBox = await toast.boundingBox();
+    const composerBox = await page.getByLabel("Message Coach").boundingBox();
+    expect(toastBox && composerBox && toastBox.y + toastBox.height <= composerBox.y).toBe(true);
+    await page.screenshot({ path: test.info().outputPath(`coa06-toast-${viewport.width}.png`) });
+
+    await toast.getByRole("button", { name: "Undo" }).click();
+    await expect(toast).toHaveCount(0);
+    await expect(page.getByTestId("artifact-meal_logged").getByText("Meal removed")).toBeVisible();
+    await expect(page.getByTestId("artifact-meal_logged").getByRole("button", { name: /undo/i })).toHaveCount(0);
+    expect(turns).toBe(1);
+    await expect(page.getByText(/sign in to confirm/i)).toHaveCount(0);
+    await page.screenshot({ path: test.info().outputPath(`coa06-removed-${viewport.width}.png`) });
+  });
+}
+
+test("sample mode starts a workout from a plan shown on an earlier turn", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const plan = {
+    id: "sample-plan-card", type: "workout_plan", planId: "sample-plan-1", focus: "push", durationMin: 30,
+    exercises: [
+      { name: "Push-up", sets: 3, reps: 12, restSec: 60 },
+      { name: "Dumbbell Shoulder Press", sets: 3, reps: 10, restSec: 90 },
+    ],
+  };
+  let planned = false;
+  const startBodies: Record<string, unknown>[] = [];
+  await page.route("**/api/coach/turn", async (route) => {
+    if (!planned) {
+      planned = true;
+      return route.fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: [
+          { type: "artifact", toolName: "plan_workout", artifact: plan },
+          { type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "playwright-deterministic-fixture" } },
+        ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
+      });
+    }
+    startBodies.push(route.request().postDataJSON());
+    return route.continue();
+  });
+  await page.goto("/app/coach");
+  await send(page, "Plan a 30 minute push workout");
+  const card = page.getByTestId("artifact-workout_plan");
+  await card.getByRole("button", { name: /start push workout/i }).click();
+  await expect(page.getByTestId("artifact-workout_session")).toBeVisible({ timeout: 30_000 });
+  expect(startBodies[0]?.sampleWorkoutPlans).toEqual([expect.objectContaining({ planId: "sample-plan-1" })]);
+  await expect(page.getByText(/sign in to (confirm|track)/i)).toHaveCount(0);
+  await expect(page.getByText(/unknown plan id/i)).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("coa-e-sample-start-390.png") });
+});
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+  test(`${viewport.width}px menu review sends the member's own menu photo to Coach with no Send tap`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const sent: Array<{ messages: Array<{ content: string; attachments?: Array<{ name: string }> }> }> = [];
+    await page.route("**/api/coach/turn", async (route) => {
+      sent.push(route.request().postDataJSON());
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      return route.fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: [
+          { type: "text_delta", text: "1. Grilled fish tacos fit best. 2. The pho is fine with half the noodles." },
+          { type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "playwright-deterministic-fixture" } },
+        ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
+      });
+    });
+    await page.goto("/app/coach/menu-review");
+    await expect(page.getByText("Nothing here is saved to your log.")).toBeVisible();
+    await expect(page.getByRole("button", { name: /save/i })).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Menu review steps" }).locator('[aria-current="step"]')).toHaveText(/Snap/);
+    await page.screenshot({ path: test.info().outputPath(`coa04-menu-${viewport.width}.png`), fullPage: true });
+
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+    await page.getByLabel("Choose a menu photo").setInputFiles({ name: "my-menu.png", mimeType: "image/png", buffer: png });
+    await expect(page).toHaveURL(/\/app\/coach$/);
+    await expect(page.getByText("Grilled fish tacos fit best.", { exact: false })).toBeVisible();
+    expect(sent).toHaveLength(1);
+    const last = sent[0].messages.at(-1);
+    expect(last?.content).toBe("Rank what on this menu fits what I have left today.");
+    expect(last?.attachments?.map((file) => file.name)).toEqual(["my-menu.png"]);
+    const steps = page.getByRole("list", { name: "Menu review steps" });
+    await expect(steps.getByText("done")).toHaveCount(3);
+    await expect(page.getByLabel("Message Coach")).toHaveValue("");
+    await page.screenshot({ path: test.info().outputPath(`coa04-ranked-${viewport.width}.png`) });
+  });
+}
+
+test("nothing from the old Coach is lost: How Coach works, follow-ups, Daily review link and storage status", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/coach/turn", (route) => route.fulfill({
+    status: 200,
+    contentType: "text/event-stream",
+    body: [
+      { type: "artifact", toolName: "daily_recap", artifact: { id: "recap-f", type: "daily_recap", date: new Date().toLocaleDateString("en-CA"), totals: { calories: 1500, protein: 90, carbs: 150, fat: 50 }, targets: { calories: 2000, protein: 120, carbs: 220, fat: 70 }, highlights: ["Protein on track"] } },
+      { type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "playwright-deterministic-fixture" } },
+    ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
+  }));
+  await page.goto("/app/coach");
+  const info = page.getByRole("button", { name: "How Coach works" });
+  await info.click();
+  const sheet = page.getByRole("dialog", { name: "How Coach works" });
+  await expect(sheet.getByText("Coach checks your actual day")).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("coa-f-how-390.png") });
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(info).toBeFocused();
+
+  await send(page, "How did today go?");
+  const followUp = page.getByTestId("coach-follow-up");
+  await expect(followUp.getByRole("button", { name: /Summarize the pattern/ })).toBeVisible();
+  await expect(followUp.getByRole("link", { name: "Open Daily review" })).toHaveAttribute("href", "/app/daily-review");
+  await page.screenshot({ path: test.info().outputPath("coa-f-followup-390.png") });
+
+  await page.goto("/app/coach/attachments");
+  await expect(page.getByTestId("attach-storage-status")).toContainText("File storage:");
+  await page.screenshot({ path: test.info().outputPath("coa-f-storage-390.png"), fullPage: true });
+});
+
+test("at 320 the dock title, recipe titles and placeholder show in full, and the tools tray closes on Escape", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.route("**/api/coach/turn", (route) => route.fulfill({
+    status: 200,
+    contentType: "text/event-stream",
+    body: [
+      {
+        type: "artifact", toolName: "search_recipes",
+        artifact: {
+          id: "recipes-320", type: "recipe_list",
+          recipes: [
+            { id: "r1", title: "Salmon rice bowl with cucumber and sesame", meal: "dinner", minutes: 25, perServing: { calories: 520, protein: 38, carbs: 55, fat: 16, fiber: 6 }, tags: ["high protein"] },
+            { id: "r2", title: "Turkey avocado wrap with crunchy slaw", meal: "lunch", minutes: 10, perServing: { calories: 430, protein: 32, carbs: 38, fat: 15, fiber: 7 }, tags: [] },
+          ],
+        },
+      },
+      { type: "confirm_required", toolName: "edit_meal", input: { meal_id: "m-lunch", patch: { kcal: 780 } }, prompt: "Update lunch?", token: "t-320", subject: { kind: "meal", name: "Chicken bowl", slot: "lunch", before: { calories: 520, protein: 30, carbs: 50, fat: 15 } } },
+      { type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "playwright-deterministic-fixture" } },
+    ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
+  }));
+  await page.goto("/app/coach");
+
+  const input = page.getByLabel("Message Coach");
+  const placeholderFits = await input.evaluate((element: HTMLInputElement) => {
+    const style = getComputedStyle(element, "::placeholder");
+    const context = document.createElement("canvas").getContext("2d")!;
+    context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const room = element.clientWidth - parseFloat(getComputedStyle(element).paddingLeft) - parseFloat(getComputedStyle(element).paddingRight);
+    return { text: context.measureText(element.placeholder).width, room };
+  });
+  expect(placeholderFits.text, JSON.stringify(placeholderFits)).toBeLessThanOrEqual(placeholderFits.room);
+
+  const plus = page.getByRole("button", { name: "Add a photo or file" });
+  await plus.click();
+  await expect(page.getByRole("button", { name: "Close photo and file tools" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Add a photo or file" })).toBeFocused();
+
+  await send(page, "Recipes for dinner, and make lunch 780");
+  const dockTitle = page.getByText("Lunch edit waits for your OK");
+  await expect(dockTitle).toBeVisible();
+  for (const element of [dockTitle, page.getByText("Salmon rice bowl with cucumber and sesame"), page.getByText("Turkey avocado wrap with crunchy slaw")]) {
+    const clipped = await element.evaluate((node) => node.scrollWidth > node.clientWidth + 1 || getComputedStyle(node).textOverflow === "ellipsis");
+    expect(clipped).toBe(false);
+  }
+  await expect(page.locator("main")).toHaveCount(1);
+  await page.screenshot({ path: test.info().outputPath("coa-320-dock-recipes.png") });
 });
 
 test.describe("agentic Coach", { tag: "@live" }, () => {
@@ -230,7 +508,7 @@ test.describe("agentic Coach", { tag: "@live" }, () => {
     await artifact(page, "meal_logged")
       .getByRole("button", { name: /undo/i })
       .click();
-    await expectArtifact(page, "undo_confirm");
+    await expect(artifact(page, "meal_logged").getByText("Meal removed")).toBeVisible({ timeout: ARTIFACT_TIMEOUT });
 
     await page.goto("/app/dashboard");
     await expect(page.getByText(/chicken sandwich/i)).toHaveCount(0);

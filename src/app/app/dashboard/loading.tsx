@@ -1,61 +1,65 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
+/**
+ * Mirrors the real page and its grid areas: week, header, hero card, next-step
+ * block, the day, coach note, then the tiles and score, so nothing jumps when
+ * the data lands.
+ */
 export default function DashboardLoading() {
   return (
     <div
-      className="flex flex-col gap-4 px-4 pt-2 md:grid md:grid-cols-[minmax(0,1fr)_352px] md:items-start md:gap-10 md:px-9 md:pt-8"
+      className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 pt-2 pb-6 md:px-8 md:pt-6 lg:grid lg:max-w-none lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-[18px] lg:px-9 lg:pt-8 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_340px] lg:[grid-template-areas:'head_week'_'hero_note'_'mint_note'_'day_side'] xl:[grid-template-areas:'head_head_week'_'hero_mint_note'_'day_day_side']"
       role="status"
       aria-busy="true"
     >
       <span className="sr-only">Loading your dashboard</span>
 
-      {/* Mirrors the real page: week strip, verdict header, fuel card, then the
-          day timeline on phone; header + timeline left, week + cards right on
-          desktop, so the layout does not jump when the data lands. */}
-      <div className="contents md:flex md:min-w-0 md:flex-col md:gap-5">
-        <div className="order-2 space-y-2.5 md:order-none">
-          <Skeleton className="h-3.5 w-36 rounded-full" />
-          <Skeleton className="h-9 w-64 max-w-full rounded-full md:h-11 md:w-96" />
-          <Skeleton className="h-4 w-72 max-w-full rounded-full" />
-          <Skeleton className="h-3.5 w-80 max-w-full rounded-full" />
-        </div>
-        <div className="order-5 space-y-3 md:order-none">
-          <Skeleton className="h-3 w-20 rounded-full" />
-          {[1, 2].map((i) => (
-            <div key={i} className="flex gap-3">
-              <Skeleton className="mt-4 size-[22px] shrink-0 rounded-full" />
-              <Skeleton className="h-[84px] flex-1 rounded-card md:h-[70px]" />
-            </div>
-          ))}
-          <div className="flex gap-3">
-            <Skeleton className="mt-4 size-[22px] shrink-0 rounded-full" />
-            <Skeleton className="h-36 flex-1 rounded-card" />
+      <Skeleton className="h-[92px] w-full rounded-card lg:[grid-area:week]" />
+
+      <div className="space-y-2.5 lg:[grid-area:head]">
+        <Skeleton className="h-3.5 w-44 rounded-full" />
+        <Skeleton className="h-9 w-64 max-w-full rounded-full md:h-11 md:w-96" />
+      </div>
+
+      <div className="rounded-card border border-hairline bg-surface p-4 shadow-e2 md:p-5 lg:[grid-area:hero]">
+        <div className="flex items-center gap-4">
+          <Skeleton className="size-26 shrink-0 rounded-full md:size-31" />
+          <div className="flex-1 space-y-2.5">
+            <Skeleton className="h-7 w-20 rounded-full" />
+            <Skeleton className="h-3.5 w-32 rounded-full" />
+            <Skeleton className="h-2 w-full rounded-full" />
+            <Skeleton className="h-6 w-40 max-w-full rounded-full" />
           </div>
+        </div>
+        <Skeleton className="mt-5 h-4 w-full rounded-full" />
+      </div>
+
+      <Skeleton className="h-44 rounded-card lg:[grid-area:mint]" />
+
+      <div className="space-y-3 lg:[grid-area:day]">
+        <Skeleton className="h-3 w-20 rounded-full" />
+        {[1, 2].map((i) => (
+          <div key={i} className="flex gap-3">
+            <Skeleton className="mt-4 size-[22px] shrink-0 rounded-full" />
+            <Skeleton className="h-[92px] flex-1 rounded-card" />
+          </div>
+        ))}
+        <div className="flex gap-3">
+          <Skeleton className="mt-4 size-[22px] shrink-0 rounded-full" />
+          <Skeleton className="h-32 flex-1 rounded-card" />
         </div>
       </div>
 
-      <div className="contents md:flex md:min-w-0 md:flex-col md:gap-4">
-        <Skeleton className="order-1 h-12 w-full rounded-full md:order-none" />
-        <div className="order-4 rounded-card border border-hairline bg-surface p-4 shadow-e2 md:order-none md:p-[22px]">
-          <div className="flex items-center gap-4">
-            <Skeleton className="size-28 shrink-0 rounded-full md:size-33" />
-            <div className="flex-1 space-y-2.5">
-              <Skeleton className="h-3.5 w-20 rounded-full" />
-              <Skeleton className="h-3.5 w-24 rounded-full" />
-              <Skeleton className="h-3.5 w-32 rounded-full" />
-            </div>
-          </div>
-          <div className="mt-[18px] space-y-3">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="space-y-1.5">
-                <Skeleton className="h-3 w-full rounded-full" />
-                <Skeleton className="h-[9px] w-full rounded-full" />
-              </div>
-            ))}
-          </div>
-          <Skeleton className="mt-4 h-11 w-full rounded-full" />
+      <Skeleton className="h-40 rounded-card xl:self-stretch lg:[grid-area:note]" />
+
+      <div className="space-y-3 lg:[grid-area:side]">
+        <Skeleton className="h-3 w-28 rounded-full" />
+        <div className="grid grid-cols-3 gap-2.5">
+          {[0, 1, 2, 3, 4, 5].map((tile) => (
+            <Skeleton key={tile} className="h-[84px] rounded-card" />
+          ))}
         </div>
-        <Skeleton className="order-7 h-28 rounded-card md:order-none" />
+        <Skeleton className="h-28 rounded-card" />
       </div>
     </div>
   );

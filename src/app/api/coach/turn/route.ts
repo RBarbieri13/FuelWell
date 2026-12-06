@@ -12,6 +12,7 @@ import { readAppIdentity } from "@/lib/app-identity";
 import { SAMPLE_USER } from "@/lib/preview-session";
 import { readCoachActionRevision, readCoachUndo, checkCoachConfirmationUnused, commitCoachConfirmation, type VerifiedCoachAction } from "@/lib/coach/atomic-confirmation";
 import { loadCoachDaySnapshot } from "@/lib/coach/server-snapshot";
+import { confirmSubjectFrom } from "@/lib/coach/confirm-subject";
 import { buildSystemPrompt } from "@/lib/coach/system-prompt";
 import {
   buildCoachKnowledgeBase,
@@ -142,8 +143,10 @@ function isWebSearchUnavailable(error: unknown): boolean {
 
 function buildProviderFallbackReply(userText: string, snapshot: CoachDaySnapshot): string {
   const name = snapshot.profile.displayName?.trim();
-  const proteinLeft = Math.max(0, snapshot.targets.protein - snapshot.totals.protein);
-  const caloriesLeft = Math.max(0, snapshot.targets.calories - snapshot.totals.calories);
+  // The same remaining figures the tools and the system prompt read.
+  const left = snapshot.goalContext?.remaining;
+  const proteinLeft = Math.max(0, left?.protein ?? snapshot.targets.protein - snapshot.totals.protein);
+  const caloriesLeft = Math.max(0, left?.calories ?? snapshot.targets.calories - snapshot.totals.calories);
   const lower = userText.toLowerCase();
 
   if (/\bprotein\b|\bmeal\b|\beat\b|\brecipe\b|\bdinner\b|\blunch\b|\bbreakfast\b/.test(lower)) {
@@ -300,6 +303,21 @@ const requestSchema = z.object({
   snapshot: z.record(z.string(), z.unknown()).optional(),
   confirmedTool: z
     .object({ name: z.string(), input: z.unknown(), token: z.string().max(4096).optional(), mode: z.enum(["propose", "cancel"]).optional() })
+    .optional(),
+  sampleWorkoutPlans: z
+    .array(z.object({
+      planId: z.string().min(1).max(200),
+      focus: z.enum(["upper", "lower", "legs", "core", "full_body", "cardio", "push", "pull"]),
+      durationMin: z.number().min(1).max(600),
+      exercises: z.array(z.object({
+        name: z.string().min(1).max(120),
+        sets: z.number().min(0).max(100),
+        reps: z.number().min(0).max(1000),
+        restSec: z.number().min(0).max(3600),
+      })).max(30),
+      title: z.string().max(200).optional(),
+    }))
+    .max(19)
     .optional(),
 });
 
@@ -621,6 +639,10 @@ export async function POST(request: Request) {
         turn: { hasImage: imageDerived, userText: submission.content },
         applyMutation: (m: CoachMutation) => applySnapshotMutation(snapshot, m),
         newArtifactId: () => `art-${Date.now().toString(36)}-${++artifactCounter}`,
+        // Sample mode keeps no server draft, so the plans shown in its chat come with the turn.
+        ...(isPreview && body.sampleWorkoutPlans?.length
+          ? { workoutDraft: { plans: body.sampleWorkoutPlans as NonNullable<ToolContext["workoutDraft"]>["plans"] } }
+          : {}),
       };
 
       const failCommit = (tool: string, error: unknown): never => {
@@ -804,7 +826,8 @@ export async function POST(request: Request) {
           target: { date: current.date, state: target.state, revision },
         });
         if (!token) return false;
-        emit({ type: "confirm_required", toolName: def.name, input: cardInput, prompt: target.label, token });
+        const subject = confirmSubjectFrom(target.state);
+        emit({ type: "confirm_required", toolName: def.name, input: cardInput, prompt: target.label, token, ...(subject ? { subject } : {}) });
         return true;
       };
 
@@ -883,6 +906,7 @@ export async function POST(request: Request) {
                 }
                 if (body.confirmedTool.mode === "propose") {
                   const proposed = await proposeAction(def, input);
+                  if (typeof proposed === "string") await audit(def.name, input, `refused-proposal: ${proposed}`);
                   if (proposed !== true) emit({ type: "text_delta", text: proposed || "That action is no longer available." });
                   emit({ type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "deterministic-tool-action" }, conversationId: conversationId ?? undefined });
                   return;
@@ -929,7 +953,7 @@ export async function POST(request: Request) {
                   } catch (error) {
                     failCommit(def.name, error);
                   }
-                  emit({ type: "text_delta", text: "Cancelled. Your saved data is unchanged." });
+                  emit({ type: "text_delta", text: "Dismissed, nothing changed." });
                   emit({ type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "deterministic-tool-action" }, conversationId: conversationId ?? undefined });
                   return;
                 }

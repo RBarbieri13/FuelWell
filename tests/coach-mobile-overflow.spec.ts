@@ -18,9 +18,7 @@ async function openCoach(page: Page) {
   );
 
   await authenticateCandidate(page, "/app/coach");
-  const composer = page.getByLabel("Message Coach");
-  await expect(composer).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("Rich response support", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Message Coach")).toBeVisible({ timeout: 30_000 });
 }
 
 async function assertNoViewportOverflow(page: Page) {
@@ -81,6 +79,35 @@ async function captureState(
   await writeFile(statePath, JSON.stringify({ name, width, dimensions, bounds }, null, 2));
 }
 
+const RICH_MARKDOWN = `## Dinner options for 102g protein left
+
+| Option | Protein | Why it fits |
+| --- | ---: | --- |
+| Salmon bowl | 42g | Balanced fats, easy carbs |
+| Turkey quinoa bowl | 48g | Highest protein density |
+
+1. Build the plate:
+   - Start with protein
+   - Add produce
+   - Finish with the carb gap
+
+Formula check: $102g - 42g = 60g$ left after dinner.
+
+![FuelWell rich chat preview](/icon-512.png)
+
+[Open nutrition detail](/app/nutrition)`;
+
+function deterministicRichResponse() {
+  const events = [
+    { type: "text_delta", text: RICH_MARKDOWN },
+    {
+      type: "turn_done",
+      usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "playwright-deterministic-fixture" },
+    },
+  ];
+  return events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("");
+}
+
 function deterministicActionResponse() {
   const events = [
     { type: "text_delta", text: "Your nutrition detail is ready." },
@@ -116,9 +143,19 @@ test.describe("Coach mobile overflow release gate", () => {
       await page.setViewportSize({ width, height: 844 });
       await openCoach(page);
 
+      await page.route("**/api/coach/turn", (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "text/event-stream",
+          headers: { "cache-control": "no-cache" },
+          body: deterministicRichResponse(),
+        })
+      );
+      await page.getByLabel("Message Coach").fill("Show my dinner options");
+      await page.getByRole("button", { name: "Send" }).click();
       const richText = page
-        .getByText("Rich response support", { exact: true })
-        .locator("xpath=ancestor::section");
+        .getByTestId("coach-assistant-message")
+        .filter({ hasText: "Dinner options for 102g protein left" });
       await captureState(page, testInfo, width, "rich-text", richText);
       await expectContained(page, richText.locator("h2").last(), "rich heading");
 
@@ -154,6 +191,7 @@ test.describe("Coach mobile overflow release gate", () => {
       const attachment = page.getByText("mobile-overflow-fixture.md", { exact: true });
       await captureState(page, testInfo, width, "attachment", attachment.locator("xpath=ancestor::div[2]"));
 
+      await page.unroute("**/api/coach/turn");
       await page.route("**/api/coach/turn", (route) =>
         route.fulfill({
           status: 200,
@@ -164,9 +202,9 @@ test.describe("Coach mobile overflow release gate", () => {
       );
       await page.getByRole("button", { name: "Send" }).click();
 
-      const actionDrawer = page.locator("aside").filter({ hasText: "Coach action" });
-      await expect(actionDrawer.getByRole("button", { name: "Open /app/nutrition" })).toBeVisible();
-      await captureState(page, testInfo, width, "media-action-artifact", actionDrawer);
+      const actionCard = page.getByTestId("artifact-open_page").last();
+      await expect(actionCard.getByRole("button", { name: "Open /app/nutrition" })).toBeVisible();
+      await captureState(page, testInfo, width, "media-action-artifact", actionCard);
     });
   }
 });

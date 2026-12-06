@@ -274,7 +274,7 @@ export function LogActivityCard({
         min={1}
         max={600}
         repeat
-        typeable
+        typed
         className="flex w-full justify-between bg-page p-1.5"
       />
       <div role="group" aria-label="Minute presets" className="grid grid-cols-4 gap-2">

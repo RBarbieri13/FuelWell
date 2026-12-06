@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
-import { clampStep, formatStep, parseTyped, stepForKey } from "./stepper-logic";
+import { clampStep, formatStep, stepForKey } from "./stepper-logic";
 
 export interface StepperProps {
   value: number;
@@ -20,12 +20,15 @@ export interface StepperProps {
   /** Overrides the spoken value, e.g. "2 servings". */
   valueText?: string;
   disabled?: boolean;
-  /** "md" draws 36px buttons (RCP `.stepper`); "sm" 32px. Both keep 44px touch targets. */
-  size?: "md" | "sm";
+  /** "md" draws 36px buttons (RCP `.stepper`); "sm" 32px. Both keep 44px touch targets.
+   *  "lg" is the TDY-09 weight card: 52px buttons either side of a 44px serif figure. */
+  size?: "md" | "sm" | "lg";
+  /** One muted line under the value, "lg" only (e.g. "Last weigh-in 181.0 lb · Thu"). */
+  caption?: React.ReactNode;
   /** Puts minus and plus in the Tab order too; off by default, where the spinbutton's arrow keys step. */
   tabbableButtons?: boolean;
-  /** Tapping the figure (or Enter on it) turns it into a number field for an exact value. Off by default. */
-  typeable?: boolean;
+  /** Tapping the figure (or Enter on it) turns it into a number field, so a big change is typed, not stepped. */
+  typed?: boolean;
   className?: string;
 }
 
@@ -49,9 +52,11 @@ export function Stepper({
   disabled = false,
   size = "md",
   tabbableButtons = false,
-  typeable = false,
+  caption,
+  typed = false,
   className,
 }: StepperProps) {
+  const large = size === "lg";
   const [draft, setDraft] = useState<string | null>(null);
   const bounds = { min, max, step };
   const latest = useRef(value);
@@ -78,13 +83,6 @@ export function Stepper({
     }
     latest.current = next;
     onChange(next);
-  };
-
-  const commit = () => {
-    if (draft === null) return;
-    const next = parseTyped(draft, bounds);
-    setDraft(null);
-    if (next !== null && next !== value) onChange(next);
   };
 
   const atMin = min !== undefined && value <= min;
@@ -123,38 +121,87 @@ export function Stepper({
         onPointerCancel={stop}
         onContextMenu={(event) => repeat && event.preventDefault()}
         className={cn(
-          "fw-press relative flex shrink-0 touch-manipulation items-center justify-center rounded-full bg-surface text-ink shadow-segment after:absolute after:content-[''] hover:bg-primary-50 disabled:pointer-events-none disabled:text-ink-faint disabled:shadow-none",
-          size === "md" ? "size-9 after:-inset-1" : "size-8 after:-inset-1.5",
+          "fw-press relative flex shrink-0 touch-manipulation items-center justify-center rounded-full bg-surface text-ink after:absolute after:content-[''] hover:bg-primary-50 disabled:pointer-events-none disabled:text-ink-faint disabled:shadow-none",
+          large
+            ? "size-13 text-primary-800 ring-1 ring-inset ring-hairline-strong disabled:ring-hairline"
+            : cn("shadow-segment", size === "md" ? "size-9 after:-inset-1" : "size-8 after:-inset-1.5"),
         )}
       >
-        <Icon aria-hidden="true" className="size-4" strokeWidth={2.4} />
+        <Icon aria-hidden="true" className={large ? "size-[22px]" : "size-4"} strokeWidth={large ? 2 : 2.4} />
       </button>
     );
   };
 
+  const commitDraft = () => {
+    if (draft === null) return;
+    const parsed = Number(draft.replace(",", "."));
+    setDraft(null);
+    if (draft.trim() === "" || !Number.isFinite(parsed)) return;
+    const next = clampStep(parsed, bounds);
+    if (next !== value) onChange(next);
+  };
+
+  if (large && typed && draft !== null) {
+    return (
+      <div className={cn("flex w-full items-center justify-between gap-3 rounded-card border border-hairline bg-surface p-3.5", className)}>
+        <label className="flex min-w-0 flex-1 flex-col items-center">
+          <span className="flex items-baseline gap-1">
+            <input
+              autoFocus
+              type="text"
+              inputMode={step < 1 ? "decimal" : "numeric"}
+              enterKeyHint="done"
+              aria-label={label}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value.replace(/[^0-9.,]/g, ""))}
+              onFocus={(event) => event.currentTarget.select()}
+              onBlur={commitDraft}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  commitDraft();
+                } else if (event.key === "Escape") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setDraft(null);
+                }
+              }}
+              className="type-figure w-[5ch] min-w-0 rounded-inner bg-page px-1 text-center text-[44px] leading-none tracking-[-0.02em] text-ink tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-primary-700"
+            />
+            {unit && <span className="text-[15px] text-ink-muted">{unit}</span>}
+          </span>
+          {caption ? <span className="type-meta mt-1.5 text-center text-ink-muted">{caption}</span> : null}
+        </label>
+      </div>
+    );
+  }
+
   return (
     <div
       className={cn(
-        "inline-flex items-center gap-1 rounded-full bg-track p-1",
+        large
+          ? "flex w-full items-center justify-between gap-3 rounded-card border border-hairline bg-surface p-3.5"
+          : "inline-flex items-center gap-1 rounded-full bg-track p-1",
         disabled && "opacity-60",
         className,
       )}
     >
       {button(-1)}
-      {draft !== null ? (
+      {typed && draft !== null ? (
         <input
-          type="text"
-          inputMode="decimal"
           autoFocus
+          type="text"
+          inputMode={step < 1 ? "decimal" : "numeric"}
+          enterKeyHint="done"
           aria-label={label}
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => setDraft(event.target.value.replace(/[^0-9.,]/g, ""))}
           onFocus={(event) => event.currentTarget.select()}
-          onBlur={commit}
+          onBlur={commitDraft}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
               event.preventDefault();
-              commit();
+              commitDraft();
             } else if (event.key === "Escape") {
               event.preventDefault();
               event.stopPropagation();
@@ -162,7 +209,7 @@ export function Stepper({
             }
           }}
           className={cn(
-            "type-figure min-h-9 w-16 rounded-full bg-surface px-2 text-center tabular-nums text-ink outline-2 outline-primary-500",
+            "type-figure min-h-9 w-[5ch] min-w-11 rounded-full bg-surface px-1 text-center text-ink tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-primary-700",
             size === "sm" && "text-lg",
           )}
         />
@@ -176,12 +223,12 @@ export function Stepper({
         aria-valuemax={max}
         aria-valuetext={spoken}
         aria-disabled={disabled || undefined}
-        onClick={typeable && !disabled ? () => setDraft(String(value)) : undefined}
+        onClick={typed && !disabled ? () => setDraft(shown) : undefined}
         onKeyDown={(event) => {
           if (disabled) return;
-          if (typeable && event.key === "Enter") {
+          if (typed && event.key === "Enter") {
             event.preventDefault();
-            setDraft(String(value));
+            setDraft(shown);
             return;
           }
           const next = stepForKey(event.key, value, bounds);
@@ -191,13 +238,23 @@ export function Stepper({
         }}
         className={cn(
           "flex min-h-9 min-w-11 items-center justify-center rounded-full px-1 tabular-nums outline-offset-0",
-          typeable && !disabled && "cursor-text",
+          large && "min-w-0 flex-1 flex-col rounded-inner",
+          typed && !disabled && "cursor-text",
         )}
       >
         <span className="flex items-baseline gap-1">
-          <span className={cn("type-figure text-ink", size === "sm" && "text-lg")}>{shown}</span>
-          {unit && <span className="text-xs font-semibold text-ink-muted">{unit}</span>}
+          <span
+            className={cn(
+              "type-figure text-ink",
+              size === "sm" && "text-lg",
+              large && "text-[44px] leading-none tracking-[-0.02em]",
+            )}
+          >
+            {shown}
+          </span>
+          {unit && <span className={cn("font-semibold text-ink-muted", large ? "text-[15px] font-normal" : "text-xs")}>{unit}</span>}
         </span>
+        {large && caption ? <span className="type-meta mt-1.5 text-center text-ink-muted">{caption}</span> : null}
       </div>
       )}
       {button(1)}

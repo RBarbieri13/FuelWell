@@ -356,3 +356,75 @@ export async function persistIntegrationSummary(
   const { error } = await supabase.rpc("save_integration_with_summary", { p_owner: userId, p_summary: summary });
   if (error) throw new Error("Unable to save the connected account and its daily summary.");
 }
+
+export type CoachConversationSummary = { id: string; startedAt: string; title: string; active: boolean };
+
+/**
+ * The signed-in user's recent chats for the desktop history pane (COA-03), newest first.
+ * Both reads filter on `user_id` as well as RLS, and the title is the chat's first user line.
+ */
+export async function listCoachConversations(
+  supabase: SupabaseClient,
+  userId: string,
+  limit = 20,
+): Promise<CoachConversationSummary[]> {
+  const { data: rows, error } = await supabase
+    .from("coach_conversations")
+    .select("id, started_at, archived_at")
+    .eq("user_id", userId)
+    .order("started_at", { ascending: false })
+    .limit(Math.min(Math.max(Math.trunc(limit), 1), 50));
+  if (error) throw new Error(`Unable to list Coach conversations: ${error.message}`);
+  const conversations = rows ?? [];
+  if (conversations.length === 0) return [];
+  const { data: firsts, error: messagesError } = await supabase
+    .from("coach_messages")
+    .select("conversation_id, content_jsonb, created_at")
+    .in("conversation_id", conversations.map((row) => row.id as string))
+    .eq("role", "user")
+    .order("created_at", { ascending: true })
+    .limit(500);
+  if (messagesError) throw new Error(`Unable to list Coach conversations: ${messagesError.message}`);
+  const titles = new Map<string, string>();
+  for (const row of firsts ?? []) {
+    const id = row.conversation_id as string;
+    const text = ((row.content_jsonb as { text?: string })?.text ?? "").trim();
+    if (!titles.has(id) && text) titles.set(id, text.replace(/\s+/g, " ").slice(0, 80));
+  }
+  return conversations
+    .map((row) => ({
+      id: row.id as string,
+      startedAt: row.started_at as string,
+      title: titles.get(row.id as string) ?? "",
+      active: row.archived_at === null,
+    }))
+    .filter((row) => row.title || row.active);
+}
+
+/** One past chat, read-only, only when it belongs to `userId`. */
+export async function loadCoachConversationMessages(
+  supabase: SupabaseClient,
+  userId: string,
+  conversationId: string,
+): Promise<Array<{ role: "user" | "assistant"; content: string; artifacts: ArtifactSpec[] }> | null> {
+  const { data: owned, error } = await supabase
+    .from("coach_conversations")
+    .select("id")
+    .eq("id", conversationId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw new Error(`Unable to load Coach conversation: ${error.message}`);
+  if (!owned) return null;
+  const { data: rows, error: messagesError } = await supabase
+    .from("coach_messages")
+    .select("role, content_jsonb, artifacts_jsonb, created_at")
+    .eq("conversation_id", conversationId)
+    .order("created_at", { ascending: true })
+    .limit(200);
+  if (messagesError) throw new Error(`Unable to load Coach messages: ${messagesError.message}`);
+  return (rows ?? []).map((r) => ({
+    role: r.role as "user" | "assistant",
+    content: (r.content_jsonb as { text?: string })?.text ?? "",
+    artifacts: (r.artifacts_jsonb as ArtifactSpec[]) ?? [],
+  }));
+}

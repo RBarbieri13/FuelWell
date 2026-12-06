@@ -1,11 +1,9 @@
 "use client";
 
-import { Plus, Utensils } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { ChefHat, Plus, Utensils } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { ArtifactCardProps } from "./contract";
+import { CardPageLink, CardPill, CoachCard, MacroTags } from "./card-family";
 
 type Suggestion = {
   foodId: string;
@@ -22,82 +20,63 @@ type MealSuggestionsArtifact = {
   suggestions: Suggestion[];
 };
 
-const grams = (n: number) => `${Math.round(n * 10) / 10}g`;
-
 export function MealSuggestionsCard({
   artifact,
   onAction,
 }: ArtifactCardProps<MealSuggestionsArtifact>) {
   const suggestions = artifact.suggestions ?? [];
+  const slots = new Set(suggestions.map((s) => s.slot));
+  const slot = slots.size === 1 ? [...slots][0] : null;
+  const noun = slot && slot !== "snack" ? `${slot}s` : slot === "snack" ? "snacks" : "options";
+  const count = suggestions.length === 1 ? "One" : suggestions.length === 2 ? "Two" : suggestions.length === 3 ? "Three" : `${suggestions.length}`;
 
   return (
-    <Card padding="sm" className="min-w-0 max-w-full">
-      <p className="type-eyebrow text-primary-700">Coach picks</p>
-      <h3 className="type-card-title mt-1 text-ink">Suggestions</h3>
-      {suggestions.length > 0 && (
-        <p className="mt-1 text-sm leading-normal text-ink-muted">
-          {`${suggestions.length} option${suggestions.length === 1 ? "" : "s"} that fit what's left today`}
-        </p>
-      )}
-
+    <CoachCard
+      icon={ChefHat}
+      eyebrow="Meal ideas"
+      title={suggestions.length > 0 ? `${count} ${suggestions.length === 1 ? noun.replace(/s$/, "") : noun} that fit` : "Nothing to suggest"}
+      label="Meal ideas"
+      bodyClassName="pt-1"
+      actions={
+        <>
+          <CardPill onClick={() => onAction({ kind: "send_message", text: "Show me more meal ideas that fit what is left" })}>More ideas</CardPill>
+          <CardPageLink href="/app/recipes">Recipes</CardPageLink>
+        </>
+      }
+    >
       {suggestions.length === 0 ? (
-        <EmptyState
-          size="inline"
-          icon={Utensils}
-          title="Nothing to suggest"
-          description="No foods fit the remaining budget."
-        />
+        <EmptyState size="inline" icon={Utensils} title="Nothing to suggest" description="No foods fit the remaining budget." />
       ) : (
-        <ul className="mt-2 divide-y divide-hairline-soft">
+        <ul className="divide-y divide-hairline-soft">
           {suggestions.map((s) => (
-            <li key={s.foodId} className="py-3 last:pb-0">
-              <div className="fw-artifact-mobile-stack flex items-start justify-between gap-3">
+            <li key={s.foodId} className="py-3">
+              <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[15px] font-semibold leading-snug text-ink">{s.name}</p>
-                  <p className="mt-1">
-                    <Badge variant="neutral" size="sm" className="capitalize">
-                      {s.slot}
-                    </Badge>
-                  </p>
+                  <p className="text-[15px] font-bold leading-snug text-ink [overflow-wrap:anywhere]">{s.name}</p>
+                  <MacroTags
+                    className="mt-1.5"
+                    macros={{ calories: s.macros.kcal, protein: s.macros.protein, carbs: s.macros.carbs, fat: s.macros.fat }}
+                  />
                 </div>
-                {/* Secondary, not primary: a list of N equally-weighted options
-                    has no single primary action. */}
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
+                <CardPill
                   aria-label={`Log ${s.name} to ${s.slot}`}
                   onClick={() =>
                     onAction({
                       kind: "invoke_tool",
                       name: "log_meal",
-                      input: {
-                        food_id: s.foodId,
-                        portion: s.portion,
-                        meal_slot: s.slot,
-                      },
+                      input: { food_id: s.foodId, portion: s.portion, meal_slot: s.slot },
                     })
                   }
-                  className="shrink-0"
                 >
                   <Plus className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
-                  Log it
-                </Button>
+                  Log
+                </CardPill>
               </div>
-
-              {/* Macro tags wrap rather than truncate: clipped numbers are not acceptable. */}
-              <div className="mt-2 flex flex-wrap gap-1">
-                <Badge variant="default" size="sm">{`kcal ${Math.round(s.macros.kcal)}`}</Badge>
-                <Badge variant="info" size="sm">{`P ${grams(s.macros.protein)}`}</Badge>
-                <Badge variant="warning" size="sm">{`C ${grams(s.macros.carbs)}`}</Badge>
-                <Badge variant="error" size="sm">{`F ${grams(s.macros.fat)}`}</Badge>
-              </div>
-
-              {s.why && <p className="mt-2 text-sm leading-normal text-ink-muted">{s.why}</p>}
+              {s.why && <p className="mt-1.5 text-[13px] leading-normal text-ink-muted">{s.why}</p>}
             </li>
           ))}
         </ul>
       )}
-    </Card>
+    </CoachCard>
   );
 }

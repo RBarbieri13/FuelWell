@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { ArtifactSpec } from "@/lib/coach/types";
 import type { ArtifactCardProps } from "./contract";
+import { CardHead } from "./card-family";
 
 type WorkoutSuggestion = {
   focus: string;
@@ -40,11 +41,12 @@ export function WorkoutSuggestionsCard({
 
   return (
     <Card padding="sm" className="min-w-0 max-w-full">
-      <div className="type-eyebrow tracking-[0.14em] text-primary-700">Coach picks</div>
-      <h3 className="type-card-title mt-1.5 text-ink">Workout ideas</h3>
-      <p className="mt-1 text-sm leading-normal text-ink-muted">
-        {`${suggestions.length} option${suggestions.length === 1 ? "" : "s"} · tap one to build the full plan`}
-      </p>
+      <CardHead
+        icon={Dumbbell}
+        eyebrow="Workout ideas"
+        title={`${suggestions.length} option${suggestions.length === 1 ? "" : "s"} for today`}
+        meta="Tap one to build the full plan"
+      />
 
       <ul className="mt-3 divide-y divide-hairline-soft overflow-hidden rounded-inner border border-hairline">
         {suggestions.map((s, i) => {

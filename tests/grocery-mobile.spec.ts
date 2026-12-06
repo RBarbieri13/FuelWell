@@ -162,7 +162,7 @@ test.describe("grocery iPhone responsive gate", () => {
         );
       });
       await authenticateCandidate(page, "/app/coach");
-      const artifact = page.locator("aside").filter({ hasText: "Grocery list updated" });
+      const artifact = page.getByTestId("artifact-grocery_list").last();
       await expect(artifact).toBeVisible();
       await page.waitForTimeout(500);
       await expect(artifact.getByText("Bananas", { exact: true })).toBeVisible();

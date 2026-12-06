@@ -28,7 +28,7 @@ const workout = z.object({
 export const previewSnapshotSchema = z.object({
   date, meals: z.array(meal).max(200), totals, targets: z.object(targetSchemas),
   workouts: z.array(workout).max(200),
-  grocery: z.array(z.object({ id, name: label, checked: z.boolean(), quantity: label.optional() })).max(500),
+  grocery: z.array(z.object({ id, name: label, checked: z.boolean(), quantity: label.optional(), have: z.boolean().optional() })).max(500),
   bodyLog: z.array(z.object({
     date, weightKg: quantity.optional(), mood: z.number().int().min(1).max(5).optional(), waterMl: quantity.optional(),
   })).max(2000),

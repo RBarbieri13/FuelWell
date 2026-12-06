@@ -45,10 +45,3 @@ export function formatStep(value: number, step = 1) {
   const places = decimals(step);
   return Number(value.toFixed(places)).toLocaleString(undefined, { maximumFractionDigits: places });
 }
-
-/** A typed value clamped to the bounds, or null when the text is not a number. Not snapped to the step, so an exact figure stays exact. */
-export function parseTyped(text: string, bounds: StepperBounds): number | null {
-  const value = Number(text.trim().replace(",", "."));
-  if (!text.trim() || !Number.isFinite(value)) return null;
-  return clampStep(value, { ...bounds, step: bounds.step && Number.isInteger(bounds.step) ? 1 : bounds.step });
-}

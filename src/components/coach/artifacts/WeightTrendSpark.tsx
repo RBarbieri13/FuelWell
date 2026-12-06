@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { ArtifactSpec } from "@/lib/coach/types";
 import type { ArtifactCardProps } from "./contract";
+import { CardHead } from "./card-family";
 
 type WeightTrendArtifact = ArtifactSpec & {
   series: Array<{ date: string; weightKg: number }>;
@@ -49,7 +50,7 @@ export function WeightTrendSpark({ artifact }: ArtifactCardProps<WeightTrendArti
   if (artifact.insufficient || series.length < 2) {
     return (
       <Card padding="sm" className="max-w-full">
-        <h3 className="type-card-title text-ink">Weight</h3>
+        <CardHead icon={Scale} eyebrow="Weight" />
         <EmptyState
           size="inline"
           icon={Scale}
@@ -91,18 +92,10 @@ export function WeightTrendSpark({ artifact }: ArtifactCardProps<WeightTrendArti
   const gaining = delta > 0;
   const flat = delta === 0;
   const TrendIcon = flat ? Minus : gaining ? TrendingUp : TrendingDown;
-  // The trend line carries the direction too — a rising line and a falling one
-  // should not share a colour when the badge is scrolled out of view.
-  const lineColor = flat
-    ? "var(--color-ink-subtle)"
-    : gaining
-      ? "var(--color-accent-500)"
-      : "var(--color-primary-500)";
-  const markerClass = flat
-    ? "bg-ink-subtle"
-    : gaining
-      ? "bg-accent-500"
-      : "bg-primary-600";
+  // Up or down is not good or bad without the goal, so the line keeps one colour and the badge
+  // carries the direction in a neutral role.
+  const lineColor = flat ? "var(--color-ink-subtle)" : "var(--color-primary-500)";
+  const markerClass = flat ? "bg-ink-subtle" : "bg-primary-600";
   const directionWord = flat ? "flat" : gaining ? "up" : "down";
   // Individual readings only get their own dot while they stay legible.
   const showPoints = series.length <= 12;
@@ -111,12 +104,12 @@ export function WeightTrendSpark({ artifact }: ArtifactCardProps<WeightTrendArti
     <Card padding="sm" className="max-w-full">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="type-card-title text-ink">Weight</h3>
+          <CardHead icon={Scale} eyebrow="Weight" />
           <p className="mt-1 text-sm leading-normal text-ink-muted">
             {`${series.length} weigh-ins · ${lowLb}–${highLb} lb range`}
           </p>
         </div>
-        <Badge variant={gaining ? "error" : "success"} className="mt-0.5 shrink-0">
+        <Badge variant="neutral" className="mt-0.5 shrink-0">
           <TrendIcon className="size-3.5 shrink-0" strokeWidth={2.4} aria-hidden="true" />
           {deltaLabel}
         </Badge>

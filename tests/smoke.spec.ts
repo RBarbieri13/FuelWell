@@ -9,7 +9,9 @@ import { test, expect, type Page } from "./helpers/test";
 
 test("preview bypass: dashboard renders without auth", async ({ page }) => {
   await page.goto("/app/dashboard");
-  await expect(page.getByText("Today's decision")).toBeVisible();
+  // TDY-01 replaced the "Today's decision" block with the next-step block, eyebrow "Next · <meal>".
+  await expect(page.getByRole("region", { name: "Next step" })).toBeVisible();
+  await expect(page.getByText(/^Next · /)).toBeVisible();
 });
 
 test("Health Score is a compact chip + working detail page, not a hero surface", async ({

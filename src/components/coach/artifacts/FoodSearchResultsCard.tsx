@@ -1,10 +1,11 @@
 "use client";
 
-import { ChevronRight, SearchX } from "lucide-react";
+import { ChevronRight, SearchX, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { ArtifactCardProps } from "./contract";
+import { CardHead } from "./card-family";
 
 type FoodResult = {
   id: string;
@@ -45,15 +46,12 @@ export function FoodSearchResultsCard({
 
   return (
     <Card padding="sm" className="min-w-0 max-w-full">
-      <p className="type-eyebrow text-primary-700">Food search</p>
-      <h3 className="type-card-title mt-1 text-ink [overflow-wrap:anywhere]">
-        {`Results for “${artifact.query}”`}
-      </h3>
-      {foods.length > 0 && (
-        <p className="mt-1 text-sm leading-normal text-ink-muted">
-          {`${foods.length} match${foods.length === 1 ? "" : "es"} · tap one to log it`}
-        </p>
-      )}
+      <CardHead
+        icon={Search}
+        eyebrow="Food search"
+        title={`Results for “${artifact.query}”`}
+        meta={foods.length > 0 ? `${foods.length} match${foods.length === 1 ? "" : "es"} · tap one to log it` : undefined}
+      />
 
       {foods.length === 0 ? (
         <EmptyState

@@ -1,6 +1,6 @@
 import { rejectChangedOwner } from "@/lib/request-owner";
 import { identityUnavailable, readApiIdentity } from "@/lib/api-identity";
-import { loadRecentMessages } from "@/lib/coach/persistence";
+import { listCoachConversations, loadCoachConversationMessages, loadRecentMessages } from "@/lib/coach/persistence";
 import { coachErrorClass } from "@/lib/coach/action-failure";
 
 /**
@@ -19,6 +19,27 @@ export async function GET(request: Request) {
   const { supabase, user } = identity;
 
   const url = new URL(request.url);
+  // COA-03: the desktop history pane lists past chats and opens one read-only.
+  if (url.searchParams.get("conversations") === "1") {
+    try {
+      return Response.json({ signedIn: true, conversations: await listCoachConversations(supabase, user.id) });
+    } catch (error) {
+      console.error("coach_history_list_failed", { errorClass: coachErrorClass(error) });
+      return Response.json({ error: "Could not load past chats." }, { status: 500 });
+    }
+  }
+  const pastId = url.searchParams.get("conversation");
+  if (pastId) {
+    if (!/^[0-9a-f-]{36}$/i.test(pastId)) return Response.json({ error: "Unknown chat." }, { status: 404 });
+    try {
+      const messages = await loadCoachConversationMessages(supabase, user.id, pastId);
+      if (!messages) return Response.json({ error: "Unknown chat." }, { status: 404 });
+      return Response.json({ signedIn: true, conversationId: pastId, messages, readOnly: true });
+    } catch (error) {
+      console.error("coach_history_read_failed", { errorClass: coachErrorClass(error) });
+      return Response.json({ error: "Could not open that chat." }, { status: 500 });
+    }
+  }
   const before = url.searchParams.get("before") ?? undefined;
   const limitParam = Number(url.searchParams.get("limit"));
   const limit = Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined;
