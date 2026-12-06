@@ -31,6 +31,7 @@ import { buildActivityLog, useActivitySource, type ActivityRecord } from "@/comp
 import type { WorkoutEntry } from "@/lib/coach/types";
 import { formatMealType, todayIsoDate, type MealRecord } from "@/lib/fuelwell-data";
 import { useDayLog } from "@/lib/use-day-log";
+import { useLatestWeight } from "@/lib/latest-weight";
 import { useGoalContextStore } from "@/lib/use-goal-context";
 import { useWorkoutLog } from "@/lib/use-workout-log";
 import { cn } from "@/lib/utils/cn";
@@ -383,6 +384,7 @@ export function TimelineView() {
   const goalContext = useGoalContextStore();
   const today = todayIsoDate();
   const history = useWorkoutHistory(today);
+  const { weight } = useLatestWeight();
   const nowMinutes = useMinuteOfDay();
   const { showUndo, undoToast } = useUndoToast();
   const [addOpen, setAddOpen] = useState(false);
@@ -429,7 +431,7 @@ export function TimelineView() {
         variant="secondary"
         onClick={() =>
           void addWithUndo(
-            buildManualWorkoutEntry({ option: WALKING, minutes: 30, calories: estimateWorkoutCalories({ met: WALKING.met, minutes: 30 }) }),
+            buildManualWorkoutEntry({ option: WALKING, minutes: 30, calories: estimateWorkoutCalories({ met: WALKING.met, minutes: 30, weightKg: weight?.kg }) }),
           )
         }
       >

@@ -11,6 +11,7 @@ import { useUndoToast } from "@/components/ui/toast";
 import type { WorkoutEntry } from "@/lib/coach/types";
 import { todayIsoDate } from "@/lib/fuelwell-data";
 import { useWorkoutLog } from "@/lib/use-workout-log";
+import { useLatestWeight } from "@/lib/latest-weight";
 import { MD_UP, useMediaQuery } from "@/components/patterns/use-media-query";
 import { MANUAL_ACTIVITY_OPTIONS, buildManualWorkoutEntry, estimateWorkoutCalories } from "@/lib/workout-estimates";
 import {
@@ -134,6 +135,7 @@ export function WorkoutsView({
   const { workouts: todayEntries, addWorkout, removeWorkout, updateWorkout } = useWorkoutLog();
   const today = todayIsoDate();
   const history = useWorkoutHistory(today);
+  const { weight } = useLatestWeight();
   const { showUndo, undoToast } = useUndoToast();
 
   const allEntries = useMemo(
@@ -239,7 +241,7 @@ export function WorkoutsView({
       buildManualWorkoutEntry({
         option: WALKING,
         minutes: 30,
-        calories: estimateWorkoutCalories({ met: WALKING.met, minutes: 30 }),
+        calories: estimateWorkoutCalories({ met: WALKING.met, minutes: 30, weightKg: weight?.kg }),
       }),
     );
 

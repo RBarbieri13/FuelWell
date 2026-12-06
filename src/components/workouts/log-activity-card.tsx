@@ -17,12 +17,13 @@ import {
 } from "lucide-react";
 import { Stepper } from "@/components/patterns/stepper";
 import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { useLatestWeight } from "@/lib/latest-weight";
 import type { WorkoutEntry } from "@/lib/coach/types";
 import type { MutationResult } from "@/lib/use-day-log";
 import { cn } from "@/lib/utils/cn";
 import {
   MANUAL_ACTIVITY_OPTIONS,
-  PROFILE_WEIGHT_LB,
   buildManualWorkoutEntry,
   estimateMinutesFromDistance,
   estimateWorkoutCalories,
@@ -133,7 +134,8 @@ export function LogActivityCard({
   const distanceNumber = Number.parseFloat(distance);
   const distanceMinutes = estimateMinutesFromDistance(option, Number.isFinite(distanceNumber) ? distanceNumber : 0);
   const resolvedMinutes = distanceMinutes > 0 ? distanceMinutes : minutes;
-  const calories = estimateWorkoutCalories({ met: option.met, minutes: resolvedMinutes });
+  const { weight, text: weightText } = useLatestWeight();
+  const calories = estimateWorkoutCalories({ met: option.met, minutes: resolvedMinutes, weightKg: weight?.kg });
   const shownTiles = tiles.includes(option.id) ? tiles : [...tiles.slice(0, 4), option.id];
   const matches = searchActivities(query);
   const label = (activity: ManualActivityOption) => SHORT_LABEL[activity.id] ?? activity.label;
@@ -316,15 +318,24 @@ export function LogActivityCard({
           />
       </label>
 
-      <p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-inner bg-page px-4 py-3" aria-live="polite">
-        <span className="flex items-baseline gap-1.5">
-          <span className="type-figure text-ink">{calories}</span>
-          <span className="text-xs font-semibold text-ink-muted">active kcal</span>
-        </span>
-        <span className="text-xs text-ink-muted">
-          Estimate from {resolvedMinutes} min at {PROFILE_WEIGHT_LB} lb
-        </span>
-      </p>
+      {calories !== undefined ? (
+        <p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-inner bg-page px-4 py-3" aria-live="polite">
+          <span className="flex items-baseline gap-1.5">
+            <span className="type-figure text-ink">{calories}</span>
+            <span className="text-xs font-semibold text-ink-muted">active kcal</span>
+          </span>
+          <span className="text-xs text-ink-muted">
+            Estimate from {resolvedMinutes} min at {weightText}
+          </span>
+        </p>
+      ) : (
+        <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-inner bg-page px-4 py-2" aria-live="polite">
+          <span className="text-sm text-ink-muted">No weight on record, so no burn estimate.</span>
+          <Link href="/app/settings?section=targets" className="inline-flex min-h-11 items-center text-sm font-bold text-primary-700 hover:text-primary-800">
+            Add your weight
+          </Link>
+        </p>
+      )}
 
       <Button type="button" size="lg" loading={isSaving} onClick={add} className="w-full">
         {!isSaving && <Plus aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.4} />}
