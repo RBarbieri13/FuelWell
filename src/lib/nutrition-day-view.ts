@@ -22,12 +22,19 @@ export type DayView = {
 /**
  * Week strip and selected past day for the sample user. Sample history keeps
  * day totals only, so a past sample day shows its picture without meal rows.
+ * `history: false` is a new preview user, whose earlier days are empty.
  */
-export function previewDayView(selected: string, today: string, todayMeals: MealRecord[], targets: MacroTargets): DayView {
+export function previewDayView(
+  selected: string,
+  today: string,
+  todayMeals: MealRecord[],
+  targets: MacroTargets,
+  { history = true }: { history?: boolean } = {},
+): DayView {
   const totalsFor = (date: string) => {
     const back = daysBetween(date, today);
     if (back === 0) return sumMeals(todayMeals);
-    return sampleHistoryTotals(back) ?? { calories: 0, protein: 0, carbs: 0, fat: 0 };
+    return (history ? sampleHistoryTotals(back) : null) ?? { calories: 0, protein: 0, carbs: 0, fat: 0 };
   };
   const week = buildWeekView(selected, today, (date) => dayCompleteness(totalsFor(date).calories, targets.calories));
   return {

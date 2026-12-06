@@ -29,10 +29,11 @@ import {
   formatSteps,
 } from "@/lib/workout-estimates";
 import { workouts as libraryWorkouts } from "@/lib/workout-library";
+import { useLatestWeight } from "@/lib/latest-weight";
 import { useReadiness } from "./use-readiness";
+import { SampleTag } from "@/components/patterns/sample-tag";
 
 const WALKING = MANUAL_ACTIVITY_OPTIONS.find((option) => option.id === "walking") ?? MANUAL_ACTIVITY_OPTIONS[0];
-const WALK_KCAL = estimateWorkoutCalories({ met: WALKING.met, minutes: 30 });
 /** A low-cost session for an empty day; the Workouts hub has the fuller pick. */
 const TODAYS_PICK = libraryWorkouts.find((workout) => workout.recoveryCost.toLowerCase().includes("low")) ?? libraryWorkouts[0];
 
@@ -69,6 +70,8 @@ export function TotalsView() {
   const goalContext = useGoalContextStore();
   const steps = daySteps(source, goalContext.integrationSummary);
   const { readiness, basisLine } = useReadiness();
+  const { weight } = useLatestWeight();
+  const walkKcal = estimateWorkoutCalories({ met: WALKING.met, minutes: 30, weightKg: weight?.kg });
   const { showUndo, undoToast } = useUndoToast();
   const [openId, setOpenId] = useState<string | null>(null);
   // A row opened near the bottom of a phone would put its actions under the tab bar.
@@ -210,6 +213,7 @@ export function TotalsView() {
           <span className="block truncate text-[16px] font-semibold text-ink">{record.title}</span>
           <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[13px] text-ink-muted">
             {record.time} · {sourceTag(record)}
+            {!entry && <SampleTag />}
           </span>
         </span>
       </>
@@ -296,10 +300,10 @@ export function TotalsView() {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-[16px] font-bold text-ink">Walk 30 min</span>
-            <span className="block text-[13px] text-ink-muted">About {WALK_KCAL} kcal</span>
+            <span className="block text-[13px] text-ink-muted">{walkKcal === undefined ? "Add your weight for a burn estimate" : `About ${walkKcal} kcal`}</span>
           </span>
           <Button
-            onClick={() => void addWithUndo(buildManualWorkoutEntry({ option: WALKING, minutes: 30, calories: WALK_KCAL }))}
+            onClick={() => void addWithUndo(buildManualWorkoutEntry({ option: WALKING, minutes: 30, calories: walkKcal }))}
             aria-label="Add a 30 minute walk"
           >
             Add

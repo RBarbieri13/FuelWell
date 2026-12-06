@@ -33,6 +33,7 @@ vi.mock("@/lib/use-workout-log", () => ({
 }));
 vi.mock("@/lib/use-day-log", () => ({
   useDayLog: () => ({ meals: state.meals, hydrateDayLog: () => {} }),
+  useDayBudget: () => ({ loaded: false, context: null }),
 }));
 
 const saved = {

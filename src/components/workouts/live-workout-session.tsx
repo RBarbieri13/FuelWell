@@ -20,6 +20,7 @@ import { usePreviewIdentity, useSessionOwner } from "@/components/auth/preview-i
 import { ExercisePhoto } from "@/components/patterns/exercise-photo";
 import { Stepper } from "@/components/patterns/stepper";
 import { useMediaQuery } from "@/components/patterns/use-media-query";
+import { useUnits } from "@/components/settings/use-units";
 import { Tag } from "@/components/ui/badge";
 import { Button, buttonBaseStyles, buttonSizeStyles, buttonVariantStyles } from "@/components/ui/button";
 import { Ring } from "@/components/ui/ring";
@@ -30,6 +31,7 @@ import { readRecoveryEntry, restoreRecoveryEntry, saveRecoveryEntry } from "@/li
 import { readDeviceState, deviceScope } from "@/lib/use-device-state";
 import { useWorkoutLog } from "@/lib/use-workout-log";
 import { cn } from "@/lib/utils/cn";
+import { LB_PER_KG, weightUnitFor } from "@/lib/progress-view";
 import { workoutHref, type WorkoutExercise, type WorkoutType } from "@/lib/workout-library";
 import {
   adjustRest,
@@ -91,6 +93,14 @@ function clockNow() {
   return Date.now();
 }
 
+/** Set weights are stored in lb; they show and are entered in the unit chosen in Settings (cohesion audit #8). */
+function useSetWeightUnit() {
+  const unit = weightUnitFor(useUnits().units);
+  const show = (lb: number) => (unit === "kg" ? Math.round((lb / LB_PER_KG) * 10) / 10 : lb);
+  const toLb = (value: number) => (unit === "kg" ? value * LB_PER_KG : value);
+  return { unit, show, toLb };
+}
+
 function isTimed(exercise: WorkoutExercise) {
   return exercise.reps === "steady";
 }
@@ -112,6 +122,7 @@ function Amount({ exercise, className }: { exercise: WorkoutExercise; className?
 }
 
 export function LiveWorkoutSession({ workout, exercises }: { workout: LiveWorkout; exercises: WorkoutExercise[] }) {
+  const setWeight = useSetWeightUnit();
   const preview = usePreviewIdentity();
   const owner = useSessionOwner();
   const scope = deviceScope(preview, owner);
@@ -337,12 +348,12 @@ export function LiveWorkoutSession({ workout, exercises }: { workout: LiveWorkou
   const weightStepper = exercise && tracksWeight && !isTimed(exercise) && (
     <Stepper
       label={`Weight for ${nameOf(exercise)}`}
-      value={state.weights[exercise.id] ?? 0}
-      onChange={(value) => update((current) => ({ ...current, weights: { ...current.weights, [exercise.id]: value } }))}
+      value={setWeight.show(state.weights[exercise.id] ?? 0)}
+      onChange={(value) => update((current) => ({ ...current, weights: { ...current.weights, [exercise.id]: setWeight.toLb(value) } }))}
       min={0}
-      max={600}
-      step={5}
-      unit="lb"
+      max={setWeight.unit === "kg" ? 270 : 600}
+      step={setWeight.unit === "kg" ? 2.5 : 5}
+      unit={setWeight.unit}
       repeat
       typed
       className={desktop ? undefined : "flex w-full justify-between"}
@@ -453,7 +464,7 @@ export function LiveWorkoutSession({ workout, exercises }: { workout: LiveWorkou
           {restWeight ? (
             <>
               {" "}
-              at <strong className="font-bold text-ink">{restWeight} lb</strong>
+              at <strong className="font-bold text-ink">{setWeight.show(restWeight)} {setWeight.unit}</strong>
             </>
           ) : null}
           .
@@ -666,7 +677,7 @@ export function LiveWorkoutSession({ workout, exercises }: { workout: LiveWorkou
                           {complete
                             ? "Done"
                             : count > 0
-                              ? `${count} of ${setCount(item)} sets${weight ? ` · ${weight} lb` : ""}`
+                              ? `${count} of ${setCount(item)} sets${weight ? ` · ${setWeight.show(weight)} ${setWeight.unit}` : ""}`
                               : isTimed(item)
                                 ? item.time
                                 : `Rest ${item.rest}`}
@@ -911,6 +922,7 @@ function FinishSheet({
   error: string | null;
   canSave: boolean;
 }) {
+  const setWeight = useSetWeightUnit();
   const [saving, setSaving] = useState(false);
   const done = doneCount(state, plan);
   const total = totalSets(plan);
@@ -968,7 +980,7 @@ function FinishSheet({
           return (
             <li key={item.id} className="flex min-h-12 items-center gap-3 px-4 py-2.5">
               <span className={cn("min-w-0 flex-1 truncate text-[15px] font-semibold", count ? "text-ink" : "text-ink-muted")}>{nameOf(item)}</span>
-              {top > 0 && <span className="whitespace-nowrap text-[13px] text-ink-muted">{top} lb</span>}
+              {top > 0 && <span className="whitespace-nowrap text-[13px] text-ink-muted">{setWeight.show(top)} {setWeight.unit}</span>}
               {count > 0 && count < of && (
                 <span className="whitespace-nowrap text-[13px] font-bold text-ink">
                   {count} of {of}

@@ -36,17 +36,17 @@ import { MenuSteps, type MenuStage } from "@/components/coach/menu-steps";
 import { CoachHowItWorks } from "@/components/coach/coach-how-it-works";
 import { CoachFollowUp, followUpFor } from "@/components/coach/coach-follow-up";
 import { CoachUndoToast, undoToastText, type UndoToastState } from "@/components/coach/coach-undo-toast";
+import { GOAL_LABELS } from "@/lib/goal-labels";
+import { isNewPreviewUser } from "@/lib/preview-user-kind";
+import { CM_PER_IN, LB_PER_KG } from "@/lib/progress-view";
 
 const INITIAL_PROFILE: CoachProfile = {
   displayName: undefined,
-  goal: "lose",
   dietaryPreference: "none",
 };
 
 const GOAL_LABEL: Record<string, string> = {
-  lose: "Goal: lose fat",
-  maintain: "Goal: maintain",
-  gain: "Goal: build muscle",
+  ...Object.fromEntries(Object.entries(GOAL_LABELS).map(([key, label]) => [key, `Goal: ${label.toLowerCase()}`])),
   perform: "Goal: performance",
   recomp: "Goal: recomp",
 };
@@ -177,6 +177,19 @@ export default function CoachPage() {
     async function loadProfile() {
       if (preview) {
         const override = readPreviewOnboardingOverride()?.data;
+        if (isNewPreviewUser()) {
+          const weightLb = Number(override?.weightLb);
+          const heightIn = Number(override?.heightIn);
+          setProfile({
+            displayName: override?.displayName?.trim() || undefined,
+            goal: override?.goal || undefined,
+            activityLevel: override?.activityLevel || undefined,
+            dietaryPreference: override?.dietaryPreference || "none",
+            weightKg: weightLb > 0 ? Math.round((weightLb / LB_PER_KG) * 10) / 10 : undefined,
+            heightCm: heightIn > 0 ? Math.round(heightIn * CM_PER_IN) : undefined,
+          });
+          return;
+        }
         setProfile({
           displayName: override?.displayName?.trim() || SAMPLE_USER.displayName,
           goal: override?.goal || SAMPLE_USER.goal,
@@ -200,7 +213,7 @@ export default function CoachPage() {
       if (error || !data) return;
       setProfile({
         displayName: data.display_name ?? undefined,
-        goal: data.goal ?? "lose",
+        goal: data.goal ?? undefined,
         activityLevel: data.activity_level ?? undefined,
         dietaryPreference: data.dietary_preference ?? "none",
         weightKg: data.weight_kg ?? undefined,
@@ -259,7 +272,6 @@ export default function CoachPage() {
           ? `${nextMeal.charAt(0).toUpperCase()}${nextMeal.slice(1)} with about ${Math.round(Math.min(left.protein, 60))}g protein.`
           : `A light ${nextMeal} fits what is left.`
         : null,
-    sample: preview,
   };
 
   const confirmDay: ConfirmDay | undefined = loaded

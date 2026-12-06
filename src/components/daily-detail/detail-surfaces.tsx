@@ -46,6 +46,7 @@ import { nextSlotFor, useLocalHour } from "./nutrition-detail";
 import { BASE_BURN_KCAL, buildDailyStory, foodAfterActivity } from "@/lib/daily-story";
 import { pastDayVerdict, sortMealsBySlot } from "@/lib/nutrition-day";
 import type { DayView } from "@/lib/nutrition-day-view";
+import { useClientDay } from "./use-day-view";
 import { weekdayLong } from "@/lib/nutrition-week";
 import {
   activitySignalsDetail,
@@ -70,6 +71,7 @@ import {
   type ActivityRecord,
 } from "./activity-log";
 import { MovementPage } from "@/components/movement/movement-page";
+import { SampleTag, isSampleMeal } from "@/components/patterns/sample-tag";
 
 function activityOutputSignal(activity: ActivityRecord): ActivityOutputSignal {
   return {
@@ -99,9 +101,9 @@ export function FitnessDetailSurface() {
 export { NutritionDetailSurface } from "./nutrition-detail";
 
 export function DailyReviewSurface({
-  meals: initialMeals,
-  targets,
-  view,
+  meals: serverMeals,
+  targets: serverTargets,
+  view: serverView,
 }: {
   meals: MealRecord[];
   targets: MacroTargets;
@@ -111,6 +113,7 @@ export function DailyReviewSurface({
   const activitySource = useActivitySource();
   const { persistence: workoutPersistence, logState } = activitySource;
   const { meals: live, hydrateDayLog, persistence } = useDayLog();
+  const { meals: initialMeals, targets, view } = useClientDay({ meals: serverMeals, targets: serverTargets, view: serverView });
   // Until the day log answers, the meals the server read stand in.
   const meals = persistence?.mode === "unknown" ? initialMeals : live;
   const hour = useLocalHour();
@@ -127,8 +130,8 @@ export function DailyReviewSurface({
   const toggle = (key: keyof typeof open) => setOpen((value) => ({ ...value, [key]: !value[key] }));
 
   useEffect(() => {
-    hydrateDayLog(initialMeals);
-  }, [hydrateDayLog, initialMeals]);
+    hydrateDayLog(serverMeals);
+  }, [hydrateDayLog, serverMeals]);
 
   const activityLog = useMemo(() => buildActivityLog(activitySource), [activitySource]);
   const fitnessTotals = useMemo(() => calculateFitnessTotals(activityLog), [activityLog]);
@@ -642,7 +645,10 @@ function MealRow({ meal }: { meal: MealRecord }) {
     <Link href="/app/nutrition" className={cn(listRowClassName(false, true), "items-start py-3.5")}>
       <MealIcon mealType={meal.mealType} />
       <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-semibold text-ink">{formatMealType(meal.mealType)}</span>
+        <span className="flex items-center gap-2 text-[15px] font-semibold text-ink">
+          {formatMealType(meal.mealType)}
+          {isSampleMeal(meal) && <SampleTag />}
+        </span>
         <span className="mt-0.5 block break-words text-xs leading-normal text-ink-muted">
           {meal.name}
           {items && items !== meal.name ? ` · ${items}` : ""}

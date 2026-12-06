@@ -13,9 +13,9 @@ import {
   type MacroTotals,
   type MealRecord,
 } from "@/lib/fuelwell-data";
-import type { PreviewOnboardingOverride } from "@/lib/preview-onboarding";
+import { usePreviewOnboardingOverride, type PreviewOnboardingOverride } from "@/lib/preview-onboarding";
 import { formatSleep } from "@/lib/recovery";
-import { useDayLog } from "@/lib/use-day-log";
+import { useDayBudget, useDayLog } from "@/lib/use-day-log";
 import { useGoalContextStore } from "@/lib/use-goal-context";
 
 type DayLogMode = "unknown" | "authenticated" | "preview" | "anonymous";
@@ -59,13 +59,20 @@ export function todayScore({
   return { meals, totals, mealCount: meals.length, contributors, healthScore, parts };
 }
 
-/** The one source for today's score on the dashboard and the score page. */
+/**
+ * The one source for today's score on the dashboard and the score page. Targets come
+ * from the day budget once the plan has loaded, so both screens score against the
+ * same targets (cohesion audit #12); the passed targets stand in until then.
+ */
 export function useTodayScore(input: {
   serverMeals: MealRecord[];
   fallbackTotals?: MacroTotals;
   targets: MacroTargets;
 }) {
   const { meals: liveMeals, persistence, hydrateDayLog } = useDayLog();
+  const budget = useDayBudget();
+  const override = usePreviewOnboardingOverride();
+  const targets = budget.loaded ? budget.context.targets : effectiveTargets(input.targets, override);
   const source = useActivitySource();
   const { integrationSummary } = useGoalContextStore();
   const { inputs: recoveryInputs, wearableLabel } = useReadiness();
@@ -82,5 +89,5 @@ export function useTodayScore(input: {
       connectedLabel: wearableLabel ?? undefined,
     },
   };
-  return todayScore({ ...input, liveMeals, mode: persistence.mode, signals });
+  return todayScore({ ...input, targets, liveMeals, mode: persistence.mode, signals });
 }

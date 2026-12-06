@@ -11,6 +11,7 @@ import { useUndoToast } from "@/components/ui/toast";
 import type { WorkoutEntry } from "@/lib/coach/types";
 import { todayIsoDate } from "@/lib/fuelwell-data";
 import { useWorkoutLog } from "@/lib/use-workout-log";
+import { useLatestWeight } from "@/lib/latest-weight";
 import { MD_UP, useMediaQuery } from "@/components/patterns/use-media-query";
 import { MANUAL_ACTIVITY_OPTIONS, buildManualWorkoutEntry, estimateWorkoutCalories } from "@/lib/workout-estimates";
 import {
@@ -24,7 +25,8 @@ import {
   type WorkoutFilterState,
   type WorkoutSort,
 } from "@/lib/workout-filters";
-import { movedSummary, repeatCandidates, useWorkoutHistory, weekStrip } from "@/lib/workout-history";
+import { activityWeek, movedSummary, repeatCandidates, useWorkoutHistory } from "@/lib/workout-history";
+import { useActivitySource } from "@/components/daily-detail/activity-log";
 import { workouts, type WorkoutCategory as Category } from "@/lib/workout-library";
 import { LogActivityCard } from "./log-activity-card";
 import { DoItAgain, TodayActivity } from "./today-activity";
@@ -134,6 +136,7 @@ export function WorkoutsView({
   const { workouts: todayEntries, addWorkout, removeWorkout, updateWorkout } = useWorkoutLog();
   const today = todayIsoDate();
   const history = useWorkoutHistory(today);
+  const { weight } = useLatestWeight();
   const { showUndo, undoToast } = useUndoToast();
 
   const allEntries = useMemo(
@@ -154,7 +157,8 @@ export function WorkoutsView({
       ),
     };
   }, [allEntries, coach]);
-  const strip = useMemo(() => weekStrip(today, history.days), [history.days, today]);
+  const { includeSamples } = useActivitySource();
+  const strip = useMemo(() => activityWeek(today, history.days, includeSamples), [history.days, includeSamples, today]);
   const moved = movedSummary(strip);
   const repeats = useMemo(() => repeatCandidates(today, history.days), [history.days, today]);
   const recentActivityNames = useMemo(
@@ -239,7 +243,7 @@ export function WorkoutsView({
       buildManualWorkoutEntry({
         option: WALKING,
         minutes: 30,
-        calories: estimateWorkoutCalories({ met: WALKING.met, minutes: 30 }),
+        calories: estimateWorkoutCalories({ met: WALKING.met, minutes: 30, weightKg: weight?.kg }),
       }),
     );
 
@@ -262,7 +266,7 @@ export function WorkoutsView({
     );
   }
 
-  const sample = history.mode === "preview";
+  const sample = includeSamples;
   const verdictLine =
     history.loaded && moved.moved > 0
       ? `Moved ${moved.moved} of ${moved.sofar} ${moved.sofar === 1 ? "day" : "days"} so far this week.`

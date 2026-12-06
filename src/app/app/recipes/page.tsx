@@ -109,6 +109,7 @@ export default function RecipesPage() {
     const planPick = readPlanPick(window.location.search);
     /* eslint-disable react-hooks/set-state-in-effect -- one-time URL read on mount, as below */
     if (meal && (RECIPE_MEALS as readonly string[]).includes(meal)) setFacets((current) => ({ ...current, meal: meal as Recipe["meal"] }));
+    if (params.get("fit") === "1") setFacets((current) => ({ ...current, fitsToday: true }));
     if (planPick) setPick(planPick);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);

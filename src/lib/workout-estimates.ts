@@ -10,10 +10,6 @@ export type ManualActivityOption = {
   detail: string;
 };
 
-export const PROFILE_WEIGHT_KG = 82;
-export const PROFILE_WEIGHT_LB = 181;
-export const PROFILE_AGE = 38;
-
 export const MANUAL_ACTIVITY_OPTIONS: ManualActivityOption[] = [
   {
     id: "walking",
@@ -190,16 +186,21 @@ export function estimateMinutesFromDistance(option: ManualActivityOption, distan
   return Math.round((distanceMiles / option.defaultPaceMph) * 60);
 }
 
+/**
+ * Active kcal from the member's own latest weight (cohesion audit C). With no
+ * weight on record there is no estimate: undefined, never a made-up body.
+ */
 export function estimateWorkoutCalories({
   met,
   minutes,
-  weightKg = PROFILE_WEIGHT_KG,
+  weightKg,
 }: {
   met: number;
   minutes: number;
-  weightKg?: number;
-}) {
-  if (minutes <= 0 || weightKg <= 0) return 0;
+  weightKg: number | null | undefined;
+}): number | undefined {
+  if (!weightKg || !(weightKg > 0)) return undefined;
+  if (minutes <= 0) return 0;
   return Math.round(((met * 3.5 * weightKg) / 200) * minutes);
 }
 
@@ -212,7 +213,8 @@ export function buildManualWorkoutEntry({
   option: ManualActivityOption;
   minutes: number;
   distanceMiles?: number;
-  calories: number;
+  /** Undefined when no weight is on record: the activity is logged without a burn. */
+  calories: number | undefined;
 }): WorkoutEntry {
   const id = `manual-${option.id}-${Date.now()}`;
   return {
@@ -220,7 +222,7 @@ export function buildManualWorkoutEntry({
     name: option.label,
     category: option.category,
     durationMin: minutes,
-    calories,
+    ...(calories !== undefined ? { calories } : {}),
     distanceMiles,
     met: option.met,
     source: "manual_activity",

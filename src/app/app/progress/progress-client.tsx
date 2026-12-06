@@ -20,6 +20,7 @@ import { useGoalContextStore } from "@/lib/use-goal-context";
 import { useDeviceClock } from "@/lib/use-device-clock";
 import { useDeviceDays } from "@/lib/use-device-days";
 import { useIsNewPreviewUser } from "@/lib/preview-user-kind";
+import { useLatestWeight, weighInPoints } from "@/lib/latest-weight";
 import { useUnits } from "@/components/settings/use-units";
 import { useBodyLog } from "@/lib/use-body-log";
 import { useWaistLog } from "@/lib/waist-log";
@@ -94,14 +95,14 @@ export function ProgressClient({
   const days = buildRangeDays({ today, days: range, todayTotals: totals, todayMealCount: meals.length, history: source });
 
   const { entries } = useBodyLog();
-  const realWeights: WeightPoint[] = entries
-    .filter((entry) => typeof entry.weightKg === "number" && Number.isFinite(entry.weightKg))
-    .map((entry) => ({ date: entry.date, lb: Math.round((entry.weightKg as number) * LB_PER_KG * 10) / 10 }));
+  const realWeights: WeightPoint[] = weighInPoints(entries);
   // Lead decision G: the sample user's own weigh-ins join the sample history.
   const weights = sampleUser ? withSampleWeights(sampleWeights(today, 90), realWeights) : realWeights;
   const summary = weightSummary(weights, today, range);
-  const lastWeight = [...weights].sort((a, b) => a.date.localeCompare(b.date)).at(-1) ?? null;
-  const lastIsSample = Boolean(lastWeight && sampleUser && !realWeights.some((point) => point.date === lastWeight.date));
+  // Lead decision B: the sheet opens on the same latest weight Today, Profile and Settings show.
+  const { weight: latest } = useLatestWeight();
+  const lastWeight: WeightPoint | null = latest?.date ? { date: latest.date, lb: latest.lb } : null;
+  const lastIsSample = latest?.origin === "sample";
   const goalLb = goalPlanLoaded && goalPlan?.targetWeightKg
     ? Math.round(goalPlan.targetWeightKg * LB_PER_KG)
     : sampleUser
@@ -233,6 +234,7 @@ export function ProgressClient({
         onOpenChange={setWeightOpen}
         today={today}
         last={lastWeight}
+        fallbackLb={latest?.origin === "setup" ? latest.lb : null}
         sample={lastIsSample}
       />
     </div>

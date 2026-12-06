@@ -9,6 +9,7 @@ import { normalizeGroceryInput } from "@/lib/grocery-normalization";
 import type { GroceryItem as CoachGroceryItem } from "@/lib/coach/types";
 import { todayIsoDate } from "@/lib/fuelwell-data";
 import type { IdentityScope } from "@/lib/use-day-log";
+import { previewIdentityKey, previewKeySegment, previewSeed } from "@/lib/preview-user-kind";
 
 export type GroceryCategory = "Protein" | "Produce" | "Pantry" | "Dairy" | "Frozen" | "Other";
 
@@ -203,6 +204,11 @@ function enrichItem(item: RichGroceryItem): RichGroceryItem {
 }
 
 const SERVER_ITEMS = SEED.map(enrichItem);
+
+/** The list a preview device starts from: the sample list for the sample user, empty for a new user. */
+export function previewGroceryItems(): RichGroceryItem[] {
+  return previewSeed(() => SERVER_ITEMS.map((item) => ({ ...item })), []);
+}
 let snapshot: GrocerySnapshot = {
   items: [],
   persistence: { mode: "unknown", status: "idle", userId: null, error: null },
@@ -219,7 +225,7 @@ let initializePromiseKey: string | null = null;
 let mutationQueue: Promise<void> = Promise.resolve();
 
 function previewCacheKey() {
-  return `${PREVIEW_CACHE_PREFIX}:${date}`;
+  return `${PREVIEW_CACHE_PREFIX}${previewKeySegment()}:${date}`;
 }
 
 function userCacheKey(userId: string) {
@@ -230,7 +236,7 @@ function identityKey(identity: IdentityScope | null) {
   if (!identity) return "unknown";
   return identity.mode === "authenticated"
     ? `authenticated:${identity.userId}`
-    : identity.mode;
+    : identity.mode === "preview" ? previewIdentityKey() : identity.mode;
 }
 
 function responseMatchesIdentity(body: GroceryResponse, identity: IdentityScope | null) {
@@ -344,7 +350,7 @@ export async function initializeGroceryList(refresh = false) {
       } else {
         const isPreview = activeIdentity?.mode !== "anonymous";
         const signedOutItems = isPreview
-          ? readCache(previewCacheKey()) ?? readCache(LEGACY_CACHE_KEY) ?? SERVER_ITEMS
+          ? readCache(previewCacheKey()) ?? (previewKeySegment() ? null : readCache(LEGACY_CACHE_KEY)) ?? previewGroceryItems()
           : [];
         if (isPreview) writeCache(previewCacheKey(), signedOutItems);
         setSnapshot(signedOutItems, {

@@ -98,11 +98,12 @@ describe("SHL-07 food rules: one write for Units and food and Targets", () => {
     expect(screen.getByRole("status").textContent).toMatch(/Shellfish added/);
     expect(within(allergies).getByRole("button", { name: "Shellfish" }).getAttribute("aria-pressed")).toBe("true");
 
+    // Cohesion audit #19: Targets shows the list and links to the one place it is edited.
     params.section = "targets";
     view.rerender(client());
     await settle();
-    expect(screen.getByRole("button", { name: "Shellfish" }).getAttribute("aria-pressed")).toBe("true");
-    expect((screen.getByLabelText("Food restrictions and allergies") as HTMLInputElement).value).toBe("Dairy, Shellfish");
+    expect(screen.getByText("Dairy, Shellfish")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Edit allergies in Units and food/ }).getAttribute("href")).toBe("/app/settings?section=units");
   });
 
   it("Sesame is a chip in both places and flows to the profile and suggestions", async () => {
@@ -118,7 +119,7 @@ describe("SHL-07 food rules: one write for Units and food and Targets", () => {
     params.section = "targets";
     view.rerender(client());
     await settle();
-    expect(screen.getByRole("button", { name: "Sesame" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("Dairy, Sesame")).toBeTruthy();
   });
 
   it("a chip tap in Units is undone from the toast, and the undo saves too", async () => {
@@ -135,19 +136,21 @@ describe("SHL-07 food rules: one write for Units and food and Targets", () => {
     expect(within(allergies).getByRole("button", { name: "Dairy" }).getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("a chip tap in Targets is undone from the toast", async () => {
-    params.section = "targets";
+  // Cohesion audit #19: the free-text allergy field moved from Targets to Units and food,
+  // the one place allergies are edited; a typed allergy is still undone from the toast.
+  it("a typed allergy in Units is saved and undone from the toast", async () => {
     render(client());
     await settle();
-    const field = screen.getByLabelText("Food restrictions and allergies") as HTMLInputElement;
-    const before = field.value;
-    fireEvent.click(screen.getByRole("button", { name: "Soy" }));
+    const field = screen.getByLabelText("Other allergies or foods to avoid") as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "Kiwi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
     await settle();
-    expect(field.value).toMatch(/Soy/);
+    expect(profileWrites.calls).toContainEqual({ allergies: ["Dairy", "Kiwi"] });
+    expect(within(screen.getByRole("group", { name: "Allergies" })).getByRole("button", { name: "Kiwi" }).getAttribute("aria-pressed")).toBe("true");
 
     fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: /undo/i }));
     await settle();
-    expect((screen.getByLabelText("Food restrictions and allergies") as HTMLInputElement).value).toBe(before);
+    expect(profileWrites.calls.at(-1)).toEqual({ allergies: ["Dairy"] });
   });
 
   it("food style saves the same column Targets edits", async () => {

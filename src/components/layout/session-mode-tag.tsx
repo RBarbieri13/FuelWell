@@ -6,6 +6,7 @@ import { ArrowRight, Info } from "lucide-react";
 import { Popover } from "@/components/patterns/popover";
 import { sessionModeLabel } from "@/components/layout/session-mode-label";
 import type { UserMenuSession } from "@/components/layout/user-menu";
+import { usePreviewKind } from "@/lib/preview-user-kind";
 import { cn } from "@/lib/utils/cn";
 
 /**
@@ -24,7 +25,9 @@ export function SessionModeTag({
   className?: string;
   variant?: "compact" | "full";
 }) {
-  const modeLabel = sessionModeLabel(session);
+  const kind = usePreviewKind();
+  // Which preview user this is is known only on the device; say nothing until then.
+  const modeLabel = session === "preview" && kind === null ? null : sessionModeLabel(session, kind === "new-user");
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   if (!modeLabel) return null;
@@ -70,7 +73,7 @@ export function SessionModeTag({
         align="end"
         title={modeLabel.text}
         description={modeLabel.detail}
-        closeLabel="Close sample mode note"
+        closeLabel={`Close ${modeLabel.text.toLowerCase()} note`}
       >
         <Link
           href="/login"

@@ -8,7 +8,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { buildDailyGoalContext, type DailyGoalContext } from "@/lib/goal-context";
 import { useGoalContextStore } from "@/lib/use-goal-context";
 import { usePreviewOnboardingOverride } from "@/lib/preview-onboarding";
-import { isNewPreviewUser } from "@/lib/preview-user-kind";
+import { isNewPreviewUser, previewIdentityKey, previewKeySegment, previewSeed } from "@/lib/preview-user-kind";
 import {
   SAMPLE_MEALS,
   SAMPLE_TARGETS,
@@ -127,7 +127,12 @@ export function sampleYesterday(day: string): MealRecord[] {
 
 /** The preview seed for a day with no device copy: sample meals for the sample user, nothing for a new user. */
 export function previewSeedFor(day: string): MealRecord[] {
-  return isNewPreviewUser() ? [] : sampleMealsFor(day);
+  return previewSeed(() => sampleMealsFor(day), []);
+}
+
+/** The preview's made-up yesterday, offered to the sample user only. */
+export function previewYesterdaySeed(day: string): MealRecord[] {
+  return previewSeed(() => sampleYesterday(day), []);
 }
 
 let pendingSeed: MealRecord[] = previewSeedFor(date);
@@ -144,7 +149,7 @@ let snapshot: DayLogSnapshot = {
 const serverSnapshot: DayLogSnapshot = snapshot;
 
 function previewCacheKey(day: string) {
-  return `${PREVIEW_CACHE_PREFIX}:${day}`;
+  return `${PREVIEW_CACHE_PREFIX}${previewKeySegment()}:${day}`;
 }
 
 function userCacheKey(userId: string, day: string) {
@@ -155,7 +160,7 @@ function identityKey(identity: IdentityScope | null) {
   if (!identity) return "unknown";
   return identity.mode === "authenticated"
     ? `authenticated:${identity.userId}`
-    : identity.mode;
+    : identity.mode === "preview" ? previewIdentityKey() : identity.mode;
 }
 
 function responseMatchesIdentity(body: DayLogResponse, identity: IdentityScope | null) {
@@ -622,8 +627,8 @@ export function useMealHistory(days = 7) {
       setHistory({
         key,
         days: dates.map((day, index) =>
-          preview && index === 0 && all[index].length === 0 && !isNewPreviewUser()
-            ? { date: day, meals: sampleYesterday(day), sample: true }
+          preview && index === 0 && all[index].length === 0 && previewYesterdaySeed(day).length > 0
+            ? { date: day, meals: previewYesterdaySeed(day), sample: true }
             : { date: day, meals: all[index] },
         ),
       });

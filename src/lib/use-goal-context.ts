@@ -7,7 +7,9 @@ import {
   type GoalPlan,
   type IntegrationDailySummary,
 } from "@/lib/goal-context";
-import { SAMPLE_TARGETS, todayIsoDate } from "@/lib/fuelwell-data";
+import { SAMPLE_TARGETS, todayIsoDate, type MacroTargets } from "@/lib/fuelwell-data";
+import { readPreviewOnboardingOverride } from "@/lib/preview-onboarding";
+import { previewIdentityKey, previewSeed } from "@/lib/preview-user-kind";
 
 type GoalStored = { plan: GoalPlan };
 type IntegrationStored = { summary: IntegrationDailySummary };
@@ -47,13 +49,32 @@ function disconnectedIntegrationSummary(): IntegrationDailySummary {
   };
 }
 
+/** The sample user keeps the shared preview keys; a new user's plan and device summary are kept apart. */
+function previewStorageScope() {
+  return previewIdentityKey() === "preview" ? GOAL_CONTEXT_PREVIEW_SCOPE : "preview-new";
+}
+
+/** A new preview user's plan comes from their setup answers, never the sample targets. */
+function setupGoalPlan(): GoalPlan {
+  const override = readPreviewOnboardingOverride();
+  const macros = override?.macros;
+  const targets: MacroTargets | undefined =
+    macros?.calories && macros.protein && macros.carbs && macros.fat
+      ? { calories: macros.calories, protein: macros.protein, carbs: macros.carbs, fat: macros.fat }
+      : undefined;
+  return buildDefaultGoalPlan({ goal: override?.data?.goal || undefined, targets });
+}
+
+export function previewGoalSeed(): GoalPlan {
+  return previewSeed(() => buildDefaultGoalPlan({ goal: "lose", targets: SAMPLE_TARGETS }), setupGoalPlan());
+}
+
 function previewGoal(): GoalPlan {
-  return readJson<GoalStored>(goalPlanStorageKey(GOAL_CONTEXT_PREVIEW_SCOPE))?.plan ??
-    buildDefaultGoalPlan({ goal: "lose", targets: SAMPLE_TARGETS });
+  return readJson<GoalStored>(goalPlanStorageKey(previewStorageScope()))?.plan ?? previewGoalSeed();
 }
 
 function previewIntegration(): IntegrationDailySummary {
-  return readJson<IntegrationStored>(integrationSummaryStorageKey(GOAL_CONTEXT_PREVIEW_SCOPE))?.summary ??
+  return readJson<IntegrationStored>(integrationSummaryStorageKey(previewStorageScope()))?.summary ??
     disconnectedIntegrationSummary();
 }
 
@@ -126,7 +147,7 @@ function subscribe(listener: () => void) {
 function persistPreviewGoal(plan: GoalPlan) {
   try {
     window.localStorage.setItem(
-      goalPlanStorageKey(GOAL_CONTEXT_PREVIEW_SCOPE),
+      goalPlanStorageKey(previewStorageScope()),
       JSON.stringify({ plan } satisfies GoalStored),
     );
   } catch {
@@ -137,7 +158,7 @@ function persistPreviewGoal(plan: GoalPlan) {
 function persistPreviewIntegration(summary: IntegrationDailySummary) {
   try {
     window.localStorage.setItem(
-      integrationSummaryStorageKey(GOAL_CONTEXT_PREVIEW_SCOPE),
+      integrationSummaryStorageKey(previewStorageScope()),
       JSON.stringify({ summary } satisfies IntegrationStored),
     );
   } catch {

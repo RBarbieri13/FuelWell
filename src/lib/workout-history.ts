@@ -47,6 +47,25 @@ export function weekStrip(today: string, days: Record<string, WorkoutEntry[]>): 
   });
 }
 
+/** Sample week for the default sample user; today's bar is the live log. */
+const SAMPLE_WEEK = [42, 28, 0, 55, 25, 34];
+
+/**
+ * The one "this week" strip, for the Movement timeline and the Workouts hub alike
+ * (cohesion audit #14). The default sample user's empty past days carry the sample week.
+ */
+export function activityWeek(today: string, days: Record<string, WorkoutEntry[]>, includeSamples: boolean): WeekDay[] {
+  const strip = weekStrip(today, days);
+  if (!includeSamples) return strip;
+  const pastDays = strip.filter((day) => !day.isToday && !day.isFuture);
+  return strip.map((day) => {
+    const sampleIndex = pastDays.indexOf(day);
+    if (sampleIndex < 0 || day.minutes > 0) return day;
+    const minutes = SAMPLE_WEEK[sampleIndex % SAMPLE_WEEK.length];
+    return { ...day, minutes, done: minutes > 0 };
+  });
+}
+
 /** "Moved 2 of 5 days so far this week." Counts today as a day so far. */
 export function movedSummary(strip: readonly WeekDay[]) {
   const sofar = strip.filter((day) => !day.isFuture);

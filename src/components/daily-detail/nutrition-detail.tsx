@@ -66,6 +66,7 @@ import {
   sortMealsBySlot,
 } from "@/lib/nutrition-day";
 import type { DayView } from "@/lib/nutrition-day-view";
+import { useClientDay } from "./use-day-view";
 import { weekdayLong } from "@/lib/nutrition-week";
 import {
   addMeal,
@@ -80,6 +81,7 @@ import { usePreferences, usePreferencesStatus } from "@/lib/use-preferences";
 import { MealEditSheet, type MealEditTarget } from "./meal-edit-sheet";
 import { QuickAddSheet } from "./nutrition-edit-panel";
 import { WeekStrip } from "./week-strip";
+import { SampleTag, isSampleMeal } from "@/components/patterns/sample-tag";
 
 const PAGE_CLASS = "min-w-0 space-y-4 px-4 pt-2 md:space-y-5 md:px-9 md:py-8";
 const secondarySm = cn(
@@ -129,15 +131,17 @@ export type NutritionDetailProps = {
 };
 
 export function NutritionDetailSurface({
-  meals,
-  targets,
-  view,
+  meals: serverMeals,
+  targets: serverTargets,
+  view: serverView,
 }: NutritionDetailProps) {
+  const { meals, targets, view } = useClientDay({ meals: serverMeals, targets: serverTargets, view: serverView });
   if (view?.past) {
     return <PastNutritionDay targets={targets} view={view} />;
   }
   return (
     <TodayNutrition
+      seedMeals={serverMeals}
       initialMeals={meals}
       targets={targets}
       view={view}
@@ -146,10 +150,13 @@ export function NutritionDetailSurface({
 }
 
 function TodayNutrition({
+  seedMeals,
   initialMeals,
   targets: serverTargets,
   view,
 }: {
+  /** What the server read, for the day log to start from; it drops sample meals for a new preview user. */
+  seedMeals: MealRecord[];
   initialMeals: MealRecord[];
   targets: MacroTargets;
   view?: DayView;
@@ -170,8 +177,8 @@ function TodayNutrition({
   const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
-    hydrateDayLog(initialMeals);
-  }, [hydrateDayLog, initialMeals]);
+    hydrateDayLog(seedMeals);
+  }, [hydrateDayLog, seedMeals]);
 
   // Until the day log answers, the meals the server read stand in, so a
   // signed-in day does not flash empty.
@@ -673,9 +680,12 @@ function MealCard({
       <div className="px-4 py-3.5 md:px-[18px]">
         <div className="flex min-w-0 items-start gap-3">
           <div className="min-w-0 flex-1">
-            <p className="type-eyebrow text-primary-700">
-              {slot} · {meal.items.length} item
-              {meal.items.length === 1 ? "" : "s"}
+            <p className="flex items-center gap-2">
+              <span className="type-eyebrow text-primary-700">
+                {slot} · {meal.items.length} item
+                {meal.items.length === 1 ? "" : "s"}
+              </span>
+              {isSampleMeal(meal) && <SampleTag />}
             </p>
             <h3 className="mt-1.5 type-card-title break-words text-ink">
               {onEdit ? (

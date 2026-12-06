@@ -2,6 +2,7 @@
 
 import { observeCalendarDay } from "@/lib/calendar-day";
 import type { IdentityScope } from "@/lib/use-day-log";
+import { previewIdentityKey, previewKeySegment, previewSeed } from "@/lib/preview-user-kind";
 import { EXPECTED_OWNER_HEADER } from "@/lib/request-owner";
 
 import { useEffect, useSyncExternalStore } from "react";
@@ -218,6 +219,8 @@ let initializePromise: Promise<boolean> | null = null;
 let mutationQueue: Promise<void> = Promise.resolve();
 let storeEpoch = 0;
 let expectedIdentity: IdentityScope | null = null;
+// Which preview user the loaded week belongs to, so a change of user kind loads again.
+let loadedPreviewKind: string | null = null;
 
 export function resetMealPlanForIdentity(identity: IdentityScope) {
   if (expectedIdentity?.mode === identity.mode && (identity.mode !== "authenticated" ||
@@ -243,7 +246,12 @@ function setDays(days: PlanDay[], patch: Partial<MealPlanPersistence> = {}) {
 }
 
 function previewCacheKey() {
-  return `${PREVIEW_CACHE_PREFIX}:${weekStart}`;
+  return `${PREVIEW_CACHE_PREFIX}${previewKeySegment()}:${weekStart}`;
+}
+
+/** The week a preview device starts from: the sample week for the sample user, an empty one for a new user. */
+export function previewPlanDays(now = new Date()): PlanDay[] {
+  return previewSeed(() => buildSeedDays(now), []);
 }
 
 export function mealPlanUserCachePrefix(userId: string) {
@@ -298,6 +306,12 @@ export async function initializeMealPlan(): Promise<boolean> {
     mutationQueue = Promise.resolve();
     setDays([], { weekStart, status: "idle", mode: "unknown", error: null });
   }
+  if (initialized && snapshot.persistence.mode === "preview" && loadedPreviewKind !== previewIdentityKey()) {
+    storeEpoch += 1;
+    initialized = false;
+    initializePromise = null;
+    mutationQueue = Promise.resolve();
+  }
   if (initialized) return true;
   if (initializePromise) return initializePromise;
 
@@ -337,8 +351,9 @@ export async function initializeMealPlan(): Promise<boolean> {
         throw new Error("Sign in or open the preview to load a meal plan.");
       }
       initialized = true;
-      const previewDays = readCache(previewCacheKey()) ?? buildSeedDays();
+      const previewDays = readCache(previewCacheKey()) ?? previewPlanDays();
       writeCache(previewCacheKey(), previewDays);
+      loadedPreviewKind = previewIdentityKey();
       setDays(previewDays, {
         mode: "preview",
         status: "saved",

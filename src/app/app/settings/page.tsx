@@ -26,7 +26,7 @@ export default async function SettingsPage() {
           dateOfBirth: "1988-05-01",
           gender: "other",
           heightIn: 71,
-          weightLb: Math.round((sample.user.weightKg ?? 82) * 2.20462),
+          weightLb: Math.round(sample.user.weightKg * 2.20462 * 10) / 10,
           activityLevel: "moderate",
           goal: "lose",
           dietaryPreference: sample.user.dietaryPreference,
@@ -76,7 +76,8 @@ export default async function SettingsPage() {
         dateOfBirth: profile?.date_of_birth ?? undefined,
         gender: profile?.gender ?? undefined,
         heightIn: profile?.height_cm ? Math.round(Number(profile.height_cm) / 2.54) : undefined,
-        weightLb: profile?.weight_kg ? Math.round(Number(profile.weight_kg) * 2.20462) : undefined,
+        // One decimal: a whole-pound round trip turned 82.0 kg into 82.1 kg (cohesion audit #11).
+        weightLb: profile?.weight_kg ? Math.round(Number(profile.weight_kg) * 2.20462 * 10) / 10 : undefined,
         activityLevel: profile?.activity_level ?? undefined,
         goal: profile?.goal ?? undefined,
         dietaryPreference: profile?.dietary_preference ?? undefined,
