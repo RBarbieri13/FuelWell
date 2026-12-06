@@ -1262,7 +1262,7 @@ export default function OnboardingPage() {
             {stepId === "allergies" && (
               <StepWrapper
                 title="Any allergies to flag?"
-                subtitle="Select anything the coach should treat as a hard constraint."
+                subtitle="Select anything Coach should treat as a hard constraint."
               >
                 <div className="flex flex-wrap gap-2">
                   {ALLERGY_OPTIONS.map((allergy) => (
@@ -1324,7 +1324,7 @@ export default function OnboardingPage() {
             {stepId === "workouts" && (
               <StepWrapper
                 title="What types of workouts do you prefer?"
-                subtitle="Choose all that apply. This helps the coach recommend movement you will actually do."
+                subtitle="Choose all that apply. This helps Coach recommend movement you will actually do."
               >
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {WORKOUT_TYPE_OPTIONS.map((option) => (
@@ -1384,7 +1384,7 @@ export default function OnboardingPage() {
             )}
             {stepId === "check-ins" && (
               <StepWrapper
-                title="When should the coach check in?"
+                title="When should Coach check in?"
                 subtitle="You can change this in Settings."
               >
                 <ListCard>
@@ -1402,7 +1402,7 @@ export default function OnboardingPage() {
             )}
             {stepId === "coach" && (
               <StepWrapper
-                title="How should the coach talk to you?"
+                title="How should Coach talk to you?"
                 subtitle="You can change this in Settings."
               >
                 <ListCard>
@@ -1718,7 +1718,7 @@ function WelcomeStep() {
         </h1>
         <p className="mt-1.5 max-w-2xl text-sm leading-normal text-ink-muted md:text-[15px]">
           Setup takes a few minutes. You will leave with calorie and macro
-          targets, food preferences, and enough context for the coach to make
+          targets, food preferences, and enough context for Coach to make
           useful suggestions immediately.
         </p>
       </div>

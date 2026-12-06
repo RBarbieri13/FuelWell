@@ -53,7 +53,7 @@ export function DailyRecapCard({ artifact, onAction }: ArtifactCardProps<DailyRe
       label="Daily recap"
       actions={
         artifact.nextMove ? (
-          <CardPill primary className="min-w-0 shrink py-2 text-left leading-snug" aria-label="Ask the coach about this next move" onClick={() => onAction({ kind: "send_message", text: artifact.nextMove })}>
+          <CardPill primary className="min-w-0 shrink py-2 text-left leading-snug" aria-label="Ask Coach about this next move" onClick={() => onAction({ kind: "send_message", text: artifact.nextMove })}>
             {artifact.nextMove}
           </CardPill>
         ) : undefined

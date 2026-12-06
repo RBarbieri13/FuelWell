@@ -71,7 +71,7 @@ export function RestaurantPicksCard({ artifact, onAction }: ArtifactCardProps<Re
           size="inline"
           icon={Store}
           title="No picks found for this spot"
-          description="Name a different restaurant and the coach will look again."
+          description="Name a different restaurant and Coach will look again."
         />
       ) : (
         <ul className="divide-y divide-hairline-soft">
