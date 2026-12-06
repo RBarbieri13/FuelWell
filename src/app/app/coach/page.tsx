@@ -37,10 +37,11 @@ import { CoachHowItWorks } from "@/components/coach/coach-how-it-works";
 import { CoachFollowUp, followUpFor } from "@/components/coach/coach-follow-up";
 import { CoachUndoToast, undoToastText, type UndoToastState } from "@/components/coach/coach-undo-toast";
 import { GOAL_LABELS } from "@/lib/goal-labels";
+import { isNewPreviewUser } from "@/lib/preview-user-kind";
+import { CM_PER_IN, LB_PER_KG } from "@/lib/progress-view";
 
 const INITIAL_PROFILE: CoachProfile = {
   displayName: undefined,
-  goal: "lose",
   dietaryPreference: "none",
 };
 
@@ -176,6 +177,19 @@ export default function CoachPage() {
     async function loadProfile() {
       if (preview) {
         const override = readPreviewOnboardingOverride()?.data;
+        if (isNewPreviewUser()) {
+          const weightLb = Number(override?.weightLb);
+          const heightIn = Number(override?.heightIn);
+          setProfile({
+            displayName: override?.displayName?.trim() || undefined,
+            goal: override?.goal || undefined,
+            activityLevel: override?.activityLevel || undefined,
+            dietaryPreference: override?.dietaryPreference || "none",
+            weightKg: weightLb > 0 ? Math.round((weightLb / LB_PER_KG) * 10) / 10 : undefined,
+            heightCm: heightIn > 0 ? Math.round(heightIn * CM_PER_IN) : undefined,
+          });
+          return;
+        }
         setProfile({
           displayName: override?.displayName?.trim() || SAMPLE_USER.displayName,
           goal: override?.goal || SAMPLE_USER.goal,
@@ -199,7 +213,7 @@ export default function CoachPage() {
       if (error || !data) return;
       setProfile({
         displayName: data.display_name ?? undefined,
-        goal: data.goal ?? "lose",
+        goal: data.goal ?? undefined,
         activityLevel: data.activity_level ?? undefined,
         dietaryPreference: data.dietary_preference ?? "none",
         weightKg: data.weight_kg ?? undefined,

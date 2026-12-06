@@ -73,7 +73,7 @@ const SAVED_ROW = {
   display_name: "Sam", goal: "gain", activity_level: "active",
   dietary_preference: "vegetarian", weight_kg: 80, height_cm: 180,
 };
-const UNLOADED = { displayName: undefined, goal: "lose", dietaryPreference: "none" };
+const UNLOADED = { displayName: undefined, dietaryPreference: "none" };
 
 async function openCoach() {
   render(
