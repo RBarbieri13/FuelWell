@@ -22,6 +22,25 @@ export function isNewPreviewUser(): boolean {
   return readPreviewKind() === "new-user";
 }
 
+/**
+ * Device copies of seeded preview stores are kept apart per user kind, so a new user on a
+ * device that was the sample user first never reads the sample user's seeded copy.
+ * Empty for the sample user, so the keys that already exist stay where they are.
+ */
+export function previewKeySegment(): string {
+  return isNewPreviewUser() ? ":new-user" : "";
+}
+
+/** The identity key a preview store compares, so a change of user kind loads the store again. */
+export function previewIdentityKey(): "preview" | "preview-new" {
+  return isNewPreviewUser() ? "preview-new" : "preview";
+}
+
+/** What a preview store starts from: the sample for the sample user, `empty` for a new user. */
+export function previewSeed<T>(sample: () => T, empty: T): T {
+  return isNewPreviewUser() ? empty : sample();
+}
+
 function subscribe(onChange: () => void) {
   window.addEventListener("storage", onChange);
   return () => window.removeEventListener("storage", onChange);
