@@ -32,6 +32,7 @@ import { CoachComposer, formatAttachmentSize, type AttachIntent, type CoachSeesC
 import { PendingColumn, PendingDock, PendingSheet, type PendingConfirm } from "@/components/coach/coach-pending";
 import { HistoryPane, TodayPane, type TodayPaneData } from "@/components/coach/coach-side-panes";
 import { TurnErrorCard, WorkingSteps } from "@/components/coach/coach-turn-states";
+import { MenuSteps, type MenuStage } from "@/components/coach/menu-steps";
 import { CoachUndoToast, undoToastText, type UndoToastState } from "@/components/coach/coach-undo-toast";
 
 const INITIAL_PROFILE: CoachProfile = {
@@ -114,7 +115,7 @@ export default function CoachPage() {
   const grocery = useGroceryList();
   const prefs = usePreferences();
   const [profile, setProfile] = useState<CoachProfile>(INITIAL_PROFILE);
-  const { items: transcript, busy, sendMessage, handleCardAction, undoTargetId, newConversation, retryLastTurn, hasEarlier, loadEarlier, loadingEarlier } =
+  const { items: transcript, busy, hydrated, sendMessage, handleCardAction, undoTargetId, newConversation, retryLastTurn, hasEarlier, loadEarlier, loadingEarlier } =
     useCoachChat(profile);
   const items = useMemo(() => transcript.filter((item) => !item.hidden), [transcript]);
   const [toast, setToast] = useState<UndoToastState | null>(null);
@@ -128,6 +129,9 @@ export default function CoachPage() {
     setToast(fresh && undoTargetId ? { artifactId: undoTargetId, text: undoToastText(fresh) } : null);
   }
   const dismissToast = useCallback(() => setToast(null), []);
+  const [autoSend, setAutoSend] = useState<{ text: string; files: CoachAttachment[] } | null>(null);
+  const [menuFlow, setMenuFlow] = useState(false);
+  const autoSent = useRef(false);
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<CoachAttachment[]>([]);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -147,7 +151,18 @@ export default function CoachPage() {
     setClock({ hour: now.getHours(), weekday: now.toLocaleDateString(undefined, { weekday: "long" }) });
     if (prompt) setInput(prompt);
     const handed = takeHandedFiles();
-    if (handed) {
+    if (handed?.send && handed.prompt) {
+      const text = handed.prompt;
+      Promise.all(handed.files.slice(0, MAX_ATTACHMENTS).map(readAttachment))
+        .then((files) => {
+          setMenuFlow(true);
+          setAutoSend({ text, files });
+        })
+        .catch((err) => {
+          setInput(text);
+          setUploadError(err instanceof Error ? err.message : "Could not attach that photo.");
+        });
+    } else if (handed) {
       if (handed.prompt && !prompt) setInput(handed.prompt);
       void addFiles(handed.files);
     }
@@ -263,8 +278,26 @@ export default function CoachPage() {
     void sendMessage(text, files);
   }
 
+  // A menu photo from Menu review goes out as soon as the chat can take it, with no Send tap.
+  useEffect(() => {
+    if (!hydrated || !autoSend || autoSent.current) return;
+    autoSent.current = true;
+    send(autoSend.text, autoSend.files);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, autoSend]);
+
+  const lastAssistant = items.at(-1)?.role === "assistant" ? items.at(-1) : undefined;
+  const menuStage: MenuStage | null = !menuFlow || lastAssistant?.error
+    ? null
+    : !autoSent.current || (busy && !lastAssistant?.text && !lastAssistant?.artifacts.length)
+      ? "read"
+      : busy
+        ? "rank"
+        : "ranked";
+
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    setMenuFlow(false);
     const text = input.trim();
     if ((!text && attachments.length === 0) || busy) return;
     const sent = attachments;
@@ -453,6 +486,7 @@ export default function CoachPage() {
         {!past && (
           <div className="px-3 pt-1 pb-3 md:px-9 md:pb-6">
             <div className="mx-auto max-w-3xl space-y-2">
+              {menuStage && <MenuSteps stage={menuStage} />}
               {toast && (
                 <CoachUndoToast
                   toast={toast}

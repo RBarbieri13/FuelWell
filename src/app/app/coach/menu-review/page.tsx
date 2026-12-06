@@ -3,74 +3,55 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Camera, Check, ChevronLeft, ImageIcon, MessageSquare, Plus } from "lucide-react";
+import { Camera, ChevronLeft, ImageIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { ProgressMeter } from "@/components/ui/progress-meter";
-import { MenuSaveSheet, type MenuSaveOption } from "@/components/coach/menu-save-action";
-import { CoachReceipt } from "@/components/coach/artifacts/card-family";
+import { MenuSteps } from "@/components/coach/menu-steps";
 import { handOffFiles } from "@/lib/coach/attachment-handoff";
-import { formatMealType, type MealType } from "@/lib/fuelwell-data";
 import { useDayBudget } from "@/lib/use-day-log";
 import { cn } from "@/lib/utils/cn";
 
 /**
  * A worked example of what Coach returns for a menu photo. The dishes are an example menu; the
- * room they are ranked against is the member's real calories left today.
+ * room they are ranked against is the member's real calories left today. Nothing here can be saved.
  */
-const EXAMPLE_MENU: Array<MenuSaveOption & { detail: string; check: string; askFirst?: boolean }> = [
+const EXAMPLE_MENU: Array<{ name: string; detail: string; calories: number; protein: number; check: string; askFirst?: boolean }> = [
   {
     name: "Grilled chicken bowl",
     detail: "High protein, steady carbs, easy to adjust.",
     calories: 610,
     protein: 48,
-    carbs: 58,
-    fat: 18,
     check: "Likely",
-    sourceNote: "Menu estimate. Check sauces and portion before you save.",
   },
   {
     name: "Salmon salad with rice",
     detail: "Lighter finish, better fats.",
     calories: 540,
     protein: 39,
-    carbs: 42,
-    fat: 22,
     check: "Check rice",
-    sourceNote: "Rice amount and dressing can move calories quickly.",
   },
   {
     name: "Burger with fries",
     detail: "Toppings and fries size change it a lot.",
     calories: 920,
     protein: 36,
-    carbs: 82,
-    fat: 46,
     check: "Ask first",
     askFirst: true,
-    sourceNote: "Toppings, fries size and sauce need confirming before you save.",
   },
 ];
 
 const RANK_PROMPT = "Rank what on this menu fits what I have left today.";
 
-function mealForHour(hour: number): MealType {
-  if (hour < 11) return "breakfast";
-  if (hour < 16) return "lunch";
-  return "dinner";
-}
-
 export default function MenuReviewPage() {
   const router = useRouter();
   const { context, loaded } = useDayBudget();
-  const [saving, setSaving] = useState<number | null>(null);
-  const [saved, setSaved] = useState<{ name: string; meal: MealType } | null>(null);
-  const [defaultMeal] = useState<MealType>(() => mealForHour(new Date().getHours()));
+  const [reading, setReading] = useState(false);
   const left = loaded ? Math.max(0, Math.round(context.remaining.calories)) : null;
 
   function snap(files: FileList | null) {
     if (!files?.length) return;
-    handOffFiles(Array.from(files), RANK_PROMPT);
+    setReading(true);
+    handOffFiles(Array.from(files), RANK_PROMPT, { send: true });
     router.push("/app/coach");
   }
 
@@ -85,13 +66,7 @@ export default function MenuReviewPage() {
       </Link>
       <h1 className="mt-1 type-display text-ink">Menu review</h1>
 
-      <ol aria-label="Steps" className="mt-4 flex items-center gap-2">
-        <Step n={1} label="Snap" state="current" />
-        <span aria-hidden="true" className="h-px flex-1 bg-hairline-strong" />
-        <Step n={2} label="Rank" state="next" />
-        <span aria-hidden="true" className="h-px flex-1 bg-hairline-strong" />
-        <Step n={3} label="Save" state="next" />
-      </ol>
+      <MenuSteps stage={reading ? "read" : "snap"} className="mt-4" />
 
       <section aria-labelledby="menu-snap-title" className="mt-4 rounded-card border border-hairline bg-surface p-4 shadow-e2">
         <h2 id="menu-snap-title" className="type-card-title text-[19px] text-ink">
@@ -99,6 +74,7 @@ export default function MenuReviewPage() {
         </h2>
         <p className="mt-1 text-sm leading-normal text-ink-muted">
           Coach reads the dishes and ranks them for {left !== null ? `the ${left.toLocaleString()} kcal you have left` : "what you have left"} today.
+          Your photo opens in Coach and is sent straight away.
         </p>
         <div className="mt-3 grid grid-cols-2 gap-2">
           <PickTile icon={Camera} label="Camera" capture onFiles={snap} />
@@ -106,30 +82,19 @@ export default function MenuReviewPage() {
         </div>
       </section>
 
-      {saved && (
-        <div className="mt-4" role="status">
-          <CoachReceipt
-            title={`Saved to ${formatMealType(saved.meal).toLowerCase()}`}
-            detail={saved.name}
-            action={
-              <Link href="/app/log" className="fw-press inline-flex min-h-11 items-center rounded-full px-2.5 text-[13px] font-bold text-primary-700 hover:bg-primary-50">
-                Open Log
-              </Link>
-            }
-          />
-        </div>
-      )}
-
       <section aria-labelledby="menu-example-title" className="mt-6">
         <div className="flex items-baseline justify-between gap-3">
           <h2 id="menu-example-title" className="type-eyebrow text-primary-700">
-            How picks come back
+            Example: how picks come back
           </h2>
           <Badge variant="neutral" size="sm">
             Example menu
           </Badge>
         </div>
-        <ol className="mt-2 space-y-3">
+        <p className="mt-1 text-sm leading-normal text-ink-muted">
+          These dishes are made up to show the layout. Nothing here is saved to your log.
+        </p>
+        <ol className="mt-3 space-y-3">
           {EXAMPLE_MENU.map((dish, index) => {
             const best = index === 0;
             const share = left ? Math.round((dish.calories / Math.max(left, 1)) * 100) : null;
@@ -188,54 +153,13 @@ export default function MenuReviewPage() {
                     </Badge>
                   </span>
                 </div>
-                {dish.askFirst ? (
-                  <Link
-                    href={`/app/coach?prompt=${encodeURIComponent(`Before I order the ${dish.name.toLowerCase()}, which sides and toppings keep it inside what I have left?`)}`}
-                    className="fw-press mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-surface text-[15px] font-bold text-primary-800 ring-1 ring-inset ring-hairline-strong hover:bg-primary-50"
-                  >
-                    <MessageSquare className="size-4" strokeWidth={2} aria-hidden="true" />
-                    Ask about sides
-                  </Link>
-                ) : (
-                  <Button className="mt-3 w-full" variant={best ? "primary" : "secondary"} onClick={() => setSaving(index)}>
-                    <Plus className="size-4" strokeWidth={2.4} aria-hidden="true" />
-                    {best ? `Save to ${formatMealType(defaultMeal).toLowerCase()}` : "Save"}
-                  </Button>
-                )}
               </li>
             );
           })}
         </ol>
       </section>
 
-      {saving !== null && (
-        <MenuSaveSheet
-          key={saving}
-          option={EXAMPLE_MENU[saving]}
-          open
-          defaultMeal={defaultMeal}
-          onOpenChange={(open) => {
-            if (!open) setSaving(null);
-          }}
-          onSaved={(meal) => setSaved({ name: EXAMPLE_MENU[saving].name, meal })}
-        />
-      )}
     </div>
-  );
-}
-
-function Step({ n, label, state }: { n: number; label: string; state: "done" | "current" | "next" }) {
-  return (
-    <li
-      aria-current={state === "current" ? "step" : undefined}
-      className={cn(
-        "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-bold",
-        state === "current" ? "bg-ink text-white" : "bg-surface text-primary-800 ring-1 ring-inset ring-hairline-strong",
-      )}
-    >
-      {state === "done" ? <Check className="size-4" strokeWidth={2.4} aria-hidden="true" /> : <span>{n}</span>}
-      {label}
-    </li>
   );
 }
 

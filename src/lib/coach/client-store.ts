@@ -1275,6 +1275,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
     sendMessage,
     handleCardAction,
     undoTargetId,
+    hydrated,
     newConversation,
     retryLastTurn,
     hasEarlier,

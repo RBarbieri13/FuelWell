@@ -346,6 +346,43 @@ test("sample mode starts a workout from a plan shown on an earlier turn", async 
   await page.screenshot({ path: test.info().outputPath("coa-e-sample-start-390.png") });
 });
 
+for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+  test(`${viewport.width}px menu review sends the member's own menu photo to Coach with no Send tap`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const sent: Array<{ messages: Array<{ content: string; attachments?: Array<{ name: string }> }> }> = [];
+    await page.route("**/api/coach/turn", async (route) => {
+      sent.push(route.request().postDataJSON());
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      return route.fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: [
+          { type: "text_delta", text: "1. Grilled fish tacos fit best. 2. The pho is fine with half the noodles." },
+          { type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "playwright-deterministic-fixture" } },
+        ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
+      });
+    });
+    await page.goto("/app/coach/menu-review");
+    await expect(page.getByText("Nothing here is saved to your log.")).toBeVisible();
+    await expect(page.getByRole("button", { name: /save/i })).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Menu review steps" }).locator('[aria-current="step"]')).toHaveText(/Snap/);
+    await page.screenshot({ path: test.info().outputPath(`coa04-menu-${viewport.width}.png`), fullPage: true });
+
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+    await page.getByLabel("Choose a menu photo").setInputFiles({ name: "my-menu.png", mimeType: "image/png", buffer: png });
+    await expect(page).toHaveURL(/\/app\/coach$/);
+    await expect(page.getByText("Grilled fish tacos fit best.", { exact: false })).toBeVisible();
+    expect(sent).toHaveLength(1);
+    const last = sent[0].messages.at(-1);
+    expect(last?.content).toBe("Rank what on this menu fits what I have left today.");
+    expect(last?.attachments?.map((file) => file.name)).toEqual(["my-menu.png"]);
+    const steps = page.getByRole("list", { name: "Menu review steps" });
+    await expect(steps.getByText("done")).toHaveCount(3);
+    await expect(page.getByLabel("Message Coach")).toHaveValue("");
+    await page.screenshot({ path: test.info().outputPath(`coa04-ranked-${viewport.width}.png`) });
+  });
+}
+
 test.describe("agentic Coach", { tag: "@live" }, () => {
   test.describe.configure({ mode: "serial" });
 
