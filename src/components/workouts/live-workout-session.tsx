@@ -44,6 +44,7 @@ import {
   newSession,
   pause,
   readSession,
+  repsFor,
   restLeft,
   resume,
   sessionBurn,
@@ -51,6 +52,7 @@ import {
   sessionStorageKey,
   setCount,
   setKey,
+  setReps,
   totalSets,
   unmarkSet,
   writeSession,
@@ -262,7 +264,8 @@ export function LiveWorkoutSession({ workout, exercises }: { workout: LiveWorkou
         : null;
   const remaining = (resting || sameMoveNext ? later : later.slice(1)).filter((item) => item.id !== nextUp?.item.id);
   const restExercise = state.rest ? plan.find((item) => item.id === state.rest?.exerciseId) : undefined;
-  const restWeight = state.rest ? state.sets[setKey(state.rest.exerciseId, state.rest.setIndex)]?.weightLb : undefined;
+  const restSet = state.rest ? state.sets[setKey(state.rest.exerciseId, state.rest.setIndex)] : undefined;
+  const restWeight = restSet?.weightLb;
   const primaryLabel = resting ? "Skip rest" : exercise ? (isTimed(exercise) ? "Done" : `Done set ${setIndex + 1}`) : "Finish and log";
 
   const segments = (
@@ -341,8 +344,35 @@ export function LiveWorkoutSession({ workout, exercises }: { workout: LiveWorkou
       step={5}
       unit="lb"
       repeat
+      typeable
       className={desktop ? undefined : "flex w-full justify-between"}
     />
+  );
+
+  const currentReps = exercise && !isTimed(exercise) ? repsFor(state, exercise, setIndex) : undefined;
+  const repsStepper = exercise && currentReps !== undefined && (
+    <Stepper
+      label={`Reps for set ${setIndex + 1} of ${nameOf(exercise)}`}
+      value={currentReps}
+      onChange={(value) => update((current) => setReps(current, exercise.id, setIndex, value))}
+      min={0}
+      max={100}
+      unit="reps"
+      repeat
+      typeable
+      className={desktop ? undefined : "flex w-full justify-between"}
+    />
+  );
+  const repsRow = repsStepper && (
+    <div
+      className={cn(
+        "flex items-center justify-between gap-3",
+        desktop && "rounded-full bg-surface py-1 pl-5 pr-1 ring-1 ring-inset ring-hairline-strong",
+      )}
+    >
+      <span className="shrink-0 text-[15px] text-ink-muted">Set {setIndex + 1}</span>
+      <div className={cn("min-w-0", !desktop && "flex-1")}>{repsStepper}</div>
+    </div>
   );
 
   const noteButton = exercise && (
@@ -419,6 +449,7 @@ export function LiveWorkoutSession({ workout, exercises }: { workout: LiveWorkou
       {restExercise && (
         <p className="text-sm text-ink-muted">
           Set {state.rest.setIndex + 1} of {nameOf(restExercise)} logged
+          {restSet?.reps !== undefined ? `, ${restSet.reps} reps` : ""}
           {restWeight ? (
             <>
               {" "}
@@ -463,8 +494,8 @@ export function LiveWorkoutSession({ workout, exercises }: { workout: LiveWorkou
   );
 
   const remainingChips = remaining.length > 0 && (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="text-[13px] text-ink-muted">Remaining</span>
+    <div className="flex min-w-0 items-center gap-2">
+      <span className="shrink-0 text-[13px] text-ink-muted">Remaining</span>
       {remaining.slice(0, 2).map((item) => (
         <button
           key={item.id}
@@ -473,13 +504,13 @@ export function LiveWorkoutSession({ workout, exercises }: { workout: LiveWorkou
             setFocusId(item.id);
             skipRest();
           }}
-          className="fw-press inline-flex min-h-11 items-center rounded-full bg-surface px-3.5 text-[13px] font-bold text-ink ring-1 ring-inset ring-hairline-strong"
+          className="fw-press inline-flex min-h-11 min-w-0 items-center rounded-full bg-surface px-3 text-[13px] font-bold text-ink ring-1 ring-inset ring-hairline-strong"
         >
-          {nameOf(item)}
+          <span className="truncate">{nameOf(item)}</span>
         </button>
       ))}
       {remaining.length > 2 && (
-        <span className="inline-flex min-h-8 items-center rounded-full bg-surface px-3 text-[13px] font-bold text-ink ring-1 ring-inset ring-hairline">
+        <span className="inline-flex min-h-8 shrink-0 items-center rounded-full bg-surface px-3 text-[13px] font-bold text-ink ring-1 ring-inset ring-hairline">
           +{remaining.length - 2}
         </span>
       )}
@@ -687,6 +718,7 @@ export function LiveWorkoutSession({ workout, exercises }: { workout: LiveWorkou
                     </p>
                   </div>
                   {setButtons}
+                  {repsRow}
                   {weightStepper && (
                     <div className="flex items-center justify-between gap-3 rounded-full bg-surface py-1 pl-5 pr-1 ring-1 ring-inset ring-hairline-strong">
                       <span className="text-[15px] text-ink-muted">Weight</span>
@@ -762,6 +794,7 @@ export function LiveWorkoutSession({ workout, exercises }: { workout: LiveWorkou
                 <div className="mt-2">{setButtons}</div>
               </div>
               <div className="flex items-center gap-2">
+                {repsStepper && <div className="min-w-0 flex-1">{repsStepper}</div>}
                 <div className="min-w-0 flex-1">{weightStepper}</div>
                 {noteButton}
                 {swapButton}
@@ -798,6 +831,7 @@ export function LiveWorkoutSession({ workout, exercises }: { workout: LiveWorkou
             </div>
             {moveHeading}
             {setButtons}
+            {repsRow}
             <div className="flex items-center gap-2">
               <div className="min-w-0 flex-1">{weightStepper}</div>
               {noteButton}
@@ -996,7 +1030,7 @@ function FinishSheet({
       </fieldset>
       {!canSave && <p className="mt-3 text-[13px] text-ink-muted">Checking your account before saving.</p>}
       {error && (
-        <p role="alert" className="mt-3 rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-2.5 text-sm text-accent-700">
+        <p role="alert" className="mt-3 rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
           Not logged. {error}
         </p>
       )}
@@ -1054,7 +1088,7 @@ function LoggedCard({
         </div>
       )}
       {error && (
-        <p role="alert" className="mt-3 text-sm text-accent-700">
+        <p role="alert" className="mt-3 text-sm text-rose-700">
           Undo failed. {error}
         </p>
       )}

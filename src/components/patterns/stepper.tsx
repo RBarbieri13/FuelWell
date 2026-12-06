@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
-import { clampStep, formatStep, stepForKey } from "./stepper-logic";
+import { clampStep, formatStep, parseTyped, stepForKey } from "./stepper-logic";
 
 export interface StepperProps {
   value: number;
@@ -24,6 +24,8 @@ export interface StepperProps {
   size?: "md" | "sm";
   /** Puts minus and plus in the Tab order too; off by default, where the spinbutton's arrow keys step. */
   tabbableButtons?: boolean;
+  /** Tapping the figure (or Enter on it) turns it into a number field for an exact value. Off by default. */
+  typeable?: boolean;
   className?: string;
 }
 
@@ -47,8 +49,10 @@ export function Stepper({
   disabled = false,
   size = "md",
   tabbableButtons = false,
+  typeable = false,
   className,
 }: StepperProps) {
+  const [draft, setDraft] = useState<string | null>(null);
   const bounds = { min, max, step };
   const latest = useRef(value);
   const timers = useRef<{ delay?: ReturnType<typeof setTimeout>; every?: ReturnType<typeof setInterval> }>({});
@@ -74,6 +78,13 @@ export function Stepper({
     }
     latest.current = next;
     onChange(next);
+  };
+
+  const commit = () => {
+    if (draft === null) return;
+    const next = parseTyped(draft, bounds);
+    setDraft(null);
+    if (next !== null && next !== value) onChange(next);
   };
 
   const atMin = min !== undefined && value <= min;
@@ -130,6 +141,32 @@ export function Stepper({
       )}
     >
       {button(-1)}
+      {draft !== null ? (
+        <input
+          type="text"
+          inputMode="decimal"
+          autoFocus
+          aria-label={label}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onFocus={(event) => event.currentTarget.select()}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              commit();
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              setDraft(null);
+            }
+          }}
+          className={cn(
+            "type-figure min-h-9 w-16 rounded-full bg-surface px-2 text-center tabular-nums text-ink outline-2 outline-primary-500",
+            size === "sm" && "text-lg",
+          )}
+        />
+      ) : (
       <div
         role="spinbutton"
         tabIndex={disabled ? -1 : 0}
@@ -139,20 +176,30 @@ export function Stepper({
         aria-valuemax={max}
         aria-valuetext={spoken}
         aria-disabled={disabled || undefined}
+        onClick={typeable && !disabled ? () => setDraft(String(value)) : undefined}
         onKeyDown={(event) => {
           if (disabled) return;
+          if (typeable && event.key === "Enter") {
+            event.preventDefault();
+            setDraft(String(value));
+            return;
+          }
           const next = stepForKey(event.key, value, bounds);
           if (next === null) return;
           event.preventDefault();
           if (next !== value) onChange(next);
         }}
-        className="flex min-h-9 min-w-11 items-center justify-center rounded-full px-1 tabular-nums outline-offset-0"
+        className={cn(
+          "flex min-h-9 min-w-11 items-center justify-center rounded-full px-1 tabular-nums outline-offset-0",
+          typeable && !disabled && "cursor-text",
+        )}
       >
         <span className="flex items-baseline gap-1">
           <span className={cn("type-figure text-ink", size === "sm" && "text-lg")}>{shown}</span>
           {unit && <span className="text-xs font-semibold text-ink-muted">{unit}</span>}
         </span>
       </div>
+      )}
       {button(1)}
     </div>
   );

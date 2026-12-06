@@ -6,7 +6,7 @@ import type { WorkoutExercise, WorkoutType } from "@/lib/workout-library";
  * ticking counter, so a paused or backgrounded session reads the same clock
  * when it comes back.
  */
-export type SessionSet = { at: number; weightLb?: number };
+export type SessionSet = { at: number; weightLb?: number; reps?: number };
 
 export type SessionRest = {
   exerciseId: string;
@@ -21,6 +21,8 @@ export type SessionState = {
   pausedMs: number;
   sets: Record<string, SessionSet>;
   weights: Record<string, number>;
+  /** Reps typed for one set, keyed like `sets`; a set without an entry uses the plan's figure. */
+  reps: Record<string, number>;
   notes: Record<string, string>;
   swaps: Record<string, string>;
   rest: SessionRest | null;
@@ -35,7 +37,7 @@ export type SessionWorkout = {
 };
 
 export function newSession(now: number): SessionState {
-  return { startedAt: now, pausedAt: null, pausedMs: 0, sets: {}, weights: {}, notes: {}, swaps: {}, rest: null };
+  return { startedAt: now, pausedAt: null, pausedMs: 0, sets: {}, weights: {}, reps: {}, notes: {}, swaps: {}, rest: null };
 }
 
 export function setKey(exerciseId: string, index: number) {
@@ -99,18 +101,47 @@ export function restSeconds(rest: string) {
   return /min/i.test(rest) ? top * 60 : top;
 }
 
+/** "8-10" plans 8; "steady" or "AMRAP" has no figure to step from. */
+export function plannedReps(reps: string | undefined) {
+  const value = Number.parseInt(reps ?? "", 10);
+  return Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+/** What this set will log: what was typed for it, else the last set done of the move, else the plan. */
+export function repsFor(
+  state: SessionState,
+  exercise: Pick<WorkoutExercise, "id"> & Partial<Pick<WorkoutExercise, "reps">>,
+  setIndex: number,
+) {
+  const typed = state.reps?.[setKey(exercise.id, setIndex)];
+  if (typed !== undefined) return typed;
+  for (let index = setIndex - 1; index >= 0; index -= 1) {
+    const earlier = state.sets[setKey(exercise.id, index)]?.reps;
+    if (earlier !== undefined) return earlier;
+  }
+  return plannedReps(exercise.reps);
+}
+
+export function setReps(state: SessionState, exerciseId: string, setIndex: number, reps: number): SessionState {
+  return { ...state, reps: { ...state.reps, [setKey(exerciseId, setIndex)]: reps } };
+}
+
 export function markSet(
   state: SessionState,
-  exercise: Pick<WorkoutExercise, "id" | "rest">,
+  exercise: Pick<WorkoutExercise, "id" | "rest"> & Partial<Pick<WorkoutExercise, "reps">>,
   setIndex: number,
   now: number,
   { lastSet }: { lastSet: boolean },
 ): SessionState {
   const weightLb = state.weights[exercise.id];
+  const reps = repsFor(state, exercise, setIndex);
   const seconds = lastSet ? 0 : restSeconds(exercise.rest);
   return {
     ...state,
-    sets: { ...state.sets, [setKey(exercise.id, setIndex)]: { at: now, ...(weightLb ? { weightLb } : {}) } },
+    sets: {
+      ...state.sets,
+      [setKey(exercise.id, setIndex)]: { at: now, ...(weightLb ? { weightLb } : {}), ...(reps !== undefined ? { reps } : {}) },
+    },
     rest: seconds > 0 ? { exerciseId: exercise.id, setIndex, startedAt: now, seconds } : null,
   };
 }
@@ -190,11 +221,15 @@ export function buildSessionEntry({
       );
       if (done.length === 0) return null;
       const weights = done.map((set) => set.weightLb ?? 0).filter((weight) => weight > 0);
-      const reps = Number.parseInt(exercise.reps, 10);
+      // The entry holds one reps figure per move, so sets with different reps log their rounded average.
+      const doneReps = done.map((set) => set.reps).filter((value): value is number => value !== undefined);
+      const reps = doneReps.length
+        ? Math.round(doneReps.reduce((sum, value) => sum + value, 0) / doneReps.length)
+        : plannedReps(exercise.reps);
       return {
         name: displayName(state, exercise),
         sets: done.length,
-        ...(Number.isFinite(reps) && reps > 0 ? { reps } : {}),
+        ...(reps !== undefined ? { reps } : {}),
         ...(weights.length ? { weightKg: Math.round((Math.max(...weights) / LB_PER_KG) * 10) / 10 } : {}),
       };
     })
