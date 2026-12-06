@@ -126,6 +126,8 @@ export type ToolContext = {
   savedUndo?: SavedCoachUndo | null;
   /** Set by the route from the request itself; absent means nothing was observed. */
   turn?: import("./meal-macro-source").CoachTurnFacts;
+  /** Absent reads no past days. */
+  history?: import("./history").CoachHistorySource;
   snapshot: CoachDaySnapshot;
   userId: string;
   isPreview: boolean;

@@ -89,7 +89,7 @@ const NOT_A_STORE_SEED: Record<string, string> = {
   "src/app/app/coach/page.tsx": "SAMPLE_USER profile for the sample user only; a new user reads setup answers",
   "src/app/api/coach/audit/route.ts": "SAMPLE_USER.id is the preview audit scope, not data",
   "src/app/api/coach/turn/route.ts": "SAMPLE_USER.id is the preview identity, not data",
-  "src/lib/coach/tools/progress-tools.ts": "Coach history tool: labelled sample history for every user (open lead decision)",
+  "src/lib/coach/history.ts": "labelled sample history for the sample user only; members read their own days, a new preview user none",
 };
 
 const SEED_PATTERN = /\b(SAMPLE_[A-Z_]+|buildSeed\w*|sampleWeights|sampleHistoryTotals|buildSampleHistory|sampleDayTotals|previewSeed)\b/;
