@@ -15,16 +15,16 @@ const ORDER: MenuStage[] = ["snap", "read", "rank", "ranked"];
 export function MenuSteps({ stage, className }: { stage: MenuStage; className?: string }) {
   const at = ORDER.indexOf(stage);
   return (
-    <ol aria-label="Menu review steps" className={cn("flex items-center gap-2", className)}>
+    <ol aria-label="Menu review steps" className={cn("flex min-w-0 items-center gap-2 max-[359px]:gap-1.5", className)}>
       {STEPS.map((step, index) => {
         const state = index < at ? "done" : index === at ? "current" : "next";
         return (
           <li key={step.key} className="contents">
-            {index > 0 && <span aria-hidden="true" className="h-px min-w-3 flex-1 bg-hairline-strong" />}
+            {index > 0 && <span aria-hidden="true" className="h-px min-w-2 flex-1 bg-hairline-strong" />}
             <span
               aria-current={state === "current" ? "step" : undefined}
               className={cn(
-                "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-bold",
+                "relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-bold max-[359px]:gap-1 max-[359px]:px-2.5",
                 state === "current" ? "bg-ink text-white" : "bg-surface text-primary-800 ring-1 ring-inset ring-hairline-strong",
               )}
             >
