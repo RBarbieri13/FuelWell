@@ -35,8 +35,8 @@ describe("one sample day", () => {
     const today = buildScoreContributors(EMPTY_TOTALS, SAMPLE_TARGETS, 0, {
       activity: { ...dayActivityInputs(source), steps: steps?.steps },
     }).find((contributor) => contributor.key === "activity");
-    expect(today?.inputs).toContain("24 min logged");
-    expect(today?.inputs).toContain("2.8k steps");
+    expect(today?.status).toContain("24 min logged");
+    expect(today?.status).toContain("2.8k steps");
   });
 
   it("uses the Garmin preview sample's steps and says connected on Today", () => {
@@ -48,15 +48,18 @@ describe("one sample day", () => {
       activity: { count: 1, minutes: 24, steps: steps?.steps, connectedLabel: garmin.sourceLabel },
       recovery: { sleepLabel: "7h 12m", connectedLabel: garmin.sourceLabel },
     });
-    expect(contributors.find((item) => item.key === "activity")?.status).toBe("Garmin preview sample, connected");
-    expect(contributors.find((item) => item.key === "recovery")?.inputs).toBe("7h 12m sleep");
+    expect(contributors.find((item) => item.key === "activity")?.status).toBe("24 min logged · 8.2k steps · connected");
+    expect(contributors.find((item) => item.key === "recovery")?.status).toBe("7h 12m sleep · connected");
+    expect(buildScoreContributors(EMPTY_TOTALS, SAMPLE_TARGETS, 0, { activity: { count: 0, minutes: 0, connectedLabel: garmin.sourceLabel } })[1].status).toBe(
+      "Garmin preview sample, connected",
+    );
   });
 
-  it("stops saying No inputs once a workout is logged", () => {
+  it("stops saying No wearable connected once a workout is logged", () => {
     const [, activity] = buildScoreContributors(EMPTY_TOTALS, SAMPLE_TARGETS, 0, { activity: { count: 1, minutes: 30 } });
-    expect(activity.inputs).toBe("30 min logged");
+    expect(activity.status).toBe("30 min logged");
     const [, none] = buildScoreContributors(EMPTY_TOTALS, SAMPLE_TARGETS, 0);
-    expect(none.inputs).toBeUndefined();
+    expect(none.status).toBe("No wearable connected");
   });
 });
 

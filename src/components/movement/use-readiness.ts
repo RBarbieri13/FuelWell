@@ -3,7 +3,7 @@
 import { usePreviewIdentity, useSessionOwner } from "@/components/auth/preview-identity";
 import { todayIsoDate } from "@/lib/fuelwell-data";
 import type { IntegrationDailySummary } from "@/lib/goal-context";
-import { usePreviewOnboardingOverride } from "@/lib/preview-onboarding";
+import { useIsNewPreviewUser } from "@/lib/preview-user-kind";
 import { useGoalContextStore } from "@/lib/use-goal-context";
 import { addDays } from "@/lib/nutrition-week";
 import { SAMPLE_RECOVERY, bottlesFromMl, computeReadiness, type RecoveryInputs } from "@/lib/recovery";
@@ -86,7 +86,7 @@ export function readinessBasis(inputs: RecoveryInputs, sleepFrom: SleepFrom, sam
 export function useReadiness() {
   const preview = usePreviewIdentity();
   const owner = useSessionOwner();
-  const newPreviewUser = usePreviewOnboardingOverride() !== null;
+  const newPreviewUser = useIsNewPreviewUser();
   const { integrationSummary } = useGoalContextStore();
   const scope = deviceScope(preview, owner);
   const day = todayIsoDate();

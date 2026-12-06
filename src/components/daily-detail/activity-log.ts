@@ -6,7 +6,7 @@ import { usePreviewIdentity, useSessionOwner } from "@/components/auth/preview-i
 import type { Tone } from "@/lib/design/tones";
 import type { WorkoutEntry } from "@/lib/coach/types";
 import type { IntegrationDailySummary } from "@/lib/goal-context";
-import { usePreviewOnboardingOverride } from "@/lib/preview-onboarding";
+import { useIsNewPreviewUser } from "@/lib/preview-user-kind";
 import { useWorkoutLog, type WorkoutLogPersistence } from "@/lib/use-workout-log";
 import { stepsToday, type StepsReading } from "@/lib/workout-estimates";
 import {
@@ -187,7 +187,7 @@ export function useActivitySource(): ActivitySource & {
   const { workouts, persistence } = useWorkoutLog();
   const preview = usePreviewIdentity();
   const owner = useSessionOwner();
-  const newPreviewUser = usePreviewOnboardingOverride() !== null;
+  const newPreviewUser = useIsNewPreviewUser();
   const source = useMemo(
     () => resolveActivitySource({ preview, owner, persistence, workouts, newPreviewUser }),
     [preview, owner, persistence, workouts, newPreviewUser]

@@ -52,8 +52,6 @@ export type ScoreContributor = {
   status: string;
   detail: string;
   nextAction: string;
-  /** What fed an unscored input today, shown instead of "No inputs". */
-  inputs?: string;
 };
 
 /** Today's movement and recovery signals, read from the same source as the Movement page. */
@@ -362,24 +360,30 @@ export function buildScoreContributors(
       label: "Activity",
       score: null,
       href: "/app/fitness",
-      status: activity?.connectedLabel ? `${activity.connectedLabel}, connected` : "No wearable connected",
+      status: activityParts.length
+        ? `${activityParts.join(" · ")}${activity?.connectedLabel ? " · connected" : ""}`
+        : activity?.connectedLabel
+          ? `${activity.connectedLabel}, connected`
+          : "No wearable connected",
       detail: activityParts.length
         ? `Today so far: ${activityParts.join(", ")}. Activity is shown, not scored.`
         : "Activity is waiting for a workout, step entry, or wearable connection.",
       nextAction: "Open Today's movement to review movement or choose a workout.",
-      inputs: activityParts.length ? activityParts.join(" · ") : undefined,
     },
     {
       key: "recovery",
       label: "Recovery",
       score: null,
       href: "/app/recovery",
-      status: recovery?.connectedLabel ? `${recovery.connectedLabel}, connected` : "Checklist incomplete",
+      status: recovery?.sleepLabel
+        ? `${recovery.sleepLabel} sleep${recovery.connectedLabel ? " · connected" : ""}`
+        : recovery?.connectedLabel
+          ? `${recovery.connectedLabel}, connected`
+          : "Checklist incomplete",
       detail: recovery?.sleepLabel
         ? `Sleep ${recovery.sleepLabel}. Recovery is shown, not scored.`
         : "Recovery needs sleep, soreness, energy, or readiness inputs before it can score the day.",
       nextAction: "Open Recovery to complete a fast readiness check.",
-      inputs: recovery?.sleepLabel ? `${recovery.sleepLabel} sleep` : undefined,
     },
   ];
 }
