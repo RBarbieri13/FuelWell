@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, Plus, Store } from "lucide-react";
+import { Plus, Store } from "lucide-react";
+import { FacetChoices } from "@/components/patterns/facet-bar";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { ArtifactSpec } from "@/lib/coach/types";
 import type { ArtifactCardProps } from "./contract";
@@ -50,24 +51,18 @@ export function RestaurantPicksCard({ artifact, onAction }: ArtifactCardProps<Re
       bodyClassName="pt-1"
       actions={
         picks.length > 0 ? (
-          <label className="flex items-center gap-2.5 text-[13px] text-ink-muted">
-            Logs to
-            <span className="relative inline-flex">
-              <select
-                aria-label="Meal slot"
-                value={slot}
-                onChange={(event) => setSlot(event.target.value as Slot)}
-                className="fw-press min-h-10 appearance-none rounded-full bg-surface pr-9 pl-4 text-sm font-bold text-ink capitalize ring-1 ring-inset ring-hairline-strong focus-visible:outline-none! focus-visible:ring-2 focus-visible:ring-primary-500"
-              >
-                {SLOTS.map((s) => (
-                  <option key={s} value={s}>
-                    {s.charAt(0).toUpperCase() + s.slice(1)}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown aria-hidden="true" className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted" strokeWidth={2} />
-            </span>
-          </label>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 text-[13px] text-ink-muted">
+            <span aria-hidden="true">Logs to</span>
+            <FacetChoices
+              mode="single"
+              label="Meal slot"
+              choices={SLOTS.map((s) => ({ value: s, label: s.charAt(0).toUpperCase() + s.slice(1) }))}
+              selected={[slot]}
+              onChange={(next) => {
+                if (next[0]) setSlot(next[0]);
+              }}
+            />
+          </div>
         ) : undefined
       }
     >

@@ -47,6 +47,7 @@ import {
 import { InitialsAvatar, NavRow, SoonTag } from "@/components/layout/nav-row";
 import { dangerFillClass, useSignOut } from "@/components/layout/sign-out-sheet";
 import { Sheet } from "@/components/ui/sheet";
+import { FacetChoices } from "@/components/patterns/facet-bar";
 import { useUndoToast } from "@/components/ui/toast";
 import { initialsFor } from "@/lib/initials";
 import { foodRulesUpdate, type FoodRulesChange } from "@/components/settings/food-rules";
@@ -2098,24 +2099,20 @@ function SelectField({
   hideLabel?: boolean;
 }) {
   return (
-    <label className="block min-w-0">
-      <span className={cn(fieldLabelClass, hideLabel && "sr-only")}>{label}</span>
-      <select
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={cn(
-          fieldShellClass,
-          "h-12 min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-primary-500",
-          !hideLabel && "mt-1.5"
-        )}
-      >
-        {options.map(([optionValue, optionLabel]) => (
-          <option key={optionValue} value={optionValue}>
-            {optionLabel}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div className="min-w-0">
+      {!hideLabel && <span className={fieldLabelClass}>{label}</span>}
+      <FacetChoices
+        mode="single"
+        label={label}
+        choices={options.map(([optionValue, optionLabel]) => ({ value: optionValue, label: optionLabel }))}
+        selected={value ? [value] : []}
+        // A choice cannot be cleared: tapping the chosen chip again keeps it.
+        onChange={(next) => {
+          if (next[0]) onChange(next[0]);
+        }}
+        className={cn(!hideLabel && "mt-1.5")}
+      />
+    </div>
   );
 }
 
