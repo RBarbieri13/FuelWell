@@ -118,8 +118,8 @@ function ReasonRow({
       <span aria-hidden="true" className={cn("flex size-9 shrink-0 items-center justify-center rounded-full", tint)}>
         <Icon className="size-[18px]" strokeWidth={2} />
       </span>
-      <span className="min-w-0 flex-1 text-[16px] font-semibold leading-tight text-ink min-[360px]:whitespace-nowrap">{label}</span>
-      {note && <span className="min-w-0 max-w-[5.5rem] text-right text-[12px] leading-tight text-ink-muted md:max-w-none md:text-[13px]">{note}</span>}
+      <span className="min-w-0 flex-1 text-[16px] font-semibold leading-tight text-ink min-[360px]:min-w-max min-[360px]:whitespace-nowrap">{label}</span>
+      {note && <span className="ml-auto min-w-0 max-w-[5.5rem] text-right text-[12px] leading-tight text-ink-muted md:max-w-[7.5rem] md:text-[13px]">{note}</span>}
       {value ? (
         <span className="whitespace-nowrap font-heading text-[22px] leading-none text-ink">{value}</span>
       ) : onAdd ? (
