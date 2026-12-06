@@ -3,7 +3,6 @@
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowLeft,
   ArrowLeftRight,
   ChevronLeft,
   ChevronRight,
@@ -15,6 +14,7 @@ import { usePreviewIdentity, useSessionOwner } from "@/components/auth/preview-i
 import { BodyMap, MUSCLE_LABEL, muscleGroupsFromText, type MuscleGroup } from "@/components/patterns/body-map";
 import { ExercisePhoto } from "@/components/patterns/exercise-photo";
 import { useMediaQuery } from "@/components/patterns/use-media-query";
+import { BackLink } from "@/components/ui/back-link";
 import { Tag } from "@/components/ui/badge";
 import { Button, buttonBaseStyles, buttonSizeStyles, buttonVariantStyles } from "@/components/ui/button";
 import { Check } from "@/components/ui/check";
@@ -390,13 +390,7 @@ export function WorkoutDetail({ id }: { id: string }) {
 
   return (
     <div className="min-w-0 px-4 pt-2 md:px-9 md:pt-8">
-      <Link
-        href="/app/workouts"
-        className="fw-press -ml-2 inline-flex min-h-11 items-center gap-1.5 rounded-full px-2 text-sm font-bold text-primary-700 hover:bg-primary-50"
-      >
-        <ArrowLeft aria-hidden="true" className="size-4" strokeWidth={2} />
-        Workouts
-      </Link>
+      <BackLink href="/app/workouts">Workouts</BackLink>
 
       <div className="mt-3 grid min-w-0 gap-5 lg:mt-5 lg:grid-cols-[minmax(0,1fr)_minmax(300px,400px)] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,1fr)_420px]">
         <div className="flex min-w-0 flex-col gap-5">

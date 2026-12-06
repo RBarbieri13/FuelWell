@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowLeft,
   ArrowLeftRight,
   Check,
   ChevronDown,
@@ -22,6 +21,7 @@ import { ExercisePhoto } from "@/components/patterns/exercise-photo";
 import { Stepper } from "@/components/patterns/stepper";
 import { useMediaQuery } from "@/components/patterns/use-media-query";
 import { useUnits } from "@/components/settings/use-units";
+import { BackLink } from "@/components/ui/back-link";
 import { Tag } from "@/components/ui/badge";
 import { Button, buttonBaseStyles, buttonSizeStyles, buttonVariantStyles } from "@/components/ui/button";
 import { Ring } from "@/components/ui/ring";
@@ -624,10 +624,7 @@ export function LiveWorkoutSession({ workout, exercises }: { workout: LiveWorkou
       <div className="px-9 pt-8">
         <div className="flex items-start justify-between gap-6">
           <div className="min-w-0">
-            <Link href={workoutHref(workout.id)} className="inline-flex min-h-11 items-center gap-2 text-[15px] font-bold text-primary-700">
-              <ArrowLeft aria-hidden="true" className="size-4" strokeWidth={2.4} />
-              Workout preview
-            </Link>
+            <BackLink href={workoutHref(workout.id)}>Workout preview</BackLink>
             <p className="mt-3 text-[11px] font-bold uppercase tracking-[0.16em] text-primary-700">Live workout</p>
             <h1 className="font-heading text-[44px] leading-tight text-ink">{workout.title}</h1>
           </div>
