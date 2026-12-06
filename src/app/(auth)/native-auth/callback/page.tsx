@@ -53,7 +53,7 @@ export default function NativeAuthCallbackPage() {
             className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.md, "mt-5")}
             href="/login"
           >
-            Return to sign in
+            Back to sign in
           </Link>
         )}
       </section>

@@ -1,11 +1,14 @@
-import type { Metadata } from "next";
-import { LegalPage } from "@/components/legal-page";
+import type { Metadata, Viewport } from "next";
+import { FileText } from "lucide-react";
+import { PublicInfoPage, PublicInfoSection } from "@/components/marketing/public-info-page";
 import { TERMS_FOUNDERS_PRICING_SENTENCE } from "@/lib/campaign-copy";
 
 export const metadata: Metadata = {
-  title: "Terms of Service",
+  title: "Terms of Service | FuelWell",
   description: "FuelWell Terms of Service.",
 };
+
+export const viewport: Viewport = { themeColor: "#f1f6f3" };
 
 const sections = [
   {
@@ -52,11 +55,20 @@ const sections = [
 
 export default function TermsPage() {
   return (
-    <LegalPage
-      title="Terms of Service"
-      lastUpdated="March 2026"
-      sections={sections}
-      contactEmail="legal@fuelwell.app"
-    />
+    <PublicInfoPage eyebrow="Terms" title="Terms of Service" description="Last updated: March 2026" icon={FileText}>
+      {sections.map((section) => (
+        <PublicInfoSection key={section.title} title={section.title}>
+          <p>{section.content}</p>
+        </PublicInfoSection>
+      ))}
+      <PublicInfoSection title="Questions">
+        <p>
+          Questions? Contact us at{" "}
+          <a href="mailto:legal@fuelwell.app" className="font-semibold text-primary-700 underline underline-offset-2 hover:text-primary-800">
+            legal@fuelwell.app
+          </a>
+        </p>
+      </PublicInfoSection>
+    </PublicInfoPage>
   );
 }

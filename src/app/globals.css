@@ -15,7 +15,6 @@
   --color-primary-100: #d6f0e8;
   --color-primary-200: #aee2d3;
   --color-primary-300: #7bd1b9;
-  --color-primary-400: #45bf9c;
   --color-primary-500: #1eae84;
   --color-primary-600: #15916c;
   --color-primary-700: #117558;
@@ -96,12 +95,8 @@
      so the hundreds of existing neutral-* utilities read as one family with
      the greens instead of as flat grey. 900 and 500 are deliberately the same
      values as --color-ink and --color-ink-muted. */
-  --color-neutral-300: #cddcd7;
   --color-neutral-400: #9db0aa;
   --color-neutral-600: #41564f;
-  --color-neutral-800: #223b34;
-  --color-neutral-900: #16302a;
-  --color-neutral-950: #0b251f;
 
   /* Elevation scale. e2 is the one card shadow; e3 floats pills and menu
      rows; e4 lifts popovers, sheets and menus. */
@@ -179,27 +174,6 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Marketing (.fw-legacy-marketing) and the v2 preview (.v2) render under this
-   root layout and inherited the old product fonts, page wash, border colour
-   and figure settings. Pin those for their pages only so the Paper Lagoon
-   change stays inside the product scope. The legacy body font is loaded in
-   src/app/layout.tsx. Delete this block when those scopes stop inheriting. */
-:root:has(.fw-legacy-marketing),
-:root:has(.v2) {
-  --font-fw-body: var(--font-fw-legacy-body);
-  --background: #e8f5f1;
-  --border: #e6efeb;
-}
-
-:root:has(.fw-legacy-marketing) body,
-:root:has(.v2) body {
-  background:
-    radial-gradient(circle at top left, rgba(30, 174, 132, 0.14), transparent 34rem),
-    radial-gradient(circle at bottom right, rgba(240, 121, 91, 0.08), transparent 30rem),
-    linear-gradient(180deg, #f3faf7 0%, #e6f3ef 100%);
-  font-variant-numeric: normal;
-}
-
 /* Navigation weave: 1px diagonal lines every 7px at 7.5% white. */
 :root {
   --nav-weave: repeating-linear-gradient(
@@ -222,11 +196,6 @@ html {
 :focus-visible {
   outline: 3px solid var(--color-primary-600);
   outline-offset: 2px;
-}
-
-/* Marketing keeps its original focus shape; in the product a forced radius squares off pills. */
-:is(.fw-legacy-marketing, .v2) :focus-visible {
-  border-radius: 12px;
 }
 
 /* Selection color */
@@ -331,11 +300,6 @@ html {
   h2,
   h3 {
     font-family: var(--font-heading), var(--font-sans), system-ui, sans-serif;
-  }
-  /* The old h1-h4 rule, kept for the marketing and v2 scopes, which relied on it. */
-  :where(:root:has(.fw-legacy-marketing, .v2)) :is(h1, h2, h3, h4) {
-    font-family: var(--font-heading), var(--font-sans), system-ui, sans-serif;
-    letter-spacing: -0.02em;
   }
 }
 

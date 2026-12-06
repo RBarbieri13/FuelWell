@@ -1,21 +1,16 @@
 import { expect, test } from "./helpers/test";
 
 for (const width of [320, 1280]) {
-  test(`${width}px scopes public tokens and keeps the Daily Review disclosure operable`, async ({ page }, testInfo) => {
+  test(`${width}px gives public pages the product theme and keeps the Daily Review disclosure operable`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/");
-    const marketing = page.locator(".fw-legacy-marketing");
-    await expect(marketing).toBeVisible();
-    expect((await marketing.evaluate(el => getComputedStyle(el).getPropertyValue("--primary"))).trim().toLowerCase())
-      .toBe("#34d399");
-
     // The preview hub mounts multiple independent dashboards in iframes. Only
     // its parent document owns the hub theme; the app document is checked next.
     await page.route("**/app/dashboard", route =>
       route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Embedded dashboard</title>" }));
 
-    for (const route of ["/preview", "/app/daily-review"]) {
+    // The public site now shares the Paper Lagoon theme, so it gets the same check.
+    for (const route of ["/", "/preview", "/app/daily-review"]) {
       await page.goto(route);
       await expect(page.locator(".fw-legacy-marketing")).toHaveCount(0);
       expect((await page.locator("main").first().evaluate(el => getComputedStyle(el).getPropertyValue("--primary"))).trim().toLowerCase())

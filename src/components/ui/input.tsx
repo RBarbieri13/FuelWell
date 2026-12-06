@@ -30,10 +30,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             "focus:outline-none focus:ring-2 focus:ring-offset-0 focus:border-transparent",
             // The 2px ring is the product focus indicator; without this the
             // global :focus-visible outline draws a second ring around it.
-            "[&:not(.fw-legacy-marketing_*)]:focus-visible:outline-none!",
-            // Legacy marketing (signup form) keeps its old weight and colours;
-            // it overrides height, radius, fill and border colour itself.
-            "in-[.fw-legacy-marketing]:font-semibold in-[.fw-legacy-marketing]:text-neutral-800 in-[.fw-legacy-marketing]:placeholder:text-neutral-400",
+            "focus-visible:outline-none!",
             error
               ? "border-accent-400 focus:ring-accent-400"
               : "border-hairline-strong focus:ring-primary-500",

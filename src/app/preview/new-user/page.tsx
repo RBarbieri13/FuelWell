@@ -5,25 +5,25 @@ import { cn } from "@/lib/utils/cn";
 // Same chip/frame shapes as the /preview deck so the two review decks stay
 // visually interchangeable.
 const previewChip =
-  "fw-press inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950 md:min-h-8";
+  "fw-press inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-xs font-bold md:min-h-8";
 
 const previewFrame =
-  "flex min-h-[720px] flex-col overflow-hidden rounded-popover bg-neutral-900 shadow-2xl shadow-black/30 ring-1 ring-inset ring-white/10";
+  "flex min-h-[720px] flex-col overflow-hidden rounded-card border border-hairline bg-surface shadow-e2";
 
 export default function NewUserPreviewPage() {
   return (
-    <main className="min-h-dvh bg-neutral-950 text-white">
+    <main className="min-h-dvh bg-page text-ink">
       <div className="mx-auto flex min-h-dvh max-w-[1800px] flex-col gap-5 px-4 py-4 sm:px-6 lg:px-8">
-        <header className="flex flex-col justify-between gap-4 rounded-popover bg-white/[0.06] px-5 py-4 shadow-2xl shadow-black/30 ring-1 ring-inset ring-white/10 md:flex-row md:items-start">
+        <header className="flex flex-col justify-between gap-4 rounded-card border border-hairline bg-surface px-5 py-4 shadow-e2 md:flex-row md:items-start">
           <div className="min-w-0">
-            <span className="mb-3 inline-flex items-center gap-2 rounded-full bg-primary-300/10 px-3 py-1 text-xs font-bold uppercase tracking-[0.16em] text-primary-200 ring-1 ring-inset ring-primary-300/25">
+            <span className="mb-3 flex w-fit items-center gap-2 rounded-full bg-mint-block px-3 py-1 text-xs font-bold uppercase tracking-[0.16em] text-primary-800">
               <UserPlus className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
               FuelWell new user preview
             </span>
-            <h1 className="text-[28px] font-medium leading-tight md:text-4xl">
+            <h1 className="font-heading text-[28px] font-medium leading-tight md:text-4xl">
               Signup and intake review deck
             </h1>
-            <p className="mt-2 max-w-3xl text-sm font-medium leading-6 text-neutral-300 md:text-base">
+            <p className="mt-2 max-w-3xl text-sm font-medium leading-6 text-ink-muted md:text-base">
               This version starts like a brand-new FuelWell user: create a
               preview account, answer the intake questions, review the generated
               plan, and land in the app without creating a real production user.
@@ -32,14 +32,14 @@ export default function NewUserPreviewPage() {
           <div className="flex flex-wrap gap-1.5 md:justify-end">
             <Link
               href="/preview"
-              className={cn(previewChip, "bg-white/10 text-white ring-1 ring-inset ring-white/15 hover:bg-white/20")}
+              className={cn(previewChip, "bg-surface text-ink ring-1 ring-inset ring-hairline-strong hover:bg-primary-50")}
             >
               Existing user deck
               <ArrowUpRight className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} aria-hidden="true" />
             </Link>
             <Link
               href="/signup?preview=new-user"
-              className={cn(previewChip, "bg-white text-neutral-950 hover:bg-primary-100")}
+              className={cn(previewChip, "bg-primary-700 text-white hover:bg-primary-800")}
             >
               Open signup
               <ArrowUpRight className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} aria-hidden="true" />
@@ -57,26 +57,26 @@ export default function NewUserPreviewPage() {
           ].map(([number, title, body], index, steps) => (
             <li
               key={number}
-              className="relative rounded-card bg-white/[0.06] p-4 ring-1 ring-inset ring-white/10"
+              className="relative rounded-card border border-hairline bg-surface p-4 shadow-e2"
             >
               {/* Connector reads the three cards as one sequence on wide
                   layouts; hidden once they stack. */}
               {index < steps.length - 1 && (
                 <span
                   aria-hidden="true"
-                  className="absolute right-[-0.75rem] top-9 hidden h-px w-3 bg-white/15 md:block"
+                  className="absolute right-[-0.75rem] top-9 hidden h-px w-3 bg-hairline-strong md:block"
                 />
               )}
               {/* Plate size, radius, and body-copy ink all match the /preview
                   deck's panels — the two decks are meant to be read as the
                   same tool in two modes. */}
               <div className="flex items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary-300 text-sm font-bold tabular-nums text-neutral-950">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-inner bg-mint-block text-sm font-bold tabular-nums text-primary-800">
                   {number}
                 </span>
                 <div className="min-w-0">
                   <h2 className="font-sans text-base font-bold">{title}</h2>
-                  <p className="mt-1 text-sm font-semibold leading-6 text-neutral-300">
+                  <p className="mt-1 text-sm font-semibold leading-6 text-ink-muted">
                     {body}
                   </p>
                 </div>
@@ -87,21 +87,21 @@ export default function NewUserPreviewPage() {
 
         <section className="grid flex-1 grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_460px]">
           <article className={previewFrame}>
-            <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-white/[0.04] px-4 py-3">
+            <div className="flex items-center justify-between gap-3 border-b border-hairline-soft px-4 py-3">
               <div className="flex min-w-0 items-center gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary-300/10 text-primary-200 ring-1 ring-inset ring-primary-300/25">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-inner bg-mint-block text-primary-700">
                   <Monitor className="h-5 w-5" strokeWidth={2} />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="truncate font-sans text-sm font-bold">Desktop signup + intake</h2>
-                  <p className="truncate text-xs font-semibold text-neutral-400">
+                  <h2 className="font-sans text-sm font-bold sm:truncate">Desktop signup + intake</h2>
+                  <p className="text-xs font-semibold sm:truncate text-ink-muted">
                     Full-width first-run experience
                   </p>
                 </div>
               </div>
               <Link
                 href="/signup?preview=new-user"
-                className={cn(previewChip, "hidden bg-white text-neutral-950 hover:bg-primary-100 sm:inline-flex")}
+                className={cn(previewChip, "hidden bg-primary-700 text-white hover:bg-primary-800 sm:inline-flex")}
               >
                 Open
                 <ArrowUpRight className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} aria-hidden="true" />
@@ -115,32 +115,28 @@ export default function NewUserPreviewPage() {
           </article>
 
           <article className={previewFrame}>
-            <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-white/[0.04] px-4 py-3">
+            <div className="flex items-center justify-between gap-3 border-b border-hairline-soft px-4 py-3">
               <div className="flex min-w-0 items-center gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-300/10 text-accent-200 ring-1 ring-inset ring-accent-300/25">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-inner bg-mint-block text-primary-700">
                   <Smartphone className="h-5 w-5" strokeWidth={2} />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="truncate font-sans text-sm font-bold">Phone signup + intake</h2>
-                  <p className="truncate text-xs font-semibold tabular-nums text-neutral-400">
+                  <h2 className="font-sans text-sm font-bold sm:truncate">Phone signup + intake</h2>
+                  <p className="text-xs font-semibold sm:truncate tabular-nums text-ink-muted">
                     375 × 812 first-run viewport
                   </p>
                 </div>
               </div>
               {/* Static label, not a control — no hover or pointer affordance. */}
-              <span className="inline-flex shrink-0 items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white ring-1 ring-inset ring-white/15">
+              <span className="inline-flex shrink-0 items-center gap-2 rounded-full bg-page px-3 py-1.5 text-xs font-bold text-ink ring-1 ring-inset ring-hairline-strong">
                 <ClipboardList className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
                 Intake
               </span>
             </div>
-            <div className="flex flex-1 items-center justify-center overflow-auto bg-[radial-gradient(circle_at_top,_rgba(30,174,132,0.18),_transparent_32rem)] p-5">
+            <div className="flex flex-1 items-center justify-center overflow-auto bg-page p-5">
               <div className="relative">
-                <div className="relative rounded-4xl bg-neutral-950 p-3 shadow-2xl shadow-black/70 ring-1 ring-inset ring-white/15">
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute left-1/2 top-5 z-10 h-6 w-28 -translate-x-1/2 rounded-full bg-neutral-950"
-                  />
-                  <div className="overflow-hidden rounded-3xl bg-background ring-1 ring-inset ring-neutral-800">
+                <div className="relative rounded-4xl bg-surface p-3 shadow-e2 ring-1 ring-inset ring-hairline-strong">
+                  <div className="overflow-hidden rounded-3xl bg-background ring-1 ring-inset ring-hairline">
                     <iframe
                       title="FuelWell new user phone preview"
                       src="/signup?preview=new-user"
@@ -154,12 +150,12 @@ export default function NewUserPreviewPage() {
           </article>
         </section>
 
-        <footer className="flex flex-col justify-between gap-3 rounded-card bg-white/[0.04] px-4 py-3 text-xs font-semibold text-neutral-400 ring-1 ring-inset ring-white/10 md:flex-row md:items-center">
+        <footer className="flex flex-col justify-between gap-3 rounded-card border border-hairline bg-surface px-4 py-3 text-xs font-semibold text-ink-muted md:flex-row md:items-center">
           <span className="min-w-0">
             New-user preview uses local browser storage only and does not write
             to production user accounts.
           </span>
-          <span className="inline-flex shrink-0 items-center gap-2 text-primary-200">
+          <span className="inline-flex shrink-0 items-center gap-2 text-primary-700">
             <UserPlus className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
             Review route: /preview/new-user
           </span>

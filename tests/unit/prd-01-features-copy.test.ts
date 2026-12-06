@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// The preview features page is public too (src/proxy.ts), so it carries the same claims.
-const pages = ["src/app/(marketing)/features/page.tsx", "src/app/(marketing-preview)/v2/features/page.tsx"];
+// /features and the public /v2/features preview (src/proxy.ts) both render this one file.
+const pages = ["src/app/(marketing)/_components/features-content.tsx"];
 
 describe.each(pages)("PRD-01.06 food logging claims in %s", (page) => {
   const features = readFileSync(join(process.cwd(), page), "utf8");
