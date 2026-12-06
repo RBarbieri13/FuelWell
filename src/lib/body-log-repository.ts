@@ -101,22 +101,23 @@ export async function clearBodyLogWeight(
   date: string,
 ): Promise<BodyLogEntry[]> {
   requireDate(date);
-  const { data: existing, error: existingError } = await supabase
+  // The emptiness check sits in the delete itself, so a mood or water saved a moment
+  // earlier from another tab is never deleted with the weight.
+  const { data: deleted, error: deleteError } = await supabase
     .from("body_log_entries")
-    .select("mood, water_ml")
+    .delete()
     .eq("user_id", userId)
     .eq("entry_date", date)
-    .maybeSingle();
-  if (existingError) throw new Error(existingError.message);
-  if (existing) {
-    const row = existing as Pick<BodyLogRow, "mood" | "water_ml">;
-    const { error } = row.mood === null && row.water_ml === null
-      ? await supabase.from("body_log_entries").delete().eq("user_id", userId).eq("entry_date", date)
-      : await supabase
-          .from("body_log_entries")
-          .update({ weight_kg: null, updated_at: new Date().toISOString() })
-          .eq("user_id", userId)
-          .eq("entry_date", date);
+    .is("mood", null)
+    .is("water_ml", null)
+    .select("entry_date");
+  if (deleteError) throw new Error(deleteError.message);
+  if (!deleted || deleted.length === 0) {
+    const { error } = await supabase
+      .from("body_log_entries")
+      .update({ weight_kg: null, updated_at: new Date().toISOString() })
+      .eq("user_id", userId)
+      .eq("entry_date", date);
     if (error) throw new Error(error.message);
   }
   return loadBodyLog(supabase, userId);
