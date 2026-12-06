@@ -138,7 +138,7 @@ function LoginForm() {
                 labelAction={
                   <Link
                     href="/forgot-password"
-                    aria-label="Forgot your password?"
+                    aria-label="Forgot? Reset it by email"
                     className="-my-3 -mr-2 inline-flex min-h-11 items-center rounded-full px-2 text-[13px] font-bold text-primary-700 underline-offset-4 transition-colors hover:text-primary-800 hover:underline"
                   >
                     Forgot?
