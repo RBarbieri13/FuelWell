@@ -5,7 +5,7 @@ import { useUnits } from "@/components/settings/use-units";
 import type { BodyLogEntry } from "@/lib/coach/types";
 import { todayIsoDate } from "@/lib/fuelwell-data";
 import { usePreviewOnboardingOverride } from "@/lib/preview-onboarding";
-import { useIsNewPreviewUser } from "@/lib/preview-user-kind";
+import { previewSeed, useIsNewPreviewUser } from "@/lib/preview-user-kind";
 import {
   LB_PER_KG,
   formatWeight,
@@ -67,6 +67,11 @@ export function formatLatestWeight(weight: LatestWeight, unit: WeightUnit) {
   return formatWeight(weight.lb, unit);
 }
 
+/** The labelled sample weigh-ins, for the default sample user only. */
+export function previewSampleWeightSeries(today: string): WeightPoint[] | null {
+  return previewSeed(() => sampleWeights(today, 90), null);
+}
+
 /**
  * Latest weight for whoever is using the app. `accountWeightKg` is the signed-in
  * member's stored setup answer (profile `weight_kg`); preview ignores it.
@@ -78,13 +83,12 @@ export function useLatestWeight(accountWeightKg?: number | null) {
   const { entries } = useBodyLog();
   const { units } = useUnits();
   const unit = weightUnitFor(units);
-  const sampleUser = preview && !newUser;
   const setupLb = preview
     ? newUser ? Number(override?.data?.weightLb) || null : null
     : accountWeightKg ? accountWeightKg * LB_PER_KG : null;
   const weight = latestWeight({
     weighIns: weighInPoints(entries),
-    sampleSeries: sampleUser ? sampleWeights(todayIsoDate(), 90) : null,
+    sampleSeries: preview && !newUser ? previewSampleWeightSeries(todayIsoDate()) : null,
     setupLb,
   });
   return { weight, unit, text: weight ? formatLatestWeight(weight, unit) : null };
