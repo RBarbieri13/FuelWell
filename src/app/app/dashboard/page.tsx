@@ -1,5 +1,5 @@
 import { serverCalendarDay } from "@/lib/server-calendar-day";
-import { loadDayMeals } from "@/lib/day-log-repository";
+import { loadDayMeals, loadMealsByDay } from "@/lib/day-log-repository";
 import type { Metadata } from "next";
 import { resolveAppIdentity } from "@/lib/app-identity";
 import { DashboardClient } from "./dashboard-client";
@@ -7,6 +7,8 @@ import { DashboardUnavailable } from "./dashboard-unavailable";
 import { sumMeals } from "@/lib/fuelwell-data";
 import { loadDashboardGoalContext, resolveDashboardInputs } from "./dashboard-data";
 import { getSampleDay } from "@/lib/preview-session";
+import { addDays, weekOf } from "@/lib/nutrition-week";
+import { accountDaysFrom, LB_PER_KG, type HistorySource } from "@/lib/progress-view";
 
 // Route-level chrome: the tab / iOS webview title said "FuelWell — AI Nutrition
 // Coach" on every screen, so nothing identified where you actually were.
@@ -18,8 +20,12 @@ export default async function DashboardPage() {
   const identity = await resolveAppIdentity();
   if (identity.mode === "preview") {
     const sample = getSampleDay();
+    const { date: today } = await serverCalendarDay();
     return (
       <DashboardClient
+        scope="preview"
+        serverToday={today}
+        history={{ kind: "sample" }}
         displayName={sample.user.displayName}
         targets={sample.targets}
         fallbackTotals={sample.totals}
@@ -40,7 +46,7 @@ export default async function DashboardPage() {
     supabase
       .from("profiles")
       .select(
-        "display_name, calorie_target, protein_target, carbs_target, fat_target, onboarding_complete, goal, dietary_preference, allergies"
+        "display_name, calorie_target, protein_target, carbs_target, fat_target, onboarding_complete, goal, dietary_preference, allergies, weight_kg"
       )
       .eq("id", user.id)
       .single(),
@@ -68,8 +74,25 @@ export default async function DashboardPage() {
   if (goalResult.unavailable) return <DashboardUnavailable />;
   const { goalContext, garmin } = goalResult;
 
+  // The week ring reads Monday to yesterday in one query. A failed read leaves
+  // the past days blank and says so; it does not take Today down with it.
+  const monday = weekOf(today)[0];
+  let history: HistorySource = { kind: "account", days: [] };
+  if (monday < today) {
+    try {
+      history = { kind: "account", days: accountDaysFrom(await loadMealsByDay(supabase, user.id, monday, addDays(today, -1), timeZone)) };
+    } catch {
+      history = { kind: "unavailable" };
+    }
+  }
+  const weightKg = Number(profile?.weight_kg);
+
   return (
     <DashboardClient
+      scope={user.id}
+      serverToday={today}
+      history={history}
+      setupWeightLb={Number.isFinite(weightKg) && weightKg > 0 ? Math.round(weightKg * LB_PER_KG) : null}
       displayName={profile?.display_name || user?.email?.split("@")[0] || "there"}
       targets={goalContext.targets}
       fallbackTotals={fallbackTotals}

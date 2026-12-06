@@ -93,3 +93,31 @@ export async function saveBodyLogEntry(
   if (error) throw new Error(error.message);
   return loadBodyLog(supabase, userId);
 }
+
+/** Clears the weight on one day; the row goes when nothing else is left on it. */
+export async function clearBodyLogWeight(
+  supabase: SupabaseClient,
+  userId: string,
+  date: string,
+): Promise<BodyLogEntry[]> {
+  requireDate(date);
+  const { data: existing, error: existingError } = await supabase
+    .from("body_log_entries")
+    .select("mood, water_ml")
+    .eq("user_id", userId)
+    .eq("entry_date", date)
+    .maybeSingle();
+  if (existingError) throw new Error(existingError.message);
+  if (existing) {
+    const row = existing as Pick<BodyLogRow, "mood" | "water_ml">;
+    const { error } = row.mood === null && row.water_ml === null
+      ? await supabase.from("body_log_entries").delete().eq("user_id", userId).eq("entry_date", date)
+      : await supabase
+          .from("body_log_entries")
+          .update({ weight_kg: null, updated_at: new Date().toISOString() })
+          .eq("user_id", userId)
+          .eq("entry_date", date);
+    if (error) throw new Error(error.message);
+  }
+  return loadBodyLog(supabase, userId);
+}

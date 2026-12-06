@@ -73,6 +73,7 @@ import {
   duplicateMeal,
   removeMeal,
   replaceMeal,
+  useDayBudget,
   useDayLog,
 } from "@/lib/use-day-log";
 import { usePreferences, usePreferencesStatus } from "@/lib/use-preferences";
@@ -146,7 +147,7 @@ export function NutritionDetailSurface({
 
 function TodayNutrition({
   initialMeals,
-  targets,
+  targets: serverTargets,
   view,
 }: {
   initialMeals: MealRecord[];
@@ -154,6 +155,10 @@ function TodayNutrition({
   view?: DayView;
 }) {
   const { meals: live, hydrateDayLog, persistence } = useDayLog();
+  // One kcal-left source (lead decision B): the day budget, which includes
+  // targets saved in Settings. The server's targets stand in until it loads.
+  const budget = useDayBudget();
+  const targets = budget.loaded ? budget.context.targets : serverTargets;
   const { allergies } = usePreferences();
   const preferencesStatus = usePreferencesStatus();
   const { showUndo, undoToast } = useUndoToast();

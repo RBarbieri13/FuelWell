@@ -62,12 +62,12 @@ export function TimelineNow({ status, label = "Now", className, ...props }: Time
     <li className={cn("relative flex items-center gap-2 py-2.5", className)} {...props}>
       <span
         aria-hidden="true"
-        className="absolute -left-[29px] size-3 rounded-full bg-accent-500 ring-4 ring-accent-100 md:-left-[35px]"
+        className="absolute -left-[29px] size-3 rounded-full bg-primary-700 ring-4 ring-primary-100 md:-left-[35px]"
       />
-      <span className="text-[11px] font-extrabold uppercase leading-none tracking-[0.1em] text-accent-700">
+      <span className="text-[11px] font-extrabold uppercase leading-none tracking-[0.1em] text-primary-700">
         {label}
       </span>
-      <span aria-hidden="true" className="h-0.5 min-w-4 flex-1 bg-linear-to-r from-accent-300 to-transparent" />
+      <span aria-hidden="true" className="h-0.5 min-w-4 flex-1 bg-primary-200" />
       {status && (
         <span className="shrink-0 text-right text-xs font-semibold text-ink-muted">{status}</span>
       )}

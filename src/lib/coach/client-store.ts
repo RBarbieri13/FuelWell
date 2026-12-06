@@ -13,6 +13,7 @@
  * model-mediated path for every action.
  */
 
+import { noteCoachMessageSent } from "@/lib/coach-activity";
 import { deviceTimeZone, TIME_ZONE_HEADER } from "@/lib/calendar-day";
 import { EXPECTED_OWNER_HEADER } from "@/lib/request-owner";
 import { usePreviewIdentity } from "@/components/auth/preview-identity";
@@ -797,6 +798,7 @@ export function useCoachChat(profile: CoachProfile, initialItems?: ChatItem[], i
           assistantItem,
         ],
       }));
+      noteCoachMessageSent(turnIdentity.scope);
 
       const history: CoachTurnMessage[] = [
         ...items

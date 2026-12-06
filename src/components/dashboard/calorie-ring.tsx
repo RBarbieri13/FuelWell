@@ -5,7 +5,10 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 interface CalorieRingProps {
   consumed: number;
   target: number;
-  emphasis?: "compact" | "normal" | "hero";
+  /** "card" is the Today hero card ring (TDY-01): 104px, 124px from md. */
+  emphasis?: "compact" | "normal" | "hero" | "card";
+  /** TDY-04 first day: nothing logged yet, so the figure is the whole plan, "kcal to plan". */
+  planned?: boolean;
 }
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
@@ -28,7 +31,7 @@ function usePrefersReducedMotion() {
   );
 }
 
-export function CalorieRing({ consumed, target, emphasis = "normal" }: CalorieRingProps) {
+export function CalorieRing({ consumed, target, emphasis = "normal", planned = false }: CalorieRingProps) {
   const safeTarget = target > 0 ? target : 1;
   const remaining = Math.max(0, target - consumed);
   const progress = Math.min(consumed / safeTarget, 1);
@@ -39,7 +42,8 @@ export function CalorieRing({ consumed, target, emphasis = "normal" }: CalorieRi
   const overProgress = Math.min(Math.max(consumed - target, 0) / safeTarget, 1);
   const hasIntake = consumed > 0;
 
-  const compact = emphasis === "compact";
+  const card = emphasis === "card";
+  const compact = emphasis === "compact" || card;
   const hero = emphasis === "hero";
   // README 8.7: r=60 in a 140 box, 13px stroke, at every size.
   const radius = 60;
@@ -69,7 +73,7 @@ export function CalorieRing({ consumed, target, emphasis = "normal" }: CalorieRi
     return () => clearTimeout(timer);
   }, [overProgress, reducedMotion]);
 
-  const primaryValue = isOver ? overBy : remaining;
+  const primaryValue = planned ? Math.max(0, Math.round(target)) : isOver ? overBy : remaining;
 
   const [displayValue, setDisplayValue] = useState(0);
   useEffect(() => {
@@ -109,11 +113,13 @@ export function CalorieRing({ consumed, target, emphasis = "normal" }: CalorieRi
   return (
     <div
       className={`relative flex shrink-0 items-center justify-center ${
-        compact ? "size-28 md:size-33" : hero ? "size-72 sm:size-84" : "size-60"
+        card ? "size-26 md:size-31" : compact ? "size-28 md:size-33" : hero ? "size-72 sm:size-84" : "size-60"
       }`}
       role="img"
       aria-label={
-        hasIntake
+        planned
+          ? `Your plan is ${target.toLocaleString()} calories today. Nothing logged yet.`
+          : hasIntake
           ? `${consumed.toLocaleString()} of ${target.toLocaleString()} calories consumed, ${percent}% of target, ${
               isOver
                 ? `${overBy.toLocaleString()} over target`
@@ -130,10 +136,10 @@ export function CalorieRing({ consumed, target, emphasis = "normal" }: CalorieRi
           fill="none"
           className="stroke-track"
           strokeWidth={strokeWidth}
-          strokeDasharray={hasIntake ? undefined : `${strokeWidth * 0.5} ${strokeWidth * 0.75}`}
+          strokeDasharray={hasIntake && !planned ? undefined : `${strokeWidth * 0.5} ${strokeWidth * 0.75}`}
         />
 
-        {hasIntake && (
+        {hasIntake && !planned && (
           <circle
             cx={center}
             cy={center}
@@ -154,7 +160,7 @@ export function CalorieRing({ consumed, target, emphasis = "normal" }: CalorieRi
             cy={center}
             r={radius}
             fill="none"
-            stroke="var(--color-accent-400)"
+            stroke="var(--color-rose-500)"
             strokeWidth={strokeWidth}
             strokeLinecap="round"
             strokeDasharray={circumference}
@@ -167,15 +173,15 @@ export function CalorieRing({ consumed, target, emphasis = "normal" }: CalorieRi
       <div className="absolute inset-0 flex flex-col items-center justify-center px-2 text-center">
         <span
           className={`type-hero-figure ${hero ? "text-6xl" : compact ? "" : "text-5xl"} ${
-            hasIntake ? (isOver ? "text-accent-700" : "text-ink") : "text-ink-muted"
+            planned || hasIntake ? (isOver && !planned ? "text-rose-700" : "text-ink") : "text-ink-muted"
           }`}
         >
           {displayValue.toLocaleString()}
         </span>
         <span
-          className={`${compact ? "mt-1 text-[11px]" : "mt-2 text-sm"} font-semibold leading-none text-ink-muted`}
+          className={`${card ? "mt-1.5 text-[13px] font-medium" : compact ? "mt-1 text-[11px] font-semibold" : "mt-2 text-sm font-semibold"} leading-none text-ink-muted`}
         >
-          {isOver ? "kcal over" : "kcal left"}
+          {planned ? "kcal to plan" : isOver ? "kcal over" : "kcal left"}
         </span>
         {!compact && (
           <span className="mt-2 text-xs font-semibold text-ink-muted">

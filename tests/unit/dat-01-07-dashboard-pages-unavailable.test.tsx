@@ -47,11 +47,11 @@ const ok = (data: unknown): Result => ({ data, error: null });
 const down: Result = { data: null, error: { code: "57P01" } };
 
 const pages = [
-  { name: "Today", Page: DashboardPage, readsLog: true },
-  { name: "score", Page: ScorePage, readsLog: true },
-  { name: "nutrition", Page: NutritionPage, readsLog: false },
-  { name: "daily review", Page: DailyReviewPage, readsLog: false },
-  { name: "progress", Page: ProgressPage, readsLog: false },
+  { name: "Today", Page: DashboardPage, readsLog: true, title: "Today is unavailable" },
+  { name: "score", Page: ScorePage, readsLog: true, title: "Today is unavailable" },
+  { name: "nutrition", Page: NutritionPage, readsLog: false, title: "Today is unavailable" },
+  { name: "daily review", Page: DailyReviewPage, readsLog: false, title: "Today is unavailable" },
+  { name: "progress", Page: ProgressPage, readsLog: false, title: "Progress is unavailable" },
 ] as const;
 
 async function load(Page: () => Promise<ReactElement>) {
@@ -64,10 +64,10 @@ function text(html: string) {
   return html.replace(/<[^>]+>/g, " ");
 }
 
-function expectUnavailable(element: ReactElement) {
+function expectUnavailable(element: ReactElement, title = "Today is unavailable") {
   expect(element.type).toBe(DashboardUnavailable);
   const html = renderToStaticMarkup(element);
-  expect(html).toContain("Today is unavailable");
+  expect(html).toContain(title);
   expect(html).toContain("Try again");
   // No target, total or score: the card carries no number at all.
   expect(text(html)).not.toMatch(/\d/);
@@ -86,7 +86,7 @@ describe("dashboard pages on a failed read", () => {
     state.mealsThrow = false;
   });
 
-  for (const { name, Page, readsLog } of pages) {
+  for (const { name, Page, readsLog, title } of pages) {
     it(`${name} loads the profile targets when every read succeeds`, async () => {
       const element = await load(Page);
       expect(element.type).not.toBe(DashboardUnavailable);
@@ -108,21 +108,21 @@ describe("dashboard pages on a failed read", () => {
 
     it(`${name} shows the unavailable card and no targets when the profiles read fails`, async () => {
       state.results.profiles = down;
-      expectUnavailable(await load(Page));
+      expectUnavailable(await load(Page), title);
       expect(state.tables).not.toContain("goal_plans");
     });
 
     if (readsLog) {
       it(`${name} shows the unavailable card and no totals when the daily_logs read fails`, async () => {
         state.results.daily_logs = down;
-        expectUnavailable(await load(Page));
+        expectUnavailable(await load(Page), title);
         expect(state.tables).not.toContain("goal_plans");
       });
     }
 
     it(`${name} shows the unavailable card when the goal_plans read fails`, async () => {
       state.results.goal_plans = down;
-      expectUnavailable(await load(Page));
+      expectUnavailable(await load(Page), title);
       expect(state.tables).toContain("goal_plans");
     });
 
@@ -152,6 +152,7 @@ describe("dashboard pages on a failed read", () => {
   it("Today renders the one-line activity notice only when the page flags Garmin unavailable", () => {
     const notice = "Activity from your connected device is unavailable";
     const props = {
+      scope: "user-1", serverToday: "2026-12-05", history: { kind: "account" as const, days: [] },
       displayName: "Sam", targets: { ...DEFAULT_TARGETS }, fallbackTotals: { calories: 0, protein: 0, carbs: 0, fat: 0 },
       meals: [], onboardingComplete: true, goal: "lose", dietaryPreference: "none", allergies: [],
     };
