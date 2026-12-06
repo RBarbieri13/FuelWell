@@ -46,6 +46,11 @@ function subscribe(onChange: () => void) {
   return () => window.removeEventListener("storage", onChange);
 }
 
+/** Null on the server and during hydration, so first paint never commits to either kind's data. */
+export function usePreviewKind(): "new-user" | "sample" | null {
+  return useSyncExternalStore(subscribe, () => (isNewPreviewUser() ? "new-user" : "sample"), () => null);
+}
+
 export function useIsNewPreviewUser(): boolean {
   return useSyncExternalStore(subscribe, isNewPreviewUser, () => false);
 }

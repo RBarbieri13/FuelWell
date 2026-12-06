@@ -5,7 +5,7 @@ import { useUnits } from "@/components/settings/use-units";
 import type { BodyLogEntry } from "@/lib/coach/types";
 import { todayIsoDate } from "@/lib/fuelwell-data";
 import { usePreviewOnboardingOverride } from "@/lib/preview-onboarding";
-import { isNewPreviewUser, useIsNewPreviewUser } from "@/lib/preview-user-kind";
+import { isNewPreviewUser, usePreviewKind } from "@/lib/preview-user-kind";
 import {
   LB_PER_KG,
   formatWeight,
@@ -69,7 +69,7 @@ export function formatLatestWeight(weight: LatestWeight, unit: WeightUnit) {
 
 /**
  * The labelled sample weigh-ins, for the default sample user only. A component passes the
- * kind from useIsNewPreviewUser, so hydration reads the same kind the server rendered.
+ * kind from usePreviewKind, so hydration reads the same kind the server rendered.
  */
 export function previewSampleWeightSeries(today: string, newUser = isNewPreviewUser()): WeightPoint[] | null {
   return newUser ? null : sampleWeights(today, 90);
@@ -81,7 +81,8 @@ export function previewSampleWeightSeries(today: string, newUser = isNewPreviewU
  */
 export function useLatestWeight(accountWeightKg?: number | null) {
   const preview = usePreviewIdentity();
-  const newUser = useIsNewPreviewUser();
+  const kind = usePreviewKind();
+  const newUser = kind === "new-user";
   const override = usePreviewOnboardingOverride();
   const { entries } = useBodyLog();
   const { units } = useUnits();
@@ -91,7 +92,7 @@ export function useLatestWeight(accountWeightKg?: number | null) {
     : accountWeightKg ? accountWeightKg * LB_PER_KG : null;
   const weight = latestWeight({
     weighIns: weighInPoints(entries),
-    sampleSeries: preview ? previewSampleWeightSeries(todayIsoDate(), newUser) : null,
+    sampleSeries: preview && kind === "sample" ? previewSampleWeightSeries(todayIsoDate(), false) : null,
     setupLb,
   });
   return { weight, unit, text: weight ? formatLatestWeight(weight, unit) : null };
