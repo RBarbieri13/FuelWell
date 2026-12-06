@@ -114,7 +114,7 @@ export default function SignupPage() {
       footer={
         <>
           Already have an account?{" "}
-          <AuthLink href="/login">Log in</AuthLink>
+          <AuthLink href="/login">Sign in</AuthLink>
         </>
       }
     >

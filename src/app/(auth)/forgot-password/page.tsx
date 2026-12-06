@@ -54,7 +54,7 @@ export default function ForgotPasswordPage() {
               className="h-3.5 w-3.5 shrink-0 transition-transform duration-200 ease-out-soft group-hover:-translate-x-0.5"
               strokeWidth={2.5}
             />
-            Back to login
+            Back to sign in
           </Link>
         )
       }
@@ -78,7 +78,7 @@ export default function ForgotPasswordPage() {
             className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.md, "mt-6 w-full sm:w-auto")}
           >
             <ArrowLeft className="h-4 w-4 shrink-0" strokeWidth={2.25} aria-hidden="true" />
-            Back to login
+            Back to sign in
           </Link>
         </div>
       ) : (
