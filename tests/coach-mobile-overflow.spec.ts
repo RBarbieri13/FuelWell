@@ -18,9 +18,7 @@ async function openCoach(page: Page) {
   );
 
   await authenticateCandidate(page, "/app/coach");
-  await expect(page.getByRole("textbox", { name: "Message Coach" })).toBeVisible({ timeout: 30_000 });
-  // A streamed copy of the page can sit in a hidden container until React swaps it in.
-  await expect(page.getByLabel("Message Coach")).toHaveCount(1);
+  await expect(page.getByLabel("Message Coach")).toBeVisible({ timeout: 30_000 });
 }
 
 async function assertNoViewportOverflow(page: Page) {

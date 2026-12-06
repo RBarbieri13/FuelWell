@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useEffect, useId, useRef } from "react";
+import { forwardRef, useEffect, useId, useRef, useSyncExternalStore } from "react";
 import { AlertCircle, ArrowUp, Camera, Eye, FileText, ImageIcon, Paperclip, Plus, ScanText, X, type LucideIcon } from "lucide-react";
 import type { CoachAttachment } from "@/lib/coach/types";
 import { cn } from "@/lib/utils/cn";
@@ -39,11 +39,16 @@ type ComposerProps = {
  * COA-07: the plus opens Food photo, Scan a menu and File, the camera takes a food photo, and a
  * row of chips names what Coach already reads. The field keeps its "Message Coach" name.
  */
+const subscribeNothing = () => () => {};
+
 export const CoachComposer = forwardRef<HTMLFormElement, ComposerProps>(function CoachComposer(
   { input, onInput, onSubmit, busy, attachments, attachDisabled, onFiles, onRemove, uploadError, toolsOpen, onToolsOpen, sees, onFocus, placeholder },
   ref,
 ) {
   const trayId = useId();
+  // The server copy of the page streams into a hidden container that can outlive the first client
+  // render for a moment. Leaving the field out of that copy keeps exactly one "Message Coach".
+  const clientReady = useSyncExternalStore(subscribeNothing, () => true, () => false);
   const toggleRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!toolsOpen) return;
@@ -116,19 +121,23 @@ export const CoachComposer = forwardRef<HTMLFormElement, ComposerProps>(function
             {toolsOpen ? <X className="size-4" strokeWidth={2.2} /> : <Plus className="size-4" strokeWidth={2.2} />}
           </span>
         </button>
-        <input
-          type="text"
-          value={input}
-          onChange={(event) => onInput(event.target.value)}
-          onFocus={onFocus}
-          placeholder={busy ? "Coach is working" : placeholder ?? "Message Coach"}
-          className="h-10 min-w-0 flex-1 bg-transparent px-2 text-base text-ink placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none! disabled:cursor-not-allowed disabled:opacity-60"
-          disabled={busy}
-          autoComplete="off"
-          // Mobile keyboards otherwise offer a newline key on a form that has no newline to give.
-          enterKeyHint="send"
-          aria-label="Message Coach"
-        />
+        {!clientReady ? (
+          <span aria-hidden="true" className="h-10 min-w-0 flex-1" />
+        ) : (
+          <input
+            type="text"
+            value={input}
+            onChange={(event) => onInput(event.target.value)}
+            onFocus={onFocus}
+            placeholder={busy ? "Coach is working" : placeholder ?? "Message Coach"}
+            className="h-10 min-w-0 flex-1 bg-transparent px-2 text-base text-ink placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none! disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={busy}
+            autoComplete="off"
+            // Mobile keyboards otherwise offer a newline key on a form that has no newline to give.
+            enterKeyHint="send"
+            aria-label="Message Coach"
+          />
+        )}
         <label
           className={cn(
             // Below 360px the + tray's Food photo stands in for it, so the placeholder fits.
