@@ -8,7 +8,9 @@ import { isPreviewHost } from "@/lib/preview-session";
 export default async function CoachAttachmentsPage() {
   // The preflight page 404s outside preview hosts, so only link to it there.
   const showPreflightLink = isPreviewHost((await headers()).get("host"));
-  const aiCheck = getLaunchPreflight().checks.find((check) => check.id === "anthropic");
+  const checks = getLaunchPreflight().checks;
+  const aiCheck = checks.find((check) => check.id === "anthropic");
+  const storageCheck = checks.find((check) => check.id === "file-storage");
 
   return (
     <div className="mx-auto w-full max-w-2xl px-4 pt-2 pb-8 md:px-9 md:py-8">
@@ -20,7 +22,11 @@ export default async function CoachAttachmentsPage() {
         Coach
       </Link>
       <h1 className="mt-1 mb-4 type-display text-ink">Attach to Coach</h1>
-      <AttachToCoach readerReady={aiCheck?.state === "pass"} preflightHref={showPreflightLink ? "/app/launch-preflight" : null} />
+      <AttachToCoach
+        readerReady={aiCheck?.state === "pass"}
+        storageReady={storageCheck?.state === "pass"}
+        preflightHref={showPreflightLink ? "/app/launch-preflight" : null}
+      />
     </div>
   );
 }

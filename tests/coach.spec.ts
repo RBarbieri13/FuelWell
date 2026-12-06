@@ -412,6 +412,37 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
   });
 }
 
+test("nothing from the old Coach is lost: How Coach works, follow-ups, Daily review link and storage status", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/coach/turn", (route) => route.fulfill({
+    status: 200,
+    contentType: "text/event-stream",
+    body: [
+      { type: "artifact", toolName: "daily_recap", artifact: { id: "recap-f", type: "daily_recap", date: new Date().toLocaleDateString("en-CA"), totals: { calories: 1500, protein: 90, carbs: 150, fat: 50 }, targets: { calories: 2000, protein: 120, carbs: 220, fat: 70 }, highlights: ["Protein on track"] } },
+      { type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "playwright-deterministic-fixture" } },
+    ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
+  }));
+  await page.goto("/app/coach");
+  const info = page.getByRole("button", { name: "How Coach works" });
+  await info.click();
+  const sheet = page.getByRole("dialog", { name: "How Coach works" });
+  await expect(sheet.getByText("Coach checks your actual day")).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("coa-f-how-390.png") });
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(info).toBeFocused();
+
+  await send(page, "How did today go?");
+  const followUp = page.getByTestId("coach-follow-up");
+  await expect(followUp.getByRole("button", { name: /Summarize the pattern/ })).toBeVisible();
+  await expect(followUp.getByRole("link", { name: "Open Daily review" })).toHaveAttribute("href", "/app/daily-review");
+  await page.screenshot({ path: test.info().outputPath("coa-f-followup-390.png") });
+
+  await page.goto("/app/coach/attachments");
+  await expect(page.getByTestId("attach-storage-status")).toContainText("File storage:");
+  await page.screenshot({ path: test.info().outputPath("coa-f-storage-390.png"), fullPage: true });
+});
+
 test.describe("agentic Coach", { tag: "@live" }, () => {
   test.describe.configure({ mode: "serial" });
 

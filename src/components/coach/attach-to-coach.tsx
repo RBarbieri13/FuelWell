@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Camera, Dumbbell, FileText, ImagePlus, Images, Paperclip, ScanText, type LucideIcon } from "lucide-react";
+import { ArrowRight, Camera, Dumbbell, FileText, HardDrive, ImagePlus, Images, Paperclip, ScanText, type LucideIcon } from "lucide-react";
 import { COACH_FILE_ACCEPT } from "@/components/coach/coach-composer";
 import { handOffFiles } from "@/lib/coach/attachment-handoff";
 import { cn } from "@/lib/utils/cn";
@@ -14,7 +14,15 @@ const MAX_FILES = 5;
  * COA-09: a place to add things. Picked files go to the Coach composer in memory, so nothing is
  * uploaded or logged until the member sends the message and then says yes.
  */
-export function AttachToCoach({ readerReady, preflightHref }: { readerReady: boolean; preflightHref: string | null }) {
+export function AttachToCoach({
+  readerReady,
+  storageReady,
+  preflightHref,
+}: {
+  readerReady: boolean;
+  storageReady: boolean;
+  preflightHref: string | null;
+}) {
   const router = useRouter();
 
   function pick(files: FileList | null, prompt?: string) {
@@ -56,6 +64,15 @@ export function AttachToCoach({ readerReady, preflightHref }: { readerReady: boo
             )}
           </p>
         )}
+        <p className="mx-auto mt-3 flex max-w-sm items-start gap-2 text-left text-[13px] leading-normal text-ink-muted" data-testid="attach-storage-status">
+          <HardDrive aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary-700" strokeWidth={2} />
+          <span>
+            <b className="font-bold text-ink">File storage: </b>
+            {storageReady
+              ? "Set up. Files you send while signed in are kept in your private Coach storage."
+              : "Not set up on this server yet. Coach reads files for the message you send them with and does not keep them."}
+          </span>
+        </p>
       </section>
 
       <section aria-labelledby="attach-back-title">
@@ -164,7 +181,7 @@ function PickButton({
   return (
     <label
       className={cn(
-        "fw-press inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-full px-5 text-[15px] font-bold transition-colors",
+        "fw-press inline-flex min-h-12 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[15px] font-bold transition-colors",
         "has-[input:focus-visible]:outline-3 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-primary-600",
         primary ? "bg-primary-700 text-white hover:bg-primary-800" : "bg-surface text-primary-800 ring-1 ring-inset ring-hairline-strong hover:bg-primary-50",
       )}

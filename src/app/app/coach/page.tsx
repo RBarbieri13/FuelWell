@@ -33,6 +33,8 @@ import { PendingColumn, PendingDock, PendingSheet, type PendingConfirm } from "@
 import { HistoryPane, TodayPane, type TodayPaneData } from "@/components/coach/coach-side-panes";
 import { TurnErrorCard, WorkingSteps } from "@/components/coach/coach-turn-states";
 import { MenuSteps, type MenuStage } from "@/components/coach/menu-steps";
+import { CoachHowItWorks } from "@/components/coach/coach-how-it-works";
+import { CoachFollowUp, followUpFor } from "@/components/coach/coach-follow-up";
 import { CoachUndoToast, undoToastText, type UndoToastState } from "@/components/coach/coach-undo-toast";
 
 const INITIAL_PROFILE: CoachProfile = {
@@ -387,6 +389,7 @@ export default function CoachPage() {
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-1">
+              <CoachHowItWorks />
               <HeaderLink href="/app/coach/attachments">Attachments</HeaderLink>
               <HeaderLink href="/app/coach/menu-review">Menu review</HeaderLink>
               {/* Drawn at 36px; the pseudo-element pads the hit area to 44px. */}
@@ -473,6 +476,12 @@ export default function CoachPage() {
                                   />
                                 </div>
                               ))}
+                              {isLast && !item.streaming && !busy && (() => {
+                                if (item.artifacts.some((artifact) => artifact.type === "quick_replies")) return null;
+                                const newest = item.artifacts.at(-1);
+                                const followUp = newest ? followUpFor(newest) : null;
+                                return followUp ? <CoachFollowUp followUp={followUp} onAsk={(prompt) => send(prompt)} /> : null;
+                              })()}
                             </div>
                           )}
                         </div>
