@@ -31,6 +31,7 @@ import {
 import { workouts as libraryWorkouts } from "@/lib/workout-library";
 import { useLatestWeight } from "@/lib/latest-weight";
 import { useReadiness } from "./use-readiness";
+import { SampleTag } from "@/components/patterns/sample-tag";
 
 const WALKING = MANUAL_ACTIVITY_OPTIONS.find((option) => option.id === "walking") ?? MANUAL_ACTIVITY_OPTIONS[0];
 /** A low-cost session for an empty day; the Workouts hub has the fuller pick. */
@@ -212,6 +213,7 @@ export function TotalsView() {
           <span className="block truncate text-[16px] font-semibold text-ink">{record.title}</span>
           <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[13px] text-ink-muted">
             {record.time} · {sourceTag(record)}
+            {!entry && <SampleTag />}
           </span>
         </span>
       </>

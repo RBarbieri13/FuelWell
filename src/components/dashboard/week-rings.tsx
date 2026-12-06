@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Tag } from "@/components/ui/badge";
 import { SMALL_LINK } from "@/components/dashboard/next-step-mint";
 import { cn } from "@/lib/utils/cn";
 import { dayHref, weekdayLong } from "@/lib/nutrition-week";
 import { shortDateLabel, type WeekRingDay } from "@/lib/today-view";
+import { SampleTag } from "@/components/patterns/sample-tag";
 
 const R = 9;
 const C = 2 * Math.PI * R;
@@ -110,7 +110,7 @@ export function WeekRings({ days, today, unavailable = false, className }: { day
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            {chosen.sample && <Tag variant="warning">Sample</Tag>}
+            {chosen.sample && <SampleTag />}
             <Link href={dayHref("/app/daily-review", chosen.date, today)} className={SMALL_LINK}>
               Open day
             </Link>

@@ -29,7 +29,7 @@ export function DayTimeline({
   nowStatus: string;
   openSlot: MealType;
   /** e.g. "Strength · 40 min", or null when nothing is logged today. */
-  workoutSummary: string | null;
+  workoutSummary: { text: string; sample: boolean } | null;
   weighIn: { today: boolean; text: string };
   onLogWeight: () => void;
   sampleMeals: boolean;
@@ -110,7 +110,8 @@ export function DayTimeline({
           done={workoutSummary !== null}
           icon={Dumbbell}
           title="Workout"
-          detail={workoutSummary ?? "Nothing logged today"}
+          detail={workoutSummary?.text ?? "Nothing logged today"}
+          sample={workoutSummary?.sample}
           action={
             <Link href="/app/workouts" className={ROW_BUTTON}>
               {workoutSummary ? "Workouts" : "Log workout"}
@@ -161,19 +162,24 @@ function LaterRow({
   title,
   detail,
   action,
+  sample = false,
 }: {
   done: boolean;
   icon: LucideIcon;
   title: string;
   detail: string;
   action: React.ReactNode;
+  sample?: boolean;
 }) {
   return (
     <TimelineItem state={done ? "done" : "later"} nodeClassName="top-3">
       <div className="flex min-h-12 items-center gap-3">
         <Icon aria-hidden="true" className="size-5 shrink-0 text-ink" strokeWidth={1.9} />
         <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-semibold leading-snug text-ink">{title}</p>
+          <p className="flex items-center gap-2 text-[15px] font-semibold leading-snug text-ink">
+            {title}
+            {sample && <SampleTag />}
+          </p>
           <p className="text-[13px] leading-snug text-ink-muted">{detail}</p>
         </div>
         {action}

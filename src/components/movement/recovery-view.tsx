@@ -26,6 +26,7 @@ import { useBodyLog } from "@/lib/use-body-log";
 import { restoreRecoveryEntry, saveRecoveryEntry } from "@/lib/use-recovery-log";
 import { cn } from "@/lib/utils/cn";
 import { useReadiness } from "./use-readiness";
+import { SampleTag } from "@/components/patterns/sample-tag";
 
 type Panel = "sleep" | "soreness" | null;
 
@@ -369,7 +370,7 @@ export function RecoveryView() {
     <>
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-[17px] font-bold text-primary-700">{readiness ? readiness.verdict : "Check in to see readiness"}</p>
-        {sample && <Tag variant="warning">Sample</Tag>}
+        {sample && <SampleTag />}
       </div>
       {error && (
         <p role="alert" className="rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">

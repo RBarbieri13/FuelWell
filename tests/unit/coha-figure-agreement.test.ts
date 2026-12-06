@@ -147,7 +147,7 @@ describe.each(USERS)("one figure per screen: $name", (user) => {
     const done = log.filter((record) => record.source !== "Planned");
     expect(dayActivityInputs(activity).minutes).toBe(calculateFitnessTotals(log).minutes);
     expect(dayActivityInputs(activity).count).toBe(done.length);
-    expect(dayWorkoutSummary(activity)).toContain(done.length > 1 ? `${done.length - 1} more` : "Walking");
+    expect(dayWorkoutSummary(activity)?.text).toContain(done.length > 1 ? `${done.length - 1} more` : "Walking");
     const week = activityWeek(today, { [today]: [walk] }, activity.includeSamples);
     expect(week.find((day) => day.isToday)?.minutes).toBe(30);
     expect(activity.includeSamples).toBe(!user.override);
