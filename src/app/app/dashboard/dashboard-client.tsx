@@ -83,6 +83,7 @@ interface DashboardClientProps {
   dietaryPreference: string;
   allergies: string[];
   activityUnavailable?: boolean;
+  newPreviewUser?: boolean;
 }
 
 export function ActivityUnavailableNotice() {
@@ -106,13 +107,14 @@ export function DashboardClient({
   meals,
   onboardingComplete,
   activityUnavailable = false,
+  newPreviewUser = false,
 }: DashboardClientProps) {
   const previewOverride = usePreviewOnboardingOverride();
   const { today, hour } = useDeviceClock(serverToday);
   const isPreview = scope === "preview";
   // Lead decision A: a new preview user never sees sample data, and keeps
   // device records apart from the default sample user's.
-  const newUser = useIsNewPreviewUser() && isPreview;
+  const newUser = useIsNewPreviewUser(newPreviewUser) && isPreview;
   const recordScope = newUser ? "preview-new" : scope;
   const [setupCompleteBanner, setSetupCompleteBanner] = useState(false);
   const [makeupOpen, setMakeupOpen] = useState(false);

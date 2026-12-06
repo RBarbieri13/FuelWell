@@ -6,7 +6,8 @@ import { DashboardClient } from "./dashboard-client";
 import { DashboardUnavailable } from "./dashboard-unavailable";
 import { sumMeals } from "@/lib/fuelwell-data";
 import { loadDashboardGoalContext, resolveDashboardInputs } from "./dashboard-data";
-import { getSampleDay } from "@/lib/preview-session";
+import { getPreviewDay } from "@/lib/preview-session";
+import { serverPreviewKind } from "@/lib/server-preview-kind";
 import { addDays, weekOf } from "@/lib/nutrition-week";
 import { accountDaysFrom, LB_PER_KG, type HistorySource } from "@/lib/progress-view";
 
@@ -19,11 +20,13 @@ export const metadata: Metadata = {
 export default async function DashboardPage() {
   const identity = await resolveAppIdentity();
   if (identity.mode === "preview") {
-    const sample = getSampleDay();
+    const kind = await serverPreviewKind(identity.mode);
+    const sample = getPreviewDay(kind);
     const { date: today } = await serverCalendarDay();
     return (
       <DashboardClient
         scope="preview"
+        newPreviewUser={kind === "new-user"}
         serverToday={today}
         history={{ kind: "sample" }}
         displayName={sample.user.displayName}

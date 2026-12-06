@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { writePreviewKindCookie } from "@/lib/preview-kind-cookie";
 
 /** Set by preview signup and setup; "new-user" is someone who started from nothing. */
 export const PREVIEW_KIND_STORAGE_KEY = "fuelwell:preview-user-kind";
@@ -12,6 +13,13 @@ export function readPreviewKind(): string | null {
   } catch {
     return null;
   }
+}
+
+// The device value is the source; a device set before the cookie existed, or
+// changed in another tab, brings the cookie in line for the next server frame.
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  writePreviewKindCookie(readPreviewKind());
+  window.addEventListener("storage", () => writePreviewKindCookie(readPreviewKind()));
 }
 
 /**
@@ -51,6 +59,7 @@ export function usePreviewKind(): "new-user" | "sample" | null {
   return useSyncExternalStore(subscribe, () => (isNewPreviewUser() ? "new-user" : "sample"), () => null);
 }
 
-export function useIsNewPreviewUser(): boolean {
-  return useSyncExternalStore(subscribe, isNewPreviewUser, () => false);
+/** `serverValue` is the server frame's answer, from the preview cookie, so hydration agrees with it. */
+export function useIsNewPreviewUser(serverValue = false): boolean {
+  return useSyncExternalStore(subscribe, isNewPreviewUser, () => serverValue);
 }

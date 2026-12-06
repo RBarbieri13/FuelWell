@@ -16,6 +16,7 @@ import {
 } from "@/components/auth/auth-shell";
 import { emailProblem, PASSWORD_MIN_LENGTH } from "@/lib/auth-validation";
 import { CircleCheck, ShieldCheck, UserPlus } from "lucide-react";
+import { writePreviewKindCookie } from "@/lib/preview-kind-cookie";
 
 const ONBOARDING_STORAGE_KEY = "fuelwell:onboarding:v1";
 const PREVIEW_KIND_STORAGE_KEY = "fuelwell:preview-user-kind";
@@ -74,6 +75,7 @@ export default function SignupPage() {
       try {
         window.localStorage.removeItem(ONBOARDING_STORAGE_KEY);
         window.localStorage.setItem(PREVIEW_KIND_STORAGE_KEY, "new-user");
+        writePreviewKindCookie("new-user");
       } catch {
         // Preview still works; intake just won't persist if storage is blocked.
       }

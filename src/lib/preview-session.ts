@@ -1,4 +1,4 @@
-import { SAMPLE_MEALS, SAMPLE_TARGETS, sumMeals } from "@/lib/fuelwell-data";
+import { DEFAULT_TARGETS, SAMPLE_MEALS, SAMPLE_TARGETS, sumMeals, type MealRecord } from "@/lib/fuelwell-data";
 
 export const SAMPLE_USER = {
   id: "fuelwell-preview-user",
@@ -38,5 +38,28 @@ export function getSampleDay() {
     targets: SAMPLE_TARGETS,
     meals: SAMPLE_MEALS,
     totals: sumMeals(SAMPLE_MEALS),
+  };
+}
+
+const NO_MEALS: MealRecord[] = [];
+
+/**
+ * The server's preview day for the kind the preview cookie names. A new preview
+ * user gets no sample meal, target, weight or name: their setup answers live on
+ * the device, which fills them in after hydration.
+ */
+export function getPreviewDay(kind: "new-user" | "sample" | null) {
+  if (kind !== "new-user") return getSampleDay();
+  return {
+    user: {
+      ...SAMPLE_USER,
+      displayName: "",
+      allergies: [] as string[],
+      weightKg: null,
+      heightCm: null,
+    },
+    targets: DEFAULT_TARGETS,
+    meals: NO_MEALS,
+    totals: sumMeals(NO_MEALS),
   };
 }

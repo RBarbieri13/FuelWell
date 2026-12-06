@@ -1,6 +1,7 @@
 import type { Viewport } from "next";
 import { CalendarDaySync } from "@/components/calendar-day-sync";
-import { getSampleDay, hasSupabaseConfig } from "@/lib/preview-session";
+import { getPreviewDay, hasSupabaseConfig } from "@/lib/preview-session";
+import { serverPreviewKind } from "@/lib/server-preview-kind";
 import { resolveAppIdentity } from "@/lib/app-identity";
 import { Sidebar } from "@/components/layout/sidebar";
 import { MobileNav } from "@/components/layout/mobile-nav";
@@ -23,7 +24,7 @@ type AppIdentity = Awaited<ReturnType<typeof resolveAppIdentity>>;
 // never to an error page.
 async function readShellIdentity(identity: AppIdentity): Promise<ShellIdentity> {
   if (identity.mode !== "authenticated") {
-    const { user } = getSampleDay();
+    const { user } = getPreviewDay(await serverPreviewKind(identity.mode));
     return { name: user.displayName, email: user.email };
   }
   const { supabase, user } = identity;
