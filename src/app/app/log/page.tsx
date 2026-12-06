@@ -111,6 +111,7 @@ function LogContent() {
   const { showUndo, undoToast } = useUndoToast();
   const router = useRouter();
   const hydrated = useHydrated();
+  const dayReady = persistence.mode !== "unknown" && persistence.status !== "loading";
   const wide = useMediaQuery("(min-width: 64rem)");
   // Same rule as Quick log, so both offer the same meal at the same moment.
   const autoMeal: MealType = hydrated ? nextOpenMeal(meals.map((record) => record.mealType), new Date()) : "lunch";
@@ -349,8 +350,9 @@ function LogContent() {
   );
 
   return (
-    // data-log-ready appears once React has hydrated, so tests click handlers that exist.
-    <div className="mx-auto w-full min-w-0 px-4 pt-2 md:px-9 md:py-8" data-log-ready={hydrated ? "" : undefined}>
+    // data-log-ready appears once React has hydrated and the day's meals have arrived, so tests click
+    // handlers that exist and never count the list before it fills.
+    <div className="mx-auto w-full min-w-0 px-4 pt-2 md:px-9 md:py-8" data-log-ready={hydrated && dayReady ? "" : undefined}>
       <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_400px]">
         <div className="min-w-0 space-y-4 md:space-y-5">
           <header className="space-y-1">
