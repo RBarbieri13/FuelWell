@@ -53,9 +53,11 @@ const navGroups = [
 
 // Hidden subpages highlight their owning nav destination so deep routes
 // still show a location (F7).
+// The Movement page's three views mark Workouts, as the phone's Move tab does (DECISIONS lead call C).
 const activeAliases: Record<string, string> = {
-  "/app/fitness": "/app/progress",
-  "/app/activity": "/app/progress",
+  "/app/fitness": "/app/workouts",
+  "/app/activity": "/app/workouts",
+  "/app/recovery": "/app/workouts",
   "/app/nutrition": "/app/log",
   "/app/meal-plan": "/app/recipes",
 };
@@ -90,7 +92,7 @@ export function Sidebar() {
             )}
             <div role="group" aria-label={group.label} className="flex flex-col items-center gap-0.5">
               {group.items.map((item) => {
-                const isActive = pathname.startsWith(item.href) || aliasTarget === item.href;
+                const isActive = aliasTarget ? aliasTarget === item.href : pathname.startsWith(item.href);
                 return (
                   <Link
                     key={item.href}

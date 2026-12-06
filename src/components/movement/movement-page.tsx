@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ChevronLeft } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { RecoveryView } from "./recovery-view";
 import { TimelineView } from "./timeline-view";
@@ -19,7 +20,13 @@ export function MovementPage({ view }: { view: MovementView }) {
   return (
     <div className="flex min-w-0 flex-col gap-4 px-4 pt-2 md:gap-5 md:px-9 md:py-8">
       <header className="flex min-w-0 flex-col gap-3 md:flex-row md:items-end md:justify-between md:gap-6">
-        <h1 className="type-display text-ink">Today&apos;s movement</h1>
+        <div className="min-w-0">
+          <Link href="/app/workouts" className="fw-press -ml-1 inline-flex min-h-11 items-center gap-1 rounded-full px-1 text-[14px] font-bold text-primary-700 md:min-h-8">
+            <ChevronLeft aria-hidden="true" className="size-4" strokeWidth={2.4} />
+            Workouts
+          </Link>
+          <h1 className="type-display text-ink">Today&apos;s movement</h1>
+        </div>
         <nav aria-label="Movement views" className="grid grid-cols-3 gap-1 rounded-full bg-track p-1 md:w-[420px]">
           {VIEWS.map((item) => {
             const current = item.value === view;

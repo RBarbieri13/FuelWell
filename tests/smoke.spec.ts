@@ -241,10 +241,11 @@ test("Progress: owns fitness navigation and keeps the activity deep link", async
   await activityEntry.click();
   await expect(page).toHaveURL(/\/app\/fitness$/);
   await expect(page.getByRole("heading", { name: "Today's movement" })).toBeVisible();
-  await expect(mainNavigation.getByRole("link", { name: "Progress" })).toHaveAttribute(
+  await expect(mainNavigation.getByRole("link", { name: "Workouts" })).toHaveAttribute(
     "aria-current",
     "page"
   );
+  await expect(mainNavigation.getByRole("link", { name: "Progress" })).not.toHaveAttribute("aria-current", "page");
 });
 
 test("Settings: page loads with sign out", async ({ page }) => {
