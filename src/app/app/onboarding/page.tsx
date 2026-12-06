@@ -56,14 +56,7 @@ import {
   type Goal,
 } from "@/lib/macros";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Sheet } from "@/components/ui/sheet";
 import { Chip } from "@/components/ui/chip";
 import { Input } from "@/components/ui/input";
 import { ListCard, ListRowButton, listRowClassName } from "@/components/ui/list-card";
@@ -1533,51 +1526,47 @@ export default function OnboardingPage() {
         </div>
       </div>
 
-      <Dialog
+      <Sheet
         open={goalConfirmation !== null}
         onOpenChange={(open) => {
           if (!open && !saving) setGoalConfirmation(null);
         }}
-      >
-        <DialogContent aria-label="Confirm target change" className="sm:max-w-lg">
-          <DialogHeader className="pr-12">
-            <DialogTitle>Confirm target change</DialogTitle>
-            <DialogDescription>
-              Finishing setup with these answers makes a large change to your daily targets.
-              Nothing is saved until you confirm.
-            </DialogDescription>
-          </DialogHeader>
-
-          <ul className="divide-y divide-hairline-soft overflow-hidden rounded-inner border border-hairline">
-            {(goalConfirmation?.changes ?? []).map((change) => {
-              const [label, value] = change.split(": ");
-              return (
-                <li key={change} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
-                  <span className="text-sm text-ink-muted">{label}</span>
-                  <span className="text-sm font-bold text-ink">{value}</span>
-                </li>
-              );
-            })}
-          </ul>
-          {goalConfirmationRenewed && (
-            <p role="status" className="text-sm leading-normal text-ink-muted">
-              That confirmation is no longer valid. Review the change again.
-            </p>
-          )}
-
-          <DialogFooter>
+        eyebrow={<span className="text-accent-700">Needs your confirmation</span>}
+        title="Confirm target change"
+        description="Finishing setup with these answers makes a large change to your daily targets. Nothing is saved until you confirm."
+        closeLabel="Close confirm target change"
+        actions={
+          <>
             <Button
+              size="lg"
               onClick={() => goalConfirmation && handleComplete(goalConfirmation)}
               loading={saving}
             >
               Confirm change
             </Button>
-            <Button variant="secondary" onClick={() => setGoalConfirmation(null)} disabled={saving}>
+            <Button size="lg" variant="secondary" onClick={() => setGoalConfirmation(null)} disabled={saving}>
               Cancel
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </>
+        }
+      >
+        <ul className="divide-y divide-hairline-soft overflow-hidden rounded-inner border border-hairline">
+          {(goalConfirmation?.changes ?? []).map((change) => {
+            const [label, value] = change.split(": ");
+            return (
+              <li key={change} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
+                <span className="text-sm text-ink-muted">{label}</span>
+                <span className="text-sm font-bold text-ink">{value}</span>
+              </li>
+            );
+          })}
+        </ul>
+        {goalConfirmationRenewed && (
+          <p role="status" className="mt-3 text-sm leading-normal text-ink-muted">
+            That confirmation is no longer valid. Review the change again.
+          </p>
+        )}
+      </Sheet>
     </div>
   );
 }

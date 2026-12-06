@@ -19,14 +19,6 @@ import { ListCard } from "@/components/ui/list-card";
 import { MintBlock } from "@/components/ui/mint-block";
 import { PageHeader } from "@/components/ui/page-header";
 import { Badge } from "@/components/ui/badge";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils/cn";
 import {
   clearPreferencesForUser,
@@ -1791,52 +1783,47 @@ export function SettingsClient({
         </div>
       </Sheet>
 
-      <Dialog
+      <Sheet
         open={goalConfirmation !== null}
         onOpenChange={(open) => {
           if (!open && !savingHealth) cancelGoalChange();
         }}
-      >
-        <DialogContent aria-label="Confirm target change" className="sm:max-w-lg">
-          <DialogHeader className="pr-12">
-            <p className="type-eyebrow text-accent-700">Needs your confirmation</p>
-            <DialogTitle>Confirm target change</DialogTitle>
-            <DialogDescription>
-              Saving this health profile makes a large change to your daily targets.
-              Nothing is saved until you confirm.
-            </DialogDescription>
-          </DialogHeader>
-
-          <ul className="divide-y divide-hairline-soft overflow-hidden rounded-inner border border-hairline">
-            {(goalConfirmation?.changes ?? []).map((change) => {
-              const [label, value] = change.split(": ");
-              return (
-                <li key={change} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
-                  <span className="text-sm text-ink-muted">{label}</span>
-                  <span className="text-[15px] font-semibold text-ink">{value}</span>
-                </li>
-              );
-            })}
-          </ul>
-          {goalConfirmationRenewed && (
-            <p role="status" className="text-sm leading-normal text-ink-muted">
-              That confirmation is no longer valid. Review the change again.
-            </p>
-          )}
-
-          <DialogFooter>
+        eyebrow={<span className="text-accent-700">Needs your confirmation</span>}
+        title="Confirm target change"
+        description="Saving this health profile makes a large change to your daily targets. Nothing is saved until you confirm."
+        closeLabel="Close confirm target change"
+        actions={
+          <>
             <Button
+              size="lg"
               onClick={() => goalConfirmation && saveHealthProfile(goalConfirmation)}
               loading={savingHealth}
             >
               Confirm change
             </Button>
-            <Button variant="secondary" onClick={cancelGoalChange} disabled={savingHealth}>
+            <Button size="lg" variant="secondary" onClick={() => cancelGoalChange()} disabled={savingHealth}>
               Cancel
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </>
+        }
+      >
+        <ul className="divide-y divide-hairline-soft overflow-hidden rounded-inner border border-hairline">
+          {(goalConfirmation?.changes ?? []).map((change) => {
+            const [label, value] = change.split(": ");
+            return (
+              <li key={change} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
+                <span className="text-sm text-ink-muted">{label}</span>
+                <span className="text-[15px] font-semibold text-ink">{value}</span>
+              </li>
+            );
+          })}
+        </ul>
+        {goalConfirmationRenewed && (
+          <p role="status" className="mt-3 text-sm leading-normal text-ink-muted">
+            That confirmation is no longer valid. Review the change again.
+          </p>
+        )}
+      </Sheet>
     </div>
   );
 }
