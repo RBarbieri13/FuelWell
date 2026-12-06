@@ -6,7 +6,7 @@ import { todayIsoDate } from "@/lib/fuelwell-data";
 /**
  * The last day this device sent a Coach message, per account ("preview" or the
  * user id). The first-day guide's Coach step counts a sent message, not a tap
- * on the Ask coach button (lead decision D). Device only, no message content.
+ * on the Ask Coach button (lead decision D). Device only, no message content.
  */
 const PREFIX = "fuelwell:coach-sent:v1";
 const CHANGE_EVENT = "fuelwell:coach-sent-change";

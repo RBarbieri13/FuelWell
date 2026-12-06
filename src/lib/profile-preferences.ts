@@ -10,6 +10,11 @@ import { resetBodyLogForIdentity } from "@/lib/use-body-log";
 import { resetGroceryListForIdentity } from "@/lib/use-grocery-list";
 import { assertAuthenticatedResponseOwner } from "@/lib/authenticated-storage-types";
 import type { MacroTargets } from "@/lib/fuelwell-data";
+import { coachSentKey } from "@/lib/coach-activity";
+import { forgetDeviceState } from "@/lib/use-device-state";
+import { forgetRecoveryEntries, recoveryStorageKey } from "@/lib/use-recovery-log";
+import { waistKey } from "@/lib/waist-log";
+import { sessionStorageKey } from "@/lib/workout-session";
 
 export const PREVIEW_IDENTITY_SCOPE = "preview";
 
@@ -21,6 +26,14 @@ const USER_HEALTH_CACHE_PREFIXES = [
   "fuelwell-body-log-user-v2",
   "fuelwell-grocery-user-v2",
 ] as const;
+// Kept in step with swapsKey and kitKey in components/workouts/workout-detail.tsx.
+const WORKOUT_DEVICE_PREFIXES = ["fuelwell-workout-swaps-v1", "fuelwell-workout-kit-v1"] as const;
+
+/**
+ * Sign-out keeps the waist log and the sleep and soreness check-ins: they live only on this
+ * device, so removing them would delete the member's only copy. Account deletion removes them.
+ */
+export type IdentityClearReason = "sign-out" | "account-deleted";
 
 export type HeightParts = {
   feet: number | "";
@@ -124,9 +137,26 @@ export function synchronizeIdentityScope(identity: IdentityScope): void {
   resetGroceryListForIdentity(identity);
 }
 
-export function clearUserScopedIdentityCaches(userId: string): void {
+function deviceDataMatcher(userId: string, reason: IdentityClearReason) {
+  const prefixes = [
+    ...WORKOUT_DEVICE_PREFIXES.map((prefix) => `${prefix}:${userId}:`),
+    sessionStorageKey(userId, ""),
+  ];
+  const exact = [coachSentKey(userId)];
+  if (reason === "account-deleted") {
+    prefixes.push(recoveryStorageKey(userId, ""));
+    exact.push(waistKey(userId));
+  }
+  return (key: string) => exact.includes(key) || prefixes.some((prefix) => key.startsWith(prefix));
+}
+
+export function clearUserScopedIdentityCaches(
+  userId: string,
+  reason: IdentityClearReason = "sign-out",
+): void {
   synchronizeIdentityScope({ mode: "anonymous" });
   if (typeof window === "undefined") return;
+  const isDeviceData = deviceDataMatcher(userId, reason);
   try {
     window.localStorage.removeItem(onboardingDraftStorageKey(userId));
     window.localStorage.removeItem(preferenceStorageKey(userId));
@@ -135,7 +165,7 @@ export function clearUserScopedIdentityCaches(userId: string): void {
     );
     for (let index = window.localStorage.length - 1; index >= 0; index -= 1) {
       const key = window.localStorage.key(index);
-      if (key && healthPrefixes.some((prefix) => key.startsWith(prefix))) {
+      if (key && (healthPrefixes.some((prefix) => key.startsWith(prefix)) || isDeviceData(key))) {
         window.localStorage.removeItem(key);
       }
     }
@@ -145,6 +175,8 @@ export function clearUserScopedIdentityCaches(userId: string): void {
   } catch {
     // Cache cleanup must never prevent sign-out.
   }
+  forgetDeviceState(isDeviceData);
+  if (reason === "account-deleted") forgetRecoveryEntries(isDeviceData);
 }
 
 function persistedValuesMatch(actual: unknown, expected: unknown): boolean {

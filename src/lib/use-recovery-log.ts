@@ -72,6 +72,14 @@ export function restoreRecoveryEntry(scope: string, entry: RecoveryEntry | null,
   listeners.forEach((listener) => listener());
 }
 
+/** Drops remembered check-ins whose key matches, for account deletion. */
+export function forgetRecoveryEntries(matches: (key: string) => boolean) {
+  for (const key of [...cache.keys()]) {
+    if (matches(key)) cache.delete(key);
+  }
+  listeners.forEach((listener) => listener());
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   const onStorage = (event: StorageEvent) => {

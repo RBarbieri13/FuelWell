@@ -3,6 +3,7 @@ import { rejectChangedOwner } from "@/lib/request-owner";
 import { z } from "zod";
 import { identityUnavailable, readApiIdentity } from "@/lib/api-identity";
 import { clearBodyLogWeight, loadBodyLog, saveBodyLogEntry } from "@/lib/body-log-repository";
+import { coachErrorClass } from "@/lib/coach/action-failure";
 
 const bodyLogEntrySchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -20,9 +21,15 @@ async function authenticatedClient() {
   return { supabase: identity.supabase, userId: identity.user.id };
 }
 
-function failure(error: unknown) {
-  const message = error instanceof Error ? error.message : "Body log request failed.";
-  return Response.json({ error: message }, { status: 500 });
+const FAILURE_COPY = {
+  GET: "Could not load your body log.",
+  POST: "Could not save that entry.",
+  DELETE: "Could not undo that weigh-in.",
+} as const;
+
+function failure(method: keyof typeof FAILURE_COPY, error: unknown) {
+  console.error("body_log_request_failed", { method, errorClass: coachErrorClass(error) });
+  return Response.json({ error: FAILURE_COPY[method] }, { status: 500 });
 }
 
 export async function GET() {
@@ -36,7 +43,7 @@ export async function GET() {
       entries: await loadBodyLog(auth.supabase, auth.userId),
     });
   } catch (error) {
-    return failure(error);
+    return failure("GET", error);
   }
 }
 
@@ -65,7 +72,7 @@ export async function POST(request: Request) {
       ),
     });
   } catch (error) {
-    return failure(error);
+    return failure("POST", error);
   }
 }
 
@@ -90,6 +97,6 @@ export async function DELETE(request: Request) {
       entries: await clearBodyLogWeight(auth.supabase, auth.userId, parsed.data.date),
     });
   } catch (error) {
-    return failure(error);
+    return failure("DELETE", error);
   }
 }

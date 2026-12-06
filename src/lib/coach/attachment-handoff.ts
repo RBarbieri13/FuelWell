@@ -1,3 +1,5 @@
+import "client-only";
+
 /**
  * Files picked on the Attachments page ride to the Coach composer in memory, so photos and
  * documents never land in the URL or in browser storage. A full reload drops them.
