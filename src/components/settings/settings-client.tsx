@@ -1094,7 +1094,7 @@ export function SettingsClient({
         </ListCard>
         {isPreview && (
           <p className="mt-2 px-1 text-xs text-ink-muted">
-            Sign in to manage your real account details.
+            This is the sample account. Sign in to manage your own account.
           </p>
         )}
                 <Card className="border-accent-200">
@@ -1385,7 +1385,9 @@ export function SettingsClient({
           <div className="flex items-start gap-3 px-1">
             <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary-700" strokeWidth={2} />
             <p className="min-w-0 text-sm leading-normal text-ink-muted">
-              Preview saves stay on this device. Signed-in saves update your profile inputs and stored preference context.
+              {isPreview
+                ? "Sample mode. Saves stay on this device."
+                : "Saving updates your targets and the profile Coach uses."}
             </p>
           </div>
 
@@ -1680,7 +1682,7 @@ export function SettingsClient({
           </div>
           <div id="privacy" className="min-w-0 scroll-mt-24">
             <ActionCard icon={Shield} title="Privacy controls" detail="Review what Coach can remember, what files are attached, and what data is used for guidance.">
-              <Badge variant="info">Preview</Badge>
+              <Badge variant="neutral">Coming soon</Badge>
             </ActionCard>
           </div>
           <div id="subscription" className="min-w-0 scroll-mt-24">

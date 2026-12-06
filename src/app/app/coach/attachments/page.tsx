@@ -1,13 +1,9 @@
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
-import { headers } from "next/headers";
 import { AttachToCoach } from "@/components/coach/attach-to-coach";
 import { getLaunchPreflight } from "@/lib/launch-preflight";
-import { isPreviewHost } from "@/lib/preview-session";
 
 export default async function CoachAttachmentsPage() {
-  // The preflight page 404s outside preview hosts, so only link to it there.
-  const showPreflightLink = isPreviewHost((await headers()).get("host"));
   const checks = getLaunchPreflight().checks;
   const aiCheck = checks.find((check) => check.id === "anthropic");
   const storageCheck = checks.find((check) => check.id === "file-storage");
@@ -25,7 +21,6 @@ export default async function CoachAttachmentsPage() {
       <AttachToCoach
         readerReady={aiCheck?.state === "pass"}
         storageReady={storageCheck?.state === "pass"}
-        preflightHref={showPreflightLink ? "/app/launch-preflight" : null}
       />
     </div>
   );

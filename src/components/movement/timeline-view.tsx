@@ -366,7 +366,7 @@ function NextStep() {
         <Bike aria-hidden="true" className="size-4" strokeWidth={2.2} />
         Choose a workout
       </Link>
-      <p className="mt-2 text-[12px] text-ink-muted">Sample advice for the preview.</p>
+      <p className="mt-2 text-[12px] text-ink-muted">General guidance, the same for everyone. Ask Coach about your own day.</p>
     </section>
   );
 }

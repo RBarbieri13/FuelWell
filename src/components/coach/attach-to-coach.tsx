@@ -17,11 +17,9 @@ const MAX_FILES = 5;
 export function AttachToCoach({
   readerReady,
   storageReady,
-  preflightHref,
 }: {
   readerReady: boolean;
   storageReady: boolean;
-  preflightHref: string | null;
 }) {
   const router = useRouter();
 
@@ -53,15 +51,7 @@ export function AttachToCoach({
         </div>
         {!readerReady && (
           <p className="mx-auto mt-3 max-w-sm text-[13px] leading-normal text-lemon-700">
-            File reading is not set up on this server yet.
-            {preflightHref && (
-              <>
-                {" "}
-                <Link href={preflightHref} className="font-bold underline">
-                  Open preflight
-                </Link>
-              </>
-            )}
+            Coach cannot read files right now. Describe it in a message instead.
           </p>
         )}
         <p className="mx-auto mt-3 flex max-w-sm items-start gap-2 text-left text-[13px] leading-normal text-ink-muted" data-testid="attach-storage-status">
@@ -69,8 +59,8 @@ export function AttachToCoach({
           <span>
             <b className="font-bold text-ink">File storage: </b>
             {storageReady
-              ? "Set up. Files you send while signed in are kept in your private Coach storage."
-              : "Not set up on this server yet. Coach reads files for the message you send them with and does not keep them."}
+              ? "Files you send while signed in are kept in your private Coach storage."
+              : "Coach reads each file with the message you send it and does not keep it."}
           </span>
         </p>
       </section>
