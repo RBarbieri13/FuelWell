@@ -1067,7 +1067,9 @@ export function SettingsClient({
             Settings
           </Link>
           <p className="type-eyebrow text-primary-700">{settingsSection(shownSection).group}</p>
-          <h2 className="type-display mt-1 text-ink">{settingsSection(shownSection).label}</h2>
+          {/* Below lg the hub and its "Settings" h1 are hidden, so the section title is the page title. */}
+          <h1 className="type-display mt-1 text-ink lg:hidden">{settingsSection(shownSection).label}</h1>
+          <h2 className="type-display mt-1 hidden text-ink lg:block">{settingsSection(shownSection).label}</h2>
           {SECTION_SUBTITLES[shownSection] && (
             <p className="mt-1.5 text-[15px] leading-normal text-ink-muted">{SECTION_SUBTITLES[shownSection]}</p>
           )}

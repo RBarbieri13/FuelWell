@@ -626,7 +626,7 @@ export function LiveWorkoutSession({ workout, exercises }: { workout: LiveWorkou
           <div className="min-w-0">
             <BackLink href={workoutHref(workout.id)}>Workout preview</BackLink>
             <p className="mt-3 text-[11px] font-bold uppercase tracking-[0.16em] text-primary-700">Live workout</p>
-            <h1 className="font-heading text-[44px] leading-tight text-ink">{workout.title}</h1>
+            <h1 className="type-display text-ink">{workout.title}</h1>
           </div>
           <div className="flex items-center gap-4 pt-14">
             <div className="text-right">
