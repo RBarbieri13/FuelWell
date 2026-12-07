@@ -1,5 +1,6 @@
+import type { CSSProperties } from "react";
 import type { Metadata, Viewport } from "next";
-import { Geist_Mono, Hanken_Grotesk, Newsreader, Onest } from "next/font/google";
+import { Geist_Mono, Newsreader, Onest } from "next/font/google";
 import "katex/dist/katex.min.css";
 import "./globals.css";
 
@@ -13,15 +14,6 @@ const newsreader = Newsreader({
   subsets: ["latin"],
   style: "normal",
   axes: ["opsz"],
-});
-
-// The v2 preview inherited the old product body font from this layout;
-// globals.css re-points --font-fw-body to it on marketing and v2 pages. Not
-// preloaded, so product pages never download it.
-const legacyBody = Hanken_Grotesk({
-  variable: "--font-fw-legacy-body",
-  subsets: ["latin"],
-  preload: false,
 });
 
 const geistMono = Geist_Mono({
@@ -44,9 +36,8 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  // The marketing site's page wash. The product and auth layouts override it
-  // with their own flat page colour, so browser chrome blends into each surface.
-  themeColor: "#e8f5f1",
+  // The Paper Lagoon page colour, so browser chrome blends into every surface.
+  themeColor: "#f1f6f3",
   // The palette is light-only; declaring it stops the UA from inverting form
   // controls and scrollbars when the device is in dark mode.
   colorScheme: "light",
@@ -103,7 +94,8 @@ export default function RootLayout({
     <html
       lang="en"
       data-scroll-behavior="smooth"
-      className={`${onest.variable} ${newsreader.variable} ${legacyBody.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${onest.variable} ${newsreader.variable} ${geistMono.variable} h-full antialiased`}
+      style={{ "--font-fw-brand": onest.style.fontFamily } as CSSProperties}
     >
       {/* touch-manipulation removes the double-tap-zoom delay so taps on the
           marketing and auth pages register as fast as they do in the shell.

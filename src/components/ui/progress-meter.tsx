@@ -25,7 +25,7 @@ const trackHeights = {
 
 /**
  * Single horizontal meter. Unlike a plain clamped bar this keeps the overage
- * legible: once past target the fill switches to the coral role and a capped
+ * legible: once past target the fill switches to the rose (alert) role and a capped
  * segment is hatched, so "over" never looks the same as "exactly at target".
  */
 export function ProgressMeter({
@@ -65,7 +65,7 @@ export function ProgressMeter({
         className="h-full rounded-full transition-[width] duration-600 ease-out-soft"
         style={{
           width: `${animatedWidth}%`,
-          backgroundColor: isOver ? "var(--color-accent-400)" : color,
+          backgroundColor: isOver ? "var(--color-rose-500)" : color,
           backgroundImage: isOver
             ? "repeating-linear-gradient(115deg, rgba(255,255,255,0.28) 0 6px, transparent 6px 12px)"
             : undefined,

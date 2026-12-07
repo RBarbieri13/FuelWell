@@ -7,7 +7,10 @@ import {
   type TestInfo,
 } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
+import { TIME_ZONE_HEADER } from "../src/lib/calendar-day";
 import { authenticateCandidate } from "./helpers/authenticate";
+import { fillActivity } from "./helpers/log-activity";
+import { inspectReviewSection } from "./helpers/review-sections";
 
 const PERSISTENCE_TIMEOUT = 120_000;
 
@@ -89,50 +92,60 @@ async function assertPhoneFit(page: Page, state: string) {
 }
 
 async function addMealThroughUI(page: Page, mealType: string, name: string, offset: number) {
-  await page.getByRole("button", { name: mealType, exact: true }).first().click();
+  // LOG-01/02: the meal pill picks the slot whatever the day already holds, the own-meal form adds to the
+  // meal tray, and the tray logs the meal in one POST.
+  await expect(page.locator("[data-log-ready]")).toBeAttached({ timeout: PERSISTENCE_TIMEOUT });
+  await page.getByRole("button", { name: /^Logging for .*Change meal$/ }).click();
+  await page.getByRole("radio", { name: mealType }).click();
   await page.getByRole("button", { name: "Add your own meal" }).click();
-  await page.getByLabel("Meal name").fill(name);
-  const addButton = page.getByRole("button", { name: `Add to ${mealType}` });
-  const form = addButton.locator("xpath=ancestor::div[1]");
-  const macros = form.getByRole("spinbutton");
-  await macros.nth(0).fill(`${410 + offset}`);
-  await macros.nth(1).fill(`${31 + offset}`);
-  await macros.nth(2).fill(`${44 + offset}`);
-  await macros.nth(3).fill(`${12 + offset}`);
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByLabel("Calories", { exact: true }).fill(`${410 + offset}`);
+  await page.getByLabel("Protein g", { exact: true }).fill(`${31 + offset}`);
+  await page.getByLabel("Carbs g", { exact: true }).fill(`${44 + offset}`);
+  await page.getByLabel("Fat g", { exact: true }).fill(`${12 + offset}`);
+  const word = mealType.toLowerCase();
+  await page.getByRole("button", { name: `Add to ${word}` }).click();
+
+  const drawerTrigger = page.getByRole("button", { name: /^Open current meal, \d+ items?$/ });
+  await expect(drawerTrigger).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
+  await drawerTrigger.click();
+  const drawer = page.getByRole("dialog", { name: "Current meal" });
+  await expect(drawer).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
+  await expect(drawer.getByText(name).first()).toBeVisible();
+  await drawer.getByRole("button", { name: "Close current meal" }).click();
+  await expect(drawer).toHaveCount(0);
 
   const responsePromise = page.waitForResponse(
     (response) => response.url().includes("/api/day-log") && response.request().method() === "POST",
     { timeout: PERSISTENCE_TIMEOUT },
   );
-  await addButton.click();
+  // The phone tray bar's button; the sheet's own reads "Log <meal> · N kcal".
+  await page.getByRole("button", { name: `Log ${word}`, exact: true }).click();
   const response = await responsePromise;
   expect(response.status(), `Adding ${name} returned HTTP ${response.status()}`).toBe(200);
   const body = (await response.json()) as DayLogResponse;
-  const savedName = `${name} (1 serving)`;
-  const saved = body.meals.find((meal) => meal.name === savedName);
+  // A one-item tray meal is saved under the item's own name (trayMealName).
+  const saved = body.meals.find((meal) => meal.name === name);
   expect(saved, `The persisted meal response omitted ${name}.`).toBeTruthy();
   await expect(page.getByText(name).first()).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
-  const drawerTrigger = page.getByRole("button", { name: /Current meal \(\d+\)/ });
-  await expect(drawerTrigger).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
-  await drawerTrigger.click();
-  const drawer = page.getByRole("dialog", { name: "Ingredient drawer" });
-  await expect(drawer).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
-  await drawer.getByRole("button", { name: "Close ingredient drawer" }).click();
-  await expect(drawer).toHaveCount(0);
+  // The tray empties once its meal is saved.
+  await expect(drawerTrigger).toHaveCount(0, { timeout: PERSISTENCE_TIMEOUT });
   return { date: body.date, meal: saved! };
 }
 
 async function addWorkoutThroughUI(page: Page, minutes: number) {
-  await page.getByRole("button", { name: "Log activity" }).click();
-  const planner = page.locator("#custom-activity-planner");
-  await planner.getByLabel("Activity type").selectOption({ label: "Walking" });
-  await planner.getByLabel("Minutes").fill(`${minutes}`);
+  // MOV-09: on phone "Other activity" opens the Log activity sheet; the desktop card is not rendered below md.
+  await page.getByRole("button", { name: "Other activity" }).click();
+  const sheet = page.getByRole("dialog", { name: "Log activity" });
+  await expect(sheet).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
+  const planner = sheet.locator("#custom-activity-planner");
+  const addButton = await fillActivity(planner, "Walking", minutes);
   const responsePromise = page.waitForResponse(
     (response) =>
       response.url().includes("/api/workout-log") && response.request().method() === "POST",
     { timeout: PERSISTENCE_TIMEOUT },
   );
-  await planner.getByRole("button", { name: "Add activity" }).click();
+  await addButton.click();
   const response = await responsePromise;
   expect(response.status(), `Adding the workout returned HTTP ${response.status()}`).toBe(200);
   const body = (await response.json()) as WorkoutLogResponse;
@@ -140,6 +153,7 @@ async function addWorkoutThroughUI(page: Page, minutes: number) {
     .reverse()
     .find((workout) => workout.name === "Walking" && workout.durationMin === minutes);
   expect(saved, "The persisted workout response omitted the new Walking activity.").toBeTruthy();
+  await expect(sheet).toHaveCount(0, { timeout: PERSISTENCE_TIMEOUT });
   await expect(
     page.getByTestId("logged-workouts").getByText("Walking").first(),
   ).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
@@ -189,7 +203,8 @@ test.describe("TestFlight authenticated persistence release gate", () => {
     test.setTimeout(420_000);
     // Letter-only token survives both grocery title-casing and Coach privacy redaction.
     const token = alphaToken();
-    const displayName = `Release Tester ${token}`;
+    // TDY-13: Today greets by first name only, so the token leads the name for the fresh session to show it.
+    const displayName = `${token} Release Tester`;
     const mealNames = [
       `Persistence breakfast ${token}`,
       `Persistence lunch ${token}`,
@@ -207,10 +222,10 @@ test.describe("TestFlight authenticated persistence release gate", () => {
 
     let firstContext: BrowserContext | null = null;
     let secondContext: BrowserContext | null = null;
-    let originalDisplayName = "";
+    let originalDisplayName: string | null = null;
     let dayDate = "";
     let workoutDate = "";
-    let mealIds: string[] = [];
+    const mealIds: string[] = [];
     let workoutId = "";
     let groceryId = "";
     let originalGroceries: GroceryResponse | null = null;
@@ -220,7 +235,9 @@ test.describe("TestFlight authenticated persistence release gate", () => {
       firstContext = firstSession.context;
       const firstPage = firstSession.page;
       await authenticateCandidate(firstPage, "/app/profile");
-      originalDisplayName = (await firstPage.locator("h2").first().innerText()).trim();
+      const shownName = (await firstPage.locator("h2").first().innerText()).trim();
+      // The profile card shows "Set your name" when the account has none.
+      originalDisplayName = shownName === "Set your name" ? "" : shownName;
 
       await firstPage.getByRole("button", { name: "Edit name" }).click();
       await firstPage.getByPlaceholder("Your name").fill(displayName);
@@ -231,13 +248,16 @@ test.describe("TestFlight authenticated persistence release gate", () => {
       await assertPhoneFit(firstPage, "profile after save");
 
       await firstPage.goto("/app/log");
+      // Each id is kept as soon as it is saved, so a later failure still cleans up the earlier meals.
       const breakfast = await addMealThroughUI(firstPage, "Breakfast", mealNames[0], 0);
-      const lunch = await addMealThroughUI(firstPage, "Lunch", mealNames[1], 1);
-      const dinner = await addMealThroughUI(firstPage, "Dinner", mealNames[2], 2);
       dayDate = breakfast.date;
+      mealIds.push(breakfast.meal.id);
+      const lunch = await addMealThroughUI(firstPage, "Lunch", mealNames[1], 1);
+      mealIds.push(lunch.meal.id);
+      const dinner = await addMealThroughUI(firstPage, "Dinner", mealNames[2], 2);
+      mealIds.push(dinner.meal.id);
       expect(lunch.date).toBe(dayDate);
       expect(dinner.date).toBe(dayDate);
-      mealIds = [breakfast.meal.id, lunch.meal.id, dinner.meal.id];
       await assertPhoneFit(firstPage, "meal log after writes");
 
       await firstPage.goto("/app/workouts");
@@ -292,7 +312,9 @@ test.describe("TestFlight authenticated persistence release gate", () => {
       secondContext = secondSession.context;
       const secondPage = secondSession.page;
       await authenticateCandidate(secondPage, "/app/dashboard");
-      await expect(secondPage.getByText(displayName).first()).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
+      await expect(
+        secondPage.getByRole("heading", { level: 1, name: new RegExp(`, ${token}$`) }),
+      ).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
 
       const dayLogResponse = await secondPage.request.get(`/api/day-log?date=${dayDate}`);
       expect(dayLogResponse.status()).toBe(200);
@@ -338,23 +360,24 @@ test.describe("TestFlight authenticated persistence release gate", () => {
       expect(JSON.stringify(history.messages)).toContain(token);
 
       await secondPage.goto("/app/coach");
-      await expect(secondPage.getByText(new RegExp(`Persistence audit ${token}`, "i")).first()).toBeVisible({
+      // Scoped to the conversation: the desktop chat list, hidden below xl, carries the same title first in the DOM.
+      const conversation = secondPage.getByRole("region", { name: "Conversation" });
+      await expect(conversation.getByText(new RegExp(`Persistence audit ${token}`, "i")).first()).toBeVisible({
         timeout: PERSISTENCE_TIMEOUT,
       });
       await assertPhoneFit(secondPage, "Coach history after fresh sign-in");
 
       await secondPage.goto("/app/daily-review");
-      const detailsSection = secondPage.getByTestId("daily-review-details-section");
-      const detailsDisclosure = detailsSection.locator('button[aria-expanded="false"]').first();
-      await expect(detailsDisclosure).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
-      await detailsDisclosure.click();
-      await expect(detailsSection.locator('button[aria-expanded="true"]').first()).toBeVisible({
-        timeout: PERSISTENCE_TIMEOUT,
-      });
-      for (const mealName of mealNames) {
-        await expect(secondPage.getByText(mealName).first()).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
-      }
-      await expect(secondPage.getByText("Walking").last()).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
+      // NUT-03 replaced the Details section with Meals and Activity rows.
+      const reviewMain = secondPage.locator("main");
+      await inspectReviewSection(secondPage, /^Meals/, reviewMain, async (section) => {
+        for (const mealName of mealNames) {
+          await expect(section.getByText(mealName).first()).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
+        }
+      }, PERSISTENCE_TIMEOUT);
+      await inspectReviewSection(secondPage, /^Activity/, reviewMain, async (section) => {
+        await expect(section.getByText("Walking").last()).toBeVisible({ timeout: PERSISTENCE_TIMEOUT });
+      }, PERSISTENCE_TIMEOUT);
       await assertPhoneFit(secondPage, "Daily Review after fresh sign-in");
       await secondPage.screenshot({
         path: testInfo.outputPath("fresh-session-persistence.png"),
@@ -385,9 +408,14 @@ test.describe("TestFlight authenticated persistence release gate", () => {
           ? firstContext.pages()[0]
           : null;
       if (cleanupPage) {
+        // The day-log routes resolve the day in the browser's zone, as the app's own requests do.
+        const zone = await cleanupPage
+          .evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
+          .catch(() => "UTC");
         for (const mealId of mealIds) {
           await cleanupPage.request.delete("/api/day-log", {
             data: { date: dayDate, mealId },
+            headers: { [TIME_ZONE_HEADER]: zone },
           }).catch(() => null);
         }
         if (workoutId) {
@@ -400,11 +428,13 @@ test.describe("TestFlight authenticated persistence release gate", () => {
             data: { date: originalGroceries.date, items: originalGroceries.items },
           }).catch(() => null);
         }
-        if (originalDisplayName) {
+        if (originalDisplayName !== null) {
           await cleanupPage.goto("/app/profile").catch(() => null);
           await cleanupPage.getByRole("button", { name: "Edit name" }).click().catch(() => null);
           await cleanupPage.getByPlaceholder("Your name").fill(originalDisplayName).catch(() => null);
           await cleanupPage.getByRole("button", { name: "Save name" }).click().catch(() => null);
+          // Edit name returns only once the save has landed; closing the context earlier can drop it.
+          await cleanupPage.getByRole("button", { name: "Edit name" }).waitFor({ timeout: 30_000 }).catch(() => null);
         }
       }
       await firstContext?.close().catch(() => null);

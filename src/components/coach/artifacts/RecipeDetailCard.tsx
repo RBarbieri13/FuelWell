@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SEMANTIC_TONES, toneStyles } from "@/lib/design/tones";
 import type { ArtifactCardProps } from "./contract";
+import { CardHead } from "./card-family";
 
 type RecipeDetail = {
   id: string;
@@ -154,8 +155,7 @@ export function RecipeDetailCard({
 
   return (
     <Card padding="sm" className="min-w-0 max-w-full">
-      <div className="type-eyebrow tracking-[0.14em] text-primary-700">Recipe</div>
-      <h3 className="type-card-title mt-1.5 text-[21px] text-ink">{recipe.title}</h3>
+      <CardHead icon={ChefHat} eyebrow="Recipe" title={recipe.title} />
 
       <div className="mt-2.5 flex flex-wrap gap-1.5">
         <Badge variant="neutral" size="sm">
@@ -234,7 +234,7 @@ export function RecipeDetailCard({
           <ol className="mt-2 max-h-48 list-none space-y-2 overflow-y-auto overscroll-contain pr-1">
             {steps.map((step, i) => (
               <li key={i} className="flex gap-2.5 text-sm leading-normal text-ink">
-                <span className="mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-mint-block text-xs font-bold text-primary-800">
+                <span className="mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-page text-xs font-bold text-primary-800">
                   {i + 1}
                 </span>
                 <span className="min-w-0">{step}</span>

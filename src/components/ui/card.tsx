@@ -32,6 +32,9 @@ const variantMap = {
   sunken: "rounded-inner bg-page",
 };
 
+/** The card surface on its own, for a card that must be a `section`, `ul` or `dl`. Same look as `<Card>`. */
+export const cardSurfaceClass = variantMap.default;
+
 export function Card({
   children,
   variant = "default",

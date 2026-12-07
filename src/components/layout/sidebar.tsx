@@ -17,6 +17,7 @@ import {
   Settings,
 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
+import { isNavHiddenRoute } from "@/components/layout/nav-visibility";
 
 // Eleven destinations in three groups: what you do today, what you plan and
 // review, and what belongs to the account. The group names are not drawn on
@@ -25,10 +26,10 @@ const navGroups = [
   {
     label: "Today",
     items: [
-      { href: "/app/dashboard", label: "Dashboard", icon: LayoutDashboard },
+      { href: "/app/dashboard", label: "Today", icon: LayoutDashboard },
       { href: "/app/daily-review", label: "Daily review", icon: ClipboardList },
       { href: "/app/log", label: "Log meal", icon: UtensilsCrossed },
-      { href: "/app/coach", label: "Coach", icon: MessageSquare, coral: true },
+      { href: "/app/coach", label: "Coach", icon: MessageSquare },
     ],
   },
   {
@@ -52,9 +53,10 @@ const navGroups = [
 
 // Hidden subpages highlight their owning nav destination so deep routes
 // still show a location (F7).
+// The Movement page's three views mark Workouts, as the phone's Move tab does (DECISIONS lead call C).
 const activeAliases: Record<string, string> = {
-  "/app/fitness": "/app/progress",
-  "/app/activity": "/app/progress",
+  "/app/fitness": "/app/workouts",
+  "/app/activity": "/app/workouts",
   "/app/nutrition": "/app/log",
   "/app/meal-plan": "/app/recipes",
 };
@@ -65,12 +67,13 @@ function RailDivider() {
 
 export function Sidebar() {
   const pathname = usePathname();
+  if (isNavHiddenRoute(pathname)) return null;
   const aliasTarget = Object.entries(activeAliases).find(([alias]) =>
     pathname.startsWith(alias)
   )?.[1];
 
   return (
-    <aside className="fw-nav-rail no-scrollbar hidden w-23 shrink-0 overflow-y-auto md:block">
+    <aside className="fw-nav-rail fw-app-nav no-scrollbar hidden w-23 shrink-0 overflow-y-auto md:block">
       <nav
         className="flex min-h-full flex-col items-center py-3.5"
         role="navigation"
@@ -88,7 +91,7 @@ export function Sidebar() {
             )}
             <div role="group" aria-label={group.label} className="flex flex-col items-center gap-0.5">
               {group.items.map((item) => {
-                const isActive = pathname.startsWith(item.href) || aliasTarget === item.href;
+                const isActive = aliasTarget ? aliasTarget === item.href : pathname.startsWith(item.href);
                 return (
                   <Link
                     key={item.href}
@@ -107,11 +110,7 @@ export function Sidebar() {
                       aria-hidden="true"
                       className={cn(
                         "size-5 shrink-0",
-                        item.coral
-                          ? isActive
-                            ? "text-accent-600"
-                            : "text-accent-300"
-                          : isActive && "text-primary-700"
+                        isActive && "text-primary-700"
                       )}
                       strokeWidth={2}
                     />

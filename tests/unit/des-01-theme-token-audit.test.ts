@@ -58,14 +58,12 @@ describe("product and marketing theme tokens", () => {
     .filter(({ file }) => file.endsWith(".css"))
     .flatMap(parseTokenDefinitions);
 
-  it("reads the four theme stylesheets", () => {
+  it("reads the two theme stylesheets", () => {
     expect([...new Set(definitions.map((definition) => definition.file))].sort()).toEqual([
-      "src/app/(marketing)/marketing.css",
-      "src/app/(marketing-preview)/v2/globals-v2.css",
       "src/app/globals.css",
       "src/styles/vendor/shadcn/tailwind.css",
     ]);
-    expect(definitions.length).toBeGreaterThan(300);
+    expect(definitions.length).toBeGreaterThan(250);
   });
 
   it("has no token defined twice with different values in one scope", () => {

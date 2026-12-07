@@ -23,10 +23,10 @@ for (const width of [320, 375]) {
 
       const dialog = page.getByRole("dialog", { name: "Salmon rice plate" });
       await expect(dialog).toBeVisible();
-      await dialog.getByRole("button", { name: "Plan this meal" }).click();
-      await expect(dialog.getByRole("status")).toContainText("added to today's dinner");
+      await dialog.getByRole("button", { name: "Log as dinner" }).click();
+      await expect(page.getByRole("status").filter({ hasText: "added to today's dinner" })).toBeVisible();
       await dialog.getByRole("button", { name: "Add ingredients" }).click();
-      await expect(dialog.getByRole("status")).toContainText("ingredients added to Groceries");
+      await expect(page.getByRole("status").filter({ hasText: "ingredients added to Groceries" })).toBeVisible();
 
       const fit = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
       expect(fit).toBe(true);
@@ -36,8 +36,9 @@ for (const width of [320, 375]) {
 
       await authenticateCandidate(page, "/app/grocery-list");
       await expect(page.getByText("Salmon fillet").first()).toBeVisible();
-      await expect(page.getByLabel("Edit item name for Soy Ginger Glaze").first()).toBeVisible();
-      await expect(page.getByText("Recipe: Salmon rice plate").first()).toBeVisible();
+      // PLN-04: rows show the name as a button that opens the editor, and the recipe as the row's second line.
+      await expect(page.getByRole("button", { name: "Edit Soy Ginger Glaze" }).first()).toBeVisible();
+      await expect(page.getByTestId("mobile-grocery-list").getByText(/^Salmon rice plate/).first()).toBeVisible();
     } finally {
       await page.evaluate(async ({ date, meals, groceries }) => {
         const current = await fetch(`/api/day-log?date=${date}`).then((response) => response.json());

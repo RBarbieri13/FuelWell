@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { Section } from "@/components/ui/section";
-import { AnimatedSection } from "@/components/animated-section";
+import { PageIntro, Section } from "@/components/marketing/public-ui";
 import { SignupForm } from "@/components/signup-form";
 import { FOUNDERS_SIGNUP_OFFER_LINE, FOUNDERS_SIGNUP_SUCCESS_MESSAGE } from "@/lib/campaign-copy";
 
@@ -19,26 +18,19 @@ export default function SignupPage() {
 
   return (
     <>
-      <Section className="pb-8 pt-20 md:pb-10 md:pt-28">
-        <AnimatedSection className="text-center max-w-2xl mx-auto">
-          <h1 className="gradient-text">{heading}</h1>
-          <p className="mx-auto mt-5 max-w-xl text-lg leading-7 text-muted-foreground">{subheading}</p>
-        </AnimatedSection>
-      </Section>
+      <PageIntro align="center" title={heading} lede={subheading} />
 
-      <Section className="pb-24 pt-8 md:pt-10">
-        <AnimatedSection delay={0.15}>
-          <SignupForm
-            source="founders-100"
-            submitLabel={submitLabel}
-            successTitle={successTitle}
-            successMessage={successMessage}
-            showFoundersPricing
-          />
-          <p className="text-xs text-muted-foreground text-center mt-6 max-w-lg mx-auto">
-            By signing up, you agree to our Terms of Service and Privacy Policy.
-          </p>
-        </AnimatedSection>
+      <Section className="pt-0 sm:pt-0">
+        <SignupForm
+          source="founders-100"
+          submitLabel={submitLabel}
+          successTitle={successTitle}
+          successMessage={successMessage}
+          showFoundersPricing
+        />
+        <p className="mx-auto mt-6 max-w-lg text-center text-[13px] text-ink-muted">
+          By signing up, you agree to our Terms of Service and Privacy Policy.
+        </p>
       </Section>
     </>
   );

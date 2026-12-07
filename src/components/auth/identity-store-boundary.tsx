@@ -4,6 +4,7 @@ import { useLayoutEffect, type ReactNode } from "react";
 import { subscribeAuthenticatedUserIds, type IdentityEventSource } from "@/lib/client-identity";
 import { synchronizeIdentityScope } from "@/lib/profile-preferences";
 import { createClient } from "@/lib/supabase/client";
+import { endSignOut } from "@/components/layout/signing-out";
 import { PreviewIdentityProvider } from "./preview-identity";
 
 export function IdentityStoreBoundary({ children, initialUserId, preview, observeAuth }: {
@@ -13,6 +14,7 @@ export function IdentityStoreBoundary({ children, initialUserId, preview, observ
   observeAuth: boolean;
 }) {
   useLayoutEffect(() => {
+    endSignOut();
     synchronizeIdentityScope(initialUserId
       ? { mode: "authenticated", userId: initialUserId }
       : { mode: preview ? "preview" : "anonymous" });

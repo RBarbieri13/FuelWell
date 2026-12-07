@@ -1,11 +1,12 @@
 "use client";
 
-import { ChevronRight, Clock, SearchX } from "lucide-react";
+import { ChevronRight, Clock, SearchX, ChefHat } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SEMANTIC_TONES, toneStyles } from "@/lib/design/tones";
 import type { ArtifactCardProps } from "./contract";
+import { CardHead } from "./card-family";
 
 type RecipeRow = {
   id: string;
@@ -32,12 +33,12 @@ export function RecipeListCard({
 
   return (
     <Card padding="sm" className="min-w-0 max-w-full">
-      <h3 className="type-card-title text-ink">Recipes</h3>
-      {recipes.length > 0 && (
-        <p className="mt-1 text-sm leading-normal text-ink-muted">
-          {`${recipes.length} match${recipes.length === 1 ? "" : "es"} · values per serving`}
-        </p>
-      )}
+      <CardHead
+        icon={ChefHat}
+        eyebrow="Recipes"
+        title={recipes.length > 0 ? `${recipes.length} ${recipes.length === 1 ? "recipe" : "recipes"} that fit` : "No recipes match"}
+        meta={recipes.length > 0 ? "Values per serving" : undefined}
+      />
 
       {recipes.length === 0 ? (
         <EmptyState
@@ -66,7 +67,7 @@ export function RecipeListCard({
                   className="fw-press flex min-h-11 w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-page"
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold leading-snug text-ink">
+                    <span className="block text-[15px] font-semibold leading-snug text-ink [overflow-wrap:anywhere]">
                       {recipe.title}
                     </span>
                     <span className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-ink-muted">

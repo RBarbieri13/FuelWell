@@ -53,14 +53,14 @@ const badgeConfig: Record<CheckBadge, { icon: LucideIcon; badge: string; card: s
   },
   "needs-setup": {
     icon: XCircle,
-    badge: "bg-accent-50 text-accent-700",
-    card: "border-accent-200",
+    badge: "bg-rose-50 text-rose-700",
+    card: "border-rose-100",
   },
 };
 
 const liveStateConfig: Record<LiveAreaState, { label: string; icon: LucideIcon; badge: string }> = {
   verified: { label: "Verified live", icon: CheckCircle2, badge: "bg-mint-block text-primary-800" },
-  failed: { label: "Failed", icon: XCircle, badge: "bg-accent-50 text-accent-700" },
+  failed: { label: "Failed", icon: XCircle, badge: "bg-rose-50 text-rose-700" },
   unknown: { label: "Unknown", icon: AlertTriangle, badge: "bg-lemon-50 text-lemon-700" },
 };
 
@@ -127,7 +127,7 @@ export default async function LaunchPreflightPage() {
             Launch preflight
           </p>
           <h1 className="mt-3 type-display text-ink">
-            Review readiness before Max opens the build
+            Check the build is ready to share
           </h1>
           <p className="mt-1.5 max-w-3xl text-sm leading-normal text-ink-muted">
             Checks local configuration and tracked migration files. The release workflow separately verifies the deployed database, Coach provider, and signed-in journeys.

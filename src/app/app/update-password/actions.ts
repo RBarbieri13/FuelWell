@@ -1,6 +1,7 @@
 "use server";
 
 import { readAppIdentity } from "@/lib/app-identity";
+import { AUTH_FAILURE } from "@/components/auth/auth-request";
 
 export async function savePassword(expectedOwner: string, password: string) {
   if (typeof password !== "string" || password.length < 8) return "Enter a password with at least eight characters.";
@@ -17,5 +18,6 @@ export async function savePassword(expectedOwner: string, password: string) {
     return "Your session changed. Open a fresh password reset link.";
   }
   const { error } = await identity.supabase.auth.updateUser({ password });
+  if (error?.name === "AuthRetryableFetchError") return AUTH_FAILURE.password;
   return error?.message ?? null;
 }

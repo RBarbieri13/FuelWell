@@ -29,9 +29,7 @@ async function captureLedger(
   width: number,
   state: string
 ) {
-  const ledger = page
-    .getByRole("heading", { name: "Intake and output by day" })
-    .locator("xpath=ancestor::section[1]");
+  const ledger = page.locator("#energy-ledger");
   const dimensions = await assertNoPageOverflow(page, state);
   const screenshotPath = testInfo.outputPath(`${width}-${state}.png`);
   const statePath = testInfo.outputPath(`${width}-${state}.json`);
@@ -40,6 +38,10 @@ async function captureLedger(
   await writeFile(statePath, JSON.stringify({ width, state, dimensions }, null, 2));
 }
 
+// NUT-07 turned the two collapse buttons into Intake and Output filter chips
+// in one row with Base burn and Sessions; the ledger now opens from its
+// disclosure row on a phone. The intent is unchanged: each series switches
+// independently and every state stays inside the phone width.
 test.describe("Daily Review mobile energy ledger", () => {
   for (const width of VIEWPORTS) {
     test(`${width}px keeps independent intake and output controls contained`, async ({
@@ -49,41 +51,43 @@ test.describe("Daily Review mobile energy ledger", () => {
       await page.setViewportSize({ width, height: 844 });
       await authenticateCandidate(page, "/app/daily-review");
 
-      await expect(
-        page.getByRole("heading", { name: "Intake and output by day" })
-      ).toBeVisible();
+      // W2F #24: on a phone the ledger row opens the ledger in a sheet.
+      const row = page.getByRole("button", { name: /^Energy ledger/ });
+      const sheet = page.getByRole("dialog", { name: "Energy ledger" });
+      await expect(row).toHaveAttribute("aria-haspopup", "dialog", { timeout: 30_000 });
+      await expect(async () => {
+        if ((await sheet.count()) === 0) await row.click({ timeout: 2_000 });
+        await expect(sheet).toBeVisible({ timeout: 1_000 });
+      }).toPass({ timeout: 30_000 });
+      await expect(page.getByRole("heading", { name: "Intake and burn by day" })).toBeVisible();
 
+      const ledger = page.locator("#energy-ledger");
       const controls = page.getByTestId("energy-ledger-controls");
       const intake = page.getByTestId("energy-ledger-intake-toggle");
       const output = page.getByTestId("energy-ledger-output-toggle");
       const content = page.getByTestId("energy-ledger-content");
 
-      await expect(controls.getByRole("button")).toHaveCount(2);
-      await expect(intake).toHaveAttribute("aria-expanded", "true");
-      await expect(output).toHaveAttribute("aria-expanded", "true");
+      await expect(controls.getByRole("button")).toHaveCount(4);
+      await expect(intake).toHaveAttribute("aria-pressed", "true");
+      await expect(output).toHaveAttribute("aria-pressed", "true");
       await expect(content).toBeVisible();
-      await expect(page.getByText("Latest 7", { exact: true })).toBeVisible();
-      await captureLedger(page, testInfo, width, "both-expanded");
+      await captureLedger(page, testInfo, width, "both-shown");
 
       await intake.click();
-      await expect(intake).toHaveAttribute("aria-expanded", "false");
-      await expect(page.getByText("Avg intake", { exact: true })).toHaveCount(0);
-      await expect(page.getByText("Avg output", { exact: true })).toBeVisible();
+      await expect(intake).toHaveAttribute("aria-pressed", "false");
+      await expect(ledger.getByText("Protein", { exact: true })).toHaveCount(0);
+      await expect(ledger.getByText("Activity", { exact: true })).toBeVisible();
       await captureLedger(page, testInfo, width, "output-only");
 
       await output.click();
-      await expect(output).toHaveAttribute("aria-expanded", "false");
-      await expect(content).toHaveCount(0);
-      await expect(page.getByText("Latest 7", { exact: true })).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "Base burn" })).toHaveCount(0);
-      await captureLedger(page, testInfo, width, "collapsed");
+      await expect(output).toHaveAttribute("aria-pressed", "false");
+      await expect(ledger.getByText("Activity", { exact: true })).toHaveCount(0);
+      await expect(controls.getByRole("button", { name: "Base burn" })).toBeDisabled();
+      await captureLedger(page, testInfo, width, "both-hidden");
 
       await intake.click();
-      await expect(content).toBeVisible();
-      await expect(page.getByText("Latest 7", { exact: true })).toBeVisible();
-      await expect(page.getByText("Avg intake", { exact: true })).toBeVisible();
-      await expect(page.getByText("Avg output", { exact: true })).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "Base burn" })).toHaveCount(0);
+      await expect(ledger.getByText("Protein", { exact: true })).toBeVisible();
+      await expect(ledger.getByText("Activity", { exact: true })).toHaveCount(0);
       await captureLedger(page, testInfo, width, "intake-only");
     });
   }

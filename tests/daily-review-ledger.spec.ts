@@ -2,75 +2,64 @@ import { expect, test, type Page } from "./helpers/test";
 
 const PHONE_WIDTHS = [320, 375, 390, 430] as const;
 
-// The server renders desktop defaults until React reads the phone media query.
-// Wait for the real mobile disclosure before interacting with its ledger.
-async function expectPhoneSummaryReady(page: Page) {
-  await expect(page.getByTestId("daily-review-summary-section").getByRole("button").first())
-    .toHaveAttribute("aria-expanded", "false", { timeout: 20_000 });
+// NUT-03/07 replaced the three collapsible sections with disclosure rows and
+// the two wide collapse buttons with one row of filter chips; these checks
+// keep the original intent: sensible phone defaults, a fully open desktop
+// review, contained controls and independent intake and output series.
+// W2F #24: on a phone the ledger row opens the ledger in a sheet, not inline.
+
+async function openLedgerOnPhone(page: Page) {
+  const row = page.getByRole("button", { name: /^Energy ledger/ });
+  await expect(row).toHaveAttribute("aria-expanded", "false", { timeout: 20_000 });
+  await expect(row).toHaveAttribute("aria-haspopup", "dialog");
+  const sheet = page.getByRole("dialog", { name: "Energy ledger" });
+  // A click that lands before hydration is lost, so retry until the sheet opens.
+  await expect(async () => {
+    if ((await sheet.count()) === 0) await row.click({ timeout: 2_000 });
+    await expect(sheet).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
+  await expect(sheet.getByRole("heading", { name: "Intake and burn by day" })).toBeVisible();
 }
 
 test.describe("Daily Review energy ledger", () => {
-  test("phone defaults keep the overview open and lower-priority sections collapsed", async ({
-    page,
-  }) => {
+  test("phone defaults keep the figures open and the lower rows collapsed", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 844 });
     await page.goto("/app/daily-review");
 
-    await expect(
-      page.getByTestId("daily-review-overview-section").locator('button[aria-expanded="true"]')
-    ).toHaveCount(1);
-    await expectPhoneSummaryReady(page);
-    await expect(
-      page.getByTestId("daily-review-details-section").locator('button[aria-expanded="false"]')
-    ).toHaveCount(1);
+    await expect(page.getByRole("region", { name: "Today in figures" })).toBeVisible();
+    for (const name of [/^Energy ledger/, /^Meals/, /^Activity/]) {
+      await expect(page.getByRole("button", { name })).toHaveAttribute("aria-expanded", "false", { timeout: 20_000 });
+    }
+    await expect(page.getByRole("heading", { name: "Intake and burn by day" })).toBeHidden();
   });
 
-  test("desktop keeps the full review expanded", async ({ page }) => {
+  test("desktop shows the ledger beside the story without a tap", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/app/daily-review");
 
-    for (const testId of [
-      "daily-review-overview-section",
-      "daily-review-summary-section",
-      "daily-review-details-section",
-    ]) {
-      await expect(
-        page.getByTestId(testId).locator('button[aria-controls][aria-expanded="true"]').first()
-      ).toBeVisible();
-    }
+    await expect(page.getByRole("heading", { name: "Intake and burn by day" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Energy ledger/ })).toBeHidden();
+    await expect(page.getByRole("region", { name: "Today in figures" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Meals/ })).toBeVisible();
   });
 
   for (const width of PHONE_WIDTHS) {
-    test(`${width}px contains the ledger and fully hides collapsed content`, async ({ page }) => {
+    test(`${width}px contains the ledger and its controls`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
       await page.goto("/app/daily-review");
+      await openLedgerOnPhone(page);
 
-      await expectPhoneSummaryReady(page);
-      const intakeToggle = page.getByRole("button", { name: /Collapse intake/i });
-      const outputToggle = page.getByRole("button", { name: /Collapse output/i });
-
-      await expect(intakeToggle).toBeVisible();
-      await expect(outputToggle).toBeVisible();
-      await expect(page.getByText("Latest 7", { exact: true })).toBeVisible();
-      await expect(page.getByRole("button", { name: /^Expand$/i })).toHaveCount(0);
-
-      const toggleWidths = await Promise.all([
-        intakeToggle.evaluate((element) => element.getBoundingClientRect().width),
-        outputToggle.evaluate((element) => element.getBoundingClientRect().width),
-      ]);
-      expect(toggleWidths[0]).toBeGreaterThan(width - 96);
-      expect(toggleWidths[1]).toBeGreaterThan(width - 96);
-
-      await intakeToggle.click();
-      await expect(page.getByRole("button", { name: /Expand intake/i })).toBeVisible();
-      await expect(page.getByRole("button", { name: /Open intake detail/i })).toHaveCount(0);
-      await expect(page.getByRole("button", { name: /Open output detail/i }).first()).toBeVisible();
-
-      await outputToggle.click();
-      await expect(page.getByRole("button", { name: /Expand output/i })).toBeVisible();
-      await expect(page.getByText("Latest 7", { exact: true })).toHaveCount(0);
-      await expect(page.getByText(/Hover any bar for an instant breakdown/i)).toHaveCount(0);
-      await expect(page.getByTestId("energy-ledger-content")).toHaveCount(0);
+      const range = page.getByRole("group", { name: "Ledger window" });
+      await expect(range.getByRole("button", { name: "7d" })).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByTestId("energy-ledger-intake-toggle")).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByTestId("energy-ledger-output-toggle")).toHaveAttribute("aria-pressed", "true");
+      // Seven days fit side by side without a sideways scroller.
+      const days = page.getByRole("button", { name: /Open breakdown$/ });
+      await expect(days).toHaveCount(7);
+      for (const day of await days.all()) {
+        await day.scrollIntoViewIfNeeded();
+        await expect(day).toBeInViewport();
+      }
 
       const geometry = await page.evaluate(() => ({
         viewportWidth: window.innerWidth,
@@ -85,20 +74,35 @@ test.describe("Daily Review energy ledger", () => {
   test("intake and output can be reviewed independently", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/app/daily-review");
-    await expectPhoneSummaryReady(page);
+    await openLedgerOnPhone(page);
+    const ledger = page.locator("#energy-ledger");
 
-    await page.getByRole("button", { name: /Collapse output/i }).click();
-    await expect(page.getByText("Latest 7", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Open intake detail/i }).first()).toBeVisible();
-    await expect(page.getByRole("button", { name: /Open output detail/i })).toHaveCount(0);
-    await expect(page.getByText("Avg intake", { exact: true })).toBeVisible();
-    await expect(page.getByText("Avg output", { exact: true })).toHaveCount(0);
+    await page.getByTestId("energy-ledger-output-toggle").click();
+    await expect(ledger.getByText("Protein", { exact: true })).toBeVisible();
+    await expect(ledger.getByText("Activity", { exact: true })).toHaveCount(0);
+    await expect(ledger.getByRole("button", { name: "Base burn" })).toBeDisabled();
 
-    await page.getByRole("button", { name: /Expand output/i }).click();
-    await page.getByRole("button", { name: /Collapse intake/i }).click();
-    await expect(page.getByRole("button", { name: /Open output detail/i }).first()).toBeVisible();
-    await expect(page.getByRole("button", { name: /Open intake detail/i })).toHaveCount(0);
-    await expect(page.getByText("Avg output", { exact: true })).toBeVisible();
-    await expect(page.getByText("Avg intake", { exact: true })).toHaveCount(0);
+    await page.getByTestId("energy-ledger-output-toggle").click();
+    await page.getByTestId("energy-ledger-intake-toggle").click();
+    await expect(ledger.getByText("Activity", { exact: true })).toBeVisible();
+    await expect(ledger.getByText("Protein", { exact: true })).toHaveCount(0);
+  });
+
+  test("a day opens its breakdown as a sheet with direct links", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/app/daily-review");
+    await openLedgerOnPhone(page);
+
+    await page.getByRole("button", { name: /^Today: .*Open breakdown$/ }).click();
+    // The breakdown opens over the ledger sheet; Escape closes only the breakdown.
+    await expect(page.getByRole("dialog")).toHaveCount(2);
+    const sheet = page.getByRole("dialog").last();
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByRole("link", { name: /Today's meals/ })).toHaveAttribute("href", "/app/nutrition");
+    await expect(sheet.getByRole("link", { name: /Today's output/ })).toHaveAttribute("href", "/app/fitness");
+    await expect(sheet.getByText("Planned, not counted").first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+    await expect(page.getByRole("dialog", { name: "Energy ledger" })).toBeVisible();
   });
 });

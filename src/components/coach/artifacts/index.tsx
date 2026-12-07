@@ -29,6 +29,7 @@ import { TodaysPlateCard } from "./TodaysPlateCard";
 import { UndoConfirmCard } from "./UndoConfirmCard";
 import { WeightTrendSpark } from "./WeightTrendSpark";
 import { WeeklyGoalReviewCard } from "./WeeklyGoalReviewCard";
+import { WorkoutDeletedCard } from "./WorkoutDeletedCard";
 import { WorkoutLoggedCard } from "./WorkoutLoggedCard";
 import { WorkoutPlanCard } from "./WorkoutPlanCard";
 import { WorkoutSessionCard } from "./WorkoutSessionCard";
@@ -66,6 +67,8 @@ export function ArtifactRenderer({ artifact, onAction }: ArtifactRendererProps) 
       return <MealPlanCard artifact={a} onAction={onAction} />;
     case "workout_logged":
       return <WorkoutLoggedCard artifact={a} onAction={onAction} />;
+    case "workout_deleted":
+      return <WorkoutDeletedCard artifact={a} onAction={onAction} />;
     case "workout_plan":
       return <WorkoutPlanCard artifact={a} onAction={onAction} />;
     case "workout_session":

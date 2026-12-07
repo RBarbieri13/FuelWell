@@ -48,8 +48,8 @@ describe("a goal plan change is assessed on the targets in force after the write
 
     expect(result.status).toBe(409);
     expect(result.body.confirmationRequired).toBe(true);
-    expect(String(result.body.summary)).toContain("Daily calories: 2400 kcal to 1500 kcal");
-    expect(String(result.body.summary)).toContain("Calorie floor: 2050 kcal to none");
+    expect(String(result.body.summary)).toContain("Daily calories: 2,400 kcal to 1,500 kcal");
+    expect(String(result.body.summary)).toContain("Calorie floor: 2,050 kcal to none");
     expect(mocks.persistGoalPlan).not.toHaveBeenCalled();
   });
 

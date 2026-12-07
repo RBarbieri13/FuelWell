@@ -19,7 +19,7 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 /**
  * Progress ring (README 8.7): r=60 in a 140 box, 13px round-capped stroke on
  * the track colour, starting at 12 o'clock. Over target the whole ring turns
- * the coral over-target fill.
+ * the rose over-target fill.
  */
 export function Ring({
   value,
@@ -55,7 +55,7 @@ export function Ring({
           strokeDasharray={CIRCUMFERENCE}
           strokeDashoffset={offset}
           className="transition-[stroke-dashoffset] duration-600 ease-out-soft"
-          style={{ stroke: isOver ? "var(--color-accent-400)" : color }}
+          style={{ stroke: isOver ? "var(--color-rose-500)" : color }}
         />
       </svg>
       {children && (

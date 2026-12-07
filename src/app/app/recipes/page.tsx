@@ -1,413 +1,723 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-
-const RECIPE_BATCH_SIZE = 12;
-import { ArrowRight, CalendarDays, Check, CheckCircle2, ChevronDown, Search, Sparkles } from "lucide-react";
-import { Tag } from "@/components/ui/badge";
-import {
-  Button,
-  buttonBaseStyles,
-  buttonSizeStyles,
-  buttonVariantStyles,
-} from "@/components/ui/button";
-import { Chip } from "@/components/ui/chip";
-import { EmptyState } from "@/components/ui/empty-state";
-import { ProgressMeter } from "@/components/ui/progress-meter";
-import { StatTile } from "@/components/ui/stat-tile";
+import { useRouter } from "next/navigation";
+import { CalendarDays } from "lucide-react";
+import { buttonBaseStyles, buttonSizeStyles, buttonVariantStyles } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Skeleton } from "@/components/ui/skeleton";
+import { FacetBar, FacetChoices, SortControl, type Facet } from "@/components/patterns/facet-bar";
+import { FilterPanel } from "@/components/patterns/filter-panel";
+import { MD_UP, useMediaQuery } from "@/components/patterns/use-media-query";
 import { cn } from "@/lib/utils/cn";
 import { RecipeCard, type RecipePlanStatus } from "@/components/recipes/recipe-card";
-import { RecipeDetail } from "@/components/recipes/recipe-detail";
+import { RecipeDetail, RecipeDetailPane, RecipeQuickSheet } from "@/components/recipes/recipe-detail";
 import {
-  RECIPES,
-  searchRecipes,
-  applyRecipeFilters,
-  type Recipe,
-} from "@/lib/recipes-data";
-import { usePreferences, rankByPreference, DIET_FILTERS } from "@/lib/use-preferences";
-import { useDayLog } from "@/lib/use-day-log";
-import { useMealPlan } from "@/lib/use-meal-plan";
-import { remaining, sumMeals } from "@/lib/fuelwell-data";
-import { usePreviewOnboardingOverride } from "@/lib/preview-onboarding";
+  BestFitBanner,
+  BestFitBlock,
+  COLLECTION_SUBJECT,
+  CollectionsGrid,
+  CookedList,
+  DietFacetContent,
+  FitsToggleRow,
+  LeftTodayCard,
+  LeftTodayLine,
+  LikedEmpty,
+  MealRadioRows,
+  RecipesEmpty,
+  SectionHead,
+  TimeFacetContent,
+  type CollectionTile,
+  type CookedEntry,
+} from "@/components/recipes/recipe-sections";
+import { useRecipeActions } from "@/components/recipes/use-recipe-actions";
+import { RECIPES, applyRecipeFilters, searchRecipes, type Recipe } from "@/lib/recipes-data";
+import {
+  CALORIE_CHOICES,
+  COLLECTION_LABEL,
+  EMPTY_FACETS,
+  PROTEIN_CHOICES,
+  RECIPE_MEALS,
+  RECIPE_SORTS,
+  TIME_CHOICES,
+  bestFitForNextMeal,
+  countWith,
+  describeClash,
+  emptyStateFixes,
+  filterRecipes,
+  sortRecipes,
+  timeHistogram,
+  titleKey,
+  type BrowseContext,
+  type CollectionId,
+  type FacetFix,
+  type RecipeFacets,
+  type RecipeSort,
+} from "@/lib/recipe-browse";
+import { usePreferences, rankByPreference, DIET_FILTERS, type DietFilter } from "@/lib/use-preferences";
+import { loadRecentDays, useDayBudget, useDayLog } from "@/lib/use-day-log";
+import { getMealPlanSnapshot, plannedMealFromRecipe, setPlanMeal, useMealPlan } from "@/lib/use-meal-plan";
+import { readPlanPick, savePendingPlanUndo, type PlanPick } from "@/lib/plan-pick";
+import { useGroceryList } from "@/lib/use-grocery-list";
+import { DEFAULT_TARGETS, formatMealType, remaining, sumMeals, type MealType } from "@/lib/fuelwell-data";
+import { nextOpenMeal } from "@/lib/next-open-meal";
+import { usePreviewIdentity } from "@/components/auth/preview-identity";
+import { useIsNewPreviewUser } from "@/lib/preview-user-kind";
+import { formatWeekday } from "@/lib/calendar-day";
+import { useOverlayHistory } from "@/lib/use-overlay-history";
+
+const RECIPE_BATCH_SIZE = 12;
+const XL_UP = "(min-width: 80rem)";
+const PUSHED_RECIPE_KEY = "fuelwell:recipes-pushed-entry";
+const RECIPE_NOUN = { one: "recipe", other: "recipes" };
+type View = "all" | "yours";
+type SortChoice = RecipeSort | "match";
+
+function toGoLine(loggedTypes: MealType[], now: Date) {
+  const next = nextOpenMeal(loggedTypes, now);
+  const order: MealType[] = ["breakfast", "lunch", "dinner", "snack"];
+  const open = order.slice(order.indexOf(next)).filter((type) => !loggedTypes.includes(type));
+  if (open.length === 0) return "Every meal logged";
+  const names = open.map((type) => (type === "snack" ? "a snack" : formatMealType(type)));
+  const joined = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return `${joined.charAt(0).toUpperCase()}${joined.slice(1)} to go`;
+}
 
 export default function RecipesPage() {
   const [query, setQuery] = useState("");
-  const [mealFilter, setMealFilter] = useState<"All" | Recipe["meal"]>("All");
+  const [facets, setFacets] = useState<RecipeFacets>(EMPTY_FACETS);
+  const [sortChoice, setSortChoice] = useState<SortChoice | null>(null);
+  const [view, setView] = useState<View>("all");
   const [openRecipe, setOpenRecipe] = useState<Recipe | null>(null);
+  const [quickRecipe, setQuickRecipe] = useState<Recipe | null>(null);
+  const [bestBusy, setBestBusy] = useState(false);
+  const [cooked, setCooked] = useState<CookedEntry[] | null>(null);
+  const [now] = useState(() => new Date());
+  const [pick, setPick] = useState<PlanPick | null>(null);
+  const [pickError, setPickError] = useState("");
+  const router = useRouter();
   const { diets, allergies, likes, dislikes, toggleDiet } = usePreferences();
   const { meals, targets } = useDayLog();
+  const budget = useDayBudget();
+  const preview = usePreviewIdentity();
+  const newPreviewUser = useIsNewPreviewUser();
   const { days } = useMealPlan();
+  const { items: groceryItems } = useGroceryList();
+  const actions = useRecipeActions();
+  const xl = useMediaQuery(XL_UP);
+  const md = useMediaQuery(MD_UP);
 
-  // Deep-link support: /app/recipes?recipe=<id> opens that recipe's detail,
-  // so other surfaces (grocery rows, plan slots) can link to a recipe.
   useEffect(() => {
-    const requested = new URLSearchParams(window.location.search).get("recipe");
-    if (!requested) return;
-    const match = RECIPES.find((candidate) => candidate.id === requested);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time URL read on mount, same pattern as signup/page.tsx
-    if (match) setOpenRecipe(match);
+    const params = new URLSearchParams(window.location.search);
+    const meal = params.get("meal");
+    const planPick = readPlanPick(window.location.search);
+    /* eslint-disable react-hooks/set-state-in-effect -- one-time URL read on mount, as below */
+    if (meal && (RECIPE_MEALS as readonly string[]).includes(meal)) setFacets((current) => ({ ...current, meal: meal as Recipe["meal"] }));
+    if (params.get("fit") === "1") setFacets((current) => ({ ...current, fitsToday: true }));
+    if (planPick) setPick(planPick);
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
-  function openRecipeDialog(recipe: Recipe) {
+  const recipeHistory = useOverlayHistory(PUSHED_RECIPE_KEY, (params) => {
+    const requested = params.get("recipe");
+    const shown = requested ? RECIPES.find((candidate) => candidate.id === requested) ?? null : null;
+    setOpenRecipe(shown);
+    return shown !== null;
+  });
+
+  function pickQuery() {
+    return pick ? `meal=${pick.slot}&planDay=${pick.iso}&planSlot=${pick.slot}` : "";
+  }
+
+  function openRecipeDetail(recipe: Recipe) {
     setOpenRecipe(recipe);
-    window.history.replaceState(null, "", `/app/recipes?recipe=${recipe.id}`);
+    recipeHistory.open(`/app/recipes?recipe=${recipe.id}${pick ? `&${pickQuery()}` : ""}`);
   }
 
-  function closeRecipeDialog() {
-    setOpenRecipe(null);
-    window.history.replaceState(null, "", "/app/recipes");
+  function closeRecipeDetail() {
+    recipeHistory.close(pick ? `/app/recipes?${pickQuery()}` : "/app/recipes");
   }
 
-  // "Already planned / logged today" signals for recipe cards (audit R5).
-  const planStatusByTitle = useMemo(() => {
-    const map = new Map<string, RecipePlanStatus>();
+  const pickDay = pick ? days.find((day) => day.iso === pick.iso) : undefined;
+  const pickName = pick && pickDay ? `${pickDay.label} ${pick.slot.toLowerCase()}` : "";
+
+  async function applyPick(recipe: Recipe) {
+    if (!pick) return;
+    const day = getMealPlanSnapshot().days.find((candidate) => candidate.iso === pick.iso);
+    if (!day) {
+      setPickError("That day is no longer in your plan.");
+      return;
+    }
+    const previous = day.meals.find((meal) => meal.slot === pick.slot) ?? null;
+    const result = await setPlanMeal(day.id, pick.slot, plannedMealFromRecipe(pick.slot, recipe, "added"));
+    if (!result.ok) {
+      setPickError(`Plan was not saved: ${result.error}`);
+      return;
+    }
+    savePendingPlanUndo({ ...pick, dayId: day.id, previous, message: `${day.label} ${pick.slot.toLowerCase()} set to ${recipe.title}` });
+    router.push(`/app/meal-plan?day=${pick.iso}`);
+  }
+
+  const planned = useMemo(() => {
+    const byTitle = new Map<string, { status: RecipePlanStatus; recipeId?: string }>();
     for (const day of days) {
       for (const meal of day.meals) {
         if (meal.status === "open") continue;
-        const key = meal.title.toLowerCase();
-        if (!map.has(key)) {
-          map.set(key, { label: `In plan · ${day.label}`, href: "/app/meal-plan" });
-        }
+        const key = titleKey(meal.title);
+        if (!byTitle.has(key)) byTitle.set(key, { status: { label: `In plan · ${day.label}`, href: "/app/meal-plan" }, recipeId: meal.recipeId });
       }
     }
-    return map;
+    return byTitle;
   }, [days]);
   const loggedTitles = useMemo(() => {
     const names = new Set<string>();
     for (const meal of meals) {
-      names.add(meal.name.toLowerCase());
-      meal.items.forEach((item) => names.add(item.name.toLowerCase()));
+      names.add(titleKey(meal.name));
+      meal.items.forEach((item) => names.add(titleKey(item.name)));
     }
     return names;
   }, [meals]);
-
-  function planStatusFor(recipe: Recipe): RecipePlanStatus | null {
-    const key = recipe.title.toLowerCase();
-    if (loggedTitles.has(key)) return { label: "Logged today", href: "/app/nutrition" };
-    return planStatusByTitle.get(key) ?? null;
-  }
-  const previewOverride = usePreviewOnboardingOverride();
-  const todayTotals = sumMeals(meals);
-  const effectiveTargets = {
-    calories: Number(previewOverride?.macros?.calories) || targets.calories,
-    protein: Number(previewOverride?.macros?.protein) || targets.protein,
-    carbs: Number(previewOverride?.macros?.carbs) || targets.carbs,
-    fat: Number(previewOverride?.macros?.fat) || targets.fat,
+  const planStatusFor = (recipe: Recipe): RecipePlanStatus | null => {
+    const key = titleKey(recipe.title);
+    if (loggedTitles.has(key)) return { label: "Logged today", href: "/app/log" };
+    return planned.get(key)?.status ?? null;
   };
-  const leftToday = {
+
+  const todayTotals = sumMeals(meals);
+  // Every kcal-left figure reads the day budget. Until it loads, only the default sample
+  // user is shown the sample targets; a member or a new preview user never is (re-audit B6).
+  const effectiveTargets = budget.loaded ? budget.context.targets : preview && !newPreviewUser ? targets : DEFAULT_TARGETS;
+  const left = {
     calories: remaining(todayTotals.calories, effectiveTargets.calories),
     protein: remaining(todayTotals.protein, effectiveTargets.protein),
     carbs: remaining(todayTotals.carbs, effectiveTargets.carbs),
     fat: remaining(todayTotals.fat, effectiveTargets.fat),
   };
+  const loggedTypes = useMemo(() => Array.from(new Set(meals.map((meal) => meal.mealType))), [meals]);
+  const groceryNames = useMemo(() => groceryItems.map((item) => item.name), [groceryItems]);
+  const ctx: BrowseContext = { diets, left, groceryNames };
+  const scoreCtx = { left, loggedTypes, likes, now };
 
-  const results = useMemo(() => {
-    const searched = searchRecipes(query);
-    const filtered = applyRecipeFilters(searched, diets, allergies);
-    const byMeal =
-      mealFilter === "All"
-        ? filtered
-        : filtered.filter((recipe) => recipe.meal === mealFilter);
-    return rankByPreference(byMeal, (r) => r.id, { likes, dislikes });
-  }, [query, mealFilter, diets, allergies, likes, dislikes]);
+  const basePool = useMemo(() => applyRecipeFilters(RECIPES, [], allergies), [allergies]);
+  const searchPool = useMemo(() => applyRecipeFilters(searchRecipes(query), [], allergies), [query, allergies]);
+  const filtered = filterRecipes(searchPool, facets, ctx);
+  const sort: SortChoice = sortChoice ?? (query.trim() ? "match" : "best");
+  const results = rankByPreference(
+    sort === "match" ? filtered : sortRecipes(filtered, sort, scoreCtx),
+    (recipe) => recipe.id,
+    { likes, dislikes },
+  );
 
-  // Batch the grid: rendering all 600+ tall cards at once makes the phone
-  // page hundreds of thousands of pixels long. The batch size resets whenever
-  // the filter key changes (render-time comparison, no effect needed).
-  const filterKey = JSON.stringify([query, mealFilter, diets, allergies]);
+  const filtersActive = Boolean(query.trim()) || diets.length > 0 || Object.values(facets).some((value) => value !== null && value !== false);
+  const filterKey = JSON.stringify([query, facets, diets, allergies, sort, view]);
   const [batch, setBatch] = useState({ key: filterKey, count: RECIPE_BATCH_SIZE });
   const visibleCount = batch.key === filterKey ? batch.count : RECIPE_BATCH_SIZE;
-  const showMore = () =>
-    setBatch({ key: filterKey, count: visibleCount + RECIPE_BATCH_SIZE });
   const visibleResults = results.slice(0, visibleCount);
+  const hasMore = results.length > visibleCount;
+  const sentinel = useRef<HTMLDivElement>(null);
 
-  // Counts for the segmented control, taken before the meal filter is applied
-  // so each tab can honestly say how many recipes it would show.
-  const mealCounts = useMemo(() => {
-    const pool = applyRecipeFilters(searchRecipes(query), diets, allergies);
-    const counts: Record<string, number> = { All: pool.length };
-    for (const recipe of pool) {
-      counts[recipe.meal] = (counts[recipe.meal] ?? 0) + 1;
-    }
-    return counts;
-  }, [query, diets, allergies]);
+  useEffect(() => {
+    const node = sentinel.current;
+    if (!node || !hasMore) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setBatch({ key: filterKey, count: visibleCount + RECIPE_BATCH_SIZE });
+        }
+      },
+      { rootMargin: "600px 0px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [filterKey, visibleCount, hasMore]);
 
-  const mealFilters: Array<"All" | Recipe["meal"]> = [
-    "All",
-    "Breakfast",
-    "Lunch",
-    "Dinner",
-    "Snack",
+  const bestFit = useMemo(() => {
+    const skip = new Set<string>([...loggedTitles, ...planned.keys()]);
+    return bestFitForNextMeal(applyRecipeFilters(basePool, diets, []), {
+      left,
+      loggedTypes,
+      likes,
+      dislikes,
+      skipTitles: skip,
+      now,
+    });
+    // left is derived from meals and targets, which the other deps cover.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [basePool, diets, loggedTitles, planned, loggedTypes, likes, dislikes, now, left.calories, left.protein, left.carbs, left.fat]);
+
+  /* ---------------------------------------------------------------- facets -- */
+
+  const patch = (next: Partial<RecipeFacets>) => setFacets((current) => ({ ...current, ...next }));
+  const count = (next: Partial<RecipeFacets>) => countWith(searchPool, facets, ctx, next);
+  const clearAll = () => {
+    setFacets(EMPTY_FACETS);
+    setQuery("");
+    diets.forEach((diet) => toggleDiet(diet));
+  };
+
+  const mealChoices = RECIPE_MEALS.map((meal) => ({ value: meal, label: meal, count: count({ meal }) }));
+  const timeChoices = [
+    ...TIME_CHOICES.map((minutes) => ({ value: String(minutes), label: `Up to ${minutes}`, count: count({ maxMinutes: minutes }) })),
+    { value: "any", label: "Any", count: count({ maxMinutes: null }) },
   ];
-  const quickCount = results.filter((recipe) => recipe.minutes <= 15).length;
-  const highProteinCount = results.filter((recipe) => recipe.perServing.protein >= 30).length;
-  const featured = results[0];
-  const hasRecipeFilters = query.trim().length > 0 || mealFilter !== "All" || diets.length > 0;
+  const proteinChoices = PROTEIN_CHOICES.map((grams) => ({ value: String(grams), label: `${grams}g`, count: count({ minProtein: grams }) }));
+  const calorieChoices = CALORIE_CHOICES.map((kcal) => ({ value: String(kcal), label: `Up to ${kcal}`, count: count({ maxCalories: kcal }) }));
+  const dietChoices = DIET_FILTERS.map((filter) => {
+    const nextDiets: DietFilter[] = diets.includes(filter.id) ? diets : [...diets, filter.id];
+    return {
+      value: filter.id,
+      label: filter.id === "high-protein" ? "High protein 30g+" : filter.label,
+      count: countWith(searchPool, facets, ctx, {}, nextDiets),
+    };
+  });
+  const histogram = timeHistogram(filterRecipes(searchPool, { ...facets, maxMinutes: null }, ctx));
 
-  const remainingTags = [
-    { label: "kcal", raw: leftToday.calories, value: leftToday.calories.toLocaleString(), variant: "default" as const },
-    { label: "protein", raw: leftToday.protein, value: `${leftToday.protein}g`, variant: "info" as const },
-    { label: "carbs", raw: leftToday.carbs, value: `${leftToday.carbs}g`, variant: "warning" as const },
-    { label: "fat", raw: leftToday.fat, value: `${leftToday.fat}g`, variant: "error" as const },
-  ];
+  const valueLabels = {
+    meal: facets.meal ?? undefined,
+    time: facets.maxMinutes !== null ? `Up to ${facets.maxMinutes} min` : undefined,
+    protein: facets.minProtein !== null ? `${facets.minProtein}g+ protein` : undefined,
+    calories: facets.maxCalories !== null ? `Up to ${facets.maxCalories} kcal` : undefined,
+    fits: facets.fitsToday ? "Fits today" : undefined,
+  };
+  const eyebrowExcept = (id: string) =>
+    [
+      id !== "meal" && valueLabels.meal,
+      id !== "time" && valueLabels.time,
+      id !== "protein" && valueLabels.protein,
+      id !== "calories" && valueLabels.calories,
+    ]
+      .filter(Boolean)
+      .join(" · ") || undefined;
 
-  return (
-    <div className="space-y-4 px-4 pt-2 md:space-y-5 md:px-9 md:py-8">
-      <header>
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="type-display min-w-0 text-ink">Recipes</h1>
-          <Link
-            href="/app/meal-plan"
-            className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.sm, "shrink-0 px-3.5")}
-          >
-            <CalendarDays aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2.4} />
-            Open meal plan
-            <ArrowRight aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2.4} />
-          </Link>
-        </div>
-        <p className="mt-2 type-verdict text-primary-700">Find food that fits today.</p>
-        <p className="mt-1 max-w-2xl text-sm leading-normal text-ink-muted">
-          Search meals, filter to your diet, and open a recipe for full
-          ingredients, prep steps, and per-serving nutrition.
-        </p>
-      </header>
+  const dietNames = diets.map((diet) => DIET_FILTERS.find((filter) => filter.id === diet)?.label ?? diet);
+  const dietValueLabel = dietNames.length === 0 ? undefined : dietNames.length === 1 ? dietNames[0] : `${dietNames[0]} +${dietNames.length - 1}`;
 
-      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_352px] lg:gap-x-10 lg:gap-y-5">
-        <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-1">
-          <div>
-            <p className="type-eyebrow text-primary-700">Left today</p>
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              {remainingTags.map((chip) => {
-                // Nothing left is a different state from "still room" — it
-                // should not render as just another neutral number.
-                const met = chip.raw <= 0;
-                return (
-                  <Tag key={chip.label} size="lg" variant={chip.variant} className="whitespace-nowrap">
-                    {met && (
-                      <CheckCircle2 className="size-3.5 shrink-0" strokeWidth={2.5} aria-hidden="true" />
-                    )}
-                    <span>
-                      {chip.value} <span className="font-semibold">{chip.label}</span>
-                    </span>
-                  </Tag>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute left-4 top-1/2 size-[17px] -translate-y-1/2 text-ink-muted"
-              strokeWidth={2}
-              aria-hidden="true"
-            />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search recipes"
-              aria-label="Search recipes"
-              className="h-[46px] w-full rounded-full bg-surface pl-11 pr-4 text-base text-ink ring-1 ring-inset ring-hairline-strong transition placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none! focus:ring-2 focus:ring-primary-500"
-            />
-          </div>
-
-          <div className="relative min-w-0">
-            <label className="block sm:hidden">
-              <span className="sr-only">Recipe meal type</span>
-              <select
-                value={mealFilter}
-                onChange={(event) => setMealFilter(event.currentTarget.value as "All" | Recipe["meal"])}
-                aria-label="Recipe meal type"
-                className="h-11 w-full appearance-none rounded-full bg-surface px-4 pr-10 text-base font-semibold text-ink ring-1 ring-inset ring-hairline-strong focus:outline-none focus-visible:outline-none! focus:ring-2 focus:ring-primary-500"
-              >
-                {mealFilters.map((meal) => (
-                  <option key={meal} value={meal}>
-                    {meal} ({mealCounts[meal] ?? 0})
-                  </option>
-                ))}
-              </select>
-              <ChevronDown
-                aria-hidden="true"
-                className="pointer-events-none absolute right-4 top-1/2 size-4 -translate-y-1/2 text-primary-700"
-                strokeWidth={2.4}
+  const facetList: Facet[] = [
+    ...(facets.collection
+      ? [
+          {
+            id: "collection",
+            label: "Collection",
+            valueLabel: COLLECTION_LABEL[facets.collection],
+            onClear: () => patch({ collection: null }),
+            content: (
+              <FacetChoices
+                label="Collection"
+                mode="single"
+                choices={(Object.keys(COLLECTION_LABEL) as CollectionId[]).map((id) => ({ value: id, label: COLLECTION_LABEL[id], count: count({ collection: id }) }))}
+                selected={[facets.collection]}
+                onChange={(next) => patch({ collection: (next[0] as CollectionId) ?? null })}
               />
-            </label>
-            <div className="no-scrollbar -mx-4 hidden gap-2 overflow-x-auto px-4 py-1 sm:flex md:-mx-9 md:px-9 lg:mx-0 lg:flex-wrap lg:px-0">
-              {mealFilters.map((meal) => {
-                const count = mealCounts[meal] ?? 0;
-                const active = mealFilter === meal;
-                return (
-                  <Chip
-                    key={meal}
-                    kind="filter"
-                    selected={active}
-                    onClick={() => setMealFilter(meal)}
-                    className={cn(!active && count === 0 && "text-ink-muted")}
-                  >
-                    {meal}
-                    <span className={cn("text-xs font-semibold", active ? "text-white/80" : "text-ink-muted")}>
-                      {count}
-                    </span>
-                  </Chip>
-                );
-              })}
-            </div>
-          </div>
+            ),
+          },
+        ]
+      : []),
+    {
+      id: "meal",
+      label: "Meal",
+      valueLabel: valueLabels.meal,
+      eyebrow: eyebrowExcept("meal"),
+      onClear: () => patch({ meal: null }),
+      content: (
+        <FacetChoices
+          label="Meal"
+          mode="single"
+          choices={mealChoices}
+          selected={facets.meal ? [facets.meal] : []}
+          onChange={(next) => patch({ meal: (next[0] as Recipe["meal"]) ?? null })}
+        />
+      ),
+      panelContent: (
+        <MealRadioRows
+          choices={[{ value: "all", label: "All", count: count({ meal: null }) }, ...mealChoices]}
+          value={facets.meal ?? "all"}
+          onChange={(value) => patch({ meal: value === "all" ? null : (value as Recipe["meal"]) })}
+        />
+      ),
+    },
+    {
+      id: "time",
+      label: "Time",
+      valueLabel: valueLabels.time,
+      eyebrow: eyebrowExcept("time"),
+      onClear: () => patch({ maxMinutes: null }),
+      content: (
+        <TimeFacetContent histogram={histogram} maxMinutes={facets.maxMinutes} choices={timeChoices} onChange={(maxMinutes) => patch({ maxMinutes })} />
+      ),
+      panelContent: (
+        <TimeFacetContent compact histogram={histogram} maxMinutes={facets.maxMinutes} choices={timeChoices} onChange={(maxMinutes) => patch({ maxMinutes })} />
+      ),
+    },
+    {
+      id: "protein",
+      label: "Protein",
+      valueLabel: valueLabels.protein,
+      eyebrow: eyebrowExcept("protein"),
+      onClear: () => patch({ minProtein: null }),
+      content: (
+        <FacetChoices
+          label="Protein per serving, at least"
+          mode="single"
+          choices={proteinChoices}
+          selected={facets.minProtein !== null ? [String(facets.minProtein)] : []}
+          onChange={(next) => patch({ minProtein: next[0] ? Number(next[0]) : null })}
+        />
+      ),
+    },
+    {
+      id: "diet",
+      label: "Diet",
+      valueLabel: dietValueLabel,
+      eyebrow: eyebrowExcept("diet"),
+      onClear: () => diets.forEach((diet) => toggleDiet(diet)),
+      content: <DietFacetContent choices={dietChoices} selected={diets} onToggle={toggleDiet} />,
+      panelContent: <DietFacetContent rows choices={dietChoices} selected={diets} onToggle={toggleDiet} />,
+    },
+    {
+      id: "calories",
+      label: "Calories",
+      valueLabel: valueLabels.calories,
+      eyebrow: eyebrowExcept("calories"),
+      onClear: () => patch({ maxCalories: null }),
+      content: (
+        <FacetChoices
+          label="Calories per serving, at most"
+          mode="single"
+          choices={calorieChoices}
+          selected={facets.maxCalories !== null ? [String(facets.maxCalories)] : []}
+          onChange={(next) => patch({ maxCalories: next[0] ? Number(next[0]) : null })}
+        />
+      ),
+    },
+    {
+      id: "fits",
+      label: "Fits today",
+      valueLabel: valueLabels.fits,
+      onClear: () => patch({ fitsToday: false }),
+      content: <FitsToggleRow checked={facets.fitsToday} onChange={(fitsToday) => patch({ fitsToday })} left={left} count={count({ fitsToday: true })} />,
+    },
+  ];
+  const panelFacets = facetList.filter((facet) => facet.id !== "fits");
 
-          <div>
-            <p className="type-eyebrow text-primary-700">Diet filters</p>
-            <div className="no-scrollbar -mx-4 mt-2 flex gap-2 overflow-x-auto px-4 py-1 md:-mx-9 md:px-9 lg:mx-0 lg:flex-wrap lg:px-0">
-              {DIET_FILTERS.map((filter) => {
-                const isOn = diets.includes(filter.id);
-                return (
-                  <Chip
-                    key={filter.id}
-                    kind="filter"
-                    selected={isOn}
-                    onClick={() => toggleDiet(filter.id)}
-                    title={
-                      isOn
-                        ? `${filter.label} filter on — tap to remove`
-                        : `Filter results to ${filter.label.toLowerCase()} foods`
-                    }
-                  >
-                    {isOn && <Check aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={3} />}
-                    {filter.label}
-                  </Chip>
-                );
-              })}
-            </div>
-            {allergies.length > 0 && (
-              <p className="mt-2 text-xs text-ink-muted">
-                Hiding recipes with: {allergies.join(", ")}.
-              </p>
+  const sortOptions = query.trim() ? [{ value: "match" as SortChoice, label: "Best match first" }, ...RECIPE_SORTS] : RECIPE_SORTS;
+  const sortControl = { value: sort, options: sortOptions, onChange: (value: SortChoice) => setSortChoice(value) };
+
+  /* ----------------------------------------------------------- collections -- */
+
+  const tiles: CollectionTile[] = [
+    { id: "quick", label: "Up to 15 min", subject: COLLECTION_SUBJECT.quick, count: countWith(basePool, EMPTY_FACETS, ctx, { maxMinutes: 15 }), apply: () => setFacets({ ...EMPTY_FACETS, maxMinutes: 15 }) },
+    { id: "protein", label: "40g+ protein", subject: COLLECTION_SUBJECT.protein, count: countWith(basePool, EMPTY_FACETS, ctx, { minProtein: 40 }), apply: () => setFacets({ ...EMPTY_FACETS, minProtein: 40 }) },
+    ...(["grocery", "no-cook", "post-workout", "batch"] as CollectionId[]).map((id) => ({
+      id,
+      label: COLLECTION_LABEL[id],
+      subject: COLLECTION_SUBJECT[id],
+      count: countWith(basePool, EMPTY_FACETS, ctx, { collection: id }),
+      apply: () => setFacets({ ...EMPTY_FACETS, collection: id }),
+    })),
+  ];
+
+  /* ----------------------------------------------------------------- yours -- */
+
+  const plannedRecipes = useMemo(() => {
+    const seen = new Set<string>();
+    const out: Array<{ recipe: Recipe; status: RecipePlanStatus }> = [];
+    for (const [key, entry] of planned) {
+      const recipe = RECIPES.find((candidate) => (entry.recipeId ? candidate.id === entry.recipeId : false)) ?? RECIPES.find((candidate) => titleKey(candidate.title) === key);
+      if (recipe && !seen.has(recipe.id)) {
+        seen.add(recipe.id);
+        out.push({ recipe, status: entry.status });
+      }
+    }
+    return out;
+  }, [planned]);
+  const likedRecipes = useMemo(() => RECIPES.filter((recipe) => likes.includes(recipe.id)), [likes]);
+
+  useEffect(() => {
+    if (view !== "yours") return;
+    let cancelled = false;
+    void loadRecentDays(7).then((recent) => {
+      if (cancelled) return;
+      const byTitle = new Map(RECIPES.map((recipe) => [titleKey(recipe.title), recipe]));
+      const seen = new Set<string>();
+      const entries: CookedEntry[] = [];
+      recent.forEach((day, index) => {
+        const sorted = [...day.meals].sort((a, b) => b.loggedAt.localeCompare(a.loggedAt));
+        for (const meal of sorted) {
+          const recipe = byTitle.get(titleKey(meal.name));
+          if (!recipe || seen.has(recipe.id)) continue;
+          seen.add(recipe.id);
+          const dayName = index === 0 ? "today" : index === 1 ? "yesterday" : formatWeekday(day.date, "short");
+          entries.push({ recipe, slot: meal.mealType, when: `${formatMealType(meal.mealType)} ${dayName}` });
+        }
+      });
+      setCooked(entries);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [view, meals]);
+
+  const yoursCount = new Set([...plannedRecipes.map((entry) => entry.recipe.id), ...(cooked ?? []).map((entry) => entry.recipe.id), ...likedRecipes.map((recipe) => recipe.id)]).size;
+
+  /* --------------------------------------------------------------- actions -- */
+
+  const logBest = async (recipe: Recipe, slot: MealType) => {
+    setBestBusy(true);
+    await actions.logRecipe(recipe, slot);
+    setBestBusy(false);
+  };
+  const applyFix = (fix: FacetFix) => {
+    if (fix.clearQuery) setQuery("");
+    if (fix.diets) for (const diet of diets) if (!fix.diets.includes(diet)) toggleDiet(diet);
+    patch(fix.patch);
+  };
+
+  const detailProps = {
+    left,
+    groceryNames,
+    actions,
+    pick: pick && pickDay ? { label: `Use for ${pick.slot.toLowerCase()}`, onPick: applyPick } : undefined,
+  };
+  const paneShowsBestFit = xl && view === "all" && !openRecipe && !filtersActive && Boolean(bestFit);
+  const paneRecipe = xl && view === "all" ? (openRecipe ?? (paneShowsBestFit ? bestFit!.recipe : results[0]) ?? null) : null;
+  const searchField = { value: query, onChange: setQuery, placeholder: "Search recipes" };
+
+  const list = (
+    <div className="flex min-w-0 flex-col gap-3">
+      {results.length === 0 ? (
+        <RecipesEmpty
+          clash={describeClash(facets, diets, query)}
+          fixes={emptyStateFixes(applyRecipeFilters(RECIPES, [], allergies), searchPool, facets, ctx, query)}
+          onFix={applyFix}
+          onClearAll={clearAll}
+        />
+      ) : (
+        <>
+          <ul className="grid min-w-0 gap-3 md:grid-cols-2 md:gap-4">
+            {visibleResults.map((recipe) => (
+              <li key={recipe.id} className="min-w-0">
+                <RecipeCard
+                  recipe={recipe}
+                  layout={md ? "card" : "row"}
+                  left={left}
+                  onOpen={openRecipeDetail}
+                  onAdd={setQuickRecipe}
+                  planStatus={planStatusFor(recipe)}
+                  selected={paneRecipe?.id === recipe.id}
+                />
+              </li>
+            ))}
+            {hasMore && (
+              <li aria-hidden="true" className="flex min-h-[118px] overflow-hidden rounded-card border border-hairline bg-surface shadow-e2">
+                <Skeleton className="w-24 shrink-0 rounded-none" />
+                <div className="flex flex-1 flex-col justify-center gap-2.5 px-4">
+                  <Skeleton className="h-5 w-3/5 rounded-full" />
+                  <Skeleton className="h-3.5 w-2/5 rounded-full" />
+                  <Skeleton className="h-2 w-full rounded-full" />
+                </div>
+              </li>
             )}
-            {(likes.length > 0 || dislikes.length > 0) && (
-              <p className="mt-1 text-xs text-ink-muted">
-                Your thumbs tune this list — liked recipes rank first, &ldquo;Not for
-                me&rdquo; sinks to the end.
-              </p>
-            )}
-          </div>
-
-          {hasRecipeFilters && (
-            <div className="flex flex-col gap-3 rounded-inner border border-hairline bg-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-sm leading-normal text-ink-muted">
-                <span className="font-bold text-ink">{results.length}</span> match
-                {results.length === 1 ? "" : "es"} visible
-                {mealFilter !== "All" ? ` for ${mealFilter.toLowerCase()}` : ""}.
-                {highProteinCount > 0 ? ` ${highProteinCount} are 30g+ protein.` : " Try loosening filters for more protein options."}
-              </p>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                className="shrink-0 self-start sm:self-center"
-                onClick={() => {
-                  setQuery("");
-                  setMealFilter("All");
-                  diets.forEach((diet) => toggleDiet(diet));
-                }}
-              >
-                Clear filters
-              </Button>
-            </div>
-          )}
-        </div>
-
-        <aside className="min-w-0 space-y-3 lg:sticky lg:top-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
-          <div className="grid grid-cols-3 gap-2">
-            <StatTile label="Matches" value={results.length.toLocaleString()} />
-            <StatTile label="Quick" value={quickCount.toLocaleString()} />
-            <StatTile label="30g+ protein" value={highProteinCount.toLocaleString()} />
-          </div>
-          {featured && (
+          </ul>
+          <div ref={sentinel} aria-hidden="true" />
+          <p className="type-meta text-center text-ink-muted" aria-live="polite">
+            {hasMore
+              ? `${visibleResults.length.toLocaleString()} of ${results.length.toLocaleString()} shown · more load as you scroll`
+              : `All ${results.length.toLocaleString()} shown`}
+          </p>
+          {hasMore && (
             <button
               type="button"
-              onClick={() => openRecipeDialog(featured)}
-              className="fw-press block w-full rounded-card border border-mint-line bg-mint-block p-4 text-left transition-colors hover:border-primary-300 md:p-[18px]"
+              className="sr-only focus:not-sr-only focus:mx-auto focus:rounded-full focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-primary-700"
+              onClick={() => setBatch({ key: filterKey, count: visibleCount + RECIPE_BATCH_SIZE })}
             >
-              <span className="type-eyebrow block text-primary-700">Best fit</span>
-              <span className="mt-2 block break-words type-statement text-ink">{featured.title}</span>
-              <span className="mt-2 flex flex-wrap items-center gap-x-2 text-[13px] text-neutral-600">
-                <span>{featured.meal}</span>
-                <span aria-hidden="true">·</span>
-                <span>{featured.minutes} min</span>
-                <ArrowRight aria-hidden="true" className="ml-auto size-4 shrink-0 text-primary-700" strokeWidth={2.4} />
-              </span>
+              Load {RECIPE_BATCH_SIZE} more recipes
             </button>
           )}
-        </aside>
-
-        <div className="min-w-0 space-y-3.5 lg:col-start-1 lg:row-start-2">
-          {results.length === 0 ? (
-            <EmptyState
-              icon={Sparkles}
-              title="No recipes match these filters yet."
-              description="Try a different search term or turn off a diet filter to see more."
-            />
-          ) : (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 pt-1">
-                <div className="min-w-0">
-                  <h2 className="type-eyebrow text-primary-700">
-                    {`${results.length.toLocaleString()} ${results.length === 1 ? "recipe" : "recipes"}`}
-                  </h2>
-                  {results.length > visibleCount && (
-                    <p className="mt-1.5 text-xs text-ink-muted">
-                      {`Showing the first ${visibleResults.length.toLocaleString()}.`}
-                    </p>
-                  )}
-                </div>
-                {quickCount > 0 && (
-                  <Tag variant="info" size="sm" dot>
-                    {quickCount.toLocaleString()} under 15 min
-                  </Tag>
-                )}
-              </div>
-              <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-                {visibleResults.map((recipe) => (
-                  <RecipeCard
-                    key={recipe.id}
-                    recipe={recipe}
-                    onOpen={openRecipeDialog}
-                    planStatus={planStatusFor(recipe)}
-                    fit={recipe.perServing.calories <= leftToday.calories ? "fits" : "over"}
-                  />
-                ))}
-              </div>
-              {results.length > visibleCount && (
-                <div className="mx-auto flex w-full max-w-sm flex-col items-center gap-3 pt-2">
-                  <ProgressMeter
-                    className="w-full"
-                    size="sm"
-                    value={visibleResults.length}
-                    target={results.length}
-                    color="var(--color-primary-500)"
-                    label={`Showing ${visibleResults.length} of ${results.length} matching recipes`}
-                  />
-                  <p className="text-xs text-ink-muted">
-                    <span className="font-bold text-ink">{visibleResults.length.toLocaleString()}</span> of{" "}
-                    <span className="font-bold text-ink">{results.length.toLocaleString()}</span> shown
-                  </p>
-                  <Button type="button" variant="secondary" size="lg" onClick={showMore}>
-                    Show {Math.min(RECIPE_BATCH_SIZE, results.length - visibleCount)} more of{" "}
-                    {results.length - visibleCount} remaining
-                  </Button>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </div>
-
-      {openRecipe && (
-        <RecipeDetail
-          recipe={openRecipe}
-          onClose={closeRecipeDialog}
-          remaining={{ calories: leftToday.calories, protein: leftToday.protein }}
-        />
+        </>
       )}
     </div>
   );
+
+  const yoursView = (
+    <div className="flex min-w-0 flex-col gap-5">
+      <section aria-labelledby="yours-plan" className="flex flex-col gap-2.5">
+        <SectionHead id="yours-plan" title="In plan this week" count={plannedRecipes.length} />
+        {plannedRecipes.length === 0 ? (
+          <p className="text-sm text-ink-muted">Nothing planned yet. Add a recipe to the plan from its sheet.</p>
+        ) : (
+          <ul className="grid gap-3 md:grid-cols-2">
+            {plannedRecipes.map(({ recipe, status }) => (
+              <li key={recipe.id}>
+                <RecipeCard recipe={recipe} left={left} onOpen={openRecipeDetail} onAdd={setQuickRecipe} planStatus={status} showFit={false} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section aria-labelledby="yours-cooked" className="flex flex-col gap-2.5">
+        <SectionHead id="yours-cooked" title="Cooked this week" count={cooked?.length ?? 0} />
+        {cooked === null ? (
+          <Skeleton className="h-16 w-full rounded-card" />
+        ) : cooked.length === 0 ? (
+          <p className="text-sm text-ink-muted">Recipes you log show here for a week, ready to log again.</p>
+        ) : (
+          <CookedList entries={cooked} onOpen={openRecipeDetail} onLog={(entry) => void actions.logRecipe(entry.recipe, entry.slot)} />
+        )}
+      </section>
+      <section aria-labelledby="yours-liked" className="flex flex-col gap-2.5">
+        <SectionHead id="yours-liked" title="Liked" count={likedRecipes.length} />
+        {likedRecipes.length === 0 ? (
+          <LikedEmpty />
+        ) : (
+          <ul className="grid gap-3 md:grid-cols-2">
+            {likedRecipes.map((recipe) => (
+              <li key={recipe.id}>
+                <RecipeCard recipe={recipe} left={left} onOpen={openRecipeDetail} onAdd={setQuickRecipe} planStatus={planStatusFor(recipe)} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+
+  const activeSummary = [valueLabels.meal, valueLabels.time, valueLabels.protein, valueLabels.calories, valueLabels.fits, facets.collection && COLLECTION_LABEL[facets.collection], ...diets.map((diet) => DIET_FILTERS.find((d) => d.id === diet)?.label)]
+    .filter(Boolean)
+    .join(" · ");
+
+  const viewSwitch = (
+    <SegmentedControl
+      label="Recipe view"
+      value={view}
+      onValueChange={setView}
+      options={[
+        { value: "all", label: <>All recipes <span className="font-semibold text-ink-muted">{RECIPES.length}</span></> },
+        { value: "yours", label: <>Yours <span className="font-semibold text-ink-muted">{yoursCount}</span></> },
+      ]}
+    />
+  );
+
+  return (
+    <div className="flex flex-col gap-4 px-4 pt-2 pb-4 md:gap-5 md:px-9 md:py-8">
+      <header className="flex flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="type-display min-w-0 text-ink">Recipes</h1>
+          <div className="flex shrink-0 items-center gap-3">
+            {md && <div className="w-[300px]">{viewSwitch}</div>}
+            <Link
+              href="/app/meal-plan"
+              className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.sm, "shrink-0 px-3.5")}
+            >
+              <CalendarDays aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2.4} />
+              Open meal plan
+            </Link>
+          </div>
+        </div>
+        <p className="type-verdict text-primary-700">Ranked against what&apos;s left today.</p>
+      </header>
+
+      {pick && pickDay && (
+        <div role="status" className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-card bg-mint-block px-4 py-3 ring-1 ring-inset ring-primary-100">
+          <p className="min-w-0 text-[15px] text-ink">
+            Picking a recipe for <b className="font-bold">{pickName}</b>. Open one and tap Use.
+          </p>
+          <Link
+            href={`/app/meal-plan?day=${pick.iso}`}
+            className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.sm, "shrink-0 px-3.5")}
+          >
+            Back to plan
+          </Link>
+        </div>
+      )}
+      {pickError && (
+        <p role="alert" className="rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-3 text-sm text-rose-700">
+          {pickError}
+        </p>
+      )}
+
+      {md ? (
+        <LeftTodayLine left={left} targets={effectiveTargets} toGo={toGoLine(loggedTypes, now)} />
+      ) : (
+        <div className="flex flex-col gap-3">
+          <LeftTodayCard left={left} targets={effectiveTargets} toGo={toGoLine(loggedTypes, now)} />
+          {viewSwitch}
+        </div>
+      )}
+
+      {view === "yours" ? (
+        yoursView
+      ) : (
+        <div
+          className={cn(
+            "flex min-w-0 flex-col gap-4 md:grid md:items-start md:gap-6",
+            xl ? "md:grid-cols-[250px_minmax(0,1fr)_minmax(320px,370px)]" : "md:grid-cols-[250px_minmax(0,1fr)]",
+          )}
+        >
+          {md && (
+            <FilterPanel
+              title="Filters"
+              facets={panelFacets}
+              search={searchField}
+              onClearAll={clearAll}
+              footer={<FitsToggleRow checked={facets.fitsToday} onChange={(fitsToday) => patch({ fitsToday })} left={left} />}
+            />
+          )}
+          <div className="flex min-w-0 flex-col gap-4">
+            {!md && (
+              <FacetBar
+                bleed
+                search={searchField}
+                facets={facetList}
+                resultCount={results.length}
+                resultNoun={RECIPE_NOUN}
+                sort={sortControl}
+                onClearAll={clearAll}
+              />
+            )}
+            <div className="hidden min-h-9 items-center justify-between gap-3 text-[13px] text-ink-muted md:flex">
+              <p className="min-w-0" aria-live="polite">
+                <b className="font-bold text-ink">
+                  {results.length.toLocaleString()} {results.length === 1 ? "recipe" : "recipes"}
+                </b>
+                {activeSummary && <span> · {activeSummary}</span>}
+                {filtersActive && (
+                  <button type="button" onClick={clearAll} className="ml-2 font-bold text-primary-700 hover:text-primary-800">
+                    Clear
+                  </button>
+                )}
+              </p>
+              <SortControl sort={sortControl} />
+            </div>
+            {!filtersActive && (
+              <>
+                {!xl && <BestFitBlock pick={bestFit} left={left} busy={bestBusy} onLog={logBest} onOpen={openRecipeDetail} />}
+                <CollectionsGrid tiles={tiles} compact={md} />
+                {!md && <h2 className="type-eyebrow text-primary-700">All recipes, best fit first</h2>}
+              </>
+            )}
+            {list}
+          </div>
+          {xl && paneRecipe && (
+            <RecipeDetailPane
+              key={paneRecipe.id}
+              recipe={paneRecipe}
+              planStatus={planStatusFor(paneRecipe)}
+              banner={paneShowsBestFit && bestFit ? <BestFitBanner pick={bestFit} /> : undefined}
+              {...detailProps}
+            />
+          )}
+        </div>
+      )}
+
+      {openRecipe && !paneRecipe && (
+        <RecipeDetail key={openRecipe.id} recipe={openRecipe} onClose={closeRecipeDetail} planStatus={planStatusFor(openRecipe)} {...detailProps} />
+      )}
+      {quickRecipe && (
+        <RecipeQuickSheet recipe={quickRecipe} open onOpenChange={(next) => !next && setQuickRecipe(null)} actions={actions} />
+      )}
+      {actions.toasts}
+    </div>
+  );
 }
+

@@ -5,17 +5,19 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { OAuthButtons } from "@/components/auth/oauth-buttons";
 import {
   AuthDivider,
+  AuthField,
   AuthLink,
   AuthShell,
-  authFieldClass,
+  PasswordField,
 } from "@/components/auth/auth-shell";
+import { emailProblem } from "@/lib/auth-validation";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertCircle, LogIn } from "lucide-react";
 import { safeNativeAuthNextPath } from "@/components/auth/native-oauth-bridge";
+import { AUTH_FAILURE, runAuthRequest } from "@/components/auth/auth-request";
 
 function LoginForm() {
   const router = useRouter();
@@ -23,6 +25,7 @@ function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const redirectTo = safeNativeAuthNextPath(searchParams.get("redirect"));
@@ -44,14 +47,13 @@ function LoginForm() {
     setLoading(true);
     setError(null);
 
-    const supabase = createClient();
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
+    const { message } = await runAuthRequest(
+      () => createClient().auth.signInWithPassword({ email, password }),
+      AUTH_FAILURE.signIn,
+    );
 
-    if (error) {
-      setError(error.message);
+    if (message) {
+      setError(message);
       setLoading(false);
       return;
     }
@@ -63,12 +65,12 @@ function LoginForm() {
   return (
     <AuthShell
       title="Welcome back"
-      subtitle="Sign in to continue your daily decision system."
-      panelTitle="Your nutrition, simplified."
+      subtitle="Sign in to pick up today where you left it."
+      panelTitle="One clear next step, every meal."
       footer={
         <>
-          Don&apos;t have an account?{" "}
-          <AuthLink href="/signup">Sign up</AuthLink>
+          New to FuelWell?{" "}
+          <AuthLink href="/signup">Create an account</AuthLink>
         </>
       }
     >
@@ -83,7 +85,7 @@ function LoginForm() {
             )}
             {authError && (
               <p
-                className="flex items-start gap-2 rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-2.5 text-sm leading-5 text-accent-700"
+                className="flex items-start gap-2 rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-sm leading-5 text-rose-700"
                 role="alert"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2.25} />
@@ -101,7 +103,7 @@ function LoginForm() {
             <form onSubmit={handleEmailLogin} className="space-y-4">
               {error && !isCredentialError && (
                 <p
-                  className="flex items-start gap-2 rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-2.5 text-sm leading-5 text-accent-700"
+                  className="flex items-start gap-2 rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-sm leading-5 text-rose-700"
                   role="alert"
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2.25} />
@@ -111,11 +113,16 @@ function LoginForm() {
               {/* iOS capitalises and autocorrects the first token of a plain
                   email field, which turns "rob@…" into "Rob@…" and fails the
                   sign-in before it is sent. */}
-              <Input
+              <AuthField
+                id="email"
                 label="Email"
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (emailError && !emailProblem(e.target.value)) setEmailError(null);
+                }}
+                onBlur={() => setEmailError(email ? emailProblem(email) : null)}
                 required
                 placeholder="you@example.com"
                 autoComplete="email"
@@ -123,29 +130,27 @@ function LoginForm() {
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
-                className={authFieldClass}
+                error={emailError || undefined}
               />
-              <div>
-                <Input
-                  label="Password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  placeholder="Your password"
-                  autoComplete="current-password"
-                  error={isCredentialError ? error || undefined : undefined}
-                  className={authFieldClass}
-                />
-                <div className="mt-1 flex justify-end">
+              <PasswordField
+                id="password"
+                label="Password"
+                labelAction={
                   <Link
                     href="/forgot-password"
-                    className="-mr-2 inline-flex min-h-11 items-center rounded-full px-2 text-[13px] font-bold text-primary-700 underline-offset-4 transition-colors hover:text-primary-800 hover:underline"
+                    aria-label="Forgot? Get a reset link"
+                    className="-my-3 -mr-2 inline-flex min-h-11 items-center rounded-full px-2 text-[13px] font-bold text-primary-700 underline-offset-4 transition-colors hover:text-primary-800 hover:underline"
                   >
-                    Forgot password?
+                    Forgot?
                   </Link>
-                </div>
-              </div>
+                }
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                placeholder="Your password"
+                autoComplete="current-password"
+                error={isCredentialError ? error || undefined : undefined}
+              />
 
               <Button type="submit" size="lg" className="w-full" loading={loading}>
                 {!loading && <LogIn className="h-4 w-4 shrink-0" strokeWidth={2.25} />}

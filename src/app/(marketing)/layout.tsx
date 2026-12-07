@@ -1,20 +1,8 @@
-import type { Metadata } from "next";
-import { Inter, Outfit } from "next/font/google";
+import type { Metadata, Viewport } from "next";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
-import "./marketing.css";
 
-const inter = Inter({
-  variable: "--font-inter",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-});
-
-const outfit = Outfit({
-  variable: "--font-outfit",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-});
+export const viewport: Viewport = { themeColor: "#f1f6f3" };
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://fuelwellhealth.com"),
@@ -37,7 +25,7 @@ export const metadata: Metadata = {
     description:
       "AI-powered nutrition and fitness coaching that adapts to your life.",
     type: "website",
-    images: ["/og-image.svg"],
+    images: [{ url: "/brand/fuelwell-social-card.png", width: 1200, height: 630, alt: "FuelWell Health" }],
   },
 };
 
@@ -47,14 +35,10 @@ export default function MarketingLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <div
-      className={`${inter.variable} ${outfit.variable} fw-legacy-marketing min-h-screen bg-background text-foreground antialiased`}
-    >
-      <div className="flex min-h-screen flex-col">
-        <Navbar />
-        <main className="flex-1">{children}</main>
-        <Footer />
-      </div>
+    <div className="flex min-h-screen flex-col bg-page text-ink antialiased">
+      <Navbar />
+      <main className="flex-1">{children}</main>
+      <Footer />
     </div>
   );
 }

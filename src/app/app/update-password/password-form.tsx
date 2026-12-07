@@ -3,9 +3,10 @@
 import { useState, type FormEvent } from "react";
 import { savePassword } from "./actions";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { PasswordChecklist, PasswordField } from "@/components/auth/auth-shell";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { AUTH_FAILURE } from "@/components/auth/auth-request";
 
 export function PasswordForm({ owner }: { owner: string }) {
   const [password, setPassword] = useState("");
@@ -16,14 +17,18 @@ export function PasswordForm({ owner }: { owner: string }) {
     event.preventDefault();
     setError("");
     setSaving(true);
+    let message: string | null;
     try {
-      const message = await savePassword(owner, password);
-      if (message) throw new Error(message);
-      window.location.replace("/app/dashboard");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Your password could not be updated. Try again.");
-      setSaving(false);
+      message = await savePassword(owner, password);
+    } catch {
+      message = AUTH_FAILURE.password;
     }
+    if (message) {
+      setError(message);
+      setSaving(false);
+      return;
+    }
+    window.location.replace("/app/dashboard");
   }
 
   return (
@@ -31,10 +36,13 @@ export function PasswordForm({ owner }: { owner: string }) {
       <PageHeader title="Set a new password" />
       <Card padding="md">
         <form className="space-y-4" onSubmit={submit}>
-          <Input label="New password" type="password" autoComplete="new-password" required minLength={8}
-            value={password} onChange={event => setPassword(event.target.value)} />
+          <div>
+            <PasswordField id="new-password" label="New password" autoComplete="new-password" required minLength={8}
+              aria-describedby="new-password-rules" value={password} onChange={event => setPassword(event.target.value)} />
+            <PasswordChecklist id="new-password-rules" password={password} />
+          </div>
           {error && (
-            <p role="alert" className="rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-2.5 text-sm leading-5 text-accent-700">
+            <p role="alert" className="rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-sm leading-5 text-rose-700">
               {error}
             </p>
           )}

@@ -62,6 +62,9 @@ export function PublicInfoPage({
             <Link className="min-h-11 content-center font-semibold text-primary-700 hover:text-primary-800" href="/privacy">
               Privacy
             </Link>
+            <Link className="min-h-11 content-center font-semibold text-primary-700 hover:text-primary-800" href="/terms">
+              Terms
+            </Link>
             <Link className="min-h-11 content-center font-semibold text-primary-700 hover:text-primary-800" href="/support">
               Support
             </Link>

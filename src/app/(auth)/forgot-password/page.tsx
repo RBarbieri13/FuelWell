@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { Button, buttonBaseStyles, buttonSizeStyles, buttonVariantStyles } from "@/components/ui/button";
@@ -8,25 +8,37 @@ import { Input } from "@/components/ui/input";
 import { AuthShell, authFieldClass } from "@/components/auth/auth-shell";
 import { ArrowLeft, Mail, Send } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
+import { AUTH_FAILURE, runAuthRequest } from "@/components/auth/auth-request";
+import { emailProblem } from "@/lib/auth-validation";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const problem = emailProblem(email);
+    if (problem) {
+      setError(problem);
+      emailRef.current?.focus();
+      return;
+    }
     setLoading(true);
     setError(null);
 
-    const supabase = createClient();
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/callback?next=/app/update-password`,
-    });
+    const { message } = await runAuthRequest(
+      () =>
+        createClient().auth.resetPasswordForEmail(email, {
+          redirectTo: `${window.location.origin}/callback?next=/app/update-password`,
+        }),
+      AUTH_FAILURE.reset,
+    );
 
-    if (error) {
-      setError(error.message);
+    if (message) {
+      setError(message);
       setLoading(false);
       return;
     }
@@ -54,7 +66,7 @@ export default function ForgotPasswordPage() {
               className="h-3.5 w-3.5 shrink-0 transition-transform duration-200 ease-out-soft group-hover:-translate-x-0.5"
               strokeWidth={2.5}
             />
-            Back to login
+            Back to sign in
           </Link>
         )
       }
@@ -78,16 +90,20 @@ export default function ForgotPasswordPage() {
             className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.md, "mt-6 w-full sm:w-auto")}
           >
             <ArrowLeft className="h-4 w-4 shrink-0" strokeWidth={2.25} aria-hidden="true" />
-            Back to login
+            Back to sign in
           </Link>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <Input
+            ref={emailRef}
             label="Email"
             type="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (error && !emailProblem(e.target.value)) setError(null);
+            }}
             required
             placeholder="you@example.com"
             autoComplete="email"

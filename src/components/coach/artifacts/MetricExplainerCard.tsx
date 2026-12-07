@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { ArtifactSpec } from "@/lib/coach/types";
 import type { ArtifactCardProps } from "./contract";
+import { CardHead } from "./card-family";
 
 type MetricExplainerArtifact = ArtifactSpec & {
   metric: string;
@@ -18,8 +19,7 @@ export function MetricExplainerCard({ artifact }: ArtifactCardProps<MetricExplai
 
   return (
     <Card padding="sm">
-      <p className="type-eyebrow text-primary-700">How it works</p>
-      <h3 className="type-card-title mt-1 text-ink">{artifact.title || "Metric"}</h3>
+      <CardHead icon={Info} eyebrow="How it works" title={artifact.title || "Metric"} />
 
       {body ? (
         <p className="mt-2 max-w-prose text-sm leading-normal text-ink-muted">{body}</p>
@@ -28,7 +28,7 @@ export function MetricExplainerCard({ artifact }: ArtifactCardProps<MetricExplai
           size="inline"
           icon={Info}
           title="No explanation available"
-          description="Ask the coach to explain this metric and the write-up appears here."
+          description="Ask Coach to explain this metric and the write-up appears here."
         />
       )}
 

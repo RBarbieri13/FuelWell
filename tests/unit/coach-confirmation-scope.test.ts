@@ -55,3 +55,34 @@ it("offers a saved undo on a fresh worker and returns the server-held display in
   const result = await undo.run({}, ctx);
   expect(result.mutations).toEqual([ctx.savedUndo.inverse]);
 });
+
+describe("COA-06 card Undo names its own change", () => {
+  it("offers the saved undo only for the card whose change it reverses", async () => {
+    const { ctx } = makeCtx();
+    ctx.savedUndo = { id: "receipt", label: "logging lunch", inverse: { kind: "remove_meal", mealId: "meal-new" } };
+    const undo = getTool("undo_last_action")!;
+    const own = { target: { kind: "remove_meal", id: "meal-new" } };
+    expect(undo.confirmationTarget?.(own, ctx)).toEqual({ state: "receipt", label: "Undo logging lunch?" });
+    const result = await undo.run(own, ctx);
+    expect(result.mutations).toEqual([ctx.savedUndo.inverse]);
+  });
+
+  it.each([
+    [{ kind: "remove_meal", id: "meal-old" }],
+    [{ kind: "remove_workout", id: "meal-new" }],
+  ])("refuses a card whose change is not the latest one", async (target) => {
+    const { ctx } = makeCtx();
+    ctx.savedUndo = { id: "receipt", label: "logging lunch", inverse: { kind: "remove_meal", mealId: "meal-new" } };
+    const undo = getTool("undo_last_action")!;
+    expect(undo.confirmationTarget?.({ target }, ctx)).toEqual({ refusal: expect.stringMatching(/no longer the latest/) });
+    const result = await undo.run({ target }, ctx);
+    expect(result.mutations ?? []).toEqual([]);
+    expect(result.modelResult).toMatchObject({ undone: false });
+  });
+
+  it("refuses a card when there is no saved undo at all", () => {
+    const { ctx } = makeCtx();
+    const undo = getTool("undo_last_action")!;
+    expect(undo.confirmationTarget?.({ target: { kind: "remove_meal", id: "meal-new" } }, ctx)).toEqual({ refusal: expect.stringMatching(/no longer the latest/) });
+  });
+});

@@ -1,6 +1,7 @@
 import { resolveAppIdentity } from "@/lib/app-identity";
 import { ProfileClient } from "./profile-client";
-import { getSampleDay } from "@/lib/preview-session";
+import { getPreviewDay } from "@/lib/preview-session";
+import { serverPreviewKind } from "@/lib/server-preview-kind";
 import { DashboardRetryButton } from "../dashboard/dashboard-client";
 
 // PostgREST reports a missing row through .single() as PGRST116: a new account, not a failed read.
@@ -9,7 +10,7 @@ const NO_ROW = "PGRST116";
 export default async function ProfilePage() {
   const identity = await resolveAppIdentity();
   if (identity.mode === "preview") {
-    const sample = getSampleDay();
+    const sample = getPreviewDay(await serverPreviewKind(identity.mode));
     return (
       <ProfileClient
         email={sample.user.email}

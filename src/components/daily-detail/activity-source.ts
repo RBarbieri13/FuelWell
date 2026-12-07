@@ -1,13 +1,16 @@
+import type { DistanceUnit } from "@/lib/workout-estimates";
 import type { WorkoutEntry } from "@/lib/coach/types";
 import type { WorkoutLogPersistence } from "@/lib/use-workout-log";
 
 export type ActivitySource = {
   workouts: WorkoutEntry[];
   includeSamples: boolean;
+  /** Settings' distance unit; distances are stored in miles. */
+  distanceUnit?: DistanceUnit;
 };
 
 /**
- * Sample activities belong to the preview sample user only. A signed-in
+ * Sample activities belong to the default preview sample user only. A signed-in
  * account sees its own persisted workouts, and only once the log has loaded
  * for that same account, so a previous account's rows never flash through.
  */
@@ -16,13 +19,16 @@ export function resolveActivitySource({
   owner,
   persistence,
   workouts,
+  newPreviewUser = false,
 }: {
   preview: boolean;
   owner: string | null;
   persistence: Pick<WorkoutLogPersistence, "mode" | "userId">;
   workouts: WorkoutEntry[];
+  /** A preview user who finished setup starts on an empty day (DECISIONS call 9). */
+  newPreviewUser?: boolean;
 }): ActivitySource {
-  if (preview) return { workouts, includeSamples: true };
+  if (preview) return { workouts, includeSamples: !newPreviewUser };
   const loadedForOwner =
     owner !== null && persistence.mode === "authenticated" && persistence.userId === owner;
   return { workouts: loadedForOwner ? workouts : [], includeSamples: false };

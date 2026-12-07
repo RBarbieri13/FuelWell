@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils/cn";
 
 interface BadgeProps {
   children: React.ReactNode;
-  variant?: "default" | "success" | "warning" | "error" | "info" | "neutral";
+  variant?: "default" | "success" | "warning" | "error" | "fat" | "info" | "neutral" | "recovery" | "alert";
   /** "lg" is the remaining-macro tag (README 8.3). */
   size?: "sm" | "md" | "lg";
   /** Leading status dot. Carries the state when the label is ambiguous. */
@@ -14,18 +14,24 @@ const variantStyles = {
   default: "bg-mint-block text-primary-800",
   success: "bg-mint-block text-primary-800",
   warning: "bg-lemon-50 text-lemon-700",
-  error: "bg-accent-50 text-accent-700",
+  error: "bg-rose-50 text-rose-700",
+  fat: "bg-accent-50 text-accent-700",
   info: "bg-sky-50 text-sky-700",
   neutral: "bg-page text-ink-muted",
+  recovery: "bg-violet-50 text-violet-700",
+  alert: "bg-rose-50 text-rose-700",
 };
 
 const dotStyles = {
   default: "bg-primary-500",
   success: "bg-primary-500",
   warning: "bg-lemon-500",
-  error: "bg-accent-500",
+  error: "bg-rose-500",
+  fat: "bg-accent-500",
   info: "bg-sky-500",
   neutral: "bg-ink-subtle",
+  recovery: "bg-violet-500",
+  alert: "bg-rose-500",
 };
 
 const sizeStyles = {
@@ -33,11 +39,6 @@ const sizeStyles = {
   md: "px-2.5 py-1 text-xs gap-1.5",
   lg: "px-[11px] py-1.5 text-xs gap-1.5",
 };
-
-// Tags carry no ring in the product. Legacy marketing pages render the default
-// md badge and rely on its ring, so it is kept for that scope only.
-const marketingRing =
-  "in-[.fw-legacy-marketing]:ring-1 in-[.fw-legacy-marketing]:ring-inset in-[.fw-legacy-marketing]:ring-primary-100";
 
 export function Badge({
   children,
@@ -51,7 +52,6 @@ export function Badge({
       className={cn(
         "inline-flex items-center rounded-full font-bold",
         variantStyles[variant],
-        variant === "default" && marketingRing,
         sizeStyles[size],
         className
       )}

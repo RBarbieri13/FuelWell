@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { motion } from "framer-motion";
-import { Flame, Beef, Wheat, Droplet } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { useId, useMemo, useState } from "react";
+import { Chip } from "@/components/ui/chip";
+import { Ring } from "@/components/ui/ring";
+import { cn } from "@/lib/utils/cn";
 
 type Sex = "male" | "female";
 type Activity = "sedentary" | "light" | "moderate" | "active" | "veryActive";
@@ -11,9 +11,9 @@ type Goal = "cut" | "maintain" | "bulk";
 
 const ACTIVITY_MULTIPLIERS: Record<Activity, { value: number; label: string; sub: string }> = {
   sedentary: { value: 1.2, label: "Sedentary", sub: "Desk job, little exercise" },
-  light: { value: 1.375, label: "Light", sub: "1\u20133 workouts/week" },
-  moderate: { value: 1.55, label: "Moderate", sub: "3\u20135 workouts/week" },
-  active: { value: 1.725, label: "Active", sub: "6\u20137 workouts/week" },
+  light: { value: 1.375, label: "Light", sub: "1–3 workouts/week" },
+  moderate: { value: 1.55, label: "Moderate", sub: "3–5 workouts/week" },
+  active: { value: 1.725, label: "Active", sub: "6–7 workouts/week" },
   veryActive: { value: 1.9, label: "Very Active", sub: "Twice-a-day training" },
 };
 
@@ -31,6 +31,8 @@ function mifflinStJeor(sex: Sex, weightLb: number, heightIn: number, age: number
     : 10 * kg + 6.25 * cm - 5 * age - 161;
 }
 
+const groupLabel = "text-[13px] font-semibold text-ink";
+
 export function MacroCalculator() {
   const [sex, setSex] = useState<Sex>("male");
   const [age, setAge] = useState(32);
@@ -38,6 +40,7 @@ export function MacroCalculator() {
   const [height, setHeight] = useState(70);
   const [activity, setActivity] = useState<Activity>("moderate");
   const [goal, setGoal] = useState<Goal>("maintain");
+  const ids = useId();
 
   const result = useMemo(() => {
     const bmr = mifflinStJeor(sex, weight, height, age);
@@ -52,190 +55,130 @@ export function MacroCalculator() {
     return { bmr: Math.round(bmr), tdee: Math.round(tdee), calories, proteinG, fatG, carbG };
   }, [sex, age, weight, height, activity, goal]);
 
-  return (
-    <div className="grid lg:grid-cols-[1fr_1fr] gap-8 lg:gap-12 items-stretch">
-      {/* Inputs */}
-      <div className="rounded-3xl border-2 border-fw-border bg-white p-6 md:p-8 shadow-card-premium">
-        <div className="mb-6">
-          <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 border border-emerald-100 px-3 py-1 text-xs font-semibold text-fw-accent mb-3">
-            <Flame className="h-3.5 w-3.5" />
-            Interactive preview
-          </div>
-          <h3 className="text-2xl md:text-3xl font-bold text-foreground mb-2">
-            Personalized Macro Calculator
-          </h3>
-          <p className="text-sm text-muted-foreground leading-relaxed">
-            Enter your stats to see the exact calories and macros FuelWell would
-            start you with. Real Mifflin&ndash;St Jeor math, no guesswork.
-          </p>
-        </div>
+  const ringMax = Math.max(3500, result.tdee + 600);
 
-        <div className="space-y-5">
-          <div>
-            <label className="text-xs font-semibold text-foreground uppercase tracking-wide">Sex</label>
+  return (
+    <div className="grid items-stretch gap-5 lg:grid-cols-2 lg:gap-6">
+      <div className="rounded-card border border-hairline bg-surface p-5 shadow-e2 sm:p-7">
+        <p className="type-eyebrow text-primary-700">Interactive preview</p>
+        <h3 className="mt-3 font-heading text-[24px] font-medium leading-tight text-ink sm:text-[28px]">
+          Personalized Macro Calculator
+        </h3>
+        <p className="mt-2 text-[15px] leading-relaxed text-ink-muted">
+          Enter your stats to see the exact calories and macros FuelWell would
+          start you with. Real Mifflin&ndash;St Jeor math, no guesswork.
+        </p>
+
+        <div className="mt-6 space-y-5">
+          <div role="group" aria-labelledby={`${ids}-sex`}>
+            <p id={`${ids}-sex`} className={groupLabel}>Sex</p>
             <div className="mt-2 grid grid-cols-2 gap-2">
               {(["male", "female"] as const).map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => setSex(s)}
-                  className={cn(
-                    "min-h-11 rounded-xl border py-2.5 text-sm font-semibold capitalize transition-all",
-                    sex === s
-                      ? "border-fw-accent bg-emerald-50 text-fw-accent"
-                      : "border-fw-border bg-white text-muted-foreground hover:border-fw-accent/40"
-                  )}
-                >
+                <Chip key={s} selected={sex === s} onClick={() => setSex(s)} className="min-h-11 capitalize">
                   {s}
-                </button>
+                </Chip>
               ))}
             </div>
           </div>
 
+          <SliderRow id={`${ids}-age`} label="Age" value={age} min={18} max={80} suffix=" yrs" onChange={setAge} />
+          <SliderRow id={`${ids}-weight`} label="Weight" value={weight} min={90} max={350} suffix=" lb" onChange={setWeight} />
           <SliderRow
-            label="Age"
-            value={age}
-            min={18}
-            max={80}
-            suffix=" yrs"
-            onChange={setAge}
-          />
-          <SliderRow
-            label="Weight"
-            value={weight}
-            min={90}
-            max={350}
-            suffix=" lb"
-            onChange={setWeight}
-          />
-          <SliderRow
+            id={`${ids}-height`}
             label="Height"
             value={height}
             min={54}
             max={84}
-            format={(v) => `${Math.floor(v / 12)}\u2032 ${v % 12}\u2033`}
+            format={(v) => `${Math.floor(v / 12)}′ ${v % 12}″`}
             onChange={setHeight}
           />
 
-          <div>
-            <label className="text-xs font-semibold text-foreground uppercase tracking-wide">Activity Level</label>
-            <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div role="group" aria-labelledby={`${ids}-activity`}>
+            <p id={`${ids}-activity`} className={groupLabel}>Activity Level</p>
+            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
               {(Object.keys(ACTIVITY_MULTIPLIERS) as Activity[]).map((a) => {
                 const info = ACTIVITY_MULTIPLIERS[a];
+                const selected = activity === a;
                 return (
                   <button
                     key={a}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => setActivity(a)}
                     className={cn(
-                      "min-h-12 rounded-xl border px-3 py-2 text-left transition-all",
-                      activity === a
-                        ? "border-fw-accent bg-emerald-50"
-                        : "border-fw-border bg-white hover:border-fw-accent/40"
+                      "fw-press min-h-12 rounded-inner px-4 py-2 text-left ring-1 ring-inset transition-colors",
+                      selected
+                        ? "bg-primary-700 text-white ring-primary-700"
+                        : "bg-surface text-ink ring-hairline-strong hover:bg-primary-50"
                     )}
                   >
-                    <div className={cn("text-sm font-semibold", activity === a ? "text-fw-accent" : "text-foreground")}>
-                      {info.label}
-                    </div>
-                    <div className="text-[11px] text-muted-foreground mt-0.5">{info.sub}</div>
+                    <span className="block text-sm font-bold">{info.label}</span>
+                    <span className={cn("block text-xs", selected ? "text-white" : "text-ink-muted")}>{info.sub}</span>
                   </button>
                 );
               })}
             </div>
           </div>
 
-          <div>
-            <label className="text-xs font-semibold text-foreground uppercase tracking-wide">Goal</label>
+          <div role="group" aria-labelledby={`${ids}-goal`}>
+            <p id={`${ids}-goal`} className={groupLabel}>Goal</p>
             <div className="mt-2 grid grid-cols-3 gap-2">
               {(Object.keys(GOAL_DELTA) as Goal[]).map((g) => (
-                <button
-                  key={g}
-                  type="button"
-                  onClick={() => setGoal(g)}
-                  className={cn(
-                    "min-h-11 rounded-xl border py-2.5 text-xs font-semibold transition-all",
-                    goal === g
-                      ? "border-fw-accent bg-emerald-50 text-fw-accent"
-                      : "border-fw-border bg-white text-muted-foreground hover:border-fw-accent/40"
-                  )}
-                >
+                <Chip key={g} selected={goal === g} onClick={() => setGoal(g)} className="min-h-11">
                   {GOAL_DELTA[g].label.split(" ")[0]}
-                </button>
+                </Chip>
               ))}
             </div>
           </div>
         </div>
       </div>
 
-      {/* Results */}
-      <div className="rounded-3xl border-2 border-violet-200 bg-gradient-to-br from-emerald-50/80 via-white to-violet-50/80 p-6 md:p-8 shadow-phone relative overflow-hidden flex flex-col">
-        <div className="absolute -top-20 -right-20 w-60 h-60 rounded-full bg-emerald-200/30 blur-3xl" />
-        <div className="absolute -bottom-20 -left-20 w-60 h-60 rounded-full bg-violet-200/25 blur-3xl" />
+      <div className="flex flex-col rounded-card border border-hairline bg-surface p-5 shadow-e2 sm:p-7" aria-live="polite">
+        <p className="type-eyebrow text-primary-700">Your starting plan</p>
+        <h3 className="mt-3 font-heading text-[24px] font-medium leading-tight text-ink sm:text-[28px]">
+          {GOAL_DELTA[goal].label}
+        </h3>
 
-        <div className="relative flex-1 flex flex-col">
-          <p className="text-xs font-semibold text-fw-accent uppercase tracking-wider">Your starting plan</p>
-          <h3 className="text-2xl md:text-3xl font-bold text-foreground mt-1">
-            {GOAL_DELTA[goal].label}
-          </h3>
-
-          {/* Calorie ring */}
-          <div className="flex items-center justify-center my-6">
-            <CalorieRing calories={result.calories} tdee={result.tdee} />
-          </div>
-
-          {/* Macro pills */}
-          <div className="grid grid-cols-3 gap-3">
-            <MacroPill
-              label="Protein"
-              grams={result.proteinG}
-              percent={Math.round(((result.proteinG * 4) / result.calories) * 100)}
-              icon={Beef}
-              color="from-orange-400 to-amber-400"
-              bg="bg-orange-50"
-              text="text-orange-600"
-            />
-            <MacroPill
-              label="Carbs"
-              grams={result.carbG}
-              percent={Math.round(((result.carbG * 4) / result.calories) * 100)}
-              icon={Wheat}
-              color="from-emerald-400 to-teal-400"
-              bg="bg-emerald-50"
-              text="text-emerald-600"
-            />
-            <MacroPill
-              label="Fat"
-              grams={result.fatG}
-              percent={Math.round(((result.fatG * 9) / result.calories) * 100)}
-              icon={Droplet}
-              color="from-violet-400 to-purple-400"
-              bg="bg-violet-50"
-              text="text-violet-600"
-            />
-          </div>
-
-          <div className="mt-6 pt-5 border-t border-fw-border/60">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>BMR</span>
-              <span className="font-mono text-foreground">{result.bmr.toLocaleString()} kcal</span>
-            </div>
-            <div className="flex items-center justify-between text-xs text-muted-foreground mt-1.5">
-              <span>TDEE</span>
-              <span className="font-mono text-foreground">{result.tdee.toLocaleString()} kcal</span>
-            </div>
-          </div>
-
-          <p className="mt-5 text-[11px] text-muted-foreground/80 leading-relaxed">
-            Starting point only. FuelWell recalibrates your targets every week based on real
-            weight trends, training load, and hunger.
-          </p>
+        <div className="my-6 flex justify-center">
+          <Ring
+            value={Math.max(1000, result.calories)}
+            target={ringMax}
+            label={`${result.calories.toLocaleString("en-US")} kcal a day`}
+            className="size-44"
+          >
+            <span className="type-hero-figure text-[34px] text-ink">{result.calories.toLocaleString("en-US")}</span>
+            <span className="mt-1 text-xs font-semibold text-ink-muted">kcal / day</span>
+          </Ring>
         </div>
+
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
+          <MacroTile label="Protein" grams={result.proteinG} percent={Math.round(((result.proteinG * 4) / result.calories) * 100)} meter="bg-macro-protein" />
+          <MacroTile label="Carbs" grams={result.carbG} percent={Math.round(((result.carbG * 4) / result.calories) * 100)} meter="bg-macro-carbs" />
+          <MacroTile label="Fat" grams={result.fatG} percent={Math.round(((result.fatG * 9) / result.calories) * 100)} meter="bg-macro-fat" />
+        </div>
+
+        <dl className="mt-6 space-y-1.5 border-t border-hairline-soft pt-5 text-[13px] text-ink-muted">
+          <div className="flex items-center justify-between">
+            <dt>BMR</dt>
+            <dd className="font-semibold text-ink">{result.bmr.toLocaleString("en-US")} kcal</dd>
+          </div>
+          <div className="flex items-center justify-between">
+            <dt>TDEE</dt>
+            <dd className="font-semibold text-ink">{result.tdee.toLocaleString("en-US")} kcal</dd>
+          </div>
+        </dl>
+
+        <p className="mt-5 text-[13px] leading-relaxed text-ink-muted">
+          Starting point only. FuelWell recalibrates your targets every week based on real
+          weight trends, training load, and hunger.
+        </p>
       </div>
     </div>
   );
 }
 
 function SliderRow({
+  id,
   label,
   value,
   min,
@@ -244,6 +187,7 @@ function SliderRow({
   format,
   onChange,
 }: {
+  id: string;
   label: string;
   value: number;
   min: number;
@@ -252,130 +196,39 @@ function SliderRow({
   format?: (v: number) => string;
   onChange: (v: number) => void;
 }) {
+  const shown = format ? format(value) : `${value}${suffix ?? ""}`;
   return (
     <div>
-      <div className="flex items-center justify-between mb-2">
-        <label className="text-xs font-semibold text-foreground uppercase tracking-wide">{label}</label>
-        <span className="text-base font-bold text-fw-accent tabular-nums">
-          {format ? format(value) : `${value}${suffix ?? ""}`}
-        </span>
+      <div className="mb-1 flex items-center justify-between">
+        <label htmlFor={id} className={groupLabel}>{label}</label>
+        <span className="font-heading text-[19px] font-medium text-ink">{shown}</span>
       </div>
       <input
+        id={id}
         type="range"
         min={min}
         max={max}
         value={value}
+        aria-valuetext={shown}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full h-2 rounded-full bg-fw-border appearance-none cursor-pointer accent-emerald-500 range-emerald"
-        style={{
-          background: `linear-gradient(to right, rgb(52 211 153) 0%, rgb(52 211 153) ${((value - min) / (max - min)) * 100}%, rgb(226 232 240) ${((value - min) / (max - min)) * 100}%, rgb(226 232 240) 100%)`,
-        }}
+        className="h-11 w-full cursor-pointer accent-primary-700"
       />
     </div>
   );
 }
 
-function CalorieRing({ calories, tdee }: { calories: number; tdee: number }) {
-  const display = Math.max(1000, calories);
-  const max = Math.max(3500, tdee + 600);
-  const pct = Math.min(1, display / max);
-  const radius = 80;
-  const circumference = 2 * Math.PI * radius;
-  const offset = circumference * (1 - pct);
-
+function MacroTile({ label, grams, percent, meter }: { label: string; grams: number; percent: number; meter: string }) {
   return (
-    <div className="relative w-48 h-48">
-      <svg viewBox="0 0 200 200" className="w-full h-full -rotate-90">
-        <defs>
-          <linearGradient id="calGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#34D399" />
-            <stop offset="100%" stopColor="#14B8A6" />
-          </linearGradient>
-        </defs>
-        <circle
-          cx="100"
-          cy="100"
-          r={radius}
-          stroke="rgba(0,0,0,0.06)"
-          strokeWidth="14"
-          fill="none"
-        />
-        <motion.circle
-          cx="100"
-          cy="100"
-          r={radius}
-          stroke="url(#calGrad)"
-          strokeWidth="14"
-          fill="none"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={offset}
-          initial={false}
-          animate={{ strokeDashoffset: offset }}
-          transition={{ type: "spring", stiffness: 120, damping: 20 }}
-        />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <motion.p
-          key={calories}
-          initial={{ opacity: 0, y: 4 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25 }}
-          className="text-4xl font-extrabold text-foreground tabular-nums"
-        >
-          {calories.toLocaleString()}
-        </motion.p>
-        <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mt-0.5">
-          kcal / day
-        </p>
-      </div>
-    </div>
-  );
-}
-
-function MacroPill({
-  label,
-  grams,
-  percent,
-  icon: Icon,
-  color,
-  bg,
-  text,
-}: {
-  label: string;
-  grams: number;
-  percent: number;
-  icon: React.ComponentType<{ className?: string }>;
-  color: string;
-  bg: string;
-  text: string;
-}) {
-  return (
-    <div className="rounded-2xl border border-fw-border/60 bg-white/80 p-2 text-center shadow-sm backdrop-blur-sm sm:p-3">
-      <div className={cn("mx-auto flex h-9 w-9 items-center justify-center rounded-xl", bg)}>
-        <Icon className={cn("h-4 w-4", text)} />
-      </div>
-      <p className="mt-2 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground sm:text-[10px]">
-        {label}
-      </p>
-      <motion.p
-        key={grams}
-        initial={{ opacity: 0, y: 3 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="mt-0.5 text-lg font-bold tabular-nums text-foreground sm:text-xl"
-      >
+    <div className="rounded-inner bg-page p-3 text-center">
+      <p className="text-xs font-semibold text-ink-muted">{label}</p>
+      <p className="mt-1 type-figure text-ink">
         {grams}
-        <span className="text-xs text-muted-foreground ml-0.5">g</span>
-      </motion.p>
-      <div className="mt-2 h-1.5 rounded-full bg-fw-border/50 overflow-hidden">
-        <motion.div
-          className={cn("h-full bg-gradient-to-r", color)}
-          initial={false}
-          animate={{ width: `${percent}%` }}
-          transition={{ type: "spring", stiffness: 120, damping: 20 }}
-        />
+        <span className="ml-0.5 text-xs font-semibold text-ink-muted">g</span>
+      </p>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-track">
+        <div className={cn("h-full rounded-full transition-[width] duration-600 ease-out-soft", meter)} style={{ width: `${Math.min(100, percent)}%` }} />
       </div>
-      <p className="text-[10px] text-muted-foreground mt-1">{percent}%</p>
+      <p className="mt-1 text-xs text-ink-muted">{percent}%</p>
     </div>
   );
 }

@@ -1,28 +1,18 @@
-import type { Metadata } from "next";
-import { Plus_Jakarta_Sans, Inter } from "next/font/google";
-import { NavbarV2 } from "@/components/v2/navbar-v2";
-import { FooterV2 } from "@/components/v2/footer-v2";
-import "./globals-v2.css";
+import type { Metadata, Viewport } from "next";
+import { Navbar } from "@/components/navbar";
+import { Footer } from "@/components/footer";
+import { V2_SITE_LINKS } from "@/components/marketing/public-ui";
 
-const plusJakarta = Plus_Jakarta_Sans({
-  variable: "--font-plus-jakarta",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-});
+export const viewport: Viewport = { themeColor: "#f1f6f3" };
 
-const inter = Inter({
-  variable: "--font-inter-v2",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-});
-
+// The same tab titles as the main site: /v2 keeps its routes but is not a second brand (re-audit B13).
 export const metadata: Metadata = {
   title: {
-    default: "FuelWell V2 — AI-Powered Nutrition & Fitness Coaching",
-    template: "%s | FuelWell V2",
+    default: "FuelWell — AI-Powered Nutrition & Fitness Coaching",
+    template: "%s | FuelWell",
   },
   description:
-    "Your AI-powered wellness coach — redesigned with a fresh visual language.",
+    "Your AI-powered wellness coach for smarter food choices, adaptive workouts, real-time progress tracking, and sustainable habits that actually fit your life.",
 };
 
 export default function V2Layout({
@@ -31,10 +21,10 @@ export default function V2Layout({
   children: React.ReactNode;
 }>) {
   return (
-    <div className={`v2 ${plusJakarta.variable} ${inter.variable} min-h-screen flex flex-col`}>
-      <NavbarV2 />
+    <div className="flex min-h-screen flex-col bg-page text-ink antialiased">
+      <Navbar links={V2_SITE_LINKS} />
       <main className="flex-1">{children}</main>
-      <FooterV2 />
+      <Footer links={V2_SITE_LINKS} />
     </div>
   );
 }

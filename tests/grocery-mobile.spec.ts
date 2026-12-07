@@ -104,19 +104,24 @@ test.describe("grocery iPhone responsive gate", () => {
       await authenticateCandidate(page, "/app/grocery-list");
       await expect(page.getByTestId("mobile-grocery-list")).toBeVisible();
       await expect(page.getByTestId("mobile-grocery-item").first()).toBeVisible();
-      await expect(page.getByLabel("Add a recipe filter")).toBeVisible();
+      // PLN-09 replaced the native recipe select with a Recipe facet pill.
+      await expect(page.getByRole("button", { name: "Recipe", exact: true })).toBeVisible();
       await capture(page, testInfo, width, "grocery-page");
 
+      // PLN-04 moved quantity editing from the row into the item's edit sheet.
       const firstItem = page.getByTestId("mobile-grocery-item").first();
-      await firstItem.getByRole("button", { name: /increase quantity/i }).click();
-      await expect(firstItem.getByLabel(/edit quantity/i)).toHaveValue(/2/);
+      await firstItem.getByRole("button", { name: /^Edit / }).click();
+      const editor = page.getByRole("dialog");
+      await editor.getByRole("button", { name: /increase quantity/i }).click();
+      await expect(editor.getByLabel(/edit quantity/i)).toHaveValue(/3/);
+      await editor.getByRole("button", { name: "Done" }).click();
+      await expect(firstItem).toContainText(/3 portions/);
       await capture(page, testInfo, width, "quantity-edited");
 
-      const recipeFilter = page.getByLabel("Add a recipe filter");
-      const filterValue = await recipeFilter.locator("option").nth(1).getAttribute("value");
-      expect(filterValue).toBeTruthy();
-      await recipeFilter.selectOption(filterValue!);
-      await expect(page.getByLabel("Active recipe filters")).toBeVisible();
+      await page.getByRole("button", { name: "Recipe", exact: true }).click();
+      await page.getByRole("dialog").getByRole("checkbox", { name: /Salmon rice plate/ }).click();
+      await page.getByRole("dialog").getByRole("button", { name: /^Show / }).click();
+      await expect(page.getByRole("button", { name: "Recipe: 1 selected" })).toBeVisible();
       await capture(page, testInfo, width, "recipe-filtered");
     });
 
@@ -134,7 +139,7 @@ test.describe("grocery iPhone responsive gate", () => {
         sessionStorage.setItem(
           "fuelwell-coach-chat-v1:preview",
           JSON.stringify({
-            date: new Date().toISOString().split("T")[0],
+            date: new Date().toLocaleDateString("en-CA"),
             items: [
               {
                 id: "grocery-mobile-fixture",
@@ -157,7 +162,7 @@ test.describe("grocery iPhone responsive gate", () => {
         );
       });
       await authenticateCandidate(page, "/app/coach");
-      const artifact = page.locator("aside").filter({ hasText: "Grocery list updated" });
+      const artifact = page.getByTestId("artifact-grocery_list").last();
       await expect(artifact).toBeVisible();
       await page.waitForTimeout(500);
       await expect(artifact.getByText("Bananas", { exact: true })).toBeVisible();

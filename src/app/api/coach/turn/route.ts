@@ -12,6 +12,10 @@ import { readAppIdentity } from "@/lib/app-identity";
 import { SAMPLE_USER } from "@/lib/preview-session";
 import { readCoachActionRevision, readCoachUndo, checkCoachConfirmationUnused, commitCoachConfirmation, type VerifiedCoachAction } from "@/lib/coach/atomic-confirmation";
 import { loadCoachDaySnapshot } from "@/lib/coach/server-snapshot";
+import { coachHistorySource } from "@/lib/coach/history";
+import { loadMealsByDay } from "@/lib/day-log-repository";
+import { previewKindCookieValue, previewKindFor } from "@/lib/preview-kind-cookie";
+import { confirmSubjectFrom } from "@/lib/coach/confirm-subject";
 import { buildSystemPrompt } from "@/lib/coach/system-prompt";
 import {
   buildCoachKnowledgeBase,
@@ -142,8 +146,10 @@ function isWebSearchUnavailable(error: unknown): boolean {
 
 function buildProviderFallbackReply(userText: string, snapshot: CoachDaySnapshot): string {
   const name = snapshot.profile.displayName?.trim();
-  const proteinLeft = Math.max(0, snapshot.targets.protein - snapshot.totals.protein);
-  const caloriesLeft = Math.max(0, snapshot.targets.calories - snapshot.totals.calories);
+  // The same remaining figures the tools and the system prompt read.
+  const left = snapshot.goalContext?.remaining;
+  const proteinLeft = Math.max(0, left?.protein ?? snapshot.targets.protein - snapshot.totals.protein);
+  const caloriesLeft = Math.max(0, left?.calories ?? snapshot.targets.calories - snapshot.totals.calories);
   const lower = userText.toLowerCase();
 
   if (/\bprotein\b|\bmeal\b|\beat\b|\brecipe\b|\bdinner\b|\blunch\b|\bbreakfast\b/.test(lower)) {
@@ -301,6 +307,21 @@ const requestSchema = z.object({
   confirmedTool: z
     .object({ name: z.string(), input: z.unknown(), token: z.string().max(4096).optional(), mode: z.enum(["propose", "cancel"]).optional() })
     .optional(),
+  sampleWorkoutPlans: z
+    .array(z.object({
+      planId: z.string().min(1).max(200),
+      focus: z.enum(["upper", "lower", "legs", "core", "full_body", "cardio", "push", "pull"]),
+      durationMin: z.number().min(1).max(600),
+      exercises: z.array(z.object({
+        name: z.string().min(1).max(120),
+        sets: z.number().min(0).max(100),
+        reps: z.number().min(0).max(1000),
+        restSec: z.number().min(0).max(3600),
+      })).max(30),
+      title: z.string().max(200).optional(),
+    }))
+    .max(19)
+    .optional(),
 });
 
 function sse(event: CoachSseEvent): string {
@@ -408,6 +429,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "Sign in to use Coach." }, { status: 401 });
   }
   const isPreview = identity.mode === "preview";
+  const previewKind = previewKindFor(identity.mode, previewKindCookieValue(request.headers.get("cookie")));
   const user = identity.mode === "authenticated" ? identity.user : null;
   const supabase = identity.mode === "authenticated" ? identity.supabase : null;
   const expectedOwner = request.headers.get("x-fuelwell-expected-owner");
@@ -619,8 +641,17 @@ export async function POST(request: Request) {
         // Facts about this request for tools that must not take the model's word:
         // an image on this turn or the one before it, and only the text the user typed now.
         turn: { hasImage: imageDerived, userText: submission.content },
+        history: coachHistorySource({
+          mode: identity.mode,
+          previewKind,
+          loadDays: user ? (from, to) => loadMealsByDay(storageClient, userId, from, to, timeZone) : undefined,
+        }),
         applyMutation: (m: CoachMutation) => applySnapshotMutation(snapshot, m),
         newArtifactId: () => `art-${Date.now().toString(36)}-${++artifactCounter}`,
+        // Sample mode keeps no server draft, so the plans shown in its chat come with the turn.
+        ...(isPreview && body.sampleWorkoutPlans?.length
+          ? { workoutDraft: { plans: body.sampleWorkoutPlans as NonNullable<ToolContext["workoutDraft"]>["plans"] } }
+          : {}),
       };
 
       const failCommit = (tool: string, error: unknown): never => {
@@ -804,7 +835,8 @@ export async function POST(request: Request) {
           target: { date: current.date, state: target.state, revision },
         });
         if (!token) return false;
-        emit({ type: "confirm_required", toolName: def.name, input: cardInput, prompt: target.label, token });
+        const subject = confirmSubjectFrom(target.state);
+        emit({ type: "confirm_required", toolName: def.name, input: cardInput, prompt: target.label, token, ...(subject ? { subject } : {}) });
         return true;
       };
 
@@ -883,6 +915,7 @@ export async function POST(request: Request) {
                 }
                 if (body.confirmedTool.mode === "propose") {
                   const proposed = await proposeAction(def, input);
+                  if (typeof proposed === "string") await audit(def.name, input, `refused-proposal: ${proposed}`);
                   if (proposed !== true) emit({ type: "text_delta", text: proposed || "That action is no longer available." });
                   emit({ type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "deterministic-tool-action" }, conversationId: conversationId ?? undefined });
                   return;
@@ -929,7 +962,7 @@ export async function POST(request: Request) {
                   } catch (error) {
                     failCommit(def.name, error);
                   }
-                  emit({ type: "text_delta", text: "Cancelled. Your saved data is unchanged." });
+                  emit({ type: "text_delta", text: "Dismissed, nothing changed." });
                   emit({ type: "turn_done", usage: { inputTokens: 0, outputTokens: 0, costUsdCents: 0, model: "deterministic-tool-action" }, conversationId: conversationId ?? undefined });
                   return;
                 }

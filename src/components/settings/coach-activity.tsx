@@ -7,14 +7,16 @@ import { History, Wrench } from "lucide-react";
 import { ListCard } from "@/components/ui/list-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
+import { calendarDate, deviceTimeZone, formatClockTime, formatDateTime } from "@/lib/calendar-day";
 
 type AuditRow = { tool: string; summary: string | null; ts?: string };
 
 function formatTimestamp(ts: string) {
+  const zone = deviceTimeZone();
   const date = new Date(ts);
-  const time = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  if (date.toDateString() === new Date().toDateString()) return time;
-  return `${date.toLocaleDateString([], { month: "short", day: "numeric" })}, ${time}`;
+  if (Number.isNaN(date.getTime())) return "";
+  if (calendarDate(date, zone) === calendarDate(new Date(), zone)) return formatClockTime(date, zone);
+  return formatDateTime(date, zone);
 }
 
 export function CoachActivity() {

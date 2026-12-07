@@ -15,7 +15,6 @@
   --color-primary-100: #d6f0e8;
   --color-primary-200: #aee2d3;
   --color-primary-300: #7bd1b9;
-  --color-primary-400: #45bf9c;
   --color-primary-500: #1eae84;
   --color-primary-600: #15916c;
   --color-primary-700: #117558;
@@ -32,11 +31,16 @@
   --color-accent-600: #c74f33;
   --color-accent-700: #9f3e28;
 
+  /* Wordmark only. Orange is not a UI colour; coral already means fat,
+     delete and needs-your-OK. */
+  --color-brand-fuel: #d05030;
+  --color-brand-fuel-ondark: #ffa27a;
+  --font-brand: var(--font-fw-brand);
+
   --color-sky-50: #edf7fc;
   --color-sky-100: #d4edf8;
   --color-sky-200: #addcf0;
   --color-sky-500: #3e92c9;
-  --color-sky-600: #2f7cad;
   --color-sky-700: #246389;
   --color-teal-400: #19a4ad;
   --color-teal-500: #159aa2;
@@ -45,7 +49,6 @@
   --color-lemon-100: #f3e9a8;
   --color-lemon-200: #e5d265;
   --color-lemon-500: #c7a91e;
-  --color-lemon-600: #a98d18;
   --color-lemon-700: #7a650d;
   --color-teal-50: #eaf7f7;
   --color-teal-100: #cceceb;
@@ -92,12 +95,8 @@
      so the hundreds of existing neutral-* utilities read as one family with
      the greens instead of as flat grey. 900 and 500 are deliberately the same
      values as --color-ink and --color-ink-muted. */
-  --color-neutral-300: #cddcd7;
   --color-neutral-400: #9db0aa;
   --color-neutral-600: #41564f;
-  --color-neutral-800: #223b34;
-  --color-neutral-900: #16302a;
-  --color-neutral-950: #0b251f;
 
   /* Elevation scale. e2 is the one card shadow; e3 floats pills and menu
      rows; e4 lifts popovers, sheets and menus. */
@@ -175,27 +174,6 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Marketing (.fw-legacy-marketing) and the v2 preview (.v2) render under this
-   root layout and inherited the old product fonts, page wash, border colour
-   and figure settings. Pin those for their pages only so the Paper Lagoon
-   change stays inside the product scope. The legacy body font is loaded in
-   src/app/layout.tsx. Delete this block when those scopes stop inheriting. */
-:root:has(.fw-legacy-marketing),
-:root:has(.v2) {
-  --font-fw-body: var(--font-fw-legacy-body);
-  --background: #e8f5f1;
-  --border: #e6efeb;
-}
-
-:root:has(.fw-legacy-marketing) body,
-:root:has(.v2) body {
-  background:
-    radial-gradient(circle at top left, rgba(30, 174, 132, 0.14), transparent 34rem),
-    radial-gradient(circle at bottom right, rgba(240, 121, 91, 0.08), transparent 30rem),
-    linear-gradient(180deg, #f3faf7 0%, #e6f3ef 100%);
-  font-variant-numeric: normal;
-}
-
 /* Navigation weave: 1px diagonal lines every 7px at 7.5% white. */
 :root {
   --nav-weave: repeating-linear-gradient(
@@ -218,11 +196,6 @@ html {
 :focus-visible {
   outline: 3px solid var(--color-primary-600);
   outline-offset: 2px;
-}
-
-/* Marketing keeps its original focus shape; in the product a forced radius squares off pills. */
-:is(.fw-legacy-marketing, .v2) :focus-visible {
-  border-radius: 12px;
 }
 
 /* Selection color */
@@ -327,11 +300,6 @@ html {
   h2,
   h3 {
     font-family: var(--font-heading), var(--font-sans), system-ui, sans-serif;
-  }
-  /* The old h1-h4 rule, kept for the marketing and v2 scopes, which relied on it. */
-  :where(:root:has(.fw-legacy-marketing, .v2)) :is(h1, h2, h3, h4) {
-    font-family: var(--font-heading), var(--font-sans), system-ui, sans-serif;
-    letter-spacing: -0.02em;
   }
 }
 
@@ -531,6 +499,20 @@ html {
     letter-spacing: -0.01em;
   }
 
+  .type-label {
+    font-family: var(--font-sans), system-ui, sans-serif;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .type-meta {
+    font-family: var(--font-sans), system-ui, sans-serif;
+    font-size: 0.75rem;
+    font-weight: 400;
+    line-height: 1.35;
+  }
+
   @media (min-width: 48rem) {
     .type-display {
       font-size: 2.5rem;
@@ -555,6 +537,37 @@ html {
       var(--nav-weave),
       radial-gradient(140% 40% at 50% 0%, rgba(123, 209, 185, 0.26), transparent 70%),
       linear-gradient(180deg, #117558 0%, #0e5d48 30%, #0a4436 62%, #0b251f 100%);
+  }
+
+  /* Bottom clearance a page needs above the phone tab bar, including the
+     raised Quick log disc (26px over the bar). 0 on desktop and wherever the
+     navigation is hidden, except the phone safe area. See NAV-API.md. */
+  /* Set on body, not the shell: the undo toast portals to body and reads the
+     same clearance as --fw-bottom-clearance. */
+  body:has(.fw-shell) {
+    --fw-nav-clearance: calc(5.125rem + max(env(safe-area-inset-bottom, 0px), 0.875rem));
+    --fw-bottom-clearance: var(--fw-nav-clearance);
+  }
+
+  @media (min-width: 48rem) {
+    body:has(.fw-shell) {
+      --fw-nav-clearance: 0px;
+    }
+  }
+
+  body:has(.fw-shell [data-fw-hide-nav]) {
+    --fw-nav-clearance: env(safe-area-inset-bottom, 0px);
+  }
+
+  @media (max-width: 47.99rem) {
+    body:has(.fw-shell [data-fw-hide-tabbar]) {
+      --fw-nav-clearance: env(safe-area-inset-bottom, 0px);
+    }
+  }
+
+  /* !important: the rail's md:block utility outranks the components layer. */
+  .fw-shell:has([data-fw-hide-nav]) .fw-app-nav {
+    display: none !important;
   }
 
   /* 44px fade from transparent to the page, set just above the tab bar so
@@ -596,25 +609,6 @@ html {
   .fw-typing-dot:nth-child(3) {
     opacity: 0.3;
     animation-delay: 300ms;
-  }
-
-  /* Quick log "Ladder" rows (README 8.16). Set --fw-ladder-i (0 = nearest
-     the pill) and --fw-ladder-dir (1 opening upward, -1 downward) inline;
-     toggle data-open on the row. Closed rows sit 18px + 10px per row closer
-     to the pill, scaled .92 and transparent. */
-  .fw-ladder-row {
-    transition:
-      transform 300ms var(--ease-out-soft),
-      opacity 180ms var(--ease-out-soft);
-    transition-delay: calc(var(--fw-ladder-i, 0) * 22ms);
-    transform: translateY(calc((18px + var(--fw-ladder-i, 0) * 10px) * var(--fw-ladder-dir, 1)))
-      scale(0.92);
-    opacity: 0;
-  }
-
-  .fw-ladder-row[data-open="true"] {
-    transform: none;
-    opacity: 1;
   }
 
   @media (prefers-reduced-motion: reduce) {

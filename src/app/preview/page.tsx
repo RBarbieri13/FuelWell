@@ -15,7 +15,7 @@ import {
 
 const previewLinks = [
   { label: "Preflight", href: "/app/launch-preflight" },
-  { label: "Dashboard", href: "/app/dashboard" },
+  { label: "Today", href: "/app/dashboard" },
   { label: "Nutrition", href: "/app/nutrition" },
   { label: "Fitness", href: "/app/fitness" },
   { label: "Daily review", href: "/app/daily-review" },
@@ -33,42 +33,39 @@ const previewLinks = [
 const APP_VERSION = packageMetadata.version;
 
 // Shared chip shape: 44px on touch, tightened once a pointer is available.
-// The focus ring carries a dark offset so it reads as a halo on the near-black
-// deck rather than merging with the chip's own inset ring — matching the
-// new-user deck, which already did this.
 const previewChip =
-  "fw-press inline-flex min-h-11 items-center gap-2 rounded-full bg-white/10 px-3 text-xs font-bold text-white ring-1 ring-inset ring-white/15 hover:bg-white/20 active:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950 md:min-h-8";
+  "fw-press inline-flex min-h-11 items-center gap-2 rounded-full bg-surface px-3 text-xs font-bold text-ink ring-1 ring-inset ring-hairline-strong hover:bg-primary-50 md:min-h-8";
 
 // Shared shape for the clickable deck panels, so hover/press/focus never
 // drift between them.
 const previewPanel =
-  "fw-press group rounded-card bg-white/[0.06] p-4 ring-1 ring-inset ring-white/10 hover:bg-white/[0.1] hover:ring-primary-300/40 active:bg-white/[0.13] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-300 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950";
+  "fw-press group rounded-card border border-hairline bg-surface p-4 shadow-e2 hover:bg-primary-50";
 
 const previewFrame =
-  "flex min-h-[680px] flex-col overflow-hidden rounded-popover bg-neutral-900 shadow-2xl shadow-black/30 ring-1 ring-inset ring-white/10";
+  "flex min-h-[680px] flex-col overflow-hidden rounded-card border border-hairline bg-surface shadow-e2";
 
 export default function PreviewHubPage() {
   const preflight = getLaunchPreflight();
 
   return (
-    <main className="min-h-dvh bg-neutral-950 text-white">
+    <main className="min-h-dvh bg-page text-ink">
       <div className="mx-auto flex min-h-dvh max-w-[1800px] flex-col gap-5 px-4 py-4 sm:px-6 lg:px-8">
-        <header className="flex flex-col justify-between gap-4 rounded-popover bg-white/[0.06] px-5 py-4 shadow-2xl shadow-black/30 ring-1 ring-inset ring-white/10 md:flex-row md:items-start">
+        <header className="flex flex-col justify-between gap-4 rounded-card border border-hairline bg-surface px-5 py-4 shadow-e2 md:flex-row md:items-start">
           <div className="min-w-0">
-            <Logo href="" size="lg" tone="inverse" className="mb-3" />
-            <span className="mb-3 inline-flex items-center gap-2 rounded-full bg-primary-300/10 px-3 py-1 text-xs font-bold uppercase tracking-[0.16em] text-primary-200 ring-1 ring-inset ring-primary-300/25">
+            <Logo href="" size="lg" className="mb-3" />
+            <span className="mb-3 flex w-fit items-center gap-2 rounded-full bg-mint-block px-3 py-1 text-xs font-bold uppercase tracking-[0.16em] text-primary-800">
               <TabletSmartphone className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
               Live preview
             </span>
-            <h1 className="text-[28px] font-medium leading-tight md:text-4xl">
+            <h1 className="font-heading text-[28px] font-medium leading-tight md:text-4xl">
               Web app and iOS simulator review deck
             </h1>
-            <p className="mt-2 max-w-3xl text-sm font-medium leading-6 text-neutral-300 md:text-base">
+            <p className="mt-2 max-w-3xl text-sm font-medium leading-6 text-ink-muted md:text-base">
               One shared preview platform for Max and Robert. Use the
               established-user deck below, or open the new-user deck to test
               signup and intake from a clean first-run state.
             </p>
-            <p className="mt-3 flex max-w-3xl items-start gap-2 rounded-2xl bg-accent-300/10 px-3 py-2 text-xs font-bold leading-5 text-accent-200 ring-1 ring-inset ring-accent-300/25">
+            <p className="mt-3 flex max-w-3xl items-start gap-2 rounded-inner bg-mint-block px-3 py-2 text-xs font-bold leading-5 text-primary-800">
               <span className="shrink-0 font-bold tabular-nums">v{APP_VERSION}</span>
               <span className="min-w-0">
                 New in v{APP_VERSION}: Daily nutrition + fitness detail, expanded intake,
@@ -89,14 +86,14 @@ export default function PreviewHubPage() {
         <section className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {/* Non-navigating card: tinted plate, no hover affordance, because
               there is nothing here to click. */}
-          <article className="rounded-card bg-primary-300/10 p-4 ring-1 ring-inset ring-primary-300/25">
+          <article className="rounded-card bg-mint-block p-4">
             <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary-300 text-neutral-950">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-inner bg-primary-700 text-white">
                 <Gauge className="h-5 w-5" strokeWidth={2} />
               </span>
               <div className="min-w-0 flex-1">
                 <h2 className="font-sans text-base font-bold">1. Existing user preview</h2>
-                <p className="mt-1 text-sm font-semibold leading-6 text-neutral-300">
+                <p className="mt-1 text-sm font-semibold leading-6 text-ink-muted">
                   Opens the current sample account with logged meals, coach
                   history, workouts, groceries, progress, and settings.
                 </p>
@@ -106,15 +103,15 @@ export default function PreviewHubPage() {
 
           <Link href="/preview/new-user" className={previewPanel}>
             <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white text-neutral-950 transition-colors group-hover:bg-primary-100">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-inner bg-mint-block text-primary-700">
                 <UserPlus className="h-5 w-5" strokeWidth={2} />
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-3">
                   <h2 className="font-sans text-base font-bold">2. New user signup + intake</h2>
-                  <ArrowUpRight className="h-4 w-4 shrink-0 text-primary-200 transition-transform duration-200 ease-out-soft group-hover:translate-x-0.5 group-hover:-translate-y-0.5" strokeWidth={2.5} aria-hidden="true" />
+                  <ArrowUpRight className="h-4 w-4 shrink-0 text-primary-700 transition-transform duration-200 ease-out-soft group-hover:translate-x-0.5 group-hover:-translate-y-0.5" strokeWidth={2.5} aria-hidden="true" />
                 </div>
-                <p className="mt-1 text-sm font-semibold leading-6 text-neutral-300">
+                <p className="mt-1 text-sm font-semibold leading-6 text-ink-muted">
                   Starts at account creation, then walks through the full
                   onboarding questionnaire and target preview.
                 </p>
@@ -126,7 +123,7 @@ export default function PreviewHubPage() {
         <section className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)]">
           <Link href="/app/launch-preflight" className={previewPanel}>
             <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white text-neutral-950 transition-colors group-hover:bg-primary-100">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-inner bg-mint-block text-primary-700">
                 <Gauge className="h-5 w-5" strokeWidth={2} />
               </span>
               <div className="min-w-0 flex-1">
@@ -137,21 +134,21 @@ export default function PreviewHubPage() {
                     className={cn(
                       "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ring-1 ring-inset",
                       preflight.previewReady
-                        ? "bg-primary-300/15 text-primary-200 ring-primary-300/30"
-                        : "bg-accent-300/15 text-accent-200 ring-accent-300/30"
+                        ? "bg-mint-block text-primary-800 ring-mint-line"
+                        : "bg-rose-50 text-rose-700 ring-rose-100"
                     )}
                   >
                     <span
                       aria-hidden="true"
                       className={cn(
                         "h-1.5 w-1.5 rounded-full",
-                        preflight.previewReady ? "bg-primary-300" : "bg-accent-300"
+                        preflight.previewReady ? "bg-primary-600" : "bg-rose-500"
                       )}
                     />
                     {preflight.previewReady ? "Preview ready" : "Needs review"}
                   </span>
                 </div>
-                <p className="mt-1 text-sm font-semibold leading-6 text-neutral-300">
+                <p className="mt-1 text-sm font-semibold leading-6 text-ink-muted">
                   AI, database, RLS, route health, and storage readiness without exposing secrets.
                 </p>
               </div>
@@ -162,21 +159,21 @@ export default function PreviewHubPage() {
 
         <section className="grid flex-1 grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_460px]">
           <article className={previewFrame}>
-            <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-white/[0.04] px-4 py-3">
+            <div className="flex items-center justify-between gap-3 border-b border-hairline-soft px-4 py-3">
               <div className="flex min-w-0 items-center gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary-300/10 text-primary-200 ring-1 ring-inset ring-primary-300/25">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-inner bg-mint-block text-primary-700">
                   <Monitor className="h-5 w-5" strokeWidth={2} />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="truncate font-sans text-sm font-bold">Web app preview</h2>
-                  <p className="truncate text-xs font-semibold text-neutral-400">
+                  <h2 className="font-sans text-sm font-bold sm:truncate">Web app preview</h2>
+                  <p className="text-xs font-semibold sm:truncate text-ink-muted">
                     Desktop-width product review
                   </p>
                 </div>
               </div>
               <Link
                 href="/app/dashboard"
-                className={cn(previewChip, "hidden bg-white text-neutral-950 ring-white/0 hover:bg-primary-100 sm:inline-flex")}
+                className={cn(previewChip, "hidden sm:inline-flex")}
               >
                 Open
                 <ArrowUpRight className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} aria-hidden="true" />
@@ -190,14 +187,14 @@ export default function PreviewHubPage() {
           </article>
 
           <article className={previewFrame}>
-            <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-white/[0.04] px-4 py-3">
+            <div className="flex items-center justify-between gap-3 border-b border-hairline-soft px-4 py-3">
               <div className="flex min-w-0 items-center gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-300/10 text-accent-200 ring-1 ring-inset ring-accent-300/25">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-inner bg-mint-block text-primary-700">
                   <Smartphone className="h-5 w-5" strokeWidth={2} />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="truncate font-sans text-sm font-bold">iOS simulator</h2>
-                  <p className="truncate text-xs font-semibold tabular-nums text-neutral-400">
+                  <h2 className="font-sans text-sm font-bold sm:truncate">iOS simulator</h2>
+                  <p className="text-xs font-semibold sm:truncate tabular-nums text-ink-muted">
                     375 × 812 phone viewport
                   </p>
                 </div>
@@ -207,14 +204,10 @@ export default function PreviewHubPage() {
                 <ArrowUpRight className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} aria-hidden="true" />
               </Link>
             </div>
-            <div className="flex flex-1 items-center justify-center overflow-auto bg-[radial-gradient(circle_at_top,_rgba(30,174,132,0.18),_transparent_32rem)] p-5">
+            <div className="flex flex-1 items-center justify-center overflow-auto bg-page p-5">
               <div className="relative">
-                <div className="relative rounded-4xl bg-neutral-950 p-3 shadow-2xl shadow-black/70 ring-1 ring-inset ring-white/15">
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute left-1/2 top-5 z-10 h-6 w-28 -translate-x-1/2 rounded-full bg-neutral-950"
-                  />
-                  <div className="overflow-hidden rounded-3xl bg-background ring-1 ring-inset ring-neutral-800">
+                <div className="relative rounded-4xl bg-surface p-3 shadow-e2 ring-1 ring-inset ring-hairline-strong">
+                  <div className="overflow-hidden rounded-3xl bg-background ring-1 ring-inset ring-hairline">
                     <iframe
                       title="FuelWell iOS simulator preview"
                       src="/app/dashboard"
@@ -228,12 +221,12 @@ export default function PreviewHubPage() {
           </article>
         </section>
 
-        <footer className="flex flex-col justify-between gap-3 rounded-card bg-white/[0.04] px-4 py-3 text-xs font-semibold text-neutral-400 ring-1 ring-inset ring-white/10 md:flex-row md:items-center">
+        <footer className="flex flex-col justify-between gap-3 rounded-card border border-hairline bg-surface px-4 py-3 text-xs font-semibold text-ink-muted md:flex-row md:items-center">
           <span className="min-w-0">
             Preview mode uses sample data and does not write to production user
             accounts.
           </span>
-          <span className="inline-flex shrink-0 items-center gap-2 text-primary-200">
+          <span className="inline-flex shrink-0 items-center gap-2 text-primary-700">
             <Gauge className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
             Review route: /preview
           </span>
