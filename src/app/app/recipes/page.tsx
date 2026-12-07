@@ -68,6 +68,7 @@ import { formatWeekday } from "@/lib/calendar-day";
 
 const RECIPE_BATCH_SIZE = 12;
 const XL_UP = "(min-width: 80rem)";
+const PUSHED_RECIPE_KEY = "fuelwell:recipes-pushed-entry";
 const RECIPE_NOUN = { one: "recipe", other: "recipes" };
 type View = "all" | "yours";
 type SortChoice = RecipeSort | "match";
@@ -117,32 +118,56 @@ export default function RecipesPage() {
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
+  // True while the open recipe sits on a history entry this page pushed, so Back
+  // closes it and the close button steps back instead of leaving a dead entry.
+  // Mirrored in sessionStorage because a reload keeps the entry but not the ref.
+  const pushedRecipe = useRef(false);
+
+  function rememberPushed(pushed: boolean) {
+    pushedRecipe.current = pushed;
+    try {
+      if (pushed) window.sessionStorage.setItem(PUSHED_RECIPE_KEY, "1");
+      else window.sessionStorage.removeItem(PUSHED_RECIPE_KEY);
+    } catch {
+      // Without storage a reload falls back to closing in place.
+    }
+  }
+
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("recipe");
-    if (!requested) return;
-    const match = RECIPES.find((candidate) => candidate.id === requested);
+    const match = requested ? RECIPES.find((candidate) => candidate.id === requested) : undefined;
+    let stored = false;
+    try {
+      stored = window.sessionStorage.getItem(PUSHED_RECIPE_KEY) === "1";
+    } catch {
+      stored = false;
+    }
+    // The ref survives the dev double mount, whose cleanup below clears storage.
+    rememberPushed(Boolean(match) && (pushedRecipe.current || stored));
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time URL read on mount, same pattern as signup/page.tsx
     if (match) setOpenRecipe(match);
+
+    function onPopState() {
+      const now = new URLSearchParams(window.location.search).get("recipe");
+      const shown = now ? RECIPES.find((candidate) => candidate.id === now) ?? null : null;
+      rememberPushed(shown !== null);
+      setOpenRecipe(shown);
+    }
+    window.addEventListener("popstate", onPopState);
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+      // Leaving Recipes: a later link straight to a recipe must close in place.
+      try {
+        window.sessionStorage.removeItem(PUSHED_RECIPE_KEY);
+      } catch {
+        // Nothing stored.
+      }
+    };
   }, []);
 
   function pickQuery() {
     return pick ? `meal=${pick.slot}&planDay=${pick.iso}&planSlot=${pick.slot}` : "";
   }
-
-  // True while the open recipe sits on a history entry this page pushed, so Back
-  // closes it and the close button steps back instead of leaving a dead entry.
-  const pushedRecipe = useRef(false);
-
-  useEffect(() => {
-    function onPopState() {
-      const requested = new URLSearchParams(window.location.search).get("recipe");
-      const match = requested ? RECIPES.find((candidate) => candidate.id === requested) ?? null : null;
-      pushedRecipe.current = match !== null;
-      setOpenRecipe(match);
-    }
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, []);
 
   function openRecipeDetail(recipe: Recipe) {
     setOpenRecipe(recipe);
@@ -152,7 +177,7 @@ export default function RecipesPage() {
       window.history.replaceState(null, "", url);
     } else {
       window.history.pushState(null, "", url);
-      pushedRecipe.current = true;
+      rememberPushed(true);
     }
   }
 
