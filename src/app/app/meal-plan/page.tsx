@@ -10,7 +10,7 @@ import { MintBlock } from "@/components/ui/mint-block";
 import { useUndoToast } from "@/components/ui/toast";
 import { RecipeDetail } from "@/components/recipes/recipe-detail";
 import { useRecipeActions } from "@/components/recipes/use-recipe-actions";
-import { BoardCard, DayBars, DayStrip, EmptyDay, MealRow, MiniBars, mealPlate } from "@/components/meal-plan/plan-bits";
+import { BoardCard, DayBars, DayStrip, EmptyDay, MealRow, MiniBars, loggedCaloriesForSlot, mealPlate } from "@/components/meal-plan/plan-bits";
 import { PlanGrocerySheet } from "@/components/meal-plan/plan-grocery-sheet";
 import { StarterPreview } from "@/components/meal-plan/starter-preview";
 import { SwapSheet } from "@/components/meal-plan/swap-sheet";
@@ -64,7 +64,7 @@ function PageTitle({ children }: { children?: React.ReactNode }) {
 
 export default function MealPlanPage() {
   const { days, persistence, setPlanMeal, createStarterMealPlan, ensurePlanDay, removePlanDay, removePlanDays } = useMealPlan();
-  const { totals, targets } = useDayLog();
+  const { totals, targets, meals: todayMeals } = useDayLog();
   const { items: groceryItems } = useGroceryList();
   const { toasts: recipeToasts, ...recipeActions } = useRecipeActions();
   const { showUndo, undoToast } = useUndoToast();
@@ -430,6 +430,7 @@ export default function MealPlanPage() {
                     key={meal.slot}
                     meal={meal}
                     dayLabel={day.label}
+                    loggedCalories={day.iso === today ? loggedCaloriesForSlot(todayMeals, meal.slot) : null}
                     rowKey={flashKey(day.id, meal.slot)}
                     past={day.iso < today}
                     flash={flash === flashKey(day.id, meal.slot)}
@@ -595,6 +596,7 @@ export default function MealPlanPage() {
                         key={meal.slot}
                         meal={meal}
                         dayLabel={day.label}
+                        loggedCalories={day.iso === today ? loggedCaloriesForSlot(todayMeals, meal.slot) : null}
                         rowKey={flashKey(day.id, meal.slot)}
                         past={day.iso < today}
                         flash={flash === flashKey(day.id, meal.slot)}

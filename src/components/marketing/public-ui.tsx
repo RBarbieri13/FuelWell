@@ -276,7 +276,7 @@ const APP_SHOTS = {
   },
   workouts: {
     src: "/marketing/app-workouts.webp",
-    alt: "FuelWell Workouts screen: today's pick, the library, this week and Coach's recommended workout",
+    alt: "FuelWell Workouts screen: days moved this week, the library, this week's minutes and Coach's recommended workout",
   },
 } as const;
 

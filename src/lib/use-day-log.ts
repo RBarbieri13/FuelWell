@@ -77,8 +77,37 @@ function atLocalTime(day: string, time: string) {
   return new Date(`${day}T${time}:00`).toISOString();
 }
 
-export function sampleMealsFor(day: string): MealRecord[] {
-  return SAMPLE_MEALS.map((meal) => ({ ...meal, loggedAt: atLocalTime(day, SAMPLE_TIMES[meal.mealType] ?? "12:00") }));
+const HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * A sample meal's time on its day. A fixed time still ahead of now moves back a
+ * whole number of hours so a sample meal is never logged in the future
+ * (re-audit B10); just after midnight it stops at the start of the day.
+ */
+export function sampleMealTime(day: string, mealType: MealType, now: Date = new Date()): string {
+  const fixed = new Date(`${day}T${SAMPLE_TIMES[mealType] ?? "12:00"}:00`).getTime();
+  if (fixed <= now.getTime()) return new Date(fixed).toISOString();
+  const shifted = fixed - Math.ceil((fixed - now.getTime()) / HOUR_MS) * HOUR_MS;
+  return new Date(Math.max(shifted, new Date(`${day}T00:00:00`).getTime())).toISOString();
+}
+
+export function sampleMealsFor(day: string, now: Date = new Date()): MealRecord[] {
+  return SAMPLE_MEALS.map((meal) => ({ ...meal, loggedAt: sampleMealTime(day, meal.mealType, now) }));
+}
+
+const SAMPLE_MEAL_IDS = new Set(SAMPLE_MEALS.map((meal) => meal.id));
+
+/**
+ * The server's sample meals carry the server's load time. Give them the time the
+ * device copy already shows, else the device seed's time, so no load flashes another.
+ */
+function withSampleMealTimes(meals: MealRecord[], day: string): MealRecord[] {
+  const stored = new Map((readCache(previewCacheKey(day)) ?? []).map((meal) => [meal.id, meal.loggedAt]));
+  return meals.map((meal) =>
+    SAMPLE_MEAL_IDS.has(meal.id)
+      ? { ...meal, loggedAt: stored.get(meal.id) ?? sampleMealTime(day, meal.mealType) }
+      : meal,
+  );
 }
 
 const SAMPLE_YESTERDAY: Array<Omit<MealRecord, "loggedAt">> = [
@@ -464,6 +493,7 @@ export function addMeal(input: NewMealInput): Promise<MutationResult<MealRecord>
 
 export function hydrateDayLog(seedMeals: MealRecord[]) {
   if (isNewPreviewUser() && activeIdentity?.mode !== "authenticated") seedMeals = [];
+  if (activeIdentity?.mode !== "authenticated") seedMeals = withSampleMealTimes(seedMeals, date);
   pendingSeed = seedMeals;
   if (
     !initializedIdentityKey

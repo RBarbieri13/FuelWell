@@ -4,6 +4,8 @@ import { ChevronRight, House } from "lucide-react";
 import { Check } from "@/components/ui/check";
 import { cn } from "@/lib/utils/cn";
 import type { RichGroceryItem } from "@/lib/use-grocery-list";
+import { useUnits } from "@/components/settings/use-units";
+import { groceryAmountIn } from "./grocery-amount";
 
 /**
  * One store-aisle row (PLN-04, PLN-11): a large check, the name and its
@@ -23,6 +25,7 @@ export function GroceryRow({
   onHave: (have: boolean) => void;
   onOpen: () => void;
 }) {
+  const amount = groceryAmountIn(item.amount, useUnits().units);
   const home = Boolean(item.have) && !item.checked;
   const open = !item.checked && !home;
   return (
@@ -71,7 +74,7 @@ export function GroceryRow({
         </span>
         <span className="mt-0.5 block break-words text-[13px] text-ink-muted">
           {home ? "At home · not on this trip" : item.source}
-          <span className="sm:hidden"> · {item.amount}</span>
+          <span className="sm:hidden"> · {amount}</span>
         </span>
       </button>
       {open && (
@@ -92,7 +95,7 @@ export function GroceryRow({
           item.checked && "text-ink-muted",
         )}
       >
-        {item.amount}
+        {amount}
       </span>
       <ChevronRight aria-hidden="true" className="hidden size-4 shrink-0 text-ink-muted lg:block" strokeWidth={2.2} />
     </li>

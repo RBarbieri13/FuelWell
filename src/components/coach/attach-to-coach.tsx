@@ -50,7 +50,7 @@ export function AttachToCoach({
           <PickButton icon={Paperclip} label="File" accept={COACH_FILE_ACCEPT} multiple onFiles={(f) => pick(f)} />
         </div>
         {!readerReady && (
-          <p className="mx-auto mt-3 max-w-sm text-[13px] leading-normal text-lemon-700">
+          <p role="status" className="mx-auto mt-3 max-w-sm rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-[13px] leading-normal text-rose-700">
             Coach cannot read files right now. Describe it in a message instead.
           </p>
         )}

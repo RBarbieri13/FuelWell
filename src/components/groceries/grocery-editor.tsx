@@ -9,6 +9,8 @@ import { Sheet } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils/cn";
 import { SECTION_ORDER, stepAmount } from "@/lib/grocery-logic";
 import { inferGroceryDetails, type GroceryCategory, type RichGroceryItem } from "@/lib/use-grocery-list";
+import { useUnits } from "@/components/settings/use-units";
+import { groceryAmountIn } from "./grocery-amount";
 
 export type GroceryPatch = Partial<Pick<RichGroceryItem, "name" | "amount" | "category" | "servingSize">>;
 
@@ -32,7 +34,8 @@ export function GroceryEditor({
   onChange: (patch: GroceryPatch) => void;
 }) {
   const [name, setName] = useState(item.name);
-  const [amount, setAmount] = useState(item.amount);
+  const shownAmount = groceryAmountIn(item.amount, useUnits().units);
+  const [amount, setAmount] = useState(shownAmount);
   const details = inferGroceryDetails(item.name, item.amount, item.category);
   const [serving, setServing] = useState(item.servingSize ?? details.servingSize ?? "");
   const classification = item.classification ?? details.classification;
@@ -45,8 +48,8 @@ export function GroceryEditor({
   };
   const commitAmount = (next: string) => {
     const value = next.trim();
-    if (value && value !== item.amount) onChange({ amount: value });
-    else setAmount(item.amount);
+    if (value && value !== shownAmount) onChange({ amount: value });
+    else setAmount(shownAmount);
   };
   const step = (delta: number) => {
     const next = stepAmount(amount, delta);

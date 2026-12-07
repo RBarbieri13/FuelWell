@@ -14,6 +14,8 @@ import { FacetBar, FacetChoices, facetPillClass } from "@/components/patterns/fa
 import { AddItemField } from "@/components/groceries/add-item-field";
 import { GroceryDetailPane, GroceryEditSheet, type GroceryPatch } from "@/components/groceries/grocery-editor";
 import { GroceryRow } from "@/components/groceries/grocery-row";
+import { groceryAmountIn } from "@/components/groceries/grocery-amount";
+import { useUnits } from "@/components/settings/use-units";
 import { RecipeCheckList } from "@/components/groceries/recipe-check-list";
 import { ShareSheet } from "@/components/groceries/share-sheet";
 import { PrintPortal } from "@/components/groceries/print-portal";
@@ -143,6 +145,7 @@ export default function GroceryListPage() {
   const listLoaded = persistence.mode !== "unknown";
   const listLoadFailed = !listLoaded && persistence.status === "error";
   const { likes } = usePreferences();
+  const { units } = useUnits();
   const [history, setHistory] = useState<GroceryHistoryEntry[]>([]);
   const [historyMode, setHistoryMode] = useState<StoredDocumentMode>("loading");
   const [historyLoadAttempt, setHistoryLoadAttempt] = useState(0);
@@ -734,17 +737,18 @@ export default function GroceryListPage() {
         </div>
         <div className="flex shrink-0 items-center gap-2 pt-1">
           {listLoaded && items.length > 0 && (
-            <Button variant="secondary" onClick={() => setShareOpen(true)} className="px-4 max-md:w-11 max-md:px-0">
+            <Button variant="secondary" onClick={() => setShareOpen(true)} aria-label="Share" className="px-4 max-md:w-11 max-md:px-0">
               <Share aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.2} />
-              <span className="max-md:sr-only">Share</span>
+              <span aria-hidden="true" className="max-md:hidden">Share</span>
             </Button>
           )}
           <a
             href="#past-lists"
+            aria-label="Past lists"
             className="fw-press inline-flex h-11 items-center gap-2 rounded-full bg-surface px-4 text-[15px] font-bold text-primary-800 ring-1 ring-inset ring-hairline-strong hover:bg-primary-50 max-[359px]:w-11 max-[359px]:justify-center max-[359px]:px-0"
           >
             <History aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.2} />
-            <span className="max-[359px]:sr-only">Past lists</span>
+            <span aria-hidden="true" className="max-[359px]:hidden">Past lists</span>
           </a>
           {deskBulk && bulkActions}
         </div>
@@ -945,7 +949,7 @@ export default function GroceryListPage() {
                   <li key={item.id} className="flex gap-2 border-b border-gray-300 py-1">
                     <span aria-hidden="true">{item.checked ? "\u2611" : "\u2610"}</span>
                     <span className={item.checked ? "line-through" : undefined}>
-                      {item.name}, {item.amount}
+                      {item.name}, {groceryAmountIn(item.amount, units)}
                       {item.have && !item.checked ? " (at home)" : ""}
                       <span className="text-gray-600"> · {item.source}</span>
                     </span>

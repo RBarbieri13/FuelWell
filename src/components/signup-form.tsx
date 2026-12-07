@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, CheckCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,6 +50,18 @@ function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
+type Field = "firstName" | "lastName" | "email";
+
+export function signupFieldErrors(values: Record<Field, string>): Partial<Record<Field, string>> {
+  const errors: Partial<Record<Field, string>> = {};
+  if (!values.firstName.trim()) errors.firstName = "Enter your first name.";
+  if (!values.lastName.trim()) errors.lastName = "Enter your last name.";
+  const email = values.email.trim();
+  if (!email) errors.email = "Enter your email address.";
+  else if (!isValidEmail(email)) errors.email = "Enter an email like alex@example.com.";
+  return errors;
+}
+
 type SignupFormProps = {
   source?: Source;
   submitLabel?: string;
@@ -72,6 +84,10 @@ export function SignupForm({
   const [success, setSuccess] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<Field, string>>>({});
+  const firstNameRef = useRef<HTMLInputElement>(null);
+  const lastNameRef = useRef<HTMLInputElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!toastVisible) return;
@@ -87,23 +103,11 @@ export function SignupForm({
     const trimmedLastName = lastName.trim();
     const trimmedEmail = email.trim();
 
-    if (!trimmedFirstName) {
-      setError("First name is required.");
-      return;
-    }
-
-    if (!trimmedLastName) {
-      setError("Last name is required.");
-      return;
-    }
-
-    if (!trimmedEmail) {
-      setError("Email is required.");
-      return;
-    }
-
-    if (!isValidEmail(trimmedEmail)) {
-      setError("Please enter a valid email address.");
+    const nextFieldErrors = signupFieldErrors({ firstName, lastName, email });
+    setFieldErrors(nextFieldErrors);
+    const firstBad = (["firstName", "lastName", "email"] as const).find((field) => nextFieldErrors[field]);
+    if (firstBad) {
+      ({ firstName: firstNameRef, lastName: lastNameRef, email: emailRef })[firstBad].current?.focus();
       return;
     }
 
@@ -154,17 +158,22 @@ export function SignupForm({
   return (
     <>
       <Toast visible={toastVisible} message={successTitle} />
-      <form onSubmit={handleSubmit} className="mx-auto max-w-xl space-y-5 rounded-card border border-hairline bg-surface p-5 shadow-e2 sm:p-7">
+      <form onSubmit={handleSubmit} noValidate className="mx-auto max-w-xl space-y-5 rounded-card border border-hairline bg-surface p-5 shadow-e2 sm:p-7">
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
           <FieldLabel htmlFor="firstName">First name</FieldLabel>
           <Input
+            ref={firstNameRef}
             id="firstName"
             maxLength={100}
             type="text"
             placeholder="First name"
             value={firstName}
-            onChange={(e) => setFirstName(e.target.value)}
+            onChange={(e) => {
+              setFirstName(e.target.value);
+              if (fieldErrors.firstName) setFieldErrors((current) => ({ ...current, firstName: undefined }));
+            }}
+            error={fieldErrors.firstName}
             required
             autoComplete="given-name"
           />
@@ -172,12 +181,17 @@ export function SignupForm({
         <div className="space-y-1.5">
           <FieldLabel htmlFor="lastName">Last name</FieldLabel>
           <Input
+            ref={lastNameRef}
             id="lastName"
             maxLength={100}
             type="text"
             placeholder="Last name"
             value={lastName}
-            onChange={(e) => setLastName(e.target.value)}
+            onChange={(e) => {
+              setLastName(e.target.value);
+              if (fieldErrors.lastName) setFieldErrors((current) => ({ ...current, lastName: undefined }));
+            }}
+            error={fieldErrors.lastName}
             required
             autoComplete="family-name"
           />
@@ -187,12 +201,17 @@ export function SignupForm({
       <div className="space-y-1.5">
         <FieldLabel htmlFor="email">Email</FieldLabel>
         <Input
+          ref={emailRef}
           id="email"
           maxLength={254}
           type="email"
           placeholder="you@example.com"
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            if (fieldErrors.email) setFieldErrors((current) => ({ ...current, email: undefined }));
+          }}
+          error={fieldErrors.email}
           required
         />
       </div>

@@ -763,24 +763,27 @@ export function LiveWorkoutSession({ workout, exercises }: { workout: LiveWorkou
   }
 
   const header = (
-    <div className="flex items-center gap-3">
-      <Link
-        href={workoutHref(workout.id)}
-        aria-label="Back to workout preview. The session keeps its sets"
-        className={cn(buttonBaseStyles, buttonVariantStyles.secondary, landscape ? "size-11 shrink-0" : "size-12 shrink-0")}
-      >
-        <ChevronDown aria-hidden="true" className="size-5" strokeWidth={2.4} />
-      </Link>
-      <div className={cn("min-w-0 flex-1", landscape && "flex items-baseline gap-3")}>
-        <h1 className={cn("truncate font-sans text-[13px] font-normal text-ink-muted", landscape && "sr-only")}>{workout.title}</h1>
-        <p className="font-heading text-[30px] leading-none text-ink">
-          <span className="sr-only">Elapsed </span>
-          {clock}
-        </p>
-        {landscape && progressLine}
+    <div>
+      <div className="flex items-center gap-3">
+        <Link
+          href={workoutHref(workout.id)}
+          aria-label="Back to workout preview. The session keeps its sets"
+          className={cn(buttonBaseStyles, buttonVariantStyles.secondary, landscape ? "size-11 shrink-0" : "size-12 shrink-0")}
+        >
+          <ChevronDown aria-hidden="true" className="size-5" strokeWidth={2.4} />
+        </Link>
+        <div className={cn("min-w-0 flex-1", landscape && "flex items-baseline gap-3")}>
+          {landscape && <h1 className="sr-only">{workout.title}</h1>}
+          <p className="font-heading text-[30px] leading-none text-ink">
+            <span className="sr-only">Elapsed </span>
+            {clock}
+          </p>
+          {landscape && progressLine}
+        </div>
+        {paused && <Tag variant="warning">Paused</Tag>}
+        {pauseButton(false)}
       </div>
-      {paused && <Tag variant="warning">Paused</Tag>}
-      {pauseButton(false)}
+      {!landscape && <h1 className="mt-3 type-display break-words text-ink">{workout.title}</h1>}
     </div>
   );
 

@@ -52,9 +52,20 @@ const SAMPLE_WEEK = [42, 28, 0, 55, 25, 34];
 /**
  * The one "this week" strip, for the Movement timeline and the Workouts hub alike
  * (cohesion audit #14). The default sample user's empty past days carry the sample week.
+ * `todayMinutes` is today's done minutes from the activity source Today reads, so the
+ * sample walk and an owner-checked log count the same on all three screens (re-audit B4).
  */
-export function activityWeek(today: string, days: Record<string, WorkoutEntry[]>, includeSamples: boolean): WeekDay[] {
-  const strip = weekStrip(today, days);
+export function activityWeek(
+  today: string,
+  days: Record<string, WorkoutEntry[]>,
+  includeSamples: boolean,
+  todayMinutes?: number,
+): WeekDay[] {
+  const logged = weekStrip(today, days);
+  const strip =
+    todayMinutes === undefined
+      ? logged
+      : logged.map((day) => (day.isToday ? { ...day, minutes: todayMinutes, done: todayMinutes > 0 } : day));
   if (!includeSamples) return strip;
   const pastDays = strip.filter((day) => !day.isToday && !day.isFuture);
   return strip.map((day) => {
@@ -63,6 +74,12 @@ export function activityWeek(today: string, days: Record<string, WorkoutEntry[]>
     const minutes = SAMPLE_WEEK[sampleIndex % SAMPLE_WEEK.length];
     return { ...day, minutes, done: minutes > 0 };
   });
+}
+
+/** Screen reader text for one week bar: "Tuesday, 0 minutes" (re-audit B22). */
+export function weekDaySpokenLabel(day: Pick<WeekDay, "date" | "minutes" | "isToday">) {
+  const minutes = `${day.minutes} ${day.minutes === 1 ? "minute" : "minutes"}`;
+  return `${day.isToday ? "Today, " : ""}${formatWeekday(day.date, "long")}, ${minutes}`;
 }
 
 /** "Moved 2 of 5 days so far this week." Counts today as a day so far. */

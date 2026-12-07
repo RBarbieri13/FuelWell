@@ -80,7 +80,7 @@ export function AddItemField({
           placeholder="Add an item"
           autoComplete="off"
           aria-controls={showMatches ? listId : undefined}
-          className="h-[42px] min-w-0 flex-1 rounded-full bg-transparent px-3 text-base text-ink outline-none placeholder:text-ink-subtle focus-visible:outline-none!"
+          className="h-11 min-w-0 flex-1 rounded-full bg-transparent px-3 text-base text-ink outline-none placeholder:text-ink-subtle focus-visible:outline-none!"
         />
         <label htmlFor="item-amount" className="sr-only">
           Amount
@@ -91,17 +91,17 @@ export function AddItemField({
           onChange={(event) => setAmount(event.target.value)}
           placeholder="1 pack"
           autoComplete="off"
-          className="mr-[5px] h-[38px] w-[4.75rem] shrink-0 rounded-full bg-page px-3 text-center text-[15px] font-semibold text-ink outline-none placeholder:font-semibold placeholder:text-ink-muted focus:bg-mint-block focus-visible:outline-none! sm:w-24"
+          className="mr-[5px] h-11 w-[4.75rem] shrink-0 rounded-full bg-page px-3 text-center text-[15px] font-semibold text-ink outline-none placeholder:font-semibold placeholder:text-ink-muted focus:bg-mint-block focus-visible:outline-none! sm:w-24"
         />
         <Button
           type="submit"
           size="sm"
-          className="relative h-[42px] min-h-0 shrink-0 px-4 after:absolute after:inset-x-0 after:-inset-y-[3px] after:content-['']"
+          className="h-11 min-h-0 shrink-0 px-4"
           disabled={name.trim().length === 0}
           aria-label="Add item"
         >
           <Plus aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.4} />
-          <span className="max-[359px]:sr-only">Add</span>
+          <span aria-hidden="true" className="max-[359px]:hidden">Add</span>
         </Button>
       </form>
 

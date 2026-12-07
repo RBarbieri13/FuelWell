@@ -26,7 +26,7 @@ import {
   type WorkoutSort,
 } from "@/lib/workout-filters";
 import { activityWeek, movedSummary, repeatCandidates, useWorkoutHistory } from "@/lib/workout-history";
-import { useActivitySource } from "@/components/daily-detail/activity-log";
+import { buildActivityLog, calculateFitnessTotals, useActivitySource } from "@/components/daily-detail/activity-log";
 import { workouts, type WorkoutCategory as Category } from "@/lib/workout-library";
 import { LogActivityCard } from "./log-activity-card";
 import { DoItAgain, TodayActivity } from "./today-activity";
@@ -157,8 +157,15 @@ export function WorkoutsView({
       ),
     };
   }, [allEntries, coach]);
-  const { includeSamples } = useActivitySource();
-  const strip = useMemo(() => activityWeek(today, history.days, includeSamples), [history.days, includeSamples, today]);
+  const { workouts: sourceWorkouts, includeSamples } = useActivitySource();
+  const todayMinutes = useMemo(
+    () => calculateFitnessTotals(buildActivityLog({ workouts: sourceWorkouts, includeSamples })).minutes,
+    [sourceWorkouts, includeSamples],
+  );
+  const strip = useMemo(
+    () => activityWeek(today, history.days, includeSamples, todayMinutes),
+    [history.days, includeSamples, today, todayMinutes],
+  );
   const moved = movedSummary(strip);
   const repeats = useMemo(() => repeatCandidates(today, history.days), [history.days, today]);
   const recentActivityNames = useMemo(

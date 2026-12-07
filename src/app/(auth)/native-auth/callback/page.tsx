@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { AUTH_FAILURE, runAuthRequest } from "@/components/auth/auth-request";
 import { parseNativeAuthCallback } from "@/components/auth/native-oauth-bridge";
 import { buttonBaseStyles, buttonSizeStyles, buttonVariantStyles } from "@/components/ui/button";
 import { Logo } from "@/components/ui/logo";
@@ -25,9 +26,12 @@ export default function NativeAuthCallbackPage() {
         return;
       }
 
-      const { error } = await createClient().auth.exchangeCodeForSession(code);
+      const { message: failed } = await runAuthRequest(
+        () => createClient().auth.exchangeCodeForSession(code),
+        AUTH_FAILURE.signIn,
+      );
       if (!isActive) return;
-      if (error) {
+      if (failed) {
         setMessage("FuelWell could not finish sign in. Please try again.");
         return;
       }
