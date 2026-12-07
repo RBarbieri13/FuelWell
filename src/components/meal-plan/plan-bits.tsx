@@ -7,12 +7,20 @@ import { Tag } from "@/components/ui/badge";
 import { MacroMeter, type MacroKey } from "@/components/recipes/recipe-bits";
 import { cn } from "@/lib/utils/cn";
 import { isPlanned, plannedMacros, type PlanMacros, type WeekSlot } from "@/lib/meal-plan-logic";
-import type { PlanDay, PlannedMeal } from "@/lib/meal-plan-types";
+import type { PlanDay, PlannedMeal, PlanSlot } from "@/lib/meal-plan-types";
+import { sumMeals, type MealRecord } from "@/lib/fuelwell-data";
 import { formatShortDate } from "@/lib/calendar-day";
 
 export const mealPlate = (meal: Pick<PlannedMeal, "title" | "slot">) => (
   <Plate kind="food" subject={meal.title} hints={{ category: meal.slot }} />
 );
+
+/** What the day log holds for a slot, so a logged row can show it beside the plan (re-audit B26). */
+export function loggedCaloriesForSlot(meals: readonly MealRecord[], slot: PlanSlot): number | null {
+  const inSlot = meals.filter((meal) => meal.mealType === slot.toLowerCase());
+  if (inSlot.length === 0) return null;
+  return sumMeals(inSlot).calories;
+}
 
 function DoneDot({ className }: { className?: string }) {
   return (
@@ -170,6 +178,7 @@ export function MealRow({
   rowKey,
   past,
   flash,
+  loggedCalories,
   onOpen,
   onSwap,
   onFill,
@@ -179,6 +188,8 @@ export function MealRow({
   rowKey: string;
   past?: boolean;
   flash?: boolean;
+  /** Today's logged kcal for this slot, when the day log is known. */
+  loggedCalories?: number | null;
   onOpen?: () => void;
   onSwap: () => void;
   onFill: () => void;
@@ -227,7 +238,11 @@ export function MealRow({
         )}
         <div className="mt-1.5 flex flex-wrap gap-1">
           {open && <Tag variant="neutral">Suggested</Tag>}
-          <Tag variant="default">{meal.calories.toLocaleString()} kcal</Tag>
+          <Tag variant="default">
+            {logged && "Planned "}
+            {meal.calories.toLocaleString()} kcal
+          </Tag>
+          {logged && loggedCalories != null && <Tag variant="neutral">Logged {loggedCalories.toLocaleString()} kcal</Tag>}
           <Tag variant="info">{meal.protein}g P</Tag>
           {!open && <Tag variant="neutral">{meal.prep}</Tag>}
         </div>
@@ -265,6 +280,7 @@ export function BoardCard({
   rowKey,
   past,
   flash,
+  loggedCalories,
   onOpen,
   onSwap,
   onFill,
@@ -274,6 +290,8 @@ export function BoardCard({
   rowKey: string;
   past?: boolean;
   flash?: boolean;
+  /** Today's logged kcal for this slot, when the day log is known. */
+  loggedCalories?: number | null;
   onOpen?: () => void;
   onSwap: () => void;
   onFill: () => void;
@@ -332,8 +350,11 @@ export function BoardCard({
             <>Suggested · {meal.calories.toLocaleString()} kcal</>
           ) : (
             <>
-              <span className="whitespace-nowrap"><b className="font-bold text-ink">{meal.calories.toLocaleString()}</b> kcal</span> ·{" "}
+              <span className="whitespace-nowrap">{logged && "Planned "}<b className="font-bold text-ink">{meal.calories.toLocaleString()}</b> kcal</span> ·{" "}
               <span className="whitespace-nowrap"><b className="font-bold text-ink">{meal.protein}g</b> P</span>
+              {logged && loggedCalories != null && (
+                <span className="block whitespace-nowrap">Logged <b className="font-bold text-ink">{loggedCalories.toLocaleString()}</b> kcal</span>
+              )}
             </>
           )}
         </p>

@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { shareText, tripCounts } from "@/lib/grocery-logic";
 import type { RichGroceryItem } from "@/lib/use-grocery-list";
+import { useUnits } from "@/components/settings/use-units";
+import { groceryAmountIn } from "./grocery-amount";
 
 const PREVIEW_LINES = 7;
 
@@ -14,7 +16,8 @@ const PREVIEW_LINES = 7;
 export function ShareSheet({ items, onClose }: { items: RichGroceryItem[]; onClose: () => void }) {
   const [mode, setMode] = useState<"left" | "all">("left");
   const [note, setNote] = useState<string | null>(null);
-  const text = shareText(items, mode);
+  const { units } = useUnits();
+  const text = shareText(items.map((item) => ({ ...item, amount: groceryAmountIn(item.amount, units) })), mode);
   const lines = text ? text.split("\n").filter(Boolean) : [];
   const shown = lines.slice(0, PREVIEW_LINES);
   const sections = new Set(items.map((item) => item.category));
