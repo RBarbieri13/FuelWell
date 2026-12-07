@@ -158,6 +158,8 @@ interface PersistedProgress {
   /** Names the screen; older drafts have only `step` (see resumeStepId). */
   stepId?: string;
   data: OnboardingData;
+  /** The Units answer on the body step; absent until the member picks one. */
+  units?: UnitSystem;
 }
 
 type MacroTargets = {
@@ -434,6 +436,7 @@ export default function OnboardingPage() {
       setStep(0);
       setMaxStepReached(0);
       setData(INITIAL_DATA);
+      setBodyUnits(null);
       setResumed(false);
       setCelebration(null);
     }
@@ -447,6 +450,7 @@ export default function OnboardingPage() {
           allergies: normalizeAllergies(saved.data.allergies),
         });
       }
+      if (saved?.units === "metric" || saved?.units === "imperial") setBodyUnits(saved.units);
       if (saved && typeof saved.step === "number") {
         const resumedIndex = STEP_META.findIndex((meta) => meta.id === resumeStepId(saved));
         const restoredStep = Math.max(resumedIndex, 0);
@@ -622,7 +626,7 @@ export default function OnboardingPage() {
   // through the user-scoped API and never falls back to localStorage.
   useEffect(() => {
     if (!hydrated.current) return;
-    const payload: PersistedProgress = { step, stepId: STEP_META[step].id, data };
+    const payload: PersistedProgress = { step, stepId: STEP_META[step].id, data, units: bodyUnits ?? undefined };
     const saveTarget = documentSaveTarget(draftMode);
     if (saveTarget === "browser" && draftStorageKey) {
       try {
@@ -642,7 +646,7 @@ export default function OnboardingPage() {
       });
     }, 450);
     return () => clearTimeout(timer);
-  }, [step, data, draftStorageKey, draftMode]);
+  }, [step, data, bodyUnits, draftStorageKey, draftMode]);
 
   const previewMacros = useMemo(() => getPreviewMacros(data), [data]);
   // The running estimate shows once body and activity are known; until the
@@ -697,7 +701,7 @@ export default function OnboardingPage() {
 
   async function handleSkip() {
     if (documentSaveTarget(draftMode) === "server") {
-      const saved = await saveServerDraft({ step, stepId: STEP_META[step].id, data });
+      const saved = await saveServerDraft({ step, stepId: STEP_META[step].id, data, units: bodyUnits ?? undefined });
       if (!saved) {
         setError("We couldn't save your progress. Try again before leaving setup.");
         return;
@@ -805,7 +809,7 @@ export default function OnboardingPage() {
     if (step < totalSteps - 1 && canProceed()) {
       const nextStep = step + 1;
       if (documentSaveTarget(draftMode) === "server") {
-        const saved = await saveServerDraft({ step: nextStep, stepId: STEP_META[nextStep].id, data });
+        const saved = await saveServerDraft({ step: nextStep, stepId: STEP_META[nextStep].id, data, units: bodyUnits ?? undefined });
         if (!saved) {
           setError("We couldn't save this step. Check your connection and try again.");
           return;
