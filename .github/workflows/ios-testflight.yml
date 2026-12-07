@@ -79,7 +79,8 @@ env:
   NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
   NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
   FUELWELL_RELEASE_TEST_DEVICE: "iPhone 17"
-  FUELWELL_RELEASE_TEST_DEVICES: "iPhone 16e,iPhone 17 Pro Max"
+  # The runner image only ships the compact phone as iPhone 17e on its newest iOS.
+  FUELWELL_RELEASE_TEST_DEVICES: "iPhone 17e,iPhone 17 Pro Max"
 
 jobs:
   testflight:
