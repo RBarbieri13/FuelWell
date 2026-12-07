@@ -56,13 +56,14 @@ import {
   type RecipeSort,
 } from "@/lib/recipe-browse";
 import { usePreferences, rankByPreference, DIET_FILTERS, type DietFilter } from "@/lib/use-preferences";
-import { loadRecentDays, useDayLog } from "@/lib/use-day-log";
+import { loadRecentDays, useDayBudget, useDayLog } from "@/lib/use-day-log";
 import { getMealPlanSnapshot, plannedMealFromRecipe, setPlanMeal, useMealPlan } from "@/lib/use-meal-plan";
 import { readPlanPick, savePendingPlanUndo, type PlanPick } from "@/lib/plan-pick";
 import { useGroceryList } from "@/lib/use-grocery-list";
-import { formatMealType, remaining, sumMeals, type MealType } from "@/lib/fuelwell-data";
+import { DEFAULT_TARGETS, formatMealType, remaining, sumMeals, type MealType } from "@/lib/fuelwell-data";
 import { nextOpenMeal } from "@/lib/next-open-meal";
-import { usePreviewOnboardingOverride } from "@/lib/preview-onboarding";
+import { usePreviewIdentity } from "@/components/auth/preview-identity";
+import { useIsNewPreviewUser } from "@/lib/preview-user-kind";
 import { formatWeekday } from "@/lib/calendar-day";
 
 const RECIPE_BATCH_SIZE = 12;
@@ -96,6 +97,9 @@ export default function RecipesPage() {
   const router = useRouter();
   const { diets, allergies, likes, dislikes, toggleDiet } = usePreferences();
   const { meals, targets } = useDayLog();
+  const budget = useDayBudget();
+  const preview = usePreviewIdentity();
+  const newPreviewUser = useIsNewPreviewUser();
   const { days } = useMealPlan();
   const { items: groceryItems } = useGroceryList();
   const actions = useRecipeActions();
@@ -180,14 +184,10 @@ export default function RecipesPage() {
     return planned.get(key)?.status ?? null;
   };
 
-  const previewOverride = usePreviewOnboardingOverride();
   const todayTotals = sumMeals(meals);
-  const effectiveTargets = {
-    calories: Number(previewOverride?.macros?.calories) || targets.calories,
-    protein: Number(previewOverride?.macros?.protein) || targets.protein,
-    carbs: Number(previewOverride?.macros?.carbs) || targets.carbs,
-    fat: Number(previewOverride?.macros?.fat) || targets.fat,
-  };
+  // Every kcal-left figure reads the day budget. Until it loads, only the default sample
+  // user is shown the sample targets; a member or a new preview user never is (re-audit B6).
+  const effectiveTargets = budget.loaded ? budget.context.targets : preview && !newPreviewUser ? targets : DEFAULT_TARGETS;
   const left = {
     calories: remaining(todayTotals.calories, effectiveTargets.calories),
     protein: remaining(todayTotals.protein, effectiveTargets.protein),

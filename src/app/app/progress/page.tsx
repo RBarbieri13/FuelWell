@@ -6,7 +6,8 @@ import type { Metadata } from "next";
 import { ProgressClient } from "./progress-client";
 import { resolveAppIdentity } from "@/lib/app-identity";
 import { sumMeals } from "@/lib/fuelwell-data";
-import { getSampleDay } from "@/lib/preview-session";
+import { getPreviewDay } from "@/lib/preview-session";
+import { serverPreviewKind } from "@/lib/server-preview-kind";
 import { loadDashboardGoalContext, resolveDashboardInputs } from "../dashboard/dashboard-data";
 import { DashboardUnavailable } from "../dashboard/dashboard-unavailable";
 
@@ -25,7 +26,8 @@ export const metadata: Metadata = {
 export default async function ProgressPage() {
   const identity = await resolveAppIdentity();
   if (identity.mode === "preview") {
-    const sample = getSampleDay();
+    // Re-audit B6: the frame follows the preview-kind cookie, so a new preview user never sees the sample day.
+    const sample = getPreviewDay(await serverPreviewKind(identity.mode));
     const { date: today } = await serverCalendarDay();
     return (
       <ProgressClient
