@@ -68,3 +68,26 @@ describe("Log activity card", () => {
     expect(onAdd.mock.calls[0][0].distanceMiles).toBe(3);
   });
 });
+
+describe("Coach workout card", () => {
+  it("prints distance and set weight in the member's unit", async () => {
+    const { WorkoutLoggedCard } = await import("@/components/coach/artifacts/WorkoutLoggedCard");
+    const artifact = {
+      id: "a1",
+      type: "workout_logged",
+      workout: {
+        id: "w1", name: "Run", category: "Cardio", durationMin: 30, distanceMiles: 3, loggedAt: "2026-12-07T14:00:00Z",
+        exercises: [{ name: "Bench press", sets: 3, reps: 8, weightKg: 60 }],
+      },
+    };
+    for (const [units, distance, weight] of [["metric", "4.8", "3x8 @ 60 kg"], ["imperial", "3", "3x8 @ 132 lb"]] as const) {
+      localStorage.setItem("fuelwell-units-v2:preview", units);
+      act(() => configurePreviewUnits());
+      const { container, unmount } = render(<WorkoutLoggedCard artifact={artifact as never} onAction={() => {}} />);
+      const text = container.textContent ?? "";
+      expect(text).toContain(`${distance}${units === "metric" ? "km" : "mi"}`);
+      expect(text).toContain(weight);
+      unmount();
+    }
+  });
+});
