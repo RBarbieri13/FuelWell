@@ -55,6 +55,7 @@ import {
   type Gender,
   type Goal,
 } from "@/lib/macros";
+import { intensityForGoal, intensityOptionsForGoal } from "@/lib/target-save";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { Chip } from "@/components/ui/chip";
@@ -850,7 +851,7 @@ export default function OnboardingPage() {
       age,
       activityLevel: data.activityLevel as ActivityLevel,
       goal: data.goal as Goal,
-      goalAggressiveness: data.nutritionAggressiveness,
+      goalAggressiveness: intensityForGoal(data.goal as Goal, data.nutritionAggressiveness),
     });
     const preferencesJson = buildOnboardingPreferences(data, shownUnits);
 
@@ -1152,7 +1153,14 @@ export default function OnboardingPage() {
                     <OptionRow
                       key={option.value}
                       selected={data.goal === option.value}
-                      onClick={() => update("goal", option.value)}
+                      onClick={() =>
+                        // The intensity follows the goal (re-audit B11): a gain never runs on a cut.
+                        setData((prev) => ({
+                          ...prev,
+                          goal: option.value,
+                          nutritionAggressiveness: intensityForGoal(option.value, prev.nutritionAggressiveness),
+                        }))
+                      }
                       title={option.label}
                       description={option.desc}
                     />
@@ -1184,7 +1192,9 @@ export default function OnboardingPage() {
                 subtitle="This sets the daily calorie gap. You can change it any time."
               >
                 <ListCard>
-                  {AGGRESSION_OPTIONS.map((option) => (
+                  {AGGRESSION_OPTIONS.filter(
+                    (option) => !data.goal || intensityOptionsForGoal(data.goal).some((fit) => fit.value === option.value),
+                  ).map((option) => (
                     <OptionRow
                       key={option.value}
                       selected={data.nutritionAggressiveness === option.value}
@@ -2246,7 +2256,7 @@ function getPreviewMacros(data: OnboardingData) {
     age,
     activityLevel: data.activityLevel as ActivityLevel,
     goal: data.goal as Goal,
-    goalAggressiveness: data.nutritionAggressiveness,
+    goalAggressiveness: intensityForGoal(data.goal as Goal, data.nutritionAggressiveness),
   });
 }
 
@@ -2293,7 +2303,7 @@ function buildOnboardingPreferences(data: OnboardingData, units: UnitSystem) {
       heightIn: data.heightIn,
       weightLb: data.weightLb,
       goalTimeline: normalizeGoalTimeline(data.goalTimeline),
-      nutritionAggressiveness: data.nutritionAggressiveness,
+      nutritionAggressiveness: data.goal ? intensityForGoal(data.goal, data.nutritionAggressiveness) : data.nutritionAggressiveness,
       dietFlexibility: data.dietFlexibility,
       foodsLove: parseCommaList(data.foodsLove),
       foodsAvoid: parseCommaList(data.foodsAvoid),

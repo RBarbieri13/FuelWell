@@ -25,6 +25,8 @@ interface SheetProps {
   closeLabel?: string;
   /** Element to focus on open; defaults to the first focusable element. */
   initialFocus?: DialogPrimitive.Popup.Props["initialFocus"];
+  /** Element to focus on close; a sheet opened without a trigger otherwise leaves focus on the page body. */
+  finalFocus?: DialogPrimitive.Popup.Props["finalFocus"];
   className?: string;
   children?: React.ReactNode;
 }
@@ -72,6 +74,7 @@ export function Sheet({
   foot,
   closeLabel = "Close",
   initialFocus,
+  finalFocus,
   className,
   children,
 }: SheetProps) {
@@ -83,6 +86,7 @@ export function Sheet({
           data-slot="sheet-content"
           aria-modal="true"
           initialFocus={initialFocus}
+          finalFocus={finalFocus}
           onKeyDown={wrapTabFocus}
           className={cn(
             "fw-anim-sheet fixed inset-x-0 bottom-0 z-50 max-h-[82dvh] overflow-y-auto overscroll-contain rounded-t-sheet bg-page px-5 pt-2.5 pb-[calc(40px+env(safe-area-inset-bottom))] text-ink shadow-sheet outline-none",

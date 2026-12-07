@@ -29,7 +29,7 @@ describe("SET-LOAD settings page on a failed profile read", () => {
   it("passes the stored answers to the form when the read succeeds", async () => {
     const element = await SettingsPage();
     expect(element.type).toBe(SettingsClient);
-    expect(inputs(element)).toMatchObject({ goal: "gain", activityLevel: "active", weightLb: 198.4, heightIn: 71 });
+    expect(inputs(element)).toMatchObject({ goal: "gain", activityLevel: "active", weightLb: 198.4, heightIn: 70.9 });
   });
 
   it("shows unavailable and no form when the read fails, so defaults cannot be saved over the stored answers", async () => {

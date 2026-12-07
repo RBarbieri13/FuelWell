@@ -66,7 +66,7 @@ describe("only a true first target write goes through without confirmation (SEC-
     const result = await put({ profileTargets: targets(1700) });
 
     expect(result.status).toBe(409);
-    expect(String(result.body.summary)).toContain("Daily calories: 2200 kcal to 1700 kcal");
+    expect(String(result.body.summary)).toContain("Daily calories: 2,200 kcal to 1,700 kcal");
     expect(stored.profile?.calorie_target).toBe(2200);
   });
 
@@ -133,14 +133,14 @@ describe("pausing a plan does not remove the confirmation for a later change (SE
     const stored = account();
     signIn(stored);
     const asked = await put({ goalPlan: plan(2400, "paused") });
-    expect(String(asked.body.summary)).toContain("Daily calories: 2400 kcal to 1500 kcal");
+    expect(String(asked.body.summary)).toContain("Daily calories: 2,400 kcal to 1,500 kcal");
 
     expect((await put({ goalPlan: plan(2400, "paused"), confirmationToken: asked.body.confirmationToken })).status).toBe(200);
     expect(stored.plan).toBeNull();
 
     const next = await put({ goalPlan: plan(1300) });
     expect(next.status).toBe(409);
-    expect(String(next.body.summary)).toContain("Daily calories: 1500 kcal to 1300 kcal");
+    expect(String(next.body.summary)).toContain("Daily calories: 1,500 kcal to 1,300 kcal");
     expect((await put({ profileTargets: targets(1300) })).status).toBe(409);
     expect(mocks.persistGoalPlan).toHaveBeenCalledTimes(1);
   });

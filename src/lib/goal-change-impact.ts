@@ -40,7 +40,7 @@ const FIELDS = [
 ] as const;
 
 function amount(value: number | null, unit: string) {
-  return value === null ? "none" : `${value} ${unit}`;
+  return value === null ? "none" : `${value.toLocaleString("en-US")} ${unit}`;
 }
 
 // A first plan (no stored targets) never needs confirmation: there is nothing to change from.
