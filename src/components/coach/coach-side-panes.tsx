@@ -117,12 +117,15 @@ export function HistoryPane({
   openId,
   onOpen,
   onNewChat,
+  listVersion = 0,
 }: {
   signedIn: boolean;
   currentTitle: string;
   openId: string | null;
   onOpen: (id: string | null) => void;
   onNewChat: () => void;
+  /** Bumped when a chat is archived, so the chat just left shows under past chats. */
+  listVersion?: number;
 }) {
   const [chats, setChats] = useState<PastChat[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -141,7 +144,7 @@ export function HistoryPane({
     return () => {
       live = false;
     };
-  }, [signedIn]);
+  }, [signedIn, listVersion]);
 
   const past = (chats ?? []).filter((chat) => !chat.active);
   return (

@@ -145,6 +145,7 @@ export default function CoachPage() {
   const [hiddenPendingId, setHiddenPendingId] = useState<string | null>(null);
   const [clock, setClock] = useState<{ hour: number; weekday: string } | null>(null);
   const [past, setPast] = useState<{ id: string; title: string; messages: PastMessage[] | null; failed: boolean } | null>(null);
+  const [chatListVersion, setChatListVersion] = useState(0);
   const endRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLFormElement>(null);
 
@@ -295,6 +296,12 @@ export default function CoachPage() {
     void sendMessage(text, files);
   }
 
+  function startNewChat() {
+    setPast(null);
+    // The chat just left is archived by then, so the list is read again to show it.
+    void newConversation().then(() => setChatListVersion((version) => version + 1));
+  }
+
   // A menu photo from Menu review goes out as soon as the chat can take it, with no Send tap.
   useEffect(() => {
     if (!hydrated || !autoSend || autoSent.current) return;
@@ -382,10 +389,8 @@ export default function CoachPage() {
           currentTitle={firstUserText}
           openId={past?.id ?? null}
           onOpen={openPast}
-          onNewChat={() => {
-            setPast(null);
-            void newConversation();
-          }}
+          onNewChat={startNewChat}
+          listVersion={chatListVersion}
         />
       </aside>
 
@@ -408,10 +413,7 @@ export default function CoachPage() {
               {/* Drawn at 36px; the pseudo-element pads the hit area to 44px. */}
               <button
                 type="button"
-                onClick={() => {
-                  setPast(null);
-                  void newConversation();
-                }}
+                onClick={startNewChat}
                 className="fw-press relative ml-1 inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-surface px-3.5 text-[13px] font-bold text-primary-800 ring-1 ring-inset ring-hairline-strong transition-colors after:absolute after:-inset-1 after:content-[''] hover:bg-primary-50 active:bg-primary-100 xl:hidden"
               >
                 <SquarePen className="size-3.5 shrink-0" strokeWidth={2.4} aria-hidden="true" />

@@ -84,10 +84,11 @@ export function useRecipeActions() {
       const needed = scaledIngredients(recipe, servings);
       const additions = needed
         .filter((ingredient) => !onGroceryList(ingredient.item, names))
-        .map((ingredient, index) => {
+        .map((ingredient) => {
           const category = inferGroceryCategory(ingredient.item);
           return {
-            id: `recipe-${recipe.id}-${index}-${Date.now()}`,
+            // A stored id from the start: saving replaces any other kind, and Undo finds its rows by id.
+            id: crypto.randomUUID(),
             name: ingredient.item,
             amount: ingredient.amount,
             category,
