@@ -374,7 +374,7 @@ function MovementEntry() {
       className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-hairline bg-surface px-4 py-3 shadow-e1"
     >
       <span className="font-heading text-[19px] text-ink">Today&apos;s movement</span>
-      <span className="flex flex-1 flex-wrap gap-2 md:flex-none">
+      <span className="flex w-full flex-wrap gap-2 md:w-auto">
         {views.map((view) => (
           <Link
             key={view.href}
