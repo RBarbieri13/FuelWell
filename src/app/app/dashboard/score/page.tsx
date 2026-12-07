@@ -2,8 +2,9 @@ import { resolveAppIdentity } from "@/lib/app-identity";
 import { ScoreDetail } from "@/components/daily-detail/score-detail";
 import { loadDayMeals } from "@/lib/day-log-repository";
 import { sumMeals } from "@/lib/fuelwell-data";
-import { getSampleDay } from "@/lib/preview-session";
+import { getPreviewDay } from "@/lib/preview-session";
 import { serverCalendarDay } from "@/lib/server-calendar-day";
+import { serverPreviewKind } from "@/lib/server-preview-kind";
 import { loadDashboardGoalContext, resolveDashboardInputs } from "../dashboard-data";
 import { DashboardUnavailable } from "../dashboard-unavailable";
 
@@ -13,7 +14,8 @@ import { DashboardUnavailable } from "../dashboard-unavailable";
 export default async function ScoreDetailPage() {
   const identity = await resolveAppIdentity();
   if (identity.mode === "preview") {
-    const sample = getSampleDay();
+    // Re-audit B6: the frame follows the preview-kind cookie, so a new preview user never sees the sample day.
+    const sample = getPreviewDay(await serverPreviewKind(identity.mode));
     return <ScoreDetail serverMeals={sample.meals} fallbackTotals={sample.totals} targets={sample.targets} />;
   }
 
