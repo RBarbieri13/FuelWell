@@ -24,8 +24,6 @@ import { cn } from "@/lib/utils/cn";
 
 type Action = {
   label: string;
-  /** The phone sheet's shorter label, where the design draws one. */
-  sheetLabel?: string;
   href: string;
   icon: ComponentType<{ className?: string; strokeWidth?: number }>;
 };
@@ -35,7 +33,7 @@ type Action = {
 // items still live on that search page, which the lead tile opens.
 const logActions: Action[] = [
   { label: "Scan a barcode", href: "/app/log?mode=scan", icon: ScanBarcode },
-  { label: "Log workout", sheetLabel: "Workout", href: "/app/workouts", icon: Dumbbell },
+  { label: "Log workout", href: "/app/workouts", icon: Dumbbell },
 ];
 
 // Groceries and Review left the phone tab bar for here (SHL-02).
@@ -100,7 +98,7 @@ function SheetGrid({ onNavigate }: { onNavigate: () => void }) {
         className={cn(tileClass, wide && "col-span-2")}
       >
         <ActionIcon action={action} size="sheet" />
-        <span className="min-w-0">{action.sheetLabel ?? action.label}</span>
+        <span className="min-w-0">{action.label}</span>
       </Link>
     );
   }

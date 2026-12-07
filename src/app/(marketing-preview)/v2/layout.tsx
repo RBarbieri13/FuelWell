@@ -5,13 +5,14 @@ import { V2_SITE_LINKS } from "@/components/marketing/public-ui";
 
 export const viewport: Viewport = { themeColor: "#f1f6f3" };
 
+// The same tab titles as the main site: /v2 keeps its routes but is not a second brand (re-audit B13).
 export const metadata: Metadata = {
   title: {
-    default: "FuelWell V2 — AI-Powered Nutrition & Fitness Coaching",
-    template: "%s | FuelWell V2",
+    default: "FuelWell — AI-Powered Nutrition & Fitness Coaching",
+    template: "%s | FuelWell",
   },
   description:
-    "Your AI-powered wellness coach — redesigned with a fresh visual language.",
+    "Your AI-powered wellness coach for smarter food choices, adaptive workouts, real-time progress tracking, and sustainable habits that actually fit your life.",
 };
 
 export default function V2Layout({
