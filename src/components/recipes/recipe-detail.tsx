@@ -28,6 +28,7 @@ import { useRecipeActions, type ActionResult } from "./use-recipe-actions";
 import { useDayLog } from "@/lib/use-day-log";
 import { useGroceryList } from "@/lib/use-grocery-list";
 import { formatWeekday } from "@/lib/calendar-day";
+import { useOverlayHistory } from "@/lib/use-overlay-history";
 
 const MEAL_TYPES: MealType[] = ["breakfast", "lunch", "dinner", "snack"];
 
@@ -309,13 +310,32 @@ export function RecipeQuickSheet({
  * scale the ingredients, steps and the cook view. The action bar is its own
  * slot so the sheet can pin it and the pane can place it under the macros.
  */
+const PUSHED_COOK_KEY = "fuelwell:cook-pushed-entry";
+
+function cookUrl(on: boolean) {
+  const url = new URL(window.location.href);
+  if (on) url.searchParams.set("cook", "1");
+  else url.searchParams.delete("cook");
+  return url.pathname + url.search;
+}
+
 function useDetailState(recipe: Recipe) {
   const [servings, setServings] = useState(recipe.servings);
   const [cooking, setCooking] = useState(false);
+  // The cook view has its own history entry, so Back closes it and leaves the recipe open.
+  const cookHistory = useOverlayHistory(PUSHED_COOK_KEY, (params) => {
+    setCooking(params.has("cook"));
+    return params.has("cook");
+  }, { keepOnUnmount: true });
+  const startCooking = () => {
+    setCooking(true);
+    cookHistory.open(cookUrl(true));
+  };
+  const stopCooking = () => cookHistory.close(cookUrl(false));
   const [planOpen, setPlanOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [pending, setPending] = useState<"log" | "groceries" | null>(null);
-  return { servings, setServings, cooking, setCooking, planOpen, setPlanOpen, quickOpen, setQuickOpen, pending, setPending };
+  return { servings, setServings, cooking, startCooking, stopCooking, planOpen, setPlanOpen, quickOpen, setQuickOpen, pending, setPending };
 }
 
 function ActionBar({
@@ -558,7 +578,7 @@ function DetailSections({
           className="shrink-0"
           aria-label="Start cooking step by step"
           aria-haspopup="dialog"
-          onClick={() => state.setCooking(true)}
+          onClick={state.startCooking}
         >
           <ChefHat aria-hidden="true" className="size-4" strokeWidth={2.2} />
           Start
@@ -583,7 +603,7 @@ function DetailOverlays({ recipe, state, actions }: { recipe: Recipe; state: Ret
         <RecipeQuickSheet recipe={recipe} open onOpenChange={state.setQuickOpen} actions={actions} />
       )}
       {state.cooking && (
-        <RecipeCookView recipe={recipe} servings={state.servings} onClose={() => state.setCooking(false)} />
+        <RecipeCookView recipe={recipe} servings={state.servings} onClose={state.stopCooking} />
       )}
     </>
   );
