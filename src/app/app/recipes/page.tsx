@@ -129,12 +129,38 @@ export default function RecipesPage() {
     return pick ? `meal=${pick.slot}&planDay=${pick.iso}&planSlot=${pick.slot}` : "";
   }
 
+  // True while the open recipe sits on a history entry this page pushed, so Back
+  // closes it and the close button steps back instead of leaving a dead entry.
+  const pushedRecipe = useRef(false);
+
+  useEffect(() => {
+    function onPopState() {
+      const requested = new URLSearchParams(window.location.search).get("recipe");
+      const match = requested ? RECIPES.find((candidate) => candidate.id === requested) ?? null : null;
+      pushedRecipe.current = match !== null;
+      setOpenRecipe(match);
+    }
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
   function openRecipeDetail(recipe: Recipe) {
     setOpenRecipe(recipe);
-    window.history.replaceState(null, "", `/app/recipes?recipe=${recipe.id}${pick ? `&${pickQuery()}` : ""}`);
+    const url = `/app/recipes?recipe=${recipe.id}${pick ? `&${pickQuery()}` : ""}`;
+    // Moving between recipes reuses the one entry, so a single Back returns to the list.
+    if (pushedRecipe.current) {
+      window.history.replaceState(null, "", url);
+    } else {
+      window.history.pushState(null, "", url);
+      pushedRecipe.current = true;
+    }
   }
 
   function closeRecipeDetail() {
+    if (pushedRecipe.current) {
+      window.history.back();
+      return;
+    }
     setOpenRecipe(null);
     window.history.replaceState(null, "", pick ? `/app/recipes?${pickQuery()}` : "/app/recipes");
   }
