@@ -97,9 +97,17 @@ export function sampleMealsFor(day: string, now: Date = new Date()): MealRecord[
 
 const SAMPLE_MEAL_IDS = new Set(SAMPLE_MEALS.map((meal) => meal.id));
 
-/** The server's sample meals carry the server's load time; give them the same times as the device seed. */
+/**
+ * The server's sample meals carry the server's load time. Give them the time the
+ * device copy already shows, else the device seed's time, so no load flashes another.
+ */
 function withSampleMealTimes(meals: MealRecord[], day: string): MealRecord[] {
-  return meals.map((meal) => (SAMPLE_MEAL_IDS.has(meal.id) ? { ...meal, loggedAt: sampleMealTime(day, meal.mealType) } : meal));
+  const stored = new Map((readCache(previewCacheKey(day)) ?? []).map((meal) => [meal.id, meal.loggedAt]));
+  return meals.map((meal) =>
+    SAMPLE_MEAL_IDS.has(meal.id)
+      ? { ...meal, loggedAt: stored.get(meal.id) ?? sampleMealTime(day, meal.mealType) }
+      : meal,
+  );
 }
 
 const SAMPLE_YESTERDAY: Array<Omit<MealRecord, "loggedAt">> = [

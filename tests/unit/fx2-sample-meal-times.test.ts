@@ -13,6 +13,7 @@ const at = (day: string, time: string) => new Date(`${day}T${time}:00`);
 const clock = (iso: string) => formatClockTime(iso);
 
 afterEach(() => {
+  vi.useRealTimers();
   window.localStorage.clear();
 });
 
@@ -59,5 +60,22 @@ describe("re-audit B10: sample meal times", () => {
       expect(meal.loggedAt).toBe(dayLog.sampleMealTime(today, meal.mealType));
       expect(new Date(meal.loggedAt).getTime()).toBeLessThanOrEqual(Date.now());
     }
+  });
+
+  it("a later load hours on, with the server seed, keeps the times the first load stored", async () => {
+    const today = todayIsoDate();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(at(today, "09:50"));
+    dayLog.resetDayLogForIdentity({ mode: "preview" }, true);
+    await dayLog.initializeDayLog();
+    const first = dayLog.getDayLogSnapshot().meals.map((meal) => [meal.id, meal.loggedAt]);
+    expect(first.length).toBe(SAMPLE_MEALS.length);
+
+    vi.setSystemTime(at(today, "11:50"));
+    dayLog.resetDayLogForIdentity({ mode: "preview" }, true);
+    dayLog.hydrateDayLog(SAMPLE_MEALS.map((meal) => ({ ...meal, loggedAt: new Date().toISOString() })));
+    expect(dayLog.getDayLogSnapshot().meals.map((meal) => [meal.id, meal.loggedAt])).toEqual(first);
+    await dayLog.initializeDayLog();
+    expect(dayLog.getDayLogSnapshot().meals.map((meal) => [meal.id, meal.loggedAt])).toEqual(first);
   });
 });
