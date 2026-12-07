@@ -64,8 +64,8 @@ export default function TermsPage() {
       <PublicInfoSection title="Questions">
         <p>
           Questions? Contact us at{" "}
-          <a href="mailto:legal@fuelwell.app" className="font-semibold text-primary-700 underline underline-offset-2 hover:text-primary-800">
-            legal@fuelwell.app
+          <a href="mailto:legal@fuelwellhealth.com" className="font-semibold text-primary-700 underline underline-offset-2 hover:text-primary-800">
+            legal@fuelwellhealth.com
           </a>
         </p>
       </PublicInfoSection>
