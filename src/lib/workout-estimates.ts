@@ -181,6 +181,25 @@ export const MANUAL_ACTIVITY_OPTIONS: ManualActivityOption[] = [
   },
 ];
 
+export const KM_PER_MILE = 1.609344;
+
+export type DistanceUnit = "mi" | "km";
+
+/** Distance follows the units chosen in Settings; it is stored in miles. */
+export function distanceUnitFor(system: "metric" | "imperial"): DistanceUnit {
+  return system === "metric" ? "km" : "mi";
+}
+
+/** A distance typed in the member's unit, as the miles the log stores. */
+export function milesFromDistance(value: number, unit: DistanceUnit) {
+  return unit === "km" ? value / KM_PER_MILE : value;
+}
+
+/** "1.4 mi" or "2.3 km" from stored miles. */
+export function formatDistance(miles: number, unit: DistanceUnit) {
+  return `${(unit === "km" ? miles * KM_PER_MILE : miles).toFixed(1)} ${unit}`;
+}
+
 export function estimateMinutesFromDistance(option: ManualActivityOption, distanceMiles: number) {
   if (!option.defaultPaceMph || distanceMiles <= 0) return 0;
   return Math.round((distanceMiles / option.defaultPaceMph) * 60);

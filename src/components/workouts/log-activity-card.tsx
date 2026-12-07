@@ -19,14 +19,17 @@ import { Stepper } from "@/components/patterns/stepper";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { useLatestWeight } from "@/lib/latest-weight";
+import { useUnits } from "@/components/settings/use-units";
 import type { WorkoutEntry } from "@/lib/coach/types";
 import type { MutationResult } from "@/lib/use-day-log";
 import { cn } from "@/lib/utils/cn";
 import {
   MANUAL_ACTIVITY_OPTIONS,
   buildManualWorkoutEntry,
+  distanceUnitFor,
   estimateMinutesFromDistance,
   estimateWorkoutCalories,
+  milesFromDistance,
   type ManualActivityOption,
 } from "@/lib/workout-estimates";
 
@@ -131,8 +134,10 @@ export function LogActivityCard({
   const [saveError, setSaveError] = useState<string | null>(null);
   const option: ManualActivityOption =
     MANUAL_ACTIVITY_OPTIONS.find((activity) => activity.id === activityId) ?? MANUAL_ACTIVITY_OPTIONS[0];
-  const distanceNumber = Number.parseFloat(distance);
-  const distanceMinutes = estimateMinutesFromDistance(option, Number.isFinite(distanceNumber) ? distanceNumber : 0);
+  const distanceUnit = distanceUnitFor(useUnits().units);
+  const typed = Number.parseFloat(distance);
+  const distanceMiles = Number.isFinite(typed) && typed > 0 ? milesFromDistance(typed, distanceUnit) : 0;
+  const distanceMinutes = estimateMinutesFromDistance(option, distanceMiles);
   const resolvedMinutes = distanceMinutes > 0 ? distanceMinutes : minutes;
   const { weight, text: weightText } = useLatestWeight();
   const calories = estimateWorkoutCalories({ met: option.met, minutes: resolvedMinutes, weightKg: weight?.kg });
@@ -155,7 +160,7 @@ export function LogActivityCard({
     const entry = buildManualWorkoutEntry({
       option,
       minutes: resolvedMinutes,
-      distanceMiles: Number.isFinite(distanceNumber) && distanceNumber > 0 ? distanceNumber : undefined,
+      distanceMiles: distanceMiles > 0 ? distanceMiles : undefined,
       calories,
     });
     const result = await onAdd(entry);
@@ -312,8 +317,8 @@ export function LogActivityCard({
             step="0.1"
             value={distance}
             onChange={(event) => setDistance(event.target.value)}
-            placeholder="Distance in miles, optional"
-            aria-label="Distance in miles"
+            placeholder={`Distance in ${distanceUnit === "km" ? "kilometers" : "miles"}, optional`}
+            aria-label={`Distance in ${distanceUnit === "km" ? "kilometers" : "miles"}`}
             className="h-full min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-subtle focus-visible:outline-none!"
           />
       </label>
