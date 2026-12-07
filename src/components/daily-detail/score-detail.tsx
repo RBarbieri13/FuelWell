@@ -40,7 +40,7 @@ export function ScoreDetail({
 
   return (
     <div className="min-w-0 space-y-4 px-4 pt-2 md:space-y-5 md:px-9 md:py-8">
-      <BackLink href="/app/dashboard">Dashboard</BackLink>
+      <BackLink href="/app/dashboard">Today</BackLink>
 
       <PageHeader
         title="Health score detail"

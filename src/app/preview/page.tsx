@@ -15,7 +15,7 @@ import {
 
 const previewLinks = [
   { label: "Preflight", href: "/app/launch-preflight" },
-  { label: "Dashboard", href: "/app/dashboard" },
+  { label: "Today", href: "/app/dashboard" },
   { label: "Nutrition", href: "/app/nutrition" },
   { label: "Fitness", href: "/app/fitness" },
   { label: "Daily review", href: "/app/daily-review" },

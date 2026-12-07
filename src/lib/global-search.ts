@@ -19,7 +19,7 @@ export const SEARCH_GROUP_LIMIT = 4;
 // App destinations by the names the rail and Quick log use, plus the words
 // people search for them by.
 export const SEARCH_PAGES: ReadonlyArray<{ label: string; href: string; keywords: string[] }> = [
-  { label: "Dashboard", href: "/app/dashboard", keywords: ["home", "today"] },
+  { label: "Today", href: "/app/dashboard", keywords: ["home", "dashboard"] },
   { label: "Daily review", href: "/app/daily-review", keywords: ["review", "history"] },
   { label: "Log meal", href: "/app/log", keywords: ["food", "log", "meal"] },
   { label: "Coach", href: "/app/coach", keywords: ["chat", "ask"] },

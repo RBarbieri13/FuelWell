@@ -26,7 +26,7 @@ const navGroups = [
   {
     label: "Today",
     items: [
-      { href: "/app/dashboard", label: "Dashboard", icon: LayoutDashboard },
+      { href: "/app/dashboard", label: "Today", icon: LayoutDashboard },
       { href: "/app/daily-review", label: "Daily review", icon: ClipboardList },
       { href: "/app/log", label: "Log meal", icon: UtensilsCrossed },
       { href: "/app/coach", label: "Coach", icon: MessageSquare },

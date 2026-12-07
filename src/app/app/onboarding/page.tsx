@@ -1083,7 +1083,7 @@ export default function OnboardingPage() {
                   value={data.dateOfBirth}
                   onChange={(value) => update("dateOfBirth", value)}
                 />
-                <InsightRow icon={CalendarDays} title="Why it matters" body="This feeds the same metabolism estimate used for your dashboard targets." />
+                <InsightRow icon={CalendarDays} title="Why it matters" body="This feeds the same metabolism estimate used for your daily targets." />
               </StepWrapper>
             )}
             {stepId === "biology" && (
@@ -1438,7 +1438,7 @@ export default function OnboardingPage() {
             {stepId === "plan" && (
               <StepWrapper
                 title="Review your starting plan"
-                subtitle="This is the first estimate. The dashboard and coach can tune it as real logs come in."
+                subtitle="This is the first estimate. Coach can tune it as real logs come in."
               >
                 {previewMacros ? (
                   <div className="space-y-4">
