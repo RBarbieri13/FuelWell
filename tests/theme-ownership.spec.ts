@@ -30,9 +30,11 @@ for (const width of [320, 1280]) {
     const initiallyOpen = false;
     await expect(toggle).toHaveAttribute("aria-expanded", String(initiallyOpen), { timeout: 20_000 });
     const chevron = toggle.locator("svg").last();
-    const captureState = async (state: string) => {
-      await toggle.screenshot({ path: testInfo.outputPath(`summary-${width}-${state}.png`) });
-      await expect(chevron).toHaveScreenshot(`summary-${width}-${state}.png`, {
+    // On a phone the row's chevron never turns (the row opens a sheet), so the open
+    // state is captured from the sheet's own close control while it is open.
+    const captureState = async (state: string, target = chevron) => {
+      await (target === chevron ? toggle : target).screenshot({ path: testInfo.outputPath(`summary-${width}-${state}.png`) });
+      await expect(target).toHaveScreenshot(`summary-${width}-${state}.png`, {
         animations: "disabled",
         maxDiffPixels: 3,
       });
@@ -45,6 +47,7 @@ for (const width of [320, 1280]) {
       const sheet = page.getByRole("dialog", { name: "Meals" });
       await expect(sheet).toBeVisible();
       await expect(sheet.getByRole("listitem").first()).toBeVisible();
+      await captureState("toggled", sheet.getByRole("button", { name: "Close meals" }));
       await page.keyboard.press("Escape");
       await expect(sheet).toHaveCount(0);
       await expect(toggle).toBeFocused();
@@ -58,6 +61,6 @@ for (const width of [320, 1280]) {
       else await expect(panel).toBeVisible();
     }
     await expect(toggle).toBeInViewport();
-    await captureState("toggled");
+    if (width >= 768) await captureState("toggled");
   });
 }
