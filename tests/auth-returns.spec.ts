@@ -9,7 +9,7 @@ for (const [name, destination, expected] of [
   test(`password sign-in returns to the expected path for ${name}`, async ({ page }) => {
     await page.goto(`/login?redirect=${encodeURIComponent(destination)}`);
     const expectedURL = new URL(expected, page.url());
-    await page.getByLabel("Email").fill(process.env.FUELWELL_UI_TEST_EMAIL!);
+    await page.getByLabel("Email", { exact: true }).fill(process.env.FUELWELL_UI_TEST_EMAIL!);
     await page.getByLabel("Password", { exact: true }).fill(process.env.FUELWELL_UI_TEST_PASSWORD!);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page).toHaveURL(expectedURL.href);

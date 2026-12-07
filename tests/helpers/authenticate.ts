@@ -21,8 +21,9 @@ export async function authenticateCandidate(page: Page, destination = "/app/dash
     // is discarded. Repeat the sign-in until it lands.
     await expect(async () => {
       if (new URL(page.url()).pathname.startsWith("/app/")) return;
-      await page.getByLabel("Email").fill(email!, { timeout: 5_000 });
-      // Exact: the "Forgot your password?" link's aria-label also contains "password".
+      // Exact: other controls on the page can carry these words in their own labels
+      // (the show-password toggle, the reset link).
+      await page.getByLabel("Email", { exact: true }).fill(email!, { timeout: 5_000 });
       await page.getByLabel("Password", { exact: true }).fill(password!, { timeout: 5_000 });
       await page.getByRole("button", { name: "Sign in" }).click({ timeout: 5_000 });
       await page.waitForURL((url) => url.pathname.startsWith("/app/"), { timeout: 15_000 });
