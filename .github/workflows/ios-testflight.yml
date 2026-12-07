@@ -88,7 +88,9 @@ jobs:
     runs-on: macos-26
     # A signing or upload hang must fail fast, not burn the 6-hour job limit
     # (attempt 9 hung 5.5h at codesign before setup_ci was added).
-    timeout-minutes: 75
+    # The gated path alone measured about 70 minutes before its first simulator
+    # test (run 47890918838), with two devices, archive and upload still to come.
+    timeout-minutes: 150
     steps:
       - name: Validate candidate commit format
         working-directory: ${{ runner.temp }}
