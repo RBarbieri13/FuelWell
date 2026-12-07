@@ -44,8 +44,8 @@ FUELWELL_GATE_STAGE runs one stage so CI can re-run only a failed stage:
   web-chromium   mobile containment in Chromium
   web-webkit     mobile containment in mobile WebKit
   simulators     native candidate journey on each simulator
-  attest         operator attestation of the web-core probe, which is read
-                 from FUELWELL_PREFLIGHT_PROBE_ID
+  attest         a fresh metered live preflight, then operator attestation
+                 of that probe
 Every stage first validates the candidate release manifest.
 EOF
 }
@@ -162,6 +162,18 @@ operator_access_token() {
       '{email: $email, password: $password}')" \
     "${supabase_url%/}/auth/v1/token?grant_type=password" | jq -er '.access_token'
 }
+
+# One metered live probe as the signed-in operator; sets preflight and probe_id.
+run_preflight() {
+  preflight="$(curl --request POST --fail --silent --show-error --max-time 20 \
+    -H 'Accept: application/json' \
+    -H "Authorization: Bearer ${access_token}" \
+    "${preflight_url}")" || fail "authenticated candidate launch preflight is unavailable"
+  jq -e '.configurationReady == true and .liveReady == true and (.probeId | type == "string")' <<<"${preflight}" >/dev/null || \
+    fail "candidate configuration or live probe failed: $(jq -c '{configurationReady, liveReady, checks, liveChecks}' <<<"${preflight}")"
+  probe_id="$(jq -er '.probeId' <<<"${preflight}")"
+}
+
 if runs_stage web-core; then
 access_token="$(operator_access_token)" || fail "dedicated UI-test user could not authenticate with Supabase"
 
@@ -211,17 +223,7 @@ done
 echo "Proving two-account Supabase isolation"
 node "${repo_root}/tools/release/verify-supabase-account-isolation.mjs"
 
-preflight="$(curl --request POST --fail --silent --show-error --max-time 20 \
-  -H 'Accept: application/json' \
-  -H "Authorization: Bearer ${access_token}" \
-  "${preflight_url}")" || fail "authenticated candidate launch preflight is unavailable"
-jq -e '.configurationReady == true and .liveReady == true and (.probeId | type == "string")' <<<"${preflight}" >/dev/null || \
-  fail "candidate configuration or live probe failed: $(jq -c '{configurationReady, liveReady, checks, liveChecks}' <<<"${preflight}")"
-probe_id="$(jq -er '.probeId' <<<"${preflight}")"
-# The attest stage runs in a later CI job; the probe ID reaches it as a job output.
-if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
-  printf 'probe_id=%s\n' "${probe_id}" >>"${GITHUB_OUTPUT}"
-fi
+run_preflight
 fi
 
 if runs_stage web-core || runs_stage web-chromium || runs_stage web-webkit; then
@@ -342,20 +344,17 @@ done
 fi
 
 if runs_stage attest; then
-if [[ "${gate_stage}" == "attest" ]]; then
-  # Only web-core makes the metered probe; this stage attests the ID that job produced.
-  probe_id="${FUELWELL_PREFLIGHT_PROBE_ID:-}"
-  [[ "${probe_id}" =~ ^[a-f0-9-]{36}$ ]] || \
-    fail "FUELWELL_PREFLIGHT_PROBE_ID must carry the probe ID from the web-core stage"
-fi
 # Only the operator that ran the candidate checks can attest this run.
 # Refresh the short-lived operator access token after the simulator suites.
 access_token="$(operator_access_token)" || fail "could not reauthenticate the workflow operator"
-# The probe is accepted for two hours and only while it is the newest probe for this candidate.
+if [[ "${gate_stage}" == "attest" ]]; then
+  # A staged run attests its own fresh probe, so a later re-run of one stage never needs web-core's.
+  run_preflight
+fi
 attested="$(curl --request POST --fail --silent --show-error --max-time 20 \
   -H "Authorization: Bearer ${access_token}" -H "x-fuelwell-probe-id: ${probe_id}" \
   "${preflight_url}?workflow=passed")" || \
-  fail "attestation failed; HTTP 409 means the web-core probe is over two hours old or a newer probe replaced it, so re-run the web-core job, which re-runs every job after it"
+  fail "candidate workflow attestation was refused; curl reported the HTTP status above"
 jq -e '.productionReady == true and .evidence.workflow == "pass"' <<<"${attested}" >/dev/null || \
   fail "candidate workflow evidence was not confirmed"
 fi

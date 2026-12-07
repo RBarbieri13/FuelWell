@@ -202,8 +202,6 @@ jobs:
     runs-on: macos-26
     # Measured about 6 minutes plus the release binding build and setup.
     timeout-minutes: 45
-    outputs:
-      probe_id: ${{ steps.gate.outputs.probe_id }}
     steps:
       - name: Validate candidate commit format
         working-directory: ${{ runner.temp }}
@@ -274,7 +272,6 @@ jobs:
         run: tools/release/verify-release-binding.sh
 
       - name: Verify candidate web core
-        id: gate
         working-directory: .
         env:
           FUELWELL_GATE_STAGE: web-core
@@ -530,12 +527,11 @@ jobs:
           node-version: 22
 
       - name: Attest the candidate gate
-        # Runs before the slow setup: the web-core probe is accepted for two hours.
+        # Makes a fresh live probe and attests it, before the slow upload setup.
         if: ${{ !inputs.skip_checks }}
         working-directory: .
         env:
           FUELWELL_GATE_STAGE: attest
-          FUELWELL_PREFLIGHT_PROBE_ID: ${{ needs.web-core.outputs.probe_id }}
         run: tools/release/test-ios-candidate-ui.sh
 
       - name: Select Xcode

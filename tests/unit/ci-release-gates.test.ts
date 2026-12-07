@@ -210,22 +210,44 @@ describe("release CI workflow contracts", () => {
     expect(message).toContain("all web-core web-chromium web-webkit simulators attest");
   });
 
-  it("makes the metered preflight only in web-core and hands its probe to attest", () => {
+  it("makes the metered preflight only in web-core, attest and all, and validates it before attesting", () => {
     const verifier = readRepoFile("tools/release/test-ios-candidate-ui.sh");
-    const webCoreStart = verifier.indexOf("if runs_stage web-core; then\naccess_token=");
-    const webCore = verifier.slice(webCoreStart, verifier.indexOf("\nfi\n", verifier.indexOf("probe_id=", webCoreStart)));
+    const fnStart = verifier.indexOf("run_preflight() {");
+    const fn = verifier.slice(fnStart, verifier.indexOf("\n}\n", fnStart));
     const meteredPost = verifier.indexOf('"${preflight_url}")"');
 
-    expect(webCoreStart).toBeGreaterThan(-1);
-    expect(webCore).toContain("verify-supabase-account-isolation.mjs");
-    expect(webCore).toContain('"${preflight_url}")"');
+    // The one metered POST lives in the shared function, with the full readiness check.
+    expect(fnStart).toBeGreaterThan(-1);
+    expect(meteredPost).toBeGreaterThan(fnStart);
     expect(verifier.lastIndexOf('"${preflight_url}")"')).toBe(meteredPost);
-    expect(webCore).toContain("printf 'probe_id=%s\\n' \"${probe_id}\" >>\"${GITHUB_OUTPUT}\"");
-    expect(verifier).toContain('probe_id="${FUELWELL_PREFLIGHT_PROBE_ID:-}"');
+    expect(fn).toContain("--request POST");
+    expect(fn).toContain(
+      "'.configurationReady == true and .liveReady == true and (.probeId | type == \"string\")'",
+    );
+    expect(fn).toContain('probe_id="$(jq -er \'.probeId\' <<<"${preflight}")"');
+
+    // Exactly two call sites: the web-core block and the attest-only branch.
+    const calls = [...verifier.matchAll(/^\s*run_preflight$/gm)].map((match) => match.index ?? -1);
+    expect(calls).toHaveLength(2);
+    const blockOf = (index: number) => verifier.slice(verifier.lastIndexOf("if runs_stage ", index), index);
+    expect(blockOf(calls[0])).toMatch(/^if runs_stage web-core; then\n/);
+    expect(blockOf(calls[0])).toContain("verify-supabase-account-isolation.mjs");
+    expect(blockOf(calls[1])).toMatch(/^if runs_stage attest; then\n/);
+    expect(verifier.slice(verifier.lastIndexOf("\nif ", calls[1]), calls[1]))
+      .toContain('if [[ "${gate_stage}" == "attest" ]]; then');
+
+    // attest probes, validates liveReady (inside run_preflight), then attests that probe.
+    const attestPost = verifier.indexOf("?workflow=passed");
+    expect(calls[1]).toBeLessThan(attestPost);
+    expect(verifier.slice(verifier.indexOf("run_preflight", calls[1]) + "run_preflight".length, attestPost))
+      .not.toContain("run_preflight");
     expect(verifier).toContain('-H "x-fuelwell-probe-id: ${probe_id}"');
+    expect(verifier).not.toContain("FUELWELL_PREFLIGHT_PROBE_ID");
+    expect(verifier).not.toContain("GITHUB_OUTPUT");
+
     const liveCoach = verifier.indexOf("tests/testflight-live-coach.spec.ts");
-    const liveCoachBlock = verifier.lastIndexOf("if runs_stage ", liveCoach);
-    expect(verifier.slice(liveCoachBlock, liveCoach)).toContain("if runs_stage web-core; then");
+    expect(verifier.slice(verifier.lastIndexOf("if runs_stage ", liveCoach), liveCoach))
+      .toContain("if runs_stage web-core; then");
   });
 
   it("runs the staged gate as a serial chain beside the native job", () => {
@@ -245,10 +267,7 @@ describe("release CI workflow contracts", () => {
       expect(jobs.get(job)).toContain("    if: ${{ !inputs.skip_checks }}\n");
       expect(jobs.get(job)).toContain(`FUELWELL_GATE_STAGE: ${job}\n`);
     }
-    expect(jobs.get("web-core")).toContain("probe_id: ${{ steps.gate.outputs.probe_id }}");
-    expect(jobs.get("upload")).toContain(
-      "FUELWELL_PREFLIGHT_PROBE_ID: ${{ needs.web-core.outputs.probe_id }}",
-    );
+    expect(jobs.get("web-core")).not.toContain("outputs:");
     const webCore = jobs.get("web-core") ?? "";
     expect(webCore.indexOf("tools/release/verify-release-binding.sh")).toBeGreaterThan(-1);
     expect(webCore.indexOf("tools/release/verify-release-binding.sh")).toBeLessThan(
