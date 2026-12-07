@@ -122,7 +122,7 @@ export const CoachComposer = forwardRef<HTMLFormElement, ComposerProps>(function
           </span>
         </button>
         {!clientReady ? (
-          <span aria-hidden="true" className="h-10 min-w-0 flex-1" />
+          <span aria-hidden="true" className="h-12 min-w-0 flex-1" />
         ) : (
           <input
             type="text"
@@ -130,7 +130,7 @@ export const CoachComposer = forwardRef<HTMLFormElement, ComposerProps>(function
             onChange={(event) => onInput(event.target.value)}
             onFocus={onFocus}
             placeholder={busy ? "Coach is working" : placeholder ?? "Message Coach"}
-            className="h-10 min-w-0 flex-1 bg-transparent px-2 text-base text-ink placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none! disabled:cursor-not-allowed disabled:opacity-60"
+            className="h-12 min-w-0 flex-1 bg-transparent px-2 text-base text-ink placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none! disabled:cursor-not-allowed disabled:opacity-60"
             disabled={busy}
             autoComplete="off"
             // Mobile keyboards otherwise offer a newline key on a form that has no newline to give.

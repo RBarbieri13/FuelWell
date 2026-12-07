@@ -167,7 +167,7 @@ function MealCard({ meal, onEdit }: { meal: MealRecord; onEdit: (itemId?: string
               <button
                 type="button"
                 onClick={() => onEdit(item.id)}
-                className="min-h-8 min-w-0 rounded-full text-left hyphens-auto [overflow-wrap:break-word] hover:text-ink hover:underline"
+                className="min-h-11 min-w-0 rounded-full text-left hyphens-auto [overflow-wrap:break-word] hover:text-ink hover:underline"
                 aria-label={`Edit ${item.name}`}
               >
                 {meal.items.length === 1 && item.name === meal.name
