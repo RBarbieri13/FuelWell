@@ -47,11 +47,13 @@ import {
 import type { Recipe } from "@/lib/recipes-data";
 import { takePendingPlanUndo } from "@/lib/plan-pick";
 import { formatShortDate } from "@/lib/calendar-day";
+import { useOverlayHistory } from "@/lib/use-overlay-history";
 import MealPlanLoading from "./loading";
 
 type SlotRef = { dayId: string; slot: PlanSlot };
 
 const FLASH_MS = 1600;
+const PUSHED_PLAN_RECIPE_KEY = "fuelwell:meal-plan-pushed-recipe";
 
 function PageTitle({ children }: { children?: React.ReactNode }) {
   return (
@@ -74,6 +76,7 @@ export default function MealPlanPage() {
   const [swap, setSwap] = useState<(SlotRef & { mode: "swap" | "fill" }) | null>(null);
   const [groceryOpen, setGroceryOpen] = useState(false);
   const [openMeal, setOpenMeal] = useState<(SlotRef & { recipe: Recipe }) | null>(null);
+  const [requestedMeal, setRequestedMeal] = useState<{ iso: string; slot: string; recipeId: string } | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -82,6 +85,26 @@ export default function MealPlanPage() {
   useEffect(() => () => {
     if (flashTimer.current) clearTimeout(flashTimer.current);
   }, []);
+
+  const recipeHistory = useOverlayHistory(PUSHED_PLAN_RECIPE_KEY, (params) => {
+    const [iso, slot, recipeId] = ["day", "slot", "recipe"].map((name) => params.get(name));
+    const request = iso && slot && recipeId ? { iso, slot, recipeId } : null;
+    setRequestedMeal(request);
+    if (!request) setOpenMeal(null);
+    return request !== null;
+  });
+
+  // The URL names the recipe; it can only be shown once the plan it sits in has loaded (after a reload or Forward).
+  useEffect(() => {
+    if (!requestedMeal || persistence.status === "loading" || days.length === 0) return;
+    const day = days.find((candidate) => candidate.iso === requestedMeal.iso);
+    const meal = day?.meals.find((candidate) => candidate.slot === requestedMeal.slot);
+    const recipe = meal ? recipeForPlannedMeal(meal) : undefined;
+    /* eslint-disable react-hooks/set-state-in-effect -- resolves the URL request against the loaded plan once */
+    setRequestedMeal(null);
+    setOpenMeal(day && meal && recipe?.id === requestedMeal.recipeId ? { dayId: day.id, slot: meal.slot, recipe } : null);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [requestedMeal, persistence.status, days]);
 
   // A recipe picked for a slot in Recipes comes back here with its Undo (lead decision D).
   const pendingTaken = useRef(false);
@@ -257,13 +280,16 @@ export default function MealPlanPage() {
     const used = day.meals.filter((candidate) => candidate.slot !== meal.slot).map((candidate) => candidate.title);
     const suggestion = suggestRecipeForSlot(meal.slot, [...used, meal.title], day.meals.length);
     const opened: PlannedMeal = suggestion ? plannedMealFromRecipe(meal.slot, suggestion, "open") : { ...meal, status: "open" };
-    setOpenMeal(null);
+    recipeHistory.close("/app/meal-plan");
     await replaceMeal(day, meal.slot, opened, `${meal.title} removed from ${day.label}`);
   }
 
   function openRecipeFor(day: PlanDay, meal: PlannedMeal) {
     const recipe = recipeForPlannedMeal(meal);
-    if (recipe) setOpenMeal({ dayId: day.id, slot: meal.slot, recipe });
+    if (!recipe) return;
+    setOpenMeal({ dayId: day.id, slot: meal.slot, recipe });
+    const params = new URLSearchParams({ day: day.iso, slot: meal.slot, recipe: recipe.id });
+    recipeHistory.open(`/app/meal-plan?${params}`);
   }
 
   // Logging from the plan also marks the planned meal as logged, as Log to today did.
@@ -647,7 +673,7 @@ export default function MealPlanPage() {
         <RecipeDetail
           recipe={openMeal.recipe}
           planStatus={null}
-          onClose={() => setOpenMeal(null)}
+          onClose={() => recipeHistory.close("/app/meal-plan")}
           left={left}
           groceryNames={groceryNames}
           actions={planRecipeActions}
