@@ -1,4 +1,5 @@
 import { groceryKey, onGroceryList } from "@/lib/recipe-browse";
+import { formatMonthDay, formatWeekday } from "@/lib/calendar-day";
 import { RECIPES, type Recipe } from "@/lib/recipes-data";
 import {
   inferGroceryCategory,
@@ -86,8 +87,8 @@ export function weekCalendar(weekStart: string, days: readonly PlanDay[]): WeekS
     const iso = isoOf(date);
     return {
       iso,
-      label: date.toLocaleDateString("en-US", { weekday: "short" }),
-      date: date.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+      label: formatWeekday(iso, "short"),
+      date: formatMonthDay(iso),
       day: days.find((day) => day.iso === iso),
     };
   });

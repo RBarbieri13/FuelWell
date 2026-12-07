@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import type { ArtifactSpec } from "@/lib/coach/types";
 import type { ArtifactCardProps } from "./contract";
 import { CardHead } from "./card-family";
+import { formatMonthDay } from "@/lib/calendar-day";
 
 type MacroHistoryDay = {
   date: string;
@@ -36,26 +37,13 @@ const MACROS = ["protein", "carbs", "fat"] as const;
 const VIEW_W = 320;
 const VIEW_H = 120;
 
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
-
-/** "2026-07-15" -> "Jul 15". Parsed by hand so SSR and client agree exactly. */
+/** "2026-07-15" -> "Jul 15". A Coach artifact may carry an unreadable date; it shows as sent. */
 function shortDate(value: string): string {
-  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value ?? "");
-  if (!parts) return value ?? "";
-  return `${MONTHS[Number(parts[2]) - 1] ?? ""} ${Number(parts[3])}`.trim();
+  try {
+    return formatMonthDay(value);
+  } catch {
+    return value ?? "";
+  }
 }
 
 export function MacroHistoryChart({ artifact, onAction }: ArtifactCardProps<MacroHistoryArtifact>) {

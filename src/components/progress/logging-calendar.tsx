@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils/cn";
-import { addDays, dayHref, weekdayLong } from "@/lib/nutrition-week";
+import { addDays, dayHref } from "@/lib/nutrition-week";
 import { Tag } from "@/components/ui/badge";
 import { calendarLevel, daysLogged, leadingBlanks, type DaySummary } from "@/lib/progress-view";
-import { monthDayLabel } from "@/lib/today-view";
+import { formatLongDate } from "@/lib/calendar-day";
 
 const LEVEL = {
   full: "bg-primary-700 text-white",
@@ -67,7 +67,7 @@ export function LoggingCalendar({
             <li key={day.date} className="min-w-0">
               <Link
                 href={dayHref("/app/daily-review", day.date, today)}
-                aria-label={`${isToday ? "Today, " : ""}${weekdayLong(day.date)} ${monthDayLabel(day.date)}: ${LEVEL_TEXT[level]}${
+                aria-label={`${isToday ? "Today, " : ""}${formatLongDate(day.date)}: ${LEVEL_TEXT[level]}${
                   day.source === "sample" ? ", sample" : ""
                 }. Open in Daily review.`}
                 className={cn(

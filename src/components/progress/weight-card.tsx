@@ -1,7 +1,7 @@
 import { Tag } from "@/components/ui/badge";
 import { cn } from "@/lib/utils/cn";
 import { formatSigned, lbIn, type WeightSummary, type WeightUnit } from "@/lib/progress-view";
-import { monthDayLabel } from "@/lib/today-view";
+import { formatMonthDay } from "@/lib/calendar-day";
 
 const H = 150;
 
@@ -58,7 +58,7 @@ export function WeightCard({
             <span className="text-[13px] text-ink-muted">{unit}</span>
             {first && points.length > 1 && (
               <span className="text-[13px] text-ink-muted">
-                <span className="font-bold text-ink">{formatSigned(change)} {unit}</span> since {monthDayLabel(first.date)}
+                <span className="font-bold text-ink">{formatSigned(change)} {unit}</span> since {formatMonthDay(first.date)}
                 {toGoal !== null && toGoal > 0 && ` · ${toGoal.toFixed(1)} ${unit} to goal`}
               </span>
             )}
@@ -66,8 +66,8 @@ export function WeightCard({
           <div
             role="img"
             aria-label={`Weight across ${points.length} weigh-ins, from ${points[0]?.lb.toFixed(1)} ${unitWord} on ${
-              first ? monthDayLabel(first.date) : ""
-            } to ${latest.lb.toFixed(1)} ${unitWord} on ${monthDayLabel(latest.date)}${
+              first ? formatMonthDay(first.date) : ""
+            } to ${latest.lb.toFixed(1)} ${unitWord} on ${formatMonthDay(latest.date)}${
               goal !== null ? `. Goal ${goal} ${unitWord}` : ""
             }.`}
             className="mt-4 grid grid-cols-[28px_minmax(0,1fr)_56px] gap-x-2"
@@ -128,9 +128,9 @@ export function WeightCard({
             </div>
             <div />
             <div className="mt-2 flex justify-between text-[11px] text-ink-muted" aria-hidden="true">
-              {first && <span>{monthDayLabel(first.date)}</span>}
-              {points.length > 2 && <span>{monthDayLabel(points[Math.floor((points.length - 1) / 2)].date)}</span>}
-              {points.length > 1 && <span>{monthDayLabel(latest.date)}</span>}
+              {first && <span>{formatMonthDay(first.date)}</span>}
+              {points.length > 2 && <span>{formatMonthDay(points[Math.floor((points.length - 1) / 2)].date)}</span>}
+              {points.length > 1 && <span>{formatMonthDay(latest.date)}</span>}
             </div>
           </div>
         </>

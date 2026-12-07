@@ -8,6 +8,7 @@ import { MacroMeter, MACRO_COLOR } from "@/components/coach/artifacts/card-famil
 import type { MealRecord, MacroTotals } from "@/lib/fuelwell-data";
 import { cn } from "@/lib/utils/cn";
 import { SampleTag, isSampleMeal } from "@/components/patterns/sample-tag";
+import { calendarDate, deviceTimeZone, formatMonthDay } from "@/lib/calendar-day";
 
 const fmt = (n: number) => Math.round(n).toLocaleString();
 
@@ -103,7 +104,7 @@ function dayLabel(iso: string) {
   const days = Math.round((new Date(today.toDateString()).getTime() - new Date(date.toDateString()).getTime()) / 86_400_000);
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return formatMonthDay(calendarDate(date, deviceTimeZone()));
 }
 
 /**

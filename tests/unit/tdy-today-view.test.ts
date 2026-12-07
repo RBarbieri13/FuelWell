@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildWeekRings, firstName, greetingFor, longDateLabel, nextStep, shortDateLabel } from "@/lib/today-view";
+import { buildWeekRings, firstName, greetingFor, nextStep } from "@/lib/today-view";
+import { formatLongDate, formatShortDate } from "@/lib/calendar-day";
 import { firstDayActive, firstDaySteps, needsFirstDayStart, parseFirstDay } from "@/lib/first-day";
 import { parseWaist, withWaistEntry } from "@/lib/waist-log";
 import { latestPreviewEntries } from "@/lib/use-body-log";
@@ -17,9 +18,8 @@ describe("TDY-13 greeting", () => {
   });
 
   it("labels the date in full and short form", () => {
-    expect(longDateLabel("2026-12-05")).toBe("Saturday 5 December");
-    expect(longDateLabel("2026-12-05", true)).toBe("Saturday 5 Dec");
-    expect(shortDateLabel("2026-12-03")).toBe("Thu 3 Dec");
+    expect(formatLongDate("2026-12-05")).toBe("Saturday, Dec 5");
+    expect(formatShortDate("2026-12-03")).toBe("Thu, Dec 3");
   });
 
   it("greets by the hour", () => {

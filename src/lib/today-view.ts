@@ -1,35 +1,6 @@
 import { formatMealType, remaining, type MacroTargets, type MacroTotals, type MealType } from "@/lib/fuelwell-data";
-import { daysBetween, weekOf, weekdayShort } from "@/lib/nutrition-week";
-
-const LONG_WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const LONG_MONTHS = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
-];
-const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-function parts(date: string) {
-  const [year, month, day] = date.split("-").map(Number);
-  return { year, month, day, weekday: new Date(Date.UTC(year, month - 1, day)).getUTCDay() };
-}
-
-/** "Saturday 5 December", or "Saturday 5 Dec" when space is short. */
-export function longDateLabel(date: string, short = false) {
-  const { month, day, weekday } = parts(date);
-  return `${LONG_WEEKDAYS[weekday]} ${day} ${short ? SHORT_MONTHS[month - 1] : LONG_MONTHS[month - 1]}`;
-}
-
-/** "Thu 3 Dec". */
-export function shortDateLabel(date: string) {
-  const { month, day } = parts(date);
-  return `${weekdayShort(date)} ${day} ${SHORT_MONTHS[month - 1]}`;
-}
-
-/** "Nov 6". */
-export function monthDayLabel(date: string) {
-  const { month, day } = parts(date);
-  return `${SHORT_MONTHS[month - 1]} ${day}`;
-}
+import { daysBetween, weekOf } from "@/lib/nutrition-week";
+import { formatWeekday } from "@/lib/calendar-day";
 
 /**
  * The name the greeting uses. A display name can be a full name, one word or
@@ -140,8 +111,8 @@ export function buildWeekRings(input: {
     const calories = isToday ? input.todayCalories : past?.calories ?? 0;
     return {
       date,
-      weekday: weekdayShort(date),
-      dayOfMonth: parts(date).day,
+      weekday: formatWeekday(date, "short"),
+      dayOfMonth: Number(date.slice(8)),
       isToday,
       isFuture,
       calories,
