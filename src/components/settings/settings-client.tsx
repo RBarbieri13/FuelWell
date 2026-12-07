@@ -1585,7 +1585,7 @@ export function SettingsClient({
                         label="Other allergies or foods to avoid"
                         value={otherAllergy}
                         onChange={setOtherAllergy}
-                        placeholder="Add others, separated by commas"
+                        placeholder="For example: kiwi, mango"
                       />
                     </div>
                     <Button type="submit" variant="secondary" disabled={savingFoodRules || otherAllergy.trim() === ""}>
@@ -1992,7 +1992,7 @@ function HealthProfileRow({
   children: React.ReactNode;
 }) {
   return (
-    <div className="grid gap-3 px-4 py-3.5 md:grid-cols-[minmax(0,1fr)_minmax(15rem,22rem)] md:items-center">
+    <div className="grid gap-3 px-4 py-3.5 md:grid-cols-[minmax(11rem,1fr)_minmax(0,22rem)] md:items-center">
       <div className="flex min-w-0 items-start gap-2.5">
         <Icon aria-hidden="true" className="mt-px size-5 shrink-0 text-primary-700" strokeWidth={2} />
         <div className="min-w-0">
