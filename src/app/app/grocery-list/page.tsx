@@ -47,6 +47,7 @@ import {
 } from "@/lib/grocery-logic";
 import { createClient } from "@/lib/supabase/client";
 import { hasSupabaseConfig } from "@/lib/preview-session";
+import { formatDateTime } from "@/lib/calendar-day";
 import {
   assertAuthenticatedResponseOwner,
   createIdentityRequestGate,
@@ -547,12 +548,7 @@ export default function GroceryListPage() {
                       {entry.itemCount} items · {entry.checkedCount} shopped
                     </span>
                     <span className="mt-0.5 block text-[13px] text-ink-muted">
-                      {new Date(entry.savedAt).toLocaleDateString([], {
-                        month: "short",
-                        day: "numeric",
-                        hour: "numeric",
-                        minute: "2-digit",
-                      })}
+                      {formatDateTime(entry.savedAt)}
                     </span>
                     <ProgressMeter
                       className="mt-2 max-w-52"

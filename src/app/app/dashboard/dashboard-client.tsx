@@ -29,7 +29,8 @@ import { useLatestWeight } from "@/lib/latest-weight";
 import { dayWorkoutSummary, useActivitySource } from "@/components/daily-detail/activity-log";
 import { nextOpenMeal } from "@/lib/next-open-meal";
 import { firstDayActive, firstDaySteps, needsFirstDayStart, nextFirstDayStep, useFirstDayRecord, writeFirstDay } from "@/lib/first-day";
-import { buildWeekRings, firstName, greetingFor, longDateLabel, monthDayLabel, nextStep } from "@/lib/today-view";
+import { buildWeekRings, firstName, greetingFor, nextStep } from "@/lib/today-view";
+import { formatLongDate, formatMonthDay, formatShortDate, formatWeekday } from "@/lib/calendar-day";
 import {
   LB_PER_KG,
   formatWeight,
@@ -40,7 +41,7 @@ import {
   type WeightPoint,
 } from "@/lib/progress-view";
 import { localIsoDate, sampleDayTotals } from "@/components/progress/sample-history";
-import { daysBetween, weekdayShort } from "@/lib/nutrition-week";
+import { daysBetween } from "@/lib/nutrition-week";
 
 const NO_MEALS: MealRecord[] = [];
 
@@ -220,7 +221,7 @@ export function DashboardClient({
     ? weighedToday
       ? `${formatWeight(lastWeight.lb, unit)} today`
       : `Last ${formatWeight(lastWeight.lb, unit)} on ${
-          daysBetween(lastWeight.date, today) < 7 ? weekdayShort(lastWeight.date) : monthDayLabel(lastWeight.date)
+          daysBetween(lastWeight.date, today) < 7 ? formatWeekday(lastWeight.date, "short") : formatMonthDay(lastWeight.date)
         }`
     : "No weigh-ins yet";
 
@@ -245,8 +246,8 @@ export function DashboardClient({
           {/* "Today" is its own element: the iOS UI tests wait for a label that is exactly "Today". Not uppercased, so the accessible text matches. */}
           <p className="flex flex-wrap items-baseline gap-x-2 text-[13px] text-ink-muted">
             <span className="font-bold text-primary-700">Today</span>
-            <span className="max-[359px]:hidden">{longDateLabel(today)}</span>
-            <span className="min-[360px]:hidden">{longDateLabel(today, true)}</span>
+            <span className="max-[359px]:hidden">{formatLongDate(today)}</span>
+            <span className="min-[360px]:hidden">{formatShortDate(today)}</span>
           </p>
           <h1 className="type-display mt-1 text-ink">{greeting}</h1>
         </header>
@@ -301,7 +302,7 @@ export function DashboardClient({
             }
             primary={
               nextFirst?.step.id === "coach"
-                ? { href: "/app/coach", label: "Ask coach" }
+                ? { href: "/app/coach", label: "Ask Coach" }
                 : { href: todaysMeals.length === 0 ? "/app/log" : slotHref, label: todaysMeals.length === 0 ? "Log first meal" : `Log ${formatMealType(slot).toLowerCase()}` }
             }
             secondary={{ href: `${slotHref}&mode=photo`, label: "Snap photo", photo: true }}
@@ -358,7 +359,7 @@ export function DashboardClient({
             </p>
             <Link href="/app/coach" className={cn(SMALL_LINK, "mt-3")}>
               <MessageSquare aria-hidden="true" className="size-4" strokeWidth={2.2} />
-              Ask coach
+              Ask Coach
             </Link>
           </section>
         </>

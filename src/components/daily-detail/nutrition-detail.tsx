@@ -67,7 +67,7 @@ import {
 } from "@/lib/nutrition-day";
 import type { DayView } from "@/lib/nutrition-day-view";
 import { useClientDay } from "./use-day-view";
-import { weekdayLong } from "@/lib/nutrition-week";
+import { formatWeekday } from "@/lib/calendar-day";
 import {
   addMeal,
   addMealRecord,
@@ -262,7 +262,7 @@ function TodayNutrition({
       {(actionError || persistence?.status === "error") && (
         <p
           role="alert"
-          className="rounded-inner border border-accent-200 bg-accent-50 px-4 py-3 text-sm font-semibold text-accent-700"
+          className="rounded-inner border border-rose-100 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700"
         >
           {actionError ??
             persistence?.error ??
@@ -433,7 +433,7 @@ function PastNutritionDay({
   view: DayView & { failed?: boolean };
 }) {
   const past = view.past!;
-  const weekday = weekdayLong(view.week.selected);
+  const weekday = formatWeekday(view.week.selected);
   const logged = past.totals.calories > 0;
   return (
     <div className={PAGE_CLASS}>
@@ -573,7 +573,7 @@ function DayPicture({
                       </>
                     ) : gramsOver > 0 ? (
                       <>
-                        <b className="font-bold text-accent-700">
+                        <b className="font-bold text-rose-700">
                           {gramsOver}g
                         </b>{" "}
                         over · {fmt(eaten)}/{fmt(target)}
@@ -599,7 +599,7 @@ function DayPicture({
                     style={{
                       width: `${target > 0 ? Math.min(100, (eaten / target) * 100) : 0}%`,
                       backgroundColor:
-                        eaten > target ? "var(--color-accent-400)" : color,
+                        eaten > target ? "var(--color-rose-500)" : color,
                     }}
                   />
                 </div>
@@ -692,7 +692,7 @@ function MealCard({
                 <button
                   type="button"
                   onClick={() => onEdit()}
-                  className="text-left decoration-primary-300 underline-offset-4 hover:underline"
+                  className="relative text-left decoration-primary-300 underline-offset-4 after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:min-h-full after:-translate-y-1/2 after:content-[''] hover:underline"
                   aria-label={`Edit ${slot.toLowerCase()}: ${meal.name}`}
                 >
                   {meal.name}

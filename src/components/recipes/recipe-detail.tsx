@@ -1,9 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { CalendarDays, Check, ChefHat, CircleCheck, ListPlus, Trash2, UtensilsCrossed, XIcon } from "lucide-react";
-import { Dialog, DialogOverlay, DialogPortal } from "@/components/ui/dialog";
+import { CalendarDays, Check, ChefHat, CircleCheck, ListPlus, Trash2, UtensilsCrossed } from "lucide-react";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/badge";
@@ -11,6 +9,7 @@ import { FacetChoices } from "@/components/patterns/facet-bar";
 import { Stepper } from "@/components/patterns/stepper";
 import { PreferenceToggle } from "@/components/food/preference-toggle";
 import { cn } from "@/lib/utils/cn";
+import { formatMonthDay, formatShortDate } from "@/lib/calendar-day";
 import { formatMealType, remaining, todayIsoDate, type MealType } from "@/lib/fuelwell-data";
 import {
   mealTypeOf,
@@ -188,7 +187,7 @@ export function RecipePlanSheet({
               mode="single"
               choices={offered.map((candidate) => ({
                 value: candidate.iso,
-                label: `${candidate.iso === today ? "Today" : candidate.label}, ${candidate.date}`,
+                label: candidate.iso === today ? `Today, ${formatMonthDay(candidate.iso)}` : formatShortDate(candidate.iso),
               }))}
               selected={choice ? [choice.iso] : []}
               onChange={(next) => next[0] && setDayIso(next[0])}
@@ -214,7 +213,7 @@ export function RecipePlanSheet({
                   : `${dayName} is not planned yet. It is added with this ${slot.toLowerCase()}.`}
           </p>
           {error && (
-            <p role="alert" className="text-sm text-accent-700">
+            <p role="alert" className="text-sm text-rose-700">
               Plan was not saved: {error}
             </p>
           )}
@@ -636,60 +635,43 @@ function RecipeDetailSheet({ onClose, ...props }: DetailProps & { onClose: () =>
   const state = useDetailState(recipe);
   const missing = missingCount(recipe, state.servings, groceryNames);
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogPortal>
-        <DialogOverlay />
-        <DialogPrimitive.Popup
-          data-slot="sheet-content"
-          className={cn(
-            "fw-anim-sheet fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col overflow-hidden rounded-t-sheet bg-page text-ink shadow-sheet outline-none",
-            "md:inset-x-auto md:top-1/2 md:bottom-auto md:left-1/2 md:max-h-[88dvh] md:w-[calc(100%-4rem)] md:max-w-lg md:-translate-x-1/2 md:-translate-y-1/2 md:origin-center md:animate-[fw-pop-in_260ms_var(--ease-out-soft)_both] md:rounded-popover md:border md:border-hairline",
-          )}
+    <Sheet
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={recipe.title}
+      closeLabel="Close recipe"
+      className="max-h-[92dvh] md:max-h-[88dvh]"
+      foot={
+        <ActionBar
+          recipe={recipe}
+          state={state}
+          actions={actions}
+          missing={missing}
+          logged={props.planContext?.logged}
+          pick={props.pick}
+          className="flex-1"
+        />
+      }
+    >
+      <div className="relative mb-3.5 aspect-[16/10] overflow-hidden rounded-card border border-hairline bg-mint-block">
+        {recipePlate(recipe)}
+        <div className="absolute top-2.5 left-2.5">
+          <TimeTag minutes={recipe.minutes} />
+        </div>
+      </div>
+      <DetailSections {...props} state={state} variant="sheet" titleSlot={() => null} />
+      {props.planContext?.onRemove && (
+        <Button
+          variant="secondary"
+          className="mt-5 w-full text-accent-700 hover:bg-accent-50"
+          onClick={props.planContext.onRemove}
         >
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-2.5 pb-6 md:px-6 md:pt-6">
-            <span aria-hidden="true" className="mx-auto mb-3 block h-[5px] w-10 rounded-full bg-hairline-strong md:hidden" />
-            <div className="relative mb-3.5 aspect-[16/10] overflow-hidden rounded-card border border-hairline bg-mint-block">
-              {recipePlate(recipe)}
-              <div className="absolute top-2.5 left-2.5">
-                <TimeTag minutes={recipe.minutes} />
-              </div>
-              <DialogPrimitive.Close
-                aria-label="Close recipe"
-                className="fw-press absolute top-2.5 right-2.5 flex size-11 items-center justify-center rounded-full bg-surface text-primary-700 ring-1 ring-inset ring-hairline-strong hover:bg-primary-50"
-              >
-                <XIcon aria-hidden="true" className="size-[18px]" strokeWidth={2} />
-              </DialogPrimitive.Close>
-            </div>
-            <DetailSections
-              {...props}
-              state={state}
-              variant="sheet"
-              titleSlot={(className) => <DialogPrimitive.Title className={className}>{recipe.title}</DialogPrimitive.Title>}
-            />
-            {props.planContext?.onRemove && (
-              <Button
-                variant="secondary"
-                className="mt-5 w-full text-accent-700 hover:bg-accent-50"
-                onClick={props.planContext.onRemove}
-              >
-                <Trash2 aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.2} />
-                Remove from plan
-              </Button>
-            )}
-          </div>
-          <ActionBar
-            recipe={recipe}
-            state={state}
-            actions={actions}
-            missing={missing}
-            logged={props.planContext?.logged}
-            pick={props.pick}
-            className="shrink-0 border-t border-hairline bg-surface px-4 pt-3 pb-[calc(14px+env(safe-area-inset-bottom))] shadow-nav md:px-6 md:pb-5"
-          />
-          <DetailOverlays recipe={recipe} state={state} actions={actions} />
-        </DialogPrimitive.Popup>
-      </DialogPortal>
-    </Dialog>
+          <Trash2 aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.2} />
+          Remove from plan
+        </Button>
+      )}
+      <DetailOverlays recipe={recipe} state={state} actions={actions} />
+    </Sheet>
   );
 }
 

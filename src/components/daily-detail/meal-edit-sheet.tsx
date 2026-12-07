@@ -245,7 +245,7 @@ function MealEditBody({
       </Link>
 
       {error && (
-        <p role="alert" className="text-sm font-semibold text-accent-700">
+        <p role="alert" className="text-sm font-semibold text-rose-700">
           {error}
         </p>
       )}

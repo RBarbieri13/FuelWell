@@ -94,7 +94,7 @@ export function BarcodeLookup({
           Look up
         </Button>
       </form>
-      <p id={hintId} className={cn("px-2 text-xs leading-5", tooShort && barcode.trim() ? "font-semibold text-accent-700" : "text-ink-muted")}>
+      <p id={hintId} className={cn("px-2 text-xs leading-5", tooShort && barcode.trim() ? "font-semibold text-rose-700" : "text-ink-muted")}>
         Sample codes only: lookups use FuelWell&apos;s sample barcode catalog. Barcodes are at least 8 digits.
         {barcode.trim() && ` ${barcode.trim().length} entered.`}
       </p>
@@ -108,7 +108,7 @@ export function BarcodeLookup({
       )}
 
       {error && (
-        <p role="alert" className="flex items-start gap-2 rounded-inner border border-accent-200 bg-accent-50 px-4 py-3 text-sm leading-5 text-accent-700">
+        <p role="alert" className="flex items-start gap-2 rounded-inner border border-rose-100 bg-rose-50 px-4 py-3 text-sm leading-5 text-rose-700">
           <AlertCircle className="mt-0.5 size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
           {error}
         </p>

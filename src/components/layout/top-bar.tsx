@@ -8,7 +8,7 @@ import { SessionModeTag } from "@/components/layout/session-mode-tag";
 import { isNavHiddenRoute } from "@/components/layout/nav-visibility";
 import { QuickLogMenuButton } from "@/components/layout/quick-log-menu";
 import { TopBarSearch } from "@/components/layout/top-bar-search";
-import { calendarDate, deviceTimeZone, observeCalendarDay } from "@/lib/calendar-day";
+import { calendarDate, deviceTimeZone, formatMonthDay, formatWeekday, observeCalendarDay } from "@/lib/calendar-day";
 
 function readToday() {
   return calendarDate(new Date(), deviceTimeZone());
@@ -23,12 +23,11 @@ function useToday() {
 function TodayLabel() {
   const today = useToday();
   if (!today) return null;
-  const date = new Date(`${today}T12:00:00`);
   return (
     <p className="hidden shrink-0 whitespace-nowrap text-sm font-bold text-ink lg:block">
-      {date.toLocaleDateString("en-US", { weekday: "long" })},{" "}
+      {formatWeekday(today)},{" "}
       <span className="font-normal text-ink-muted">
-        {date.toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+        {formatMonthDay(today)}
       </span>
     </p>
   );

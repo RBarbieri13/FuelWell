@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { Activity, ArrowLeft, ChevronRight, HeartPulse } from "lucide-react";
+import { Activity, ChevronRight, HeartPulse } from "lucide-react";
+import { BackLink } from "@/components/ui/back-link";
 import { ListCard, listRowClassName } from "@/components/ui/list-card";
 import { PageHeader } from "@/components/ui/page-header";
-import { buttonBaseStyles, buttonSizeStyles, buttonVariantStyles } from "@/components/ui/button";
 import { cn } from "@/lib/utils/cn";
 import type { MacroTargets, MacroTotals, MealRecord } from "@/lib/fuelwell-data";
 import { usePreviewOnboardingOverride } from "@/lib/preview-onboarding";
@@ -40,6 +40,8 @@ export function ScoreDetail({
 
   return (
     <div className="min-w-0 space-y-4 px-4 pt-2 md:space-y-5 md:px-9 md:py-8">
+      <BackLink href="/app/dashboard">Dashboard</BackLink>
+
       <PageHeader
         title="Health score detail"
         description={
@@ -135,14 +137,6 @@ export function ScoreDetail({
               ))}
             </ListCard>
           )}
-
-          <Link
-            href="/app/dashboard"
-            className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.md, "self-start")}
-          >
-            <ArrowLeft aria-hidden="true" className="size-3.5" strokeWidth={2.4} />
-            Back to dashboard
-          </Link>
         </div>
       </div>
     </div>

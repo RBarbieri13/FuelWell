@@ -46,6 +46,7 @@ import {
 } from "@/lib/use-meal-plan";
 import type { Recipe } from "@/lib/recipes-data";
 import { takePendingPlanUndo } from "@/lib/plan-pick";
+import { formatShortDate } from "@/lib/calendar-day";
 import MealPlanLoading from "./loading";
 
 type SlotRef = { dayId: string; slot: PlanSlot };
@@ -406,7 +407,7 @@ export default function MealPlanPage() {
               <div className="min-w-0">
                 {selected.day.focus && <p className="type-eyebrow text-primary-700">{selected.day.focus}</p>}
                 <h2 id="plan-day-title" className="mt-1 type-card-title text-ink">
-                  {selected.day.label}, {selected.day.date}
+                  {formatShortDate(selected.day.iso)}
                   {selected.iso === today && <span className="sr-only">, today</span>}
                 </h2>
               </div>
@@ -444,7 +445,7 @@ export default function MealPlanPage() {
       ) : (
         <Card className="min-w-0 scroll-mt-24" data-plan-day={selected.iso}>
           <h2 className="type-card-title text-ink">
-            {selected.label}, {selected.date}
+            {formatShortDate(selected.iso)}
           </h2>
           <p className="mt-1 text-sm text-ink-muted">{selected.iso < today ? "This day has passed without a plan." : "Not planned yet."}</p>
           {selected.iso >= today && (
@@ -465,7 +466,7 @@ export default function MealPlanPage() {
             <li key={slot.iso} className="flex min-h-[64px] items-center gap-3 px-4 py-2.5">
               <div className="min-w-0 flex-1">
                 <p className="text-[15px] font-bold text-ink">
-                  {slot.label}, {slot.date}
+                  {formatShortDate(slot.iso)}
                   {slot.iso === today && <span className="ml-2 text-xs font-semibold text-primary-700">Today</span>}
                 </p>
                 <p className="mt-0.5 text-xs text-ink-muted">
@@ -572,12 +573,12 @@ export default function MealPlanPage() {
               key={slot.iso}
               role="listitem"
               className="flex min-w-0 scroll-mt-24 flex-col gap-2"
-              aria-label={`${slot.label}, ${slot.date}`}
+              aria-label={formatShortDate(slot.iso)}
               data-plan-day={slot.iso}
             >
               <div className="flex flex-col gap-0.5 px-0.5">
                 <span className="truncate text-[15px] font-bold text-ink">
-                  {slot.label}, {slot.date}
+                  {formatShortDate(slot.iso)}
                   {slot.iso === today && <span className="sr-only">, today</span>}
                 </span>
                 <span className={cn("truncate text-xs", slot.iso === today ? "font-semibold text-primary-700" : "text-ink-muted")}>
@@ -666,7 +667,7 @@ export default function MealPlanPage() {
         {week.map((slot) => (
           <section key={slot.iso} className="mt-4 break-inside-avoid">
             <h2 className="text-base font-bold">
-              {slot.label}, {slot.date}
+              {formatShortDate(slot.iso)}
               {slot.day?.focus ? ` · ${slot.day.focus}` : ""}
             </h2>
             {slot.day ? (

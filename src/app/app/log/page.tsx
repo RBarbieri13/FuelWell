@@ -374,7 +374,7 @@ function LogContent() {
             )}
             <div className="flex items-end justify-between gap-3">
               <div className="min-w-0">
-                <h1 className="type-display text-[36px] leading-[1.05] text-ink md:text-[44px]">Log a meal</h1>
+                <h1 className="type-display text-ink">Log a meal</h1>
                 <p className="mt-1.5 text-[15px] text-ink-muted" role="status">
                   {left ? (
                     <>
@@ -394,9 +394,9 @@ function LogContent() {
 
           {mode === "search" && (
             <>
-              <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center">
-                <FoodSearchField ref={searchRef} value={query} onChange={setQuery} className="lg:min-w-48 lg:flex-1" />
-                <nav aria-label="Other ways to log" className={cn("grid grid-cols-4 gap-2 lg:flex lg:shrink-0", query && "max-lg:hidden")}>
+              <div className="flex min-w-0 flex-col gap-3 xl:flex-row xl:items-center">
+                <FoodSearchField ref={searchRef} value={query} onChange={setQuery} className="xl:min-w-48 xl:flex-1" />
+                <nav aria-label="Other ways to log" className={cn("grid grid-cols-4 gap-2 lg:flex lg:flex-wrap xl:shrink-0", query && "max-lg:hidden")}>
                   {tiles.map((tile) => {
                     const className =
                       "fw-press flex min-h-[72px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-card bg-surface px-1 text-[13px] font-bold text-ink ring-1 min-[360px]:text-[14px] ring-inset ring-hairline transition-colors hover:bg-primary-50 lg:min-h-12 lg:flex-row lg:rounded-full lg:px-3.5 lg:text-primary-800";
@@ -424,7 +424,7 @@ function LogContent() {
           {(receipt || saveError) && (
             <div className="space-y-2" aria-live="polite">
               {saveError && (
-                <p role="alert" className="rounded-inner border border-accent-200 bg-accent-50 px-4 py-3 text-sm leading-normal text-accent-700">
+                <p role="alert" className="rounded-inner border border-rose-100 bg-rose-50 px-4 py-3 text-sm leading-normal text-rose-700">
                   Meal could not be saved. {saveError}
                 </p>
               )}

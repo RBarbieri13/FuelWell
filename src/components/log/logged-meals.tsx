@@ -19,6 +19,7 @@ import {
 } from "@/lib/fuelwell-data";
 import { formatServings, portionLabelFor } from "@/lib/log/meal-tray";
 import { SampleTag, isSampleMeal } from "@/components/patterns/sample-tag";
+import { formatClockTime } from "@/lib/calendar-day";
 
 type FieldKey = "calories" | "protein" | "carbs" | "fat";
 type ItemPatch = Partial<Omit<MealItem, "id">>;
@@ -30,11 +31,8 @@ const FIELDS: { key: FieldKey; label: string; color: string }[] = [
   { key: "fat", label: "Fat g", color: "var(--color-macro-fat)" },
 ];
 
-const TIME = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
-
 function timeOf(meal: MealRecord) {
-  const date = new Date(meal.loggedAt);
-  return Number.isNaN(date.getTime()) ? "" : TIME.format(date).replace(/\s?[AP]M$/i, "");
+  return formatClockTime(meal.loggedAt);
 }
 
 function itemLine(item: MealItem) {
@@ -384,7 +382,7 @@ function EditItemBody({
               aria-invalid={parsed[field.key] === null ? "true" : undefined}
               className={cn(
                 "h-12 w-full min-w-0 rounded-full bg-surface px-4 text-base text-ink ring-1 ring-inset focus:outline-none focus-visible:outline-none! focus:ring-2",
-                parsed[field.key] === null ? "ring-accent-400 focus:ring-accent-400" : "ring-hairline-strong focus:ring-primary-500",
+                parsed[field.key] === null ? "ring-rose-500 focus:ring-rose-500" : "ring-hairline-strong focus:ring-primary-500",
               )}
             />
           </div>
@@ -414,7 +412,7 @@ function EditItemBody({
         )}
       </div>
       {!valid && (
-        <p role="alert" className="text-[13px] text-accent-700">
+        <p role="alert" className="text-[13px] text-rose-700">
           {name.trim() ? "Enter a number of 0 or more in every field." : "Add a name."}
         </p>
       )}

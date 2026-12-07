@@ -3,6 +3,8 @@
  * data: only the preview sample user may see it.
  */
 
+import { formatShortDate, formatWeekday } from "@/lib/calendar-day";
+
 export type SegmentTone = "protein" | "carbs" | "fat" | "bmr" | "steps" | "training" | "mobility";
 
 export type Segment = {
@@ -79,9 +81,6 @@ export function sampleHistoryTotals(daysAgo: number) {
   };
 }
 
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
 /**
  * With `todayDate` (YYYY-MM-DD) each sample day is labelled with its real
  * weekday and date counted back from today; without it the old index labels stay.
@@ -101,8 +100,8 @@ export function buildSampleHistory(today: BalanceDay, todayDate?: string): Balan
 
     return {
       id: `history-${dayNumber}`,
-      label: real ? WEEKDAYS[real.getUTCDay()] : weekday[index % weekday.length],
-      dateLabel: real ? `${WEEKDAYS[real.getUTCDay()]} ${real.getUTCDate()} ${MONTHS[real.getUTCMonth()]}` : `Day ${dayNumber}`,
+      label: real ? formatWeekday(real.toISOString().slice(0, 10), "short") : weekday[index % weekday.length],
+      dateLabel: real ? formatShortDate(real.toISOString().slice(0, 10)) : `Day ${dayNumber}`,
       ...(real ? { date: real.toISOString().slice(0, 10) } : {}),
       intake: macroSegmentsForTotals({ protein, carbs, fat }),
       output: [

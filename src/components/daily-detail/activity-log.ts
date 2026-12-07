@@ -7,6 +7,7 @@ import type { Tone } from "@/lib/design/tones";
 import type { WorkoutEntry } from "@/lib/coach/types";
 import type { IntegrationDailySummary } from "@/lib/goal-context";
 import { useIsNewPreviewUser } from "@/lib/preview-user-kind";
+import { formatClockTime } from "@/lib/calendar-day";
 import { useWorkoutLog, type WorkoutLogPersistence } from "@/lib/use-workout-log";
 import { stepsToday, type StepsReading } from "@/lib/workout-estimates";
 import {
@@ -115,10 +116,7 @@ export function activityFromWorkout(workout: WorkoutEntry): ActivityRecord {
   const isMobility = /mobility|yoga|pilates|stretch/.test(category);
   const isStrength = /strength|lift|resistance|weight/.test(category);
   const Icon = isMobility ? HeartPulse : isCardio ? Bike : isStrength ? Dumbbell : Activity;
-  const time = new Date(workout.loggedAt).toLocaleTimeString([], {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const time = formatClockTime(workout.loggedAt);
   // Sessions logged from a library workout carry ids like
   // "live-<workout-id>-<timestamp>"; recover the detail-page link from them.
   const libraryId = workout.id.match(/^(?:live|workout)-(.+)-\d+$/)?.[1];

@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { AlertCircle, Camera, Check, CircleAlert, MessageSquare, Pencil, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FOOD_DATABASE, type FoodItem } from "@/lib/food-database";
 import { readDescription, type PhotoEstimateCandidate, type PhotoEstimateResult } from "@/lib/food/describe-meal";
@@ -133,10 +134,10 @@ export function PhotoEstimateReview({
     return (
       <section aria-label="Photo or description" className="space-y-3">
         {added && (
-          <p role="status" className="flex items-center gap-2 rounded-card border border-hairline bg-surface px-4 py-3 text-sm font-semibold text-ink shadow-e2">
+          <Card role="status" padding="none" className="flex items-center gap-2 px-4 py-3 text-sm font-semibold text-ink">
             <Check className="size-4 shrink-0 text-primary-700" strokeWidth={2.4} aria-hidden="true" />
             {added}
-          </p>
+          </Card>
         )}
         <div className="flex flex-col items-center gap-2.5 rounded-card border-[1.5px] border-dashed border-primary-200 bg-surface px-5 py-6 text-center">
           <span className="flex size-12 items-center justify-center rounded-full bg-surface text-primary-700 ring-1 ring-inset ring-hairline">
@@ -208,7 +209,7 @@ export function PhotoEstimateReview({
         )}
 
         {error && (
-          <p role="alert" className="flex items-start gap-2 rounded-inner border border-accent-200 bg-accent-50 px-4 py-3 text-sm leading-5 text-accent-700">
+          <p role="alert" className="flex items-start gap-2 rounded-inner border border-rose-100 bg-rose-50 px-4 py-3 text-sm leading-5 text-rose-700">
             <AlertCircle className="mt-0.5 size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
             {error}
           </p>
@@ -273,7 +274,7 @@ export function PhotoEstimateReview({
 
   return (
     <section aria-label="Check the estimate" className="space-y-3.5">
-      <div className="flex items-center gap-3 rounded-card border border-hairline bg-surface p-3 shadow-e2">
+      <Card padding="none" className="flex items-center gap-3 p-3">
         <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-full text-primary-700 ring-1 ring-inset ring-hairline">
           {fromPhoto ? <Camera className="size-[22px]" strokeWidth={2} /> : <MessageSquare className="size-[22px]" strokeWidth={2} />}
         </span>
@@ -292,7 +293,7 @@ export function PhotoEstimateReview({
         >
           <Pencil className="size-[15px]" strokeWidth={2.2} aria-hidden="true" />
         </button>
-      </div>
+      </Card>
 
       <div className="flex items-baseline justify-between gap-3 px-0.5 text-[13px] text-ink-muted">
         <p>
@@ -305,33 +306,35 @@ export function PhotoEstimateReview({
       </div>
 
       {asked > 0 && (
-        <ul aria-label="Estimated foods" className="overflow-hidden rounded-card border border-hairline bg-surface shadow-e2">
-          {rows.map((row) => (
-            <CandidateRow key={row.key} row={row} onChange={(patch) => update(row.key, patch)} />
-          ))}
-          {unmatched.map((words) => (
-            <li key={words} className="flex items-center gap-3 border-t border-hairline-soft bg-page px-4 py-3 first:border-t-0">
-              <CircleAlert className="size-5 shrink-0 text-ink-muted" strokeWidth={2} aria-hidden="true" />
-              <div className="min-w-0 flex-1">
-                <p className="break-words text-[15px] font-semibold text-ink">“{words}”</p>
-                <p className="text-[13px] text-ink-muted">No sure match. Pick the right one.</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onSearch(words)}
-                aria-label={`Search for ${words}`}
-                className="fw-press inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-surface px-4 text-[14px] font-bold text-primary-800 ring-1 ring-inset ring-hairline-strong hover:bg-primary-50"
-              >
-                <Search className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
-                Search
-              </button>
-            </li>
-          ))}
-        </ul>
+        <Card padding="none" className="overflow-hidden">
+          <ul aria-label="Estimated foods">
+            {rows.map((row) => (
+              <CandidateRow key={row.key} row={row} onChange={(patch) => update(row.key, patch)} />
+            ))}
+            {unmatched.map((words) => (
+              <li key={words} className="flex items-center gap-3 border-t border-hairline-soft bg-page px-4 py-3 first:border-t-0">
+                <CircleAlert className="size-5 shrink-0 text-ink-muted" strokeWidth={2} aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <p className="break-words text-[15px] font-semibold text-ink">“{words}”</p>
+                  <p className="text-[13px] text-ink-muted">No sure match. Pick the right one.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onSearch(words)}
+                  aria-label={`Search for ${words}`}
+                  className="fw-press inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-surface px-4 text-[14px] font-bold text-primary-800 ring-1 ring-inset ring-hairline-strong hover:bg-primary-50"
+                >
+                  <Search className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
+                  Search
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
 
       {rows.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-hairline bg-surface py-3 pl-4 pr-3 shadow-e2">
+        <Card padding="none" className="flex flex-wrap items-center justify-between gap-3 py-3 pl-4 pr-3">
           <div className="min-w-0" aria-live="polite">
             <p className="text-[14px] font-bold text-ink">
               {checked.length} {checked.length === 1 ? "item" : "items"} · {checkedTotals.calories.toLocaleString()} kcal
@@ -345,7 +348,7 @@ export function PhotoEstimateReview({
           <Button size="lg" onClick={addChecked} disabled={checked.length === 0}>
             Add to {mealWord}
           </Button>
-        </div>
+        </Card>
       )}
     </section>
   );
