@@ -9,6 +9,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { clearUserScopedIdentityCaches } from "@/lib/profile-preferences";
 import { clearPreferencesForUser } from "@/lib/use-preferences";
 import { createClient } from "@/lib/supabase/client";
+import { beginSignOut, endSignOut } from "./signing-out";
 
 /** Solid coral pill: the one place a destructive action is the primary one. */
 export const dangerFillClass =
@@ -35,10 +36,17 @@ export function useSignOut({ preview = false }: { preview?: boolean } = {}) {
     // The account the server resolved for this page, so the clear cannot be
     // skipped by a lookup that fails.
     if (owner) {
+      beginSignOut(owner);
       clearUserScopedIdentityCaches(owner);
       clearPreferencesForUser(owner);
     }
-    await createClient().auth.signOut();
+    try {
+      await createClient().auth.signOut();
+    } catch (error) {
+      endSignOut();
+      setSigningOut(false);
+      throw error;
+    }
     setOpen(false);
     router.push("/login");
     router.refresh();

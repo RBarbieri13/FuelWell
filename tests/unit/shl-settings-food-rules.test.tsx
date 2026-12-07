@@ -163,7 +163,8 @@ describe("SHL-07 food rules: one write for Units and food and Targets", () => {
     params.section = "targets";
     view.rerender(client());
     await settle();
-    expect((screen.getByLabelText("Diet") as HTMLSelectElement).value).toBe("vegan");
+    // Diet is a choice-chip group since W2M #18 (was a native select); the chosen chip is pressed.
+    expect(within(screen.getByRole("group", { name: "Diet" })).getByRole("button", { name: "Vegan" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("a failed save puts the chip back and says it did not save", async () => {

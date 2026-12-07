@@ -32,7 +32,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             // global :focus-visible outline draws a second ring around it.
             "focus-visible:outline-none!",
             error
-              ? "border-accent-400 focus:ring-accent-400"
+              ? "border-rose-500 focus:ring-rose-500"
               : "border-hairline-strong focus:ring-primary-500",
             className
           )}
@@ -43,7 +43,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           {...props}
         />
         {error && (
-          <p id={`${inputId}-error`} className="text-[13px] text-accent-700" role="alert">
+          <p id={`${inputId}-error`} className="text-[13px] text-rose-700" role="alert">
             {error}
           </p>
         )}

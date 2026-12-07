@@ -18,7 +18,7 @@ const editFieldClass =
   "min-h-11 w-full min-w-0 rounded-full bg-surface px-3.5 text-base text-ink outline-none ring-1 ring-inset ring-hairline-strong focus-visible:ring-2 focus-visible:ring-primary-500";
 
 function entryMeta(entry: WorkoutEntry) {
-  const time = new Date(entry.loggedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const time = new Date(entry.loggedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   const burn = entry.calories ? `${entry.calories} active kcal` : "burn not estimated";
   return entry.source === "manual_activity"
     ? `${entry.durationMin} min · ${burn} · ${time}`
@@ -146,7 +146,7 @@ export function TodayActivity({
         ))}
       </ul>
       {error && (
-        <p role="alert" className="mt-2 flex items-start gap-2 rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-2.5 text-sm text-accent-700">
+        <p role="alert" className="mt-2 flex items-start gap-2 rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
           <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={2} />
           <span className="min-w-0">{error}</span>
         </p>

@@ -33,7 +33,7 @@ export function WorkoutSuggestionsCard({
           size="inline"
           icon={Dumbbell}
           title="No suggestions right now"
-          description="Ask for a focus or a time budget and the coach will build one."
+          description="Ask for a focus or a time budget and Coach will build one."
         />
       </Card>
     );

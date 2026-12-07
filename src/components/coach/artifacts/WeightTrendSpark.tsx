@@ -5,8 +5,11 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { ArtifactSpec } from "@/lib/coach/types";
+import { useUnits } from "@/components/settings/use-units";
+import { weightUnitFor } from "@/lib/progress-view";
 import type { ArtifactCardProps } from "./contract";
 import { CardHead } from "./card-family";
+import { kgIn } from "./weight-label";
 
 type WeightTrendArtifact = ArtifactSpec & {
   series: Array<{ date: string; weightKg: number }>;
@@ -33,10 +36,6 @@ const MONTHS = [
   "Dec",
 ];
 
-function kgToLb(value: number) {
-  return Math.round(value * 2.20462 * 10) / 10;
-}
-
 /** "2026-07-15" -> "Jul 15". Parsed by hand so SSR and client agree exactly. */
 function shortDate(value: string): string {
   const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value ?? "");
@@ -46,6 +45,8 @@ function shortDate(value: string): string {
 
 export function WeightTrendSpark({ artifact }: ArtifactCardProps<WeightTrendArtifact>) {
   const series = artifact.series ?? [];
+  const unit = weightUnitFor(useUnits().units);
+  const show = (kg: number) => kgIn(unit, kg).toFixed(1);
 
   if (artifact.insufficient || series.length < 2) {
     return (
@@ -81,16 +82,18 @@ export function WeightTrendSpark({ artifact }: ArtifactCardProps<WeightTrendArti
   const firstPoint = coords[0];
   const lastPoint = coords[coords.length - 1];
 
-  const delta = artifact.delta ?? 0;
-  const first = kgToLb(series[0].weightKg);
-  const latest = kgToLb(series[series.length - 1].weightKg);
-  const lowLb = kgToLb(min);
-  const highLb = kgToLb(max);
-  const deltaLb = kgToLb(delta);
-  const deltaLabel = `${deltaLb > 0 ? "+" : ""}${deltaLb} lb`;
+  // Measured between the two readings as shown, so the change always matches the figures beside it.
+  const first = show(series[0].weightKg);
+  const latest = show(series[series.length - 1].weightKg);
+  const low = show(min);
+  const high = show(max);
+  const deltaShown = (Number(latest) - Number(first)).toFixed(1);
+  const deltaValue = Number(deltaShown);
+  const deltaLabel = `${deltaValue > 0 ? "+" : ""}${deltaShown} ${unit}`;
+  const absDelta = Math.abs(deltaValue).toFixed(1);
 
-  const gaining = delta > 0;
-  const flat = delta === 0;
+  const gaining = deltaValue > 0;
+  const flat = deltaValue === 0;
   const TrendIcon = flat ? Minus : gaining ? TrendingUp : TrendingDown;
   // Up or down is not good or bad without the goal, so the line keeps one colour and the badge
   // carries the direction in a neutral role.
@@ -106,7 +109,7 @@ export function WeightTrendSpark({ artifact }: ArtifactCardProps<WeightTrendArti
         <div className="min-w-0">
           <CardHead icon={Scale} eyebrow="Weight" />
           <p className="mt-1 text-sm leading-normal text-ink-muted">
-            {`${series.length} weigh-ins · ${lowLb}–${highLb} lb range`}
+            {`${series.length} weigh-ins · ${low}–${high} ${unit} range`}
           </p>
         </div>
         <Badge variant="neutral" className="mt-0.5 shrink-0">
@@ -117,11 +120,11 @@ export function WeightTrendSpark({ artifact }: ArtifactCardProps<WeightTrendArti
 
       <p className="mt-3 flex flex-wrap items-baseline gap-x-1.5">
         <span className="type-figure text-[26px] text-ink">{latest}</span>
-        <span className="text-xs font-semibold text-ink-muted">lb latest</span>
+        <span className="text-xs font-semibold text-ink-muted">{unit} latest</span>
         <span className="text-xs text-ink-muted">
           {flat
             ? `· no change since ${shortDate(series[0].date)}`
-            : `· ${directionWord} ${Math.abs(deltaLb)} lb since ${shortDate(series[0].date)}`}
+            : `· ${directionWord} ${absDelta} ${unit} since ${shortDate(series[0].date)}`}
         </span>
       </p>
 
@@ -133,7 +136,7 @@ export function WeightTrendSpark({ artifact }: ArtifactCardProps<WeightTrendArti
             viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
             className="h-full w-full"
             role="img"
-            aria-label={`Weight trend over ${series.length} weigh-ins, from ${first} lb on ${shortDate(series[0].date)} to ${latest} lb on ${shortDate(series[series.length - 1].date)}, trending ${directionWord} by ${Math.abs(deltaLb)} lb. Range ${lowLb} to ${highLb} lb.`}
+            aria-label={`Weight trend over ${series.length} weigh-ins, from ${first} ${unit} on ${shortDate(series[0].date)} to ${latest} ${unit} on ${shortDate(series[series.length - 1].date)}, trending ${directionWord} by ${absDelta} ${unit}. Range ${low} to ${high} ${unit}.`}
             preserveAspectRatio="none"
           >
             {/* High / low gridlines — a trend line means nothing without its band. */}
@@ -190,7 +193,7 @@ export function WeightTrendSpark({ artifact }: ArtifactCardProps<WeightTrendArti
               <span
                 key={series[i].date}
                 aria-hidden="true"
-                title={`${kgToLb(series[i].weightKg)} lb · ${shortDate(series[i].date)}`}
+                title={`${show(series[i].weightKg)} ${unit} · ${shortDate(series[i].date)}`}
                 className="absolute h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-surface ring-[1.5px] ring-ink-subtle"
                 style={{
                   left: `${(c.x / VIEW_W) * 100}%`,
@@ -213,7 +216,7 @@ export function WeightTrendSpark({ artifact }: ArtifactCardProps<WeightTrendArti
             aria-hidden="true"
             className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 text-xs text-ink-muted"
           >
-            {highLb}
+            {high}
           </span>
         ) : (
           <>
@@ -222,23 +225,23 @@ export function WeightTrendSpark({ artifact }: ArtifactCardProps<WeightTrendArti
               className="pointer-events-none absolute right-0 -translate-y-1/2 text-xs text-ink-muted"
               style={{ top: `${(PAD / VIEW_H) * 100}%` }}
             >
-              {highLb}
+              {high}
             </span>
             <span
               aria-hidden="true"
               className="pointer-events-none absolute right-0 -translate-y-1/2 text-xs text-ink-muted"
               style={{ top: `${((VIEW_H - PAD) / VIEW_H) * 100}%` }}
             >
-              {lowLb}
+              {low}
             </span>
           </>
         )}
       </div>
 
       <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-hairline-soft pt-2 text-xs text-ink-muted">
-        <span className="min-w-0 truncate">{`${first} lb · ${shortDate(series[0].date)}`}</span>
+        <span className="min-w-0 truncate">{`${first} ${unit} · ${shortDate(series[0].date)}`}</span>
         <span className="min-w-0 truncate text-right font-semibold text-ink">
-          {`${latest} lb · ${shortDate(series[series.length - 1].date)}`}
+          {`${latest} ${unit} · ${shortDate(series[series.length - 1].date)}`}
         </span>
       </div>
     </Card>

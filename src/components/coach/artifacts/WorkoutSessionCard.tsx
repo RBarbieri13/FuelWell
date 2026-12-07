@@ -4,11 +4,19 @@ import { Activity, Flag, Info } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils/cn";
 import { usePreviewIdentity } from "@/components/auth/preview-identity";
+import { useUnits } from "@/components/settings/use-units";
+import { weightUnitFor, type WeightUnit } from "@/lib/progress-view";
 import type { ArtifactSpec } from "@/lib/coach/types";
 import type { ArtifactCardProps } from "./contract";
 import { CardPill, CoachCard } from "./card-family";
+import { kgWeightLabel } from "./weight-label";
 
 type LoggedSet = { exercise: string; weightKg: number; reps: number };
+
+/** Stored in kg; shown in the unit chosen in Settings, as every other weight is. */
+export function setWeightLabel(weightKg: number, unit: WeightUnit) {
+  return kgWeightLabel(weightKg, unit);
+}
 
 type WorkoutSessionArtifact = ArtifactSpec & {
   sessionId: string;
@@ -19,6 +27,7 @@ type WorkoutSessionArtifact = ArtifactSpec & {
 
 export function WorkoutSessionCard({ artifact, onAction }: ArtifactCardProps<WorkoutSessionArtifact>) {
   const preview = usePreviewIdentity();
+  const unit = weightUnitFor(useUnits().units);
   const sets = artifact.loggedSets ?? [];
   const planName = artifact.plan
     ? `${artifact.plan.focus.replace(/_/g, " ")} workout`
@@ -86,7 +95,7 @@ export function WorkoutSessionCard({ artifact, onAction }: ArtifactCardProps<Wor
                     latest ? "font-bold text-primary-800" : "text-ink-muted"
                   )}
                 >
-                  {s.weightKg > 0 ? `${Math.round(s.weightKg * 2.20462)} lb x ` : ""}
+                  {s.weightKg > 0 ? `${setWeightLabel(s.weightKg, unit)} x ` : ""}
                   {s.reps} reps
                 </span>
               </li>
@@ -98,7 +107,7 @@ export function WorkoutSessionCard({ artifact, onAction }: ArtifactCardProps<Wor
       <p className="mt-3 flex items-start gap-2 rounded-inner bg-page px-3.5 py-2.5 text-[13px] leading-normal text-ink-muted">
         <Info aria-hidden="true" strokeWidth={2} className="mt-0.5 size-3.5 shrink-0 text-ink-muted" />
         <span className="min-w-0">
-          {preview ? "Sample mode. Sign in to keep sets in a saved session." : <>Log sets by typing e.g. &ldquo;bench 135 lb x 8&rdquo;</>}
+          {preview ? "Sample mode. Sign in to keep sets in a saved session." : <>Log sets by typing e.g. &ldquo;{unit === "kg" ? "bench 60 kg x 8" : "bench 135 lb x 8"}&rdquo;</>}
         </span>
       </p>
     </CoachCard>

@@ -21,6 +21,7 @@ import {
 import type { WorkoutEntry } from "@/lib/coach/types";
 import { useGoalContextStore } from "@/lib/use-goal-context";
 import { initializeWorkoutLog, useWorkoutLog } from "@/lib/use-workout-log";
+import { cardSurfaceClass } from "@/components/ui/card";
 import { cn } from "@/lib/utils/cn";
 import {
   MANUAL_ACTIVITY_OPTIONS,
@@ -124,7 +125,7 @@ export function TotalsView() {
   ];
 
   const ringBlock = (
-    <section aria-labelledby="today-so-far" className="rounded-card border border-hairline bg-surface p-4 shadow-e2 md:p-5">
+    <section aria-labelledby="today-so-far" className={cn(cardSurfaceClass, "p-4 md:p-5")}>
       <div className="flex items-center justify-between gap-3">
         <h2 id="today-so-far" className="font-heading text-[22px] text-ink">
           Today so far
@@ -371,7 +372,7 @@ export function TotalsView() {
         ) : activityLog.length === 0 ? (
           emptyStarts
         ) : (
-          <ul className="overflow-hidden rounded-card border border-hairline bg-surface shadow-e2">{activityLog.map(row)}</ul>
+          <ul className={cn(cardSurfaceClass, "overflow-hidden")}>{activityLog.map(row)}</ul>
         )}
         {error && (
           <p role="alert" className="mt-3 rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">

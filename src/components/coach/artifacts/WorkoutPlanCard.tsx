@@ -48,7 +48,7 @@ export function WorkoutPlanCard({ artifact, onAction }: ArtifactCardProps<Workou
           size="inline"
           icon={Dumbbell}
           title="No exercises in this plan"
-          description="Ask the coach to rebuild it with a focus and a time budget."
+          description="Ask Coach to rebuild it with a focus and a time budget."
         />
       ) : (
         <ol className="divide-y divide-hairline-soft">

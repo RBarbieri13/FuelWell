@@ -53,14 +53,14 @@ const badgeConfig: Record<CheckBadge, { icon: LucideIcon; badge: string; card: s
   },
   "needs-setup": {
     icon: XCircle,
-    badge: "bg-accent-50 text-accent-700",
-    card: "border-accent-200",
+    badge: "bg-rose-50 text-rose-700",
+    card: "border-rose-100",
   },
 };
 
 const liveStateConfig: Record<LiveAreaState, { label: string; icon: LucideIcon; badge: string }> = {
   verified: { label: "Verified live", icon: CheckCircle2, badge: "bg-mint-block text-primary-800" },
-  failed: { label: "Failed", icon: XCircle, badge: "bg-accent-50 text-accent-700" },
+  failed: { label: "Failed", icon: XCircle, badge: "bg-rose-50 text-rose-700" },
   unknown: { label: "Unknown", icon: AlertTriangle, badge: "bg-lemon-50 text-lemon-700" },
 };
 
