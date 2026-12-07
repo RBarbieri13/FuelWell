@@ -90,6 +90,8 @@ const NOT_A_STORE_SEED: Record<string, string> = {
   "src/app/api/coach/audit/route.ts": "SAMPLE_USER.id is the preview audit scope, not data",
   "src/app/api/coach/turn/route.ts": "SAMPLE_USER.id is the preview identity, not data",
   "src/lib/coach/history.ts": "labelled sample history for the sample user only; members read their own days, a new preview user none",
+  "src/app/app/settings/page.tsx": "SAMPLE_USER weight in the sample user's form only; a new preview user's frame gets no sample person (FX1 B6)",
+  "src/components/settings/settings-client.tsx": "SAMPLE_TARGETS are what a Targets save compares with for the sample user; a new preview user has none (FX1 B2)",
 };
 
 const SEED_PATTERN = /\b(SAMPLE_[A-Z_]+|buildSeed\w*|sampleWeights|sampleHistoryTotals|buildSampleHistory|sampleDayTotals|previewSeed)\b/;

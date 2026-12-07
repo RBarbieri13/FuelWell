@@ -55,6 +55,7 @@ import {
   type Gender,
   type Goal,
 } from "@/lib/macros";
+import { intensityForGoal, intensityOptionsForGoal } from "@/lib/target-save";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { Chip } from "@/components/ui/chip";
@@ -157,6 +158,8 @@ interface PersistedProgress {
   /** Names the screen; older drafts have only `step` (see resumeStepId). */
   stepId?: string;
   data: OnboardingData;
+  /** The Units answer on the body step; absent until the member picks one. */
+  units?: UnitSystem;
 }
 
 type MacroTargets = {
@@ -433,6 +436,7 @@ export default function OnboardingPage() {
       setStep(0);
       setMaxStepReached(0);
       setData(INITIAL_DATA);
+      setBodyUnits(null);
       setResumed(false);
       setCelebration(null);
     }
@@ -446,6 +450,7 @@ export default function OnboardingPage() {
           allergies: normalizeAllergies(saved.data.allergies),
         });
       }
+      if (saved?.units === "metric" || saved?.units === "imperial") setBodyUnits(saved.units);
       if (saved && typeof saved.step === "number") {
         const resumedIndex = STEP_META.findIndex((meta) => meta.id === resumeStepId(saved));
         const restoredStep = Math.max(resumedIndex, 0);
@@ -621,7 +626,7 @@ export default function OnboardingPage() {
   // through the user-scoped API and never falls back to localStorage.
   useEffect(() => {
     if (!hydrated.current) return;
-    const payload: PersistedProgress = { step, stepId: STEP_META[step].id, data };
+    const payload: PersistedProgress = { step, stepId: STEP_META[step].id, data, units: bodyUnits ?? undefined };
     const saveTarget = documentSaveTarget(draftMode);
     if (saveTarget === "browser" && draftStorageKey) {
       try {
@@ -641,7 +646,7 @@ export default function OnboardingPage() {
       });
     }, 450);
     return () => clearTimeout(timer);
-  }, [step, data, draftStorageKey, draftMode]);
+  }, [step, data, bodyUnits, draftStorageKey, draftMode]);
 
   const previewMacros = useMemo(() => getPreviewMacros(data), [data]);
   // The running estimate shows once body and activity are known; until the
@@ -696,7 +701,7 @@ export default function OnboardingPage() {
 
   async function handleSkip() {
     if (documentSaveTarget(draftMode) === "server") {
-      const saved = await saveServerDraft({ step, stepId: STEP_META[step].id, data });
+      const saved = await saveServerDraft({ step, stepId: STEP_META[step].id, data, units: bodyUnits ?? undefined });
       if (!saved) {
         setError("We couldn't save your progress. Try again before leaving setup.");
         return;
@@ -804,7 +809,7 @@ export default function OnboardingPage() {
     if (step < totalSteps - 1 && canProceed()) {
       const nextStep = step + 1;
       if (documentSaveTarget(draftMode) === "server") {
-        const saved = await saveServerDraft({ step: nextStep, stepId: STEP_META[nextStep].id, data });
+        const saved = await saveServerDraft({ step: nextStep, stepId: STEP_META[nextStep].id, data, units: bodyUnits ?? undefined });
         if (!saved) {
           setError("We couldn't save this step. Check your connection and try again.");
           return;
@@ -850,7 +855,7 @@ export default function OnboardingPage() {
       age,
       activityLevel: data.activityLevel as ActivityLevel,
       goal: data.goal as Goal,
-      goalAggressiveness: data.nutritionAggressiveness,
+      goalAggressiveness: intensityForGoal(data.goal as Goal, data.nutritionAggressiveness),
     });
     const preferencesJson = buildOnboardingPreferences(data, shownUnits);
 
@@ -1152,7 +1157,14 @@ export default function OnboardingPage() {
                     <OptionRow
                       key={option.value}
                       selected={data.goal === option.value}
-                      onClick={() => update("goal", option.value)}
+                      onClick={() =>
+                        // The intensity follows the goal (re-audit B11): a gain never runs on a cut.
+                        setData((prev) => ({
+                          ...prev,
+                          goal: option.value,
+                          nutritionAggressiveness: intensityForGoal(option.value, prev.nutritionAggressiveness),
+                        }))
+                      }
                       title={option.label}
                       description={option.desc}
                     />
@@ -1184,7 +1196,9 @@ export default function OnboardingPage() {
                 subtitle="This sets the daily calorie gap. You can change it any time."
               >
                 <ListCard>
-                  {AGGRESSION_OPTIONS.map((option) => (
+                  {AGGRESSION_OPTIONS.filter(
+                    (option) => !data.goal || intensityOptionsForGoal(data.goal).some((fit) => fit.value === option.value),
+                  ).map((option) => (
                     <OptionRow
                       key={option.value}
                       selected={data.nutritionAggressiveness === option.value}
@@ -2246,7 +2260,7 @@ function getPreviewMacros(data: OnboardingData) {
     age,
     activityLevel: data.activityLevel as ActivityLevel,
     goal: data.goal as Goal,
-    goalAggressiveness: data.nutritionAggressiveness,
+    goalAggressiveness: intensityForGoal(data.goal as Goal, data.nutritionAggressiveness),
   });
 }
 
@@ -2293,7 +2307,7 @@ function buildOnboardingPreferences(data: OnboardingData, units: UnitSystem) {
       heightIn: data.heightIn,
       weightLb: data.weightLb,
       goalTimeline: normalizeGoalTimeline(data.goalTimeline),
-      nutritionAggressiveness: data.nutritionAggressiveness,
+      nutritionAggressiveness: data.goal ? intensityForGoal(data.goal, data.nutritionAggressiveness) : data.nutritionAggressiveness,
       dietFlexibility: data.dietFlexibility,
       foodsLove: parseCommaList(data.foodsLove),
       foodsAvoid: parseCommaList(data.foodsAvoid),

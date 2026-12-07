@@ -1,5 +1,6 @@
 import { resolveAppIdentity } from "@/lib/app-identity";
-import { getSampleDay } from "@/lib/preview-session";
+import { getPreviewDay, SAMPLE_USER } from "@/lib/preview-session";
+import { serverPreviewKind } from "@/lib/server-preview-kind";
 import { SettingsClient } from "@/components/settings/settings-client";
 import { DashboardRetryButton } from "../dashboard/dashboard-client";
 import packageMetadata from "../../../../package.json";
@@ -13,7 +14,13 @@ const NO_ROW = "PGRST116";
 export default async function SettingsPage() {
   const identity = await resolveAppIdentity();
   if (identity.mode === "preview") {
-    const sample = getSampleDay();
+    // Re-audit B6: a new preview user's server frame carries no sample person. Their
+    // setup answers live on the device and fill the form after hydration.
+    const kind = await serverPreviewKind(identity.mode);
+    if (kind === "new-user") {
+      return <SettingsClient email="" displayName="" isPreview appVersion={APP_VERSION} />;
+    }
+    const sample = getPreviewDay(kind);
     return (
       <SettingsClient
         email={sample.user.email}
@@ -26,7 +33,7 @@ export default async function SettingsPage() {
           dateOfBirth: "1988-05-01",
           gender: "other",
           heightIn: 71,
-          weightLb: Math.round(sample.user.weightKg * 2.20462 * 10) / 10,
+          weightLb: Math.round(SAMPLE_USER.weightKg * 2.20462 * 10) / 10,
           activityLevel: "moderate",
           goal: "lose",
           dietaryPreference: sample.user.dietaryPreference,
@@ -43,7 +50,7 @@ export default async function SettingsPage() {
   const { data: profile, error } = user
     ? await supabase
         .from("profiles")
-        .select("display_name, calorie_target, preferences_jsonb, date_of_birth, gender, height_cm, weight_kg, activity_level, goal, dietary_preference, allergies, meals_per_day, experience_level")
+        .select("display_name, calorie_target, protein_target, carbs_target, fat_target, preferences_jsonb, date_of_birth, gender, height_cm, weight_kg, activity_level, goal, dietary_preference, allergies, meals_per_day, experience_level")
         .eq("id", user.id)
         .single()
     : { data: null, error: null };
@@ -71,11 +78,17 @@ export default async function SettingsPage() {
       isPreview={false}
       appVersion={APP_VERSION}
       calorieTarget={profile?.calorie_target ?? undefined}
+      storedTargets={
+        profile?.calorie_target && profile.protein_target && profile.carbs_target && profile.fat_target
+          ? { calories: profile.calorie_target, protein: profile.protein_target, carbs: profile.carbs_target, fat: profile.fat_target }
+          : undefined
+      }
       initialIntakePreferences={preferences.onboarding}
       initialProfileInputs={{
         dateOfBirth: profile?.date_of_birth ?? undefined,
         gender: profile?.gender ?? undefined,
-        heightIn: profile?.height_cm ? Math.round(Number(profile.height_cm) / 2.54) : undefined,
+        // One decimal: setup stores 0.1 cm, and whole inches put a member's height off by up to 1.3 cm.
+        heightIn: profile?.height_cm ? Math.round((Number(profile.height_cm) / 2.54) * 10) / 10 : undefined,
         // One decimal: a whole-pound round trip turned 82.0 kg into 82.1 kg (cohesion audit #11).
         weightLb: profile?.weight_kg ? Math.round(Number(profile.weight_kg) * 2.20462 * 10) / 10 : undefined,
         activityLevel: profile?.activity_level ?? undefined,

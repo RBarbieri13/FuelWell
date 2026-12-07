@@ -67,7 +67,7 @@ describe("PUT /api/user-state/goal-context asks for confirmation before a high-i
     expect(result.status).toBe(409);
     expect(result.body).toMatchObject({ confirmationRequired: true });
     expect(typeof result.body.confirmationToken).toBe("string");
-    expect(String(result.body.summary)).toContain("Daily calories: 2200 kcal to 1700 kcal");
+    expect(String(result.body.summary)).toContain("Daily calories: 2,200 kcal to 1,700 kcal");
     expect(typeof result.body.error).toBe("string");
     const expiresAt = Date.parse(String(result.body.expiresAt));
     expect(expiresAt - before).toBeGreaterThan(9 * 60_000);
@@ -104,7 +104,7 @@ describe("PUT /api/user-state/goal-context asks for confirmation before a high-i
     const result = await put(USER_A, { goalPlan: drastic, confirmationToken: token });
 
     expect(result.status).toBe(409);
-    expect(String(result.body.summary)).toContain("Daily calories: 2300 kcal to 1700 kcal");
+    expect(String(result.body.summary)).toContain("Daily calories: 2,300 kcal to 1,700 kcal");
     expect(mocks.persistGoalPlan).not.toHaveBeenCalled();
   });
 
@@ -172,7 +172,7 @@ describe("PUT /api/user-state/goal-context asks for confirmation before a high-i
     const result = await put(USER_A, { goalPlan: drastic });
 
     expect(result.status).toBe(409);
-    expect(String(result.body.summary)).toContain("Daily calories: 2200 kcal to 1700 kcal");
+    expect(String(result.body.summary)).toContain("Daily calories: 2,200 kcal to 1,700 kcal");
     expect(mocks.persistGoalPlan).not.toHaveBeenCalled();
   });
 

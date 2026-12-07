@@ -2,7 +2,7 @@
 
 import { useSessionOwner } from "@/components/auth/preview-identity";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { confirmSessionOwner, IDENTITY_UNAVAILABLE_MESSAGE } from "@/lib/client-identity";
@@ -52,13 +52,21 @@ import {
 } from "@/lib/preview-onboarding";
 import {
   GOAL_AGGRESSIVENESS_OPTIONS,
-  calculateAge,
-  calculateMacroTargets,
   type ActivityLevel,
   type Gender,
   type Goal,
 } from "@/lib/macros";
-import { assessGoalChange, dailyTargets } from "@/lib/goal-change-impact";
+import { SAMPLE_TARGETS, todayIsoDate, type MacroTargets } from "@/lib/fuelwell-data";
+import {
+  intensityForGoal,
+  intensityOptionsForGoal,
+  planTargetSave,
+  targetHeightCm,
+  targetWeightKg,
+  type TargetDrivers,
+} from "@/lib/target-save";
+import { addBodyLogEntry, clearBodyLogWeight, getBodyLogSnapshot } from "@/lib/use-body-log";
+import { LB_PER_KG } from "@/lib/progress-view";
 import {
   User,
   Mail,
@@ -94,7 +102,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { GOAL_SELECT_OPTIONS } from "@/lib/goal-labels";
-import { isNewPreviewUser, previewKeySegment } from "@/lib/preview-user-kind";
+import { isNewPreviewUser, previewKeySegment, useIsNewPreviewUser } from "@/lib/preview-user-kind";
 import { useLatestWeight } from "@/lib/latest-weight";
 import {
   GoalChangeConfirmationRequiredError,
@@ -120,6 +128,8 @@ interface SettingsClientProps {
   initialUnits?: UnitSystem;
   /** Shown on the Targets and goal row. */
   calorieTarget?: number;
+  /** The signed-in member's stored daily targets; a save leaves them alone unless an input that drives them changed. */
+  storedTargets?: MacroTargets;
 }
 
 type IntakePreferences = {
@@ -386,6 +396,29 @@ export function profileInputsFromSetup(data: PreviewOnboardingOverride["data"] |
   return inputs;
 }
 
+function fitIntake(intake: IntakePreferences, goal: Goal): IntakePreferences {
+  return { ...intake, nutritionAggressiveness: intensityForGoal(goal, intake.nutritionAggressiveness) };
+}
+
+function targetDriversFrom(inputs: ProfileInputs, intensity: string): TargetDrivers {
+  return {
+    gender: inputs.gender,
+    weightLb: inputs.weightLb,
+    heightIn: inputs.heightIn,
+    dateOfBirth: inputs.dateOfBirth,
+    activityLevel: inputs.activityLevel,
+    goal: inputs.goal,
+    intensity: intensityForGoal(inputs.goal, intensity),
+  };
+}
+
+// Preview keeps saved targets in the setup override; the default sample user without one is on the sample targets.
+function previewStoredTargets(override: PreviewOnboardingOverride | null): MacroTargets | null {
+  const { calories, protein, carbs, fat } = override?.macros ?? {};
+  if (calories && protein && carbs && fat) return { calories, protein, carbs, fat };
+  return isNewPreviewUser() ? null : SAMPLE_TARGETS;
+}
+
 function lbToKg(value: number) {
   return Math.round((value / 2.20462) * 10) / 10;
 }
@@ -443,6 +476,7 @@ export function SettingsClient({
   initialProfileInputs,
   initialUnits,
   calorieTarget,
+  storedTargets,
 }: SettingsClientProps) {
   const router = useRouter();
   const expectedOwner = useSessionOwner();
@@ -455,7 +489,7 @@ export function SettingsClient({
   } = useGoalContextStore();
   const [displayNameValue, setDisplayNameValue] = useState(displayName);
   const [intakePrefs, setIntakePrefs] = useState<IntakePreferences>(() =>
-    normalizeIntakePreferences(initialIntakePreferences)
+    fitIntake(normalizeIntakePreferences(initialIntakePreferences), normalizeProfileInputs(initialProfileInputs).goal)
   );
   const [profileInputs, setProfileInputs] = useState<ProfileInputs>(() =>
     normalizeProfileInputs(initialProfileInputs)
@@ -471,8 +505,18 @@ export function SettingsClient({
   const [storedHealthForm, setStoredHealthForm] = useState(() => ({
     displayName,
     profileInputs: normalizeProfileInputs(initialProfileInputs),
-    intakePrefs: normalizeIntakePreferences(initialIntakePreferences),
+    intakePrefs: fitIntake(normalizeIntakePreferences(initialIntakePreferences), normalizeProfileInputs(initialProfileInputs).goal),
   }));
+  // The inputs the stored targets were worked out from (re-audit B2). The latest
+  // weigh-in fills the weight field but not this, so a moved weight counts as a change.
+  const [targetBasis, setTargetBasis] = useState<TargetDrivers>(() => {
+    const inputs = normalizeProfileInputs(initialProfileInputs);
+    return targetDriversFrom(inputs, normalizeIntakePreferences(initialIntakePreferences).nutritionAggressiveness);
+  });
+  const [knownTargets, setKnownTargets] = useState<MacroTargets | null>(storedTargets ?? null);
+  const initialGoal = useRef(normalizeProfileInputs(initialProfileInputs).goal);
+  // The Save button that asked for a target confirmation gets focus back when the sheet closes.
+  const confirmOpener = useRef<HTMLElement | null>(null);
   const [savingFoodRules, setSavingFoodRules] = useState(false);
   const [foodRulesNotice, setFoodRulesNotice] = useState<string | null>(null);
   const { showUndo, undoToast } = useUndoToast();
@@ -501,6 +545,7 @@ export function SettingsClient({
   const previewOverride = usePreviewOnboardingOverride();
   const savedCalories = (isPreview ? Number(previewOverride?.macros?.calories) : 0) || shownCalories;
   const { requestSignOut, signOutSheet } = useSignOut({ preview: isPreview });
+  const newPreviewUser = useIsNewPreviewUser();
 
   // Old links point at #anchors. Move them onto ?section= so the back link to
   // the hub is a real navigation, not a state the page keeps holding.
@@ -546,11 +591,26 @@ export function SettingsClient({
       const savedIntakePreferences = readPreviewStorage<
         Partial<IntakePreferences> & { units?: unknown }
       >(previewIntakePreferencesKey());
+      const goal = stored.profileInputs?.goal ?? initialGoal.current;
       if (savedIntakePreferences) {
         const { units: savedUnits, ...savedIntake } = savedIntakePreferences;
-        stored.intakePrefs = normalizeIntakePreferences(savedIntake);
+        stored.intakePrefs = fitIntake(normalizeIntakePreferences(savedIntake), goal);
         setIntakePrefs(stored.intakePrefs);
         if (isUnitSystem(savedUnits)) setUnits(savedUnits);
+      } else if (setupInputs) {
+        // A new preview user's intake answers are the ones setup worked their targets out from.
+        const setupData = (readPreviewOnboardingOverride()?.data ?? {}) as Record<string, unknown>;
+        const setupIntake = Object.fromEntries(
+          Object.keys(DEFAULT_INTAKE).filter((key) => typeof setupData[key] === "string").map((key) => [key, setupData[key]]),
+        );
+        stored.intakePrefs = fitIntake(normalizeIntakePreferences(setupIntake), goal);
+        setIntakePrefs(stored.intakePrefs);
+      }
+      if (stored.profileInputs || stored.intakePrefs) {
+        setTargetBasis((basis) => ({
+          ...(stored.profileInputs ? targetDriversFrom(stored.profileInputs, basis.intensity) : basis),
+          intensity: intensityForGoal(goal, stored.intakePrefs?.nutritionAggressiveness ?? basis.intensity),
+        }));
       }
       setStoredHealthForm((current) => ({ ...current, ...stored }));
     });
@@ -626,95 +686,119 @@ export function SettingsClient({
     setHealthError(null);
   }
 
+  function updateGoal(goal: Goal) {
+    updateProfileInput("goal", goal);
+    // Setup and Settings keep the intensity pointing the goal's way (re-audit B11).
+    setIntakePrefs((current) => fitIntake(current, goal));
+  }
+
+  // Re-audit B3: a weight typed in Targets is today's weigh-in, through the store the
+  // weigh-in sheet uses, so every screen shows it. Returns the undo for a failed save.
+  async function recordWeighIn(): Promise<(() => Promise<unknown>) | null> {
+    if (latestLb !== null && Math.abs(profileInputs.weightLb - latestLb) < 0.05) return null;
+    const day = todayIsoDate();
+    const previous = getBodyLogSnapshot().entries.find((entry) => entry.date === day)?.weightKg;
+    const weightKg = units === "metric"
+      ? lbToKg(profileInputs.weightLb)
+      : Math.round((profileInputs.weightLb / LB_PER_KG) * 100) / 100;
+    const result = await addBodyLogEntry({ date: day, weightKg });
+    if (!result.ok) throw new Error("Your weight could not be saved as today's weigh-in, so nothing was changed. Try again.");
+    return () => (typeof previous === "number" ? addBodyLogEntry({ date: day, weightKg: previous }) : clearBodyLogWeight(day));
+  }
+
   async function persistProfileInputs(confirmation?: GoalChangeConfirmation) {
     const missing = missingBodyInputs(profileInputs);
     if (missing.length > 0) {
       throw new Error(`Add your ${missing.join(", ")} so FuelWell can work out your targets. Nothing was saved.`);
     }
-    const weightKg = lbToKg(profileInputs.weightLb);
-    const heightCm = inchesToCm(profileInputs.heightIn);
-    const age = calculateAge(profileInputs.dateOfBirth);
     const foodRules = foodRulesUpdate({
       allergies: profileInputs.allergies,
       dietaryPreference: profileInputs.dietaryPreference,
     });
     const allergyList = foodRules.columns.allergies ?? [];
+    const current = targetDriversFrom(profileInputs, intakePrefs.nutritionAggressiveness);
+    const existingOverride = isPreview ? readPreviewOnboardingOverride() ?? {} : null;
+    const plan = confirmation
+      ? null
+      : planTargetSave({ stored: isPreview ? previewStoredTargets(existingOverride) : knownTargets, basis: targetBasis, current });
     // A confirmed save reuses the exact targets the confirmation was issued for.
-    const macroTargets = confirmation?.targets ?? calculateMacroTargets({
-      gender: profileInputs.gender,
-      weightKg,
-      heightCm,
-      age,
-      activityLevel: profileInputs.activityLevel,
-      goal: profileInputs.goal,
-      goalAggressiveness: intakePrefs.nutritionAggressiveness,
-    });
-
-    if (isPreview) {
-      const existingOverride = readPreviewOnboardingOverride() ?? {};
-      if (!confirmation) {
-        // Preview has no account to sign a confirmation for, so it applies the
-        // same rule locally to keep the save flow identical.
-        const { calories, protein, carbs, fat } = existingOverride.macros ?? {};
-        const stored = calories && protein && carbs && fat
-          ? dailyTargets({ calories, protein, carbs, fat })
-          : null;
-        const impact = assessGoalChange(stored, dailyTargets(macroTargets));
-        if (impact.requiresConfirmation) {
-          throw new GoalChangeConfirmationRequiredError({
-            token: null, expiresAt: null, summary: impact.summary, changes: impact.changes, targets: macroTargets,
-          });
-        }
-      }
-      writePreviewStorage(previewProfileInputsKey(), {
-        ...profileInputs,
-        displayName: displayNameValue,
+    const macroTargets = confirmation?.targets ?? (plan?.kind === "change" ? plan.targets : null);
+    // Every target change is shown before it is saved. A change the server gates itself
+    // goes to the server first, which answers with the signed confirmation to show.
+    const askServer = !isPreview && plan?.kind === "change" && plan.impact.requiresConfirmation;
+    if (plan?.kind === "change" && !askServer) {
+      throw new GoalChangeConfirmationRequiredError({
+        token: null, expiresAt: null, summary: plan.impact.summary, changes: plan.impact.changes, targets: plan.targets,
       });
-      writePreviewOnboardingOverride({
-        ...existingOverride,
-        data: {
-          ...existingOverride.data,
-          displayName: normalizeDisplayName(displayNameValue) ?? "",
-          goal: profileInputs.goal,
-          activityLevel: profileInputs.activityLevel,
-          dietaryPreference: profileInputs.dietaryPreference,
-        },
-        macros: macroTargets,
-      });
-      mergePreferences(foodRules.preferences);
-      setShownCalories(macroTargets.calories);
-      return;
     }
+    const weightMoved = Math.abs(profileInputs.weightLb - targetBasis.weightLb) >= 0.05;
+    const heightMoved = Math.abs(profileInputs.heightIn - targetBasis.heightIn) >= 0.05;
+    const undoWeighIn = askServer ? null : await recordWeighIn();
 
-    const supabase = createClient();
-    const owner = await confirmSessionOwner(expectedOwner, supabase);
-    if (!owner.ok) throw new Error(owner.reason === "unavailable" ? IDENTITY_UNAVAILABLE_MESSAGE : "Your session changed. Please sign in again.");
+    try {
+      if (existingOverride) {
+        writePreviewStorage(previewProfileInputsKey(), {
+          ...profileInputs,
+          displayName: displayNameValue,
+        });
+        writePreviewOnboardingOverride({
+          ...existingOverride,
+          data: {
+            ...existingOverride.data,
+            displayName: normalizeDisplayName(displayNameValue) ?? "",
+            goal: profileInputs.goal,
+            activityLevel: profileInputs.activityLevel,
+            dietaryPreference: profileInputs.dietaryPreference,
+          },
+          ...(macroTargets ? { macros: macroTargets } : {}),
+        });
+      } else {
+        const supabase = createClient();
+        const owner = await confirmSessionOwner(expectedOwner, supabase);
+        if (!owner.ok) throw new Error(owner.reason === "unavailable" ? IDENTITY_UNAVAILABLE_MESSAGE : "Your session changed. Please sign in again.");
 
-    await updateProfileAndVerify(
-      supabase as unknown as ProfileUpdateClient,
-      owner.userId,
-      {
-        display_name: normalizeDisplayName(displayNameValue),
-        date_of_birth: profileInputs.dateOfBirth,
-        gender: profileInputs.gender,
-        height_cm: heightCm,
-        weight_kg: weightKg,
-        activity_level: profileInputs.activityLevel,
-        goal: profileInputs.goal,
-        dietary_preference: profileInputs.dietaryPreference,
-        allergies: allergyList,
-        meals_per_day: profileInputs.mealsPerDay,
-        experience_level: profileInputs.experienceLevel,
-        calorie_target: macroTargets.calories,
-        protein_target: macroTargets.protein,
-        carbs_target: macroTargets.carbs,
-        fat_target: macroTargets.fat,
-      },
-      undefined,
-      confirmation?.token ?? undefined
-    );
+        // Height and weight are written only when they changed: the form holds them in
+        // other units, and a round trip would rewrite a stored figure nobody edited.
+        await updateProfileAndVerify(
+          supabase as unknown as ProfileUpdateClient,
+          owner.userId,
+          {
+            display_name: normalizeDisplayName(displayNameValue),
+            date_of_birth: profileInputs.dateOfBirth,
+            gender: profileInputs.gender,
+            ...(heightMoved ? { height_cm: targetHeightCm(profileInputs.heightIn) } : {}),
+            ...(weightMoved ? { weight_kg: targetWeightKg(profileInputs.weightLb) } : {}),
+            activity_level: profileInputs.activityLevel,
+            goal: profileInputs.goal,
+            dietary_preference: profileInputs.dietaryPreference,
+            allergies: allergyList,
+            meals_per_day: profileInputs.mealsPerDay,
+            experience_level: profileInputs.experienceLevel,
+            ...(macroTargets
+              ? {
+                  calorie_target: macroTargets.calories,
+                  protein_target: macroTargets.protein,
+                  carbs_target: macroTargets.carbs,
+                  fat_target: macroTargets.fat,
+                }
+              : {}),
+          },
+          undefined,
+          confirmation?.token ?? undefined
+        );
+        // The server took a change it did not need to gate; the weigh-in follows it.
+        if (askServer) await recordWeighIn();
+      }
+    } catch (saveError) {
+      await undoWeighIn?.();
+      throw saveError;
+    }
     mergePreferences(foodRules.preferences);
-    setShownCalories(macroTargets.calories);
+    if (macroTargets) {
+      setShownCalories(macroTargets.calories);
+      setKnownTargets(macroTargets);
+    }
+    setTargetBasis(current);
   }
 
   // Units and food edits one rule at a time and saves it at once, through the
@@ -814,6 +898,10 @@ export function SettingsClient({
   }
 
   async function saveIntakePreferences() {
+    // The intensity drives the targets, so changing it saves through Targets and its confirm.
+    if (intensityForGoal(profileInputs.goal, intakePrefs.nutritionAggressiveness) !== targetBasis.intensity) {
+      return saveHealthProfile();
+    }
     setSavingIntake(true);
     setSavedIntake(false);
     setIntakeError(null);
@@ -829,6 +917,7 @@ export function SettingsClient({
   }
 
   async function saveHealthProfile(confirmation?: GoalChangeConfirmation) {
+    if (!confirmation && document.activeElement instanceof HTMLElement) confirmOpener.current = document.activeElement;
     setSavingHealth(true);
     setSavingIntake(true);
     setSavedHealth(false);
@@ -847,7 +936,7 @@ export function SettingsClient({
         // Nothing was saved. A second request while confirming means the first
         // confirmation expired or the stored targets moved, so show the new one.
         setGoalConfirmation(saveError.confirmation);
-        setGoalConfirmationRenewed(confirmation !== undefined);
+        setGoalConfirmationRenewed(Boolean(confirmation?.token));
       } else {
         setGoalConfirmation(null);
         setHealthError(saveError instanceof Error ? saveError.message : "Profile save failed.");
@@ -1094,7 +1183,9 @@ export function SettingsClient({
         </ListCard>
         {isPreview && (
           <p className="mt-2 px-1 text-xs text-ink-muted">
-            This is the sample account. Sign in to manage your own account.
+            {newPreviewUser
+              ? "This is a preview account. Sign in to manage your own account."
+              : "This is the sample account. Sign in to manage your own account."}
           </p>
         )}
                 <Card className="border-accent-200">
@@ -1186,6 +1277,7 @@ export function SettingsClient({
                   suffix="kg"
                   blankZero
                   placeholder="Add your weight"
+                  decimals={1}
                   value={lbToKg(profileInputs.weightLb)}
                   onChange={(value) => updateProfileInput("weightLb", kgToLb(value))}
                 />
@@ -1196,6 +1288,7 @@ export function SettingsClient({
                   suffix="lb"
                   blankZero
                   placeholder="Add your weight"
+                  decimals={1}
                   value={profileInputs.weightLb}
                   onChange={(value) => updateProfileInput("weightLb", value)}
                 />
@@ -1252,7 +1345,7 @@ export function SettingsClient({
                 label="Goal"
                 hideLabel
                 value={profileInputs.goal}
-                onChange={(value) => updateProfileInput("goal", value as Goal)}
+                onChange={(value) => updateGoal(value as Goal)}
                 options={GOAL_SELECT_OPTIONS}
               />
             </HealthProfileRow>
@@ -1385,9 +1478,11 @@ export function SettingsClient({
           <div className="flex items-start gap-3 px-1">
             <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary-700" strokeWidth={2} />
             <p className="min-w-0 text-sm leading-normal text-ink-muted">
-              {isPreview
-                ? "Sample mode. Saves stay on this device."
-                : "Saving updates your targets and the profile Coach uses."}
+              {!isPreview
+                ? "Saving updates your targets and the profile Coach uses."
+                : newPreviewUser
+                  ? "This preview keeps your answers on this device only."
+                  : "Sample mode. Saves stay on this device."}
             </p>
           </div>
 
@@ -1490,7 +1585,7 @@ export function SettingsClient({
                         label="Other allergies or foods to avoid"
                         value={otherAllergy}
                         onChange={setOtherAllergy}
-                        placeholder="Add others, separated by commas"
+                        placeholder="For example: kiwi, mango"
                       />
                     </div>
                     <Button type="submit" variant="secondary" disabled={savingFoodRules || otherAllergy.trim() === ""}>
@@ -1547,7 +1642,17 @@ export function SettingsClient({
             {INTAKE_GROUPS.map((group) => (
               <IntakePreferenceGroup
                 key={group.key}
-                group={group}
+                group={
+                  group.key === "nutritionAggressiveness"
+                    ? {
+                        ...group,
+                        options: intensityOptionsForGoal(profileInputs.goal).map((option) => ({
+                          value: option.value,
+                          label: option.shortLabel,
+                        })),
+                      }
+                    : group
+                }
                 value={intakePrefs[group.key]}
                 onChange={(value) => updateIntakePreference(group.key, value)}
               />
@@ -1794,8 +1899,9 @@ export function SettingsClient({
         }}
         eyebrow={<span className="text-accent-700">Needs your confirmation</span>}
         title="Confirm target change"
-        description="Saving this health profile makes a large change to your daily targets. Nothing is saved until you confirm."
+        description="Saving this health profile changes your daily targets. Nothing is saved until you confirm."
         closeLabel="Close confirm target change"
+        finalFocus={confirmOpener}
         actions={
           <>
             <Button
@@ -1886,7 +1992,7 @@ function HealthProfileRow({
   children: React.ReactNode;
 }) {
   return (
-    <div className="grid gap-3 px-4 py-3.5 md:grid-cols-[minmax(0,1fr)_minmax(15rem,22rem)] md:items-center">
+    <div className="grid gap-3 px-4 py-3.5 md:grid-cols-[minmax(11rem,1fr)_minmax(0,22rem)] md:items-center">
       <div className="flex min-w-0 items-start gap-2.5">
         <Icon aria-hidden="true" className="mt-px size-5 shrink-0 text-primary-700" strokeWidth={2} />
         <div className="min-w-0">
@@ -2042,6 +2148,7 @@ function NumberField({
   hideLabel = false,
   blankZero = false,
   placeholder,
+  decimals,
 }: {
   label: string;
   value: number;
@@ -2051,7 +2158,12 @@ function NumberField({
   /** 0 means "not set": the field shows empty with its placeholder. */
   blankZero?: boolean;
   placeholder?: string;
+  /** Shown with this many decimals ("82.0") when not being typed in. */
+  decimals?: number;
 }) {
+  // What the member is typing, kept as typed so "82." or "82.0" is not reformatted mid-edit.
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = blankZero && !(value > 0) ? "" : decimals === undefined ? value : value.toFixed(decimals);
   return (
     <label className="block min-w-0">
       <span className={cn(fieldLabelClass, hideLabel && "sr-only")}>{label}</span>
@@ -2065,9 +2177,15 @@ function NumberField({
         <input
           type="number"
           min={0}
-          value={blankZero && !(value > 0) ? "" : value}
+          step={decimals === undefined ? undefined : "any"}
+          value={draft ?? shown}
           placeholder={placeholder}
-          onChange={(event) => onChange(Number(event.target.value))}
+          onFocus={() => setDraft(String(shown))}
+          onBlur={() => setDraft(null)}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            onChange(Number(event.target.value));
+          }}
           className="h-full min-w-0 flex-1 bg-transparent text-base text-ink outline-none"
         />
         {suffix && <span className="shrink-0 text-[13px] font-semibold text-ink-muted">{suffix}</span>}
