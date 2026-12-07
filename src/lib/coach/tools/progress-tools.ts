@@ -273,7 +273,7 @@ registerTools([
       unit: z.enum(["kg", "lb"]).describe("Unit of the weight value: kg or lb."),
     }),
     run: (input, ctx) => {
-      const weightKg = Math.round((input.unit === "lb" ? input.weight * LB_TO_KG : input.weight) * 10) / 10;
+      const weightKg = Math.round((input.unit === "lb" ? input.weight * LB_TO_KG : input.weight) * 100) / 100;
       const mutation = { kind: "add_body_log" as const, entry: { date: ctx.snapshot.date, weightKg } };
       ctx.applyMutation(mutation);
       return {
