@@ -39,6 +39,7 @@ import { cn } from "@/lib/utils/cn";
 import { MANUAL_ACTIVITY_OPTIONS, buildManualWorkoutEntry, estimateWorkoutCalories } from "@/lib/workout-estimates";
 import { activityWeek, repeatCandidates, useWorkoutHistory, type WeekDay } from "@/lib/workout-history";
 import { SampleTag } from "@/components/patterns/sample-tag";
+import { formatClockTime } from "@/lib/calendar-day";
 
 type Kind = "meal" | "walk" | "ride" | "workout" | "mobility";
 
@@ -85,7 +86,7 @@ const KIND_LABEL: Record<Kind, string> = { meal: "Meal", walk: "Walk", ride: "Ca
 
 function clockOf(iso: string) {
   const date = new Date(iso);
-  return { minutes: date.getHours() * 60 + date.getMinutes(), time: date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) };
+  return { minutes: date.getHours() * 60 + date.getMinutes(), time: formatClockTime(date) };
 }
 
 /**
@@ -193,7 +194,7 @@ const secondarySm = cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSi
 
 function nowLabel(minutes: number) {
   const at = new Date(2000, 0, 1, Math.floor(minutes / 60), minutes % 60);
-  return at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return formatClockTime(at);
 }
 
 function ActivityTimeline({ entries, nowMinutes }: { entries: TimelineEntry[]; nowMinutes: number | null }) {

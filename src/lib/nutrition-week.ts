@@ -1,9 +1,7 @@
 import type { DayCompleteness } from "@/lib/nutrition-day";
+import { formatDateRange, formatWeekday } from "@/lib/calendar-day";
 
 const DAY_MS = 86_400_000;
-const SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** How far back the week strip lets you go. */
 export const HISTORY_DAYS = 365;
@@ -22,14 +20,6 @@ export function addDays(date: string, days: number) {
 
 export function daysBetween(from: string, to: string) {
   return Math.round((toUtc(to) - toUtc(from)) / DAY_MS);
-}
-
-export function weekdayShort(date: string) {
-  return SHORT[new Date(toUtc(date)).getUTCDay()];
-}
-
-export function weekdayLong(date: string) {
-  return LONG[new Date(toUtc(date)).getUTCDay()];
 }
 
 /**
@@ -60,15 +50,6 @@ export function weekOf(date: string): string[] {
   const offset = (new Date(toUtc(date)).getUTCDay() + 6) % 7;
   const monday = addDays(date, -offset);
   return Array.from({ length: 7 }, (_, index) => addDays(monday, index));
-}
-
-/** "30 Nov to 6 Dec". */
-export function weekRangeLabel(week: string[]) {
-  const label = (date: string) => {
-    const d = new Date(toUtc(date));
-    return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
-  };
-  return `${label(week[0])} to ${label(week[week.length - 1])}`;
 }
 
 export type WeekDay = {
@@ -105,10 +86,10 @@ export function buildWeekView(
     selected,
     today,
     isToday: selected === today,
-    rangeLabel: weekRangeLabel(week),
+    rangeLabel: formatDateRange(week[0], week[week.length - 1]),
     days: week.map((date) => ({
       date,
-      weekday: weekdayShort(date),
+      weekday: formatWeekday(date, "short"),
       dayOfMonth: new Date(toUtc(date)).getUTCDate(),
       isToday: date === today,
       isFuture: daysBetween(today, date) > 0,

@@ -27,6 +27,7 @@ import { RecipeCookView } from "./recipe-cook-view";
 import { useRecipeActions, type ActionResult } from "./use-recipe-actions";
 import { useDayLog } from "@/lib/use-day-log";
 import { useGroceryList } from "@/lib/use-grocery-list";
+import { formatWeekday } from "@/lib/calendar-day";
 
 const MEAL_TYPES: MealType[] = ["breakfast", "lunch", "dinner", "snack"];
 
@@ -109,10 +110,6 @@ function MacroRows({ recipe, left, boxed, dayName }: { recipe: Recipe; left: Mac
 
 /* ----------------------------------------------------------- plan sheet -- */
 
-const LONG_DAY: Record<string, string> = {
-  Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday", Fri: "Friday", Sat: "Saturday", Sun: "Sunday",
-};
-
 export function RecipePlanSheet({
   recipe,
   open,
@@ -138,7 +135,7 @@ export function RecipePlanSheet({
   const [error, setError] = useState("");
   const choice = offered.find((candidate) => candidate.iso === dayIso) ?? offered[0];
   const occupant = choice?.day?.meals.find((meal) => meal.slot === slot && meal.status !== "open");
-  const dayName = choice ? LONG_DAY[choice.label] ?? choice.label : "";
+  const dayName = choice ? formatWeekday(choice.iso) : "";
 
   return (
     <Sheet

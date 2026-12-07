@@ -22,6 +22,8 @@ describe("starter plan never creates a past day (lead decision A)", () => {
     const days = buildStarterDays(SATURDAY);
     expect(days.map((entry) => entry.iso)).toEqual(["2026-12-05", "2026-12-06"]);
     expect(days.map((entry) => entry.label)).toEqual(["Sat", "Sun"]);
+    expect(days.map((entry) => entry.id)).toEqual(["sat", "sun"]);
+    expect(days.map((entry) => entry.date)).toEqual(["Dec 5", "Dec 6"]);
     expect(days.every((entry) => entry.meals.every((meal) => meal.status !== "logged"))).toBe(true);
     expect(starterPlanMessage(days)).toBe("Planned Sat and Sun. Next week can be planned from Monday.");
   });

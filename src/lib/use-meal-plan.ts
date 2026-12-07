@@ -1,6 +1,6 @@
 "use client";
 
-import { observeCalendarDay } from "@/lib/calendar-day";
+import { formatMonthDay, formatWeekday, observeCalendarDay } from "@/lib/calendar-day";
 import type { IdentityScope } from "@/lib/use-day-log";
 import { previewIdentityKey, previewKeySegment, previewSeed } from "@/lib/preview-user-kind";
 import { EXPECTED_OWNER_HEADER } from "@/lib/request-owner";
@@ -113,8 +113,8 @@ export function buildSeedDays(now = new Date()): PlanDay[] {
     date.setDate(monday.getDate() + spec.offset);
     return {
       id: spec.id,
-      label: date.toLocaleDateString("en-US", { weekday: "short" }),
-      date: date.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+      label: formatWeekday(isoDate(date), "short"),
+      date: formatMonthDay(isoDate(date)),
       iso: isoDate(date),
       focus: spec.focus,
       meals: spec.meals.flatMap((meal) => {
@@ -137,11 +137,11 @@ export function buildStarterDays(now = new Date()): PlanDay[] {
     const spec = SEED_SPECS[index % SEED_SPECS.length];
     const date = new Date(today);
     date.setDate(today.getDate() + index);
-    const label = date.toLocaleDateString("en-US", { weekday: "short" });
+    const label = formatWeekday(isoDate(date), "short");
     return {
       id: label.toLowerCase(),
       label,
-      date: date.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+      date: formatMonthDay(isoDate(date)),
       iso: isoDate(date),
       focus: spec.focus,
       meals: spec.meals.flatMap((meal) => {
@@ -462,7 +462,7 @@ export function setPlanMeal(dayId: string, slot: PlanSlot, meal: PlannedMeal) {
 export function buildPlanDay(iso: string, existing: readonly PlanDay[]): PlanDay {
   const [year, month, dayOfMonth] = iso.split("-").map(Number);
   const date = new Date(year, month - 1, dayOfMonth);
-  const label = date.toLocaleDateString("en-US", { weekday: "short" });
+  const label = formatWeekday(iso, "short");
   const usedTitles = existing.flatMap((day) => day.meals.map((meal) => meal.title));
   const meals: PlannedMeal[] = [];
   PLAN_SLOTS.forEach((slot, index) => {
@@ -472,7 +472,7 @@ export function buildPlanDay(iso: string, existing: readonly PlanDay[]): PlanDay
   return {
     id: label.toLowerCase(),
     label,
-    date: date.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+    date: formatMonthDay(iso),
     iso,
     focus: "",
     meals,

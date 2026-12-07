@@ -9,7 +9,8 @@ import type { IntegrationDailySummary } from "@/lib/goal-context";
 import { useIsNewPreviewUser } from "@/lib/preview-user-kind";
 import { formatClockTime } from "@/lib/calendar-day";
 import { useWorkoutLog, type WorkoutLogPersistence } from "@/lib/use-workout-log";
-import { stepsToday, type StepsReading } from "@/lib/workout-estimates";
+import { distanceUnitFor, formatDistance, stepsToday, type DistanceUnit, type StepsReading } from "@/lib/workout-estimates";
+import { useUnits } from "@/components/settings/use-units";
 import {
   resolveActivityLogState,
   resolveActivitySource,
@@ -41,12 +42,16 @@ export type ActivityRecord = {
 export const SAMPLE_WALK = { name: "Walking", durationMin: 24, distanceMiles: 1.4 } as const;
 const SAMPLE_WALK_WORKOUT = { id: "sample-morning-walk", ...SAMPLE_WALK };
 
+function sampleWalkSubtitle(unit: DistanceUnit) {
+  return `${formatDistance(SAMPLE_WALK.distanceMiles, unit)} easy`;
+}
+
 export const baseActivityLog: ActivityRecord[] = [
   {
     id: "morning-walk",
     type: "walk",
     title: "Morning walk",
-    subtitle: `${SAMPLE_WALK.distanceMiles} mi easy`,
+    subtitle: sampleWalkSubtitle("mi"),
     time: "8:10 AM",
     clock: 8 * 60 + 10,
     duration: `${SAMPLE_WALK.durationMin} min`,
@@ -110,7 +115,7 @@ export const fitnessTargets = {
   recovery: 100,
 };
 
-export function activityFromWorkout(workout: WorkoutEntry): ActivityRecord {
+export function activityFromWorkout(workout: WorkoutEntry, distanceUnit: DistanceUnit = "mi"): ActivityRecord {
   const category = workout.category.toLowerCase();
   const isCardio = /cardio|run|walk|ride|bike|swim|row|hike|elliptical/.test(category);
   const isMobility = /mobility|yoga|pilates|stretch/.test(category);
@@ -141,15 +146,19 @@ export function activityFromWorkout(workout: WorkoutEntry): ActivityRecord {
         value: Math.round(workout.calories ?? 0) > 0 ? `${Math.round(workout.calories ?? 0)} kcal` : "—",
         tone: "neutral",
       },
-      { label: workout.distanceMiles ? "Miles" : "Type", value: workout.distanceMiles ? workout.distanceMiles.toFixed(1) : workout.category, tone: "neutral" },
+      { label: workout.distanceMiles ? "Distance" : "Type", value: workout.distanceMiles ? formatDistance(workout.distanceMiles, distanceUnit) : workout.category, tone: "neutral" },
       { label: "Source", value: workout.source === "coach" ? "Coach" : workout.source === "database" ? "Plan" : "Manual", tone: "neutral" },
     ],
   };
 }
 
-export function buildActivityLog({ workouts, includeSamples }: ActivitySource) {
-  const logged = workouts.map(activityFromWorkout);
-  return includeSamples ? [...logged, ...baseActivityLog] : logged;
+export function buildActivityLog({ workouts, includeSamples, distanceUnit = "mi" }: ActivitySource) {
+  const logged = workouts.map((workout) => activityFromWorkout(workout, distanceUnit));
+  if (!includeSamples) return logged;
+  const samples = distanceUnit === "mi"
+    ? baseActivityLog
+    : baseActivityLog.map((record) => (record.id === "morning-walk" ? { ...record, subtitle: sampleWalkSubtitle(distanceUnit) } : record));
+  return [...logged, ...samples];
 }
 
 /** Steps for the day from the one source: the wearable if connected, else logged walks plus the sample walk. */
@@ -199,9 +208,10 @@ export function useActivitySource(): ActivitySource & {
   const preview = usePreviewIdentity();
   const owner = useSessionOwner();
   const newPreviewUser = useIsNewPreviewUser();
+  const distanceUnit = distanceUnitFor(useUnits().units);
   const source = useMemo(
-    () => resolveActivitySource({ preview, owner, persistence, workouts, newPreviewUser }),
-    [preview, owner, persistence, workouts, newPreviewUser]
+    () => ({ ...resolveActivitySource({ preview, owner, persistence, workouts, newPreviewUser }), distanceUnit }),
+    [preview, owner, persistence, workouts, newPreviewUser, distanceUnit]
   );
   const logState = resolveActivityLogState({ preview, owner, persistence });
   return { ...source, persistence, logState };

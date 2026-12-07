@@ -1,5 +1,6 @@
 import { sampleHistoryTotals } from "@/components/daily-detail/sample-history";
-import { addDays, weekdayShort } from "@/lib/nutrition-week";
+import { addDays } from "@/lib/nutrition-week";
+import { formatMonthDay, formatWeekday } from "@/lib/calendar-day";
 
 /**
  * Deterministic, clearly-fabricated sample history for the progress chart.
@@ -25,9 +26,7 @@ export interface MacroDay {
   source: "logged" | "sample";
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-const BASE = { protein: 138, carbs: 215, fat: 68 };
+const BASE = { protein: 172, carbs: 181, fat: 68 };
 
 function wobble(seed: number, spread: number) {
   const x = Math.sin(seed * 12.9898) * 43758.5453;
@@ -47,9 +46,8 @@ export function localIsoDate(now = new Date()) {
  */
 export function chartDayLabel(date: string, today: string, windowDays: number) {
   if (date === today) return "Today";
-  if (windowDays <= 7) return weekdayShort(date);
-  const [, month, day] = date.split("-").map(Number);
-  return `${MONTHS[month - 1]} ${day}`;
+  if (windowDays <= 7) return formatWeekday(date, "short");
+  return formatMonthDay(date);
 }
 
 /** Sample macros for a day `daysAgo` before today. */

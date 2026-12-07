@@ -10,6 +10,7 @@ import type { MutationResult } from "@/lib/use-day-log";
 import { cn } from "@/lib/utils/cn";
 import type { RepeatCandidate } from "@/lib/workout-history";
 import { WorkoutPlate, liveWorkoutHref } from "./workout-cards";
+import { formatClockTime } from "@/lib/calendar-day";
 
 const iconPill =
   "fw-press inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-surface ring-1 ring-inset ring-hairline-strong transition-colors";
@@ -18,7 +19,7 @@ const editFieldClass =
   "min-h-11 w-full min-w-0 rounded-full bg-surface px-3.5 text-base text-ink outline-none ring-1 ring-inset ring-hairline-strong focus-visible:ring-2 focus-visible:ring-primary-500";
 
 function entryMeta(entry: WorkoutEntry) {
-  const time = new Date(entry.loggedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const time = formatClockTime(entry.loggedAt);
   const burn = entry.calories ? `${entry.calories} active kcal` : "burn not estimated";
   return entry.source === "manual_activity"
     ? `${entry.durationMin} min · ${burn} · ${time}`

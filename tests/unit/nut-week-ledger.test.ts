@@ -43,7 +43,7 @@ describe("nutrition week and day parameter", () => {
       "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06",
     ]);
     const view = buildWeekView(TODAY, TODAY, () => "complete");
-    expect(view.rangeLabel).toBe("30 Nov to 6 Dec");
+    expect(view.rangeLabel).toBe("Nov 30 to Dec 6");
     expect(view.days[6]).toMatchObject({ isFuture: true, status: "none" });
     expect(view.days[5]).toMatchObject({ isToday: true, status: "complete" });
     expect(view.next).toBeNull();

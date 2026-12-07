@@ -105,6 +105,7 @@ describe("weekCalendar and nextOpenSlot", () => {
     ]);
     expect(week[0].day).toBe(mon);
     expect(week[6].label).toBe("Sun");
+    expect(week[0].date).toBe("Nov 30");
     expect(week[5].day).toBeUndefined();
   });
 

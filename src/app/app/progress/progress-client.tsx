@@ -25,7 +25,7 @@ import { useUnits } from "@/components/settings/use-units";
 import { useBodyLog } from "@/lib/use-body-log";
 import { useWaistLog } from "@/lib/waist-log";
 import { addDays } from "@/lib/nutrition-week";
-import { monthDayLabel } from "@/lib/today-view";
+import { formatMonthDay } from "@/lib/calendar-day";
 import {
   LB_PER_KG,
   buildRangeDays,
@@ -159,7 +159,7 @@ export function ProgressClient({
           {summary.points.length === 0 && logged === 0
             ? "Log a weigh-in and your meals, and the trend and calendar fill in from your own numbers."
             : `${summary.points.length} weigh-in${summary.points.length === 1 ? "" : "s"}${
-                summary.first ? ` since ${monthDayLabel(summary.first.date)}` : ""
+                summary.first ? ` since ${formatMonthDay(summary.first.date)}` : ""
               } · ${logged} of ${range} days logged`}
         </p>
         {history.kind === "unavailable" && (
@@ -186,10 +186,10 @@ export function ProgressClient({
         </div>
         <ul className="divide-y divide-hairline overflow-hidden rounded-card border border-hairline bg-surface shadow-e2">
           {reached.firstWeight && (
-            <MilestoneRow icon={Flag} title="First weigh-in" detail={`${monthDayLabel(reached.firstWeight.date)} · ${formatWeight(reached.firstWeight.lb, unit)}`} />
+            <MilestoneRow icon={Flag} title="First weigh-in" detail={`${formatMonthDay(reached.firstWeight.date)} · ${formatWeight(reached.firstWeight.lb, unit)}`} />
           )}
           {reached.meals ? (
-            <MilestoneRow icon={UtensilsCrossed} title={`${reached.meals.count} meals logged`} detail={`Reached ${monthDayLabel(reached.meals.date)}`} />
+            <MilestoneRow icon={UtensilsCrossed} title={`${reached.meals.count} meals logged`} detail={`Reached ${formatMonthDay(reached.meals.date)}`} />
           ) : (
             <MilestoneRow icon={UtensilsCrossed} title="10 meals logged" detail="Not reached in this range yet" />
           )}

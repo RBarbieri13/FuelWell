@@ -1,9 +1,12 @@
+import type { DistanceUnit } from "@/lib/workout-estimates";
 import type { WorkoutEntry } from "@/lib/coach/types";
 import type { WorkoutLogPersistence } from "@/lib/use-workout-log";
 
 export type ActivitySource = {
   workouts: WorkoutEntry[];
   includeSamples: boolean;
+  /** Settings' distance unit; distances are stored in miles. */
+  distanceUnit?: DistanceUnit;
 };
 
 /**

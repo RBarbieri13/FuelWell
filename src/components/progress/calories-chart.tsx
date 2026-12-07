@@ -7,7 +7,8 @@ import { Chip } from "@/components/ui/chip";
 import { SMALL_LINK } from "@/components/dashboard/next-step-mint";
 import { cn } from "@/lib/utils/cn";
 import type { MacroTargets } from "@/lib/fuelwell-data";
-import { dayHref, weekdayLong } from "@/lib/nutrition-week";
+import { dayHref } from "@/lib/nutrition-week";
+import { formatLongDate } from "@/lib/calendar-day";
 import { metricReadout, type ChartMetric, type DaySummary } from "@/lib/progress-view";
 
 const METRICS: Array<{ key: ChartMetric; label: string; solid: string }> = [
@@ -90,7 +91,7 @@ export function CaloriesChart({
               <div className="min-w-0">
                 <p className="text-[13px] text-ink-muted">
                   {chosen.date === today ? "Today · " : ""}
-                  {weekdayLong(chosen.date)} {Number(chosen.date.slice(8))}
+                  {formatLongDate(chosen.date)}
                   {chosen.source === "sample" ? " · sample" : ""}
                 </p>
                 <p className="mt-0.5 flex items-baseline gap-1">
@@ -125,7 +126,7 @@ export function CaloriesChart({
             const value = day[metric];
             const isToday = day.date === today;
             const height = value > 0 ? Math.max((value / max) * 100, 2) : 0;
-            const text = `${isToday ? "Today, " : ""}${weekdayLong(day.date)} ${Number(day.date.slice(8))}: ${
+            const text = `${isToday ? "Today, " : ""}${formatLongDate(day.date)}: ${
               value > 0 ? `${value.toLocaleString("en-US")} ${unit}` : "nothing logged"
             }${day.source === "sample" ? ", sample day" : ""}`;
             const bar = (

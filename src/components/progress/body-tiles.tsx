@@ -10,7 +10,7 @@ import { SMALL_LINK } from "@/components/dashboard/next-step-mint";
 import { cn } from "@/lib/utils/cn";
 import { CM_PER_IN, formatSigned, lbIn, sparkline, waistIn, type BodyPoint, type WeightUnit } from "@/lib/progress-view";
 import type { WaistEntry } from "@/lib/waist-log";
-import { monthDayLabel } from "@/lib/today-view";
+import { formatMonthDay } from "@/lib/calendar-day";
 
 function Spark({ values, label }: { values: number[]; label: string }) {
   const points = sparkline(values, 140, 36, 3);
@@ -123,7 +123,7 @@ export function BodyTiles({
             <>
               <Figure
                 value={(waterToday?.value ?? water.at(-1)!.value).toFixed(1)}
-                unit={waterToday ? "L today" : `L on ${monthDayLabel(water.at(-1)!.date)}`}
+                unit={waterToday ? "L today" : `L on ${formatMonthDay(water.at(-1)!.date)}`}
               />
               <Spark values={water.map((point) => point.value)} label={`Water over ${plural(water.length)}`} />
               <p className="mt-2 text-[12px] text-ink-muted">

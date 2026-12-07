@@ -9,7 +9,8 @@ import { Stepper } from "@/components/patterns/stepper";
 import { useUndoToast } from "@/components/ui/toast";
 import { useUnits } from "@/components/settings/use-units";
 import { addBodyLogEntry, clearBodyLogWeight, getBodyLogSnapshot } from "@/lib/use-body-log";
-import { addDays, weekdayShort } from "@/lib/nutrition-week";
+import { addDays } from "@/lib/nutrition-week";
+import { formatWeekday } from "@/lib/calendar-day";
 import { LB_PER_KG, weightUnitFor, type WeightPoint, type WeightUnit } from "@/lib/progress-view";
 
 const LIMITS: Record<WeightUnit, { min: number; max: number }> = {
@@ -73,7 +74,7 @@ export function LogWeightSheet({ open, onOpenChange, today, last, fallbackLb, sa
 
   const lastText = last
     ? `${sample ? "Sample weigh-in" : "Last weigh-in"} ${(unit === "kg" ? last.lb / LB_PER_KG : last.lb).toFixed(1)} ${unit} · ${
-        last.date === today ? "Today" : weekdayShort(last.date)
+        last.date === today ? "Today" : formatWeekday(last.date, "short")
       }`
     : fallbackLb
       ? "From your setup answers"

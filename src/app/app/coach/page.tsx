@@ -39,6 +39,7 @@ import { CoachUndoToast, undoToastText, type UndoToastState } from "@/components
 import { GOAL_LABELS } from "@/lib/goal-labels";
 import { isNewPreviewUser } from "@/lib/preview-user-kind";
 import { CM_PER_IN, LB_PER_KG } from "@/lib/progress-view";
+import { calendarDate, deviceTimeZone, formatWeekday } from "@/lib/calendar-day";
 
 const INITIAL_PROFILE: CoachProfile = {
   displayName: undefined,
@@ -152,7 +153,7 @@ export default function CoachPage() {
     const prompt = new URLSearchParams(window.location.search).get("prompt");
     const now = new Date();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time URL and clock read on mount, same pattern as signup/page.tsx
-    setClock({ hour: now.getHours(), weekday: now.toLocaleDateString(undefined, { weekday: "long" }) });
+    setClock({ hour: now.getHours(), weekday: formatWeekday(calendarDate(now, deviceTimeZone())) });
     if (prompt) setInput(prompt);
     const handed = takeHandedFiles();
     if (handed?.send && handed.prompt) {

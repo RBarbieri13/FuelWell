@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { WorkoutEntry } from "@/lib/coach/types";
 import { readWorkoutLogDays, useWorkoutLog } from "@/lib/use-workout-log";
 import { workouts, type WorkoutLibraryItem } from "@/lib/workout-library";
+import { formatWeekday } from "@/lib/calendar-day";
 
 export const DO_IT_AGAIN_DAYS = 14;
 
@@ -22,8 +23,6 @@ export function recentDates(today: string, count: number) {
   return Array.from({ length: count }, (_, index) => shiftDate(today, index - count + 1));
 }
 
-const WEEKDAY = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
 export interface WeekDay {
   date: string;
   label: string;
@@ -34,11 +33,11 @@ export interface WeekDay {
 }
 
 export function weekStrip(today: string, days: Record<string, WorkoutEntry[]>): WeekDay[] {
-  return weekDates(today).map((date, index) => {
+  return weekDates(today).map((date) => {
     const minutes = (days[date] ?? []).reduce((sum, entry) => sum + (entry.durationMin || 0), 0);
     return {
       date,
-      label: WEEKDAY[index],
+      label: formatWeekday(date, "short"),
       minutes,
       done: minutes > 0,
       isToday: date === today,

@@ -499,7 +499,7 @@ export function PatternsGallery() {
 
       <Section id="ui" title="ui primitives">
         <div className="flex flex-wrap gap-2">
-          {(["default", "info", "warning", "error", "recovery", "alert", "neutral"] as const).map((variant) => (
+          {(["default", "info", "warning", "error", "fat", "recovery", "alert", "neutral"] as const).map((variant) => (
             <Badge key={variant} variant={variant} dot>
               {variant}
             </Badge>
