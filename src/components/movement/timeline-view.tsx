@@ -27,7 +27,7 @@ import {
   type ActivitySourceLabel,
   type ActivitySourceOrigin,
 } from "@/app/app/activity/timeline-source";
-import { buildActivityLog, useActivitySource, type ActivityRecord } from "@/components/daily-detail/activity-log";
+import { buildActivityLog, calculateFitnessTotals, useActivitySource, type ActivityRecord } from "@/components/daily-detail/activity-log";
 import type { WorkoutEntry } from "@/lib/coach/types";
 import { formatMealType, todayIsoDate, type MealRecord } from "@/lib/fuelwell-data";
 import { useDayLog } from "@/lib/use-day-log";
@@ -37,7 +37,7 @@ import { useWorkoutLog } from "@/lib/use-workout-log";
 import { cardSurfaceClass } from "@/components/ui/card";
 import { cn } from "@/lib/utils/cn";
 import { MANUAL_ACTIVITY_OPTIONS, buildManualWorkoutEntry, estimateWorkoutCalories } from "@/lib/workout-estimates";
-import { activityWeek, repeatCandidates, useWorkoutHistory, type WeekDay } from "@/lib/workout-history";
+import { activityWeek, repeatCandidates, useWorkoutHistory, weekDaySpokenLabel, type WeekDay } from "@/lib/workout-history";
 import { SampleTag } from "@/components/patterns/sample-tag";
 import { formatClockTime } from "@/lib/calendar-day";
 
@@ -300,7 +300,7 @@ function WeekChart({ days, sample }: { days: WeekDay[]; sample: boolean }) {
         </div>
         {sample && <SampleTag />}
       </div>
-      <div className="relative mt-3 h-28" role="img" aria-label={days.map((day) => `${day.isToday ? "Today" : day.label} ${day.minutes} min`).join(", ")}>
+      <div className="relative mt-3 h-28" role="img" aria-label={days.map(weekDaySpokenLabel).join("; ")}>
         <div
           aria-hidden="true"
           className="absolute inset-x-0 border-t-2 border-dashed border-primary-300"
@@ -400,7 +400,11 @@ export function TimelineView() {
     () => buildTimeline({ meals: ownMeals ? dayLog.meals : [], records, workouts: source.workouts, nowMinutes }),
     [ownMeals, dayLog.meals, records, source.workouts, nowMinutes],
   );
-  const week = useMemo(() => activityWeek(today, history.days, sampleDay), [history.days, sampleDay, today]);
+  const todayMinutes = useMemo(() => calculateFitnessTotals(records).minutes, [records]);
+  const week = useMemo(
+    () => activityWeek(today, history.days, sampleDay, todayMinutes),
+    [history.days, sampleDay, today, todayMinutes],
+  );
   const repeat = repeatCandidates(today, history.days, 1)[0];
   const doneCount = timeline.filter((entry) => entry.status === "done").length;
   const plannedCount = timeline.filter((entry) => entry.status === "next").length;
