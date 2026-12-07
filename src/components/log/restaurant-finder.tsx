@@ -22,6 +22,8 @@ import type { Restaurant } from "@/lib/restaurant-database";
 import type { TrayItem } from "@/lib/log/meal-tray";
 import { toneStyles } from "@/lib/design/tones";
 import { cn } from "@/lib/utils/cn";
+import { useUnits } from "@/components/settings/use-units";
+import { distanceUnitFor, formatDistance } from "@/lib/workout-estimates";
 
 type NearbyResponse = {
   places: NearbyPlace[];
@@ -528,6 +530,7 @@ function NearMePanel(props: {
 }) {
   const { places, fallbackRestaurantIds, mapCenter, zoom, setZoom, locationStatus, chainId, selectedPlaceId, onPickChain } = props;
   const matchedCount = places.filter((place) => place.matchedRestaurantId).length;
+  const distanceUnit = distanceUnitFor(useUnits().units);
   const fallbackRestaurants = fallbackRestaurantIds.map(restaurantById).filter((restaurant): restaurant is Restaurant => Boolean(restaurant));
   const mapButton = "fw-press flex size-11 items-center justify-center text-ink-muted hover:bg-primary-50 hover:text-primary-700";
 
@@ -660,7 +663,7 @@ function NearMePanel(props: {
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-sm font-bold text-ink">{place.name}</span>
                     <span className="block text-xs text-ink-muted">
-                      {place.distanceMiles} mi · {restaurant ? "Menu nutrition" : "No published menu yet"}
+                      {formatDistance(place.distanceMiles, distanceUnit)} · {restaurant ? "Menu nutrition" : "No published menu yet"}
                     </span>
                   </span>
                 </button>

@@ -6,6 +6,10 @@ import { EmptyState } from "@/components/ui/empty-state";
 import type { ArtifactSpec, WorkoutEntry } from "@/lib/coach/types";
 import type { ArtifactCardProps } from "./contract";
 import { CardPageLink, CoachCard, CoachReceipt, UndoPill } from "./card-family";
+import { kgIn } from "./weight-label";
+import { useUnits } from "@/components/settings/use-units";
+import { weightUnitFor, type WeightUnit } from "@/lib/progress-view";
+import { KM_PER_MILE, distanceUnitFor } from "@/lib/workout-estimates";
 
 type WorkoutLoggedArtifact = ArtifactSpec & {
   workout: WorkoutEntry;
@@ -15,19 +19,23 @@ type WorkoutLoggedArtifact = ArtifactSpec & {
   fromSession?: boolean;
 };
 
-function formatExercise(e: NonNullable<WorkoutEntry["exercises"]>[number]): string {
+export function formatExercise(e: NonNullable<WorkoutEntry["exercises"]>[number], unit: WeightUnit): string {
   const parts: string[] = [];
   if (e.sets !== undefined && e.reps !== undefined) parts.push(`${e.sets}x${e.reps}`);
   else if (e.sets !== undefined) parts.push(`${e.sets} sets`);
   else if (e.reps !== undefined) parts.push(`${e.reps} reps`);
   if (e.weightKg !== undefined && e.weightKg > 0) {
-    parts.push(`@ ${Math.round(e.weightKg * 2.20462)} lb`);
+    const value = kgIn(unit, e.weightKg);
+    parts.push(`@ ${unit === "kg" ? Math.round(value * 10) / 10 : Math.round(value)} ${unit}`);
   }
   return parts.join(" ");
 }
 
 export function WorkoutLoggedCard({ artifact, onAction }: ArtifactCardProps<WorkoutLoggedArtifact>) {
   const { workout } = artifact;
+  const { units } = useUnits();
+  const weightUnit = weightUnitFor(units);
+  const distanceUnit = distanceUnitFor(units);
 
   if (!workout) {
     return (
@@ -50,7 +58,7 @@ export function WorkoutLoggedCard({ artifact, onAction }: ArtifactCardProps<Work
   const burned = workout.calories && workout.calories > 0 ? Math.round(workout.calories) : null;
   const distance =
     workout.distanceMiles && workout.distanceMiles > 0
-      ? Math.round(workout.distanceMiles * 10) / 10
+      ? Math.round(workout.distanceMiles * (distanceUnit === "km" ? KM_PER_MILE : 1) * 10) / 10
       : null;
 
   return (
@@ -72,12 +80,12 @@ export function WorkoutLoggedCard({ artifact, onAction }: ArtifactCardProps<Work
       <dl className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
         <Stat label="Duration" value={`${Math.round(workout.durationMin)}`} unit="min" />
         {burned !== null && <Stat label="Burned" value={`${burned}`} unit="kcal" tint={toneStyles[SEMANTIC_TONES.calories].meter} />}
-        {distance !== null && <Stat label="Distance" value={`${distance}`} unit="mi" />}
+        {distance !== null && <Stat label="Distance" value={`${distance}`} unit={distanceUnit} />}
       </dl>
       {exercises.length > 0 && (
         <ul className="mt-3 divide-y divide-hairline-soft">
           {exercises.map((e, i) => {
-            const detail = formatExercise(e);
+            const detail = formatExercise(e, weightUnit);
             return (
               <li key={`${e.name}-${i}`} className="flex items-baseline gap-2.5 py-2.5 text-sm">
                 <span aria-hidden="true" className="w-4 shrink-0 text-right text-xs text-ink-muted">{i + 1}</span>
