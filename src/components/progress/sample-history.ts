@@ -26,7 +26,7 @@ export interface MacroDay {
   source: "logged" | "sample";
 }
 
-const BASE = { protein: 138, carbs: 215, fat: 68 };
+const BASE = { protein: 172, carbs: 181, fat: 68 };
 
 function wobble(seed: number, spread: number) {
   const x = Math.sin(seed * 12.9898) * 43758.5453;

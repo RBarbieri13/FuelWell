@@ -60,10 +60,12 @@ export function macroSegmentsForTotals({
 
 const SAMPLE_HISTORY_LENGTH = 29;
 
+// Set against the sample user's 175 g protein target: about half the days reach it,
+// as Progress's "Protein target met" counts. Grams moved from carbs keep each day's kcal.
 function sampleMacros(index: number) {
   return {
-    protein: 112 + ((index * 7) % 42),
-    carbs: 158 + ((index * 19) % 92),
+    protein: 152 + ((index * 7) % 42),
+    carbs: 118 + ((index * 19) % 92),
     fat: 42 + ((index * 5) % 31),
   };
 }
