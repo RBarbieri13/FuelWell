@@ -179,7 +179,7 @@ export function InflowsOutflowsRing({ artifact }: ArtifactCardProps<InflowsOutfl
                 </span>
                 <span className="text-xs text-ink-muted">kcal</span>
               </p>
-              <Badge variant={net > 0 ? "error" : net < 0 ? "success" : "neutral"} size="sm">
+              <Badge variant={net > 0 ? "alert" : net < 0 ? "success" : "neutral"} size="sm">
                 {netState}
               </Badge>
             </div>

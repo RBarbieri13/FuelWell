@@ -296,7 +296,7 @@ export function WorkoutsView({
 
       <MovementEntry />
 
-      <div className="grid min-w-0 gap-5 md:grid-cols-[minmax(0,1fr)_340px] md:items-start md:gap-8 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid min-w-0 gap-5 md:gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex min-w-0 flex-col gap-5 md:gap-6">
           <WeekStrip days={strip} sample={sample} onToday={() => setActivityOpen(true)} />
           <CoachPickCard pick={coach.pick} reason={coach.reason} inputs={verdict.inputs} />

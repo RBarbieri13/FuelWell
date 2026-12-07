@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowLeft,
   ArrowLeftRight,
   Check,
   ChevronDown,
@@ -17,10 +16,12 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 import { usePreviewIdentity, useSessionOwner } from "@/components/auth/preview-identity";
+import { isSigningOut } from "@/components/layout/signing-out";
 import { ExercisePhoto } from "@/components/patterns/exercise-photo";
 import { Stepper } from "@/components/patterns/stepper";
 import { useMediaQuery } from "@/components/patterns/use-media-query";
 import { useUnits } from "@/components/settings/use-units";
+import { BackLink } from "@/components/ui/back-link";
 import { Tag } from "@/components/ui/badge";
 import { Button, buttonBaseStyles, buttonSizeStyles, buttonVariantStyles } from "@/components/ui/button";
 import { Ring } from "@/components/ui/ring";
@@ -159,8 +160,8 @@ export function LiveWorkoutSession({ workout, exercises }: { workout: LiveWorkou
   }, [key, scope, workout.id]);
 
   useEffect(() => {
-    if (key && state && !logged) writeSession(key, state);
-  }, [key, state, logged]);
+    if (key && state && !logged && !isSigningOut(scope)) writeSession(key, state);
+  }, [key, scope, state, logged]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(clockNow()), 1000);
@@ -623,12 +624,9 @@ export function LiveWorkoutSession({ workout, exercises }: { workout: LiveWorkou
       <div className="px-9 pt-8">
         <div className="flex items-start justify-between gap-6">
           <div className="min-w-0">
-            <Link href={workoutHref(workout.id)} className="inline-flex min-h-11 items-center gap-2 text-[15px] font-bold text-primary-700">
-              <ArrowLeft aria-hidden="true" className="size-4" strokeWidth={2.4} />
-              Workout preview
-            </Link>
+            <BackLink href={workoutHref(workout.id)}>Workout preview</BackLink>
             <p className="mt-3 text-[11px] font-bold uppercase tracking-[0.16em] text-primary-700">Live workout</p>
-            <h1 className="font-heading text-[44px] leading-tight text-ink">{workout.title}</h1>
+            <h1 className="type-display text-ink">{workout.title}</h1>
           </div>
           <div className="flex items-center gap-4 pt-14">
             <div className="text-right">

@@ -85,7 +85,7 @@ function LoginForm() {
             )}
             {authError && (
               <p
-                className="flex items-start gap-2 rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-2.5 text-sm leading-5 text-accent-700"
+                className="flex items-start gap-2 rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-sm leading-5 text-rose-700"
                 role="alert"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2.25} />
@@ -103,7 +103,7 @@ function LoginForm() {
             <form onSubmit={handleEmailLogin} className="space-y-4">
               {error && !isCredentialError && (
                 <p
-                  className="flex items-start gap-2 rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-2.5 text-sm leading-5 text-accent-700"
+                  className="flex items-start gap-2 rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-sm leading-5 text-rose-700"
                   role="alert"
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2.25} />
@@ -138,7 +138,7 @@ function LoginForm() {
                 labelAction={
                   <Link
                     href="/forgot-password"
-                    aria-label="Forgot your password?"
+                    aria-label="Forgot? Reset it by email"
                     className="-my-3 -mr-2 inline-flex min-h-11 items-center rounded-full px-2 text-[13px] font-bold text-primary-700 underline-offset-4 transition-colors hover:text-primary-800 hover:underline"
                   >
                     Forgot?

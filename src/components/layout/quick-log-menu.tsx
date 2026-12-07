@@ -40,7 +40,7 @@ const logActions: Action[] = [
 
 // Groceries and Review left the phone tab bar for here (SHL-02).
 const goToActions: Action[] = [
-  { label: "Ask coach", href: "/app/coach", icon: MessageSquare },
+  { label: "Ask Coach", href: "/app/coach", icon: MessageSquare },
   { label: "Add groceries", href: "/app/grocery-list", icon: ShoppingBasket },
   { label: "Daily review", href: "/app/daily-review", icon: ClipboardList },
   { label: "Recipes", href: "/app/recipes", icon: BookOpen },

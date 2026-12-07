@@ -28,7 +28,7 @@ export function MetricExplainerCard({ artifact }: ArtifactCardProps<MetricExplai
           size="inline"
           icon={Info}
           title="No explanation available"
-          description="Ask the coach to explain this metric and the write-up appears here."
+          description="Ask Coach to explain this metric and the write-up appears here."
         />
       )}
 

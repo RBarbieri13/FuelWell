@@ -82,7 +82,7 @@ export const CoachComposer = forwardRef<HTMLFormElement, ComposerProps>(function
       )}
 
       {sees.length > 0 && !toolsOpen && (
-        <div className="fw-rich-scroll -mx-1 flex items-center gap-1.5 px-1 [scrollbar-width:none]" aria-label="What Coach sees" role="group">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5" aria-label="What Coach sees" role="group">
           <span className="flex shrink-0 items-center gap-1 text-xs font-bold text-ink-muted">
             <Eye className="size-3.5" strokeWidth={2} aria-hidden="true" />
             Coach sees

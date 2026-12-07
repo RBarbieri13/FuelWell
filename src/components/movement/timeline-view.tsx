@@ -34,6 +34,7 @@ import { useDayLog } from "@/lib/use-day-log";
 import { useLatestWeight } from "@/lib/latest-weight";
 import { useGoalContextStore } from "@/lib/use-goal-context";
 import { useWorkoutLog } from "@/lib/use-workout-log";
+import { cardSurfaceClass } from "@/components/ui/card";
 import { cn } from "@/lib/utils/cn";
 import { MANUAL_ACTIVITY_OPTIONS, buildManualWorkoutEntry, estimateWorkoutCalories } from "@/lib/workout-estimates";
 import { activityWeek, repeatCandidates, useWorkoutHistory, type WeekDay } from "@/lib/workout-history";
@@ -84,7 +85,7 @@ const KIND_LABEL: Record<Kind, string> = { meal: "Meal", walk: "Walk", ride: "Ca
 
 function clockOf(iso: string) {
   const date = new Date(iso);
-  return { minutes: date.getHours() * 60 + date.getMinutes(), time: date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) };
+  return { minutes: date.getHours() * 60 + date.getMinutes(), time: date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) };
 }
 
 /**
@@ -192,7 +193,7 @@ const secondarySm = cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSi
 
 function nowLabel(minutes: number) {
   const at = new Date(2000, 0, 1, Math.floor(minutes / 60), minutes % 60);
-  return at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 }
 
 function ActivityTimeline({ entries, nowMinutes }: { entries: TimelineEntry[]; nowMinutes: number | null }) {
@@ -285,7 +286,7 @@ function WeekChart({ days, sample }: { days: WeekDay[]; sample: boolean }) {
   const goal = DAILY_TARGET * 7;
   const top = Math.max(DAILY_TARGET * 1.6, ...days.map((day) => day.minutes));
   return (
-    <section aria-labelledby="week-minutes" className="rounded-card border border-hairline bg-surface p-4 shadow-e2">
+    <section aria-labelledby="week-minutes" className={cn(cardSurfaceClass, "p-4")}>
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 id="week-minutes" className="text-[14px] text-ink-muted">
@@ -366,7 +367,7 @@ function NextStep() {
         <Bike aria-hidden="true" className="size-4" strokeWidth={2.2} />
         Choose a workout
       </Link>
-      <p className="mt-2 text-[12px] text-ink-muted">Sample advice for the preview.</p>
+      <p className="mt-2 text-[12px] text-ink-muted">General guidance, the same for everyone. Ask Coach about your own day.</p>
     </section>
   );
 }

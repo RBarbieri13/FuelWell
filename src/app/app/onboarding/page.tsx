@@ -56,14 +56,7 @@ import {
   type Goal,
 } from "@/lib/macros";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Sheet } from "@/components/ui/sheet";
 import { Chip } from "@/components/ui/chip";
 import { Input } from "@/components/ui/input";
 import { ListCard, ListRowButton, listRowClassName } from "@/components/ui/list-card";
@@ -1272,7 +1265,7 @@ export default function OnboardingPage() {
             {stepId === "allergies" && (
               <StepWrapper
                 title="Any allergies to flag?"
-                subtitle="Select anything the coach should treat as a hard constraint."
+                subtitle="Select anything Coach should treat as a hard constraint."
               >
                 <div className="flex flex-wrap gap-2">
                   {ALLERGY_OPTIONS.map((allergy) => (
@@ -1334,7 +1327,7 @@ export default function OnboardingPage() {
             {stepId === "workouts" && (
               <StepWrapper
                 title="What types of workouts do you prefer?"
-                subtitle="Choose all that apply. This helps the coach recommend movement you will actually do."
+                subtitle="Choose all that apply. This helps Coach recommend movement you will actually do."
               >
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {WORKOUT_TYPE_OPTIONS.map((option) => (
@@ -1394,7 +1387,7 @@ export default function OnboardingPage() {
             )}
             {stepId === "check-ins" && (
               <StepWrapper
-                title="When should the coach check in?"
+                title="When should Coach check in?"
                 subtitle="You can change this in Settings."
               >
                 <ListCard>
@@ -1412,7 +1405,7 @@ export default function OnboardingPage() {
             )}
             {stepId === "coach" && (
               <StepWrapper
-                title="How should the coach talk to you?"
+                title="How should Coach talk to you?"
                 subtitle="You can change this in Settings."
               >
                 <ListCard>
@@ -1446,7 +1439,7 @@ export default function OnboardingPage() {
                       {data.allergies.length > 0 && (
                         <li className={cn(listRowClassName(), "text-sm font-semibold text-ink")}>
                           <ShieldCheck
-                            className="size-4 shrink-0 text-accent-700"
+                            className="size-4 shrink-0 text-rose-700"
                             strokeWidth={2}
                             aria-hidden="true"
                           />
@@ -1456,7 +1449,7 @@ export default function OnboardingPage() {
                     </ListCard>
                   </div>
                 ) : (
-                  <p className="flex items-start gap-2.5 rounded-inner border border-accent-200 bg-accent-50 px-4 py-3 text-sm leading-normal text-accent-700">
+                  <p className="flex items-start gap-2.5 rounded-inner border border-rose-100 bg-rose-50 px-4 py-3 text-sm leading-normal text-rose-700">
                     <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={2} />
                     <span className="min-w-0">
                       Missing required info. Go back and complete the highlighted steps.
@@ -1466,7 +1459,7 @@ export default function OnboardingPage() {
                 {error && (
                   <p
                     role="alert"
-                    className="rounded-inner border border-accent-200 bg-accent-50 px-4 py-3 text-sm leading-normal text-accent-700"
+                    className="rounded-inner border border-rose-100 bg-rose-50 px-4 py-3 text-sm leading-normal text-rose-700"
                   >
                     {error}
                   </p>
@@ -1536,51 +1529,47 @@ export default function OnboardingPage() {
         </div>
       </div>
 
-      <Dialog
+      <Sheet
         open={goalConfirmation !== null}
         onOpenChange={(open) => {
           if (!open && !saving) setGoalConfirmation(null);
         }}
-      >
-        <DialogContent aria-label="Confirm target change" className="sm:max-w-lg">
-          <DialogHeader className="pr-12">
-            <DialogTitle>Confirm target change</DialogTitle>
-            <DialogDescription>
-              Finishing setup with these answers makes a large change to your daily targets.
-              Nothing is saved until you confirm.
-            </DialogDescription>
-          </DialogHeader>
-
-          <ul className="divide-y divide-hairline-soft overflow-hidden rounded-inner border border-hairline">
-            {(goalConfirmation?.changes ?? []).map((change) => {
-              const [label, value] = change.split(": ");
-              return (
-                <li key={change} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
-                  <span className="text-sm text-ink-muted">{label}</span>
-                  <span className="text-sm font-bold text-ink">{value}</span>
-                </li>
-              );
-            })}
-          </ul>
-          {goalConfirmationRenewed && (
-            <p role="status" className="text-sm leading-normal text-ink-muted">
-              That confirmation is no longer valid. Review the change again.
-            </p>
-          )}
-
-          <DialogFooter>
+        eyebrow={<span className="text-accent-700">Needs your confirmation</span>}
+        title="Confirm target change"
+        description="Finishing setup with these answers makes a large change to your daily targets. Nothing is saved until you confirm."
+        closeLabel="Close confirm target change"
+        actions={
+          <>
             <Button
+              size="lg"
               onClick={() => goalConfirmation && handleComplete(goalConfirmation)}
               loading={saving}
             >
               Confirm change
             </Button>
-            <Button variant="secondary" onClick={() => setGoalConfirmation(null)} disabled={saving}>
+            <Button size="lg" variant="secondary" onClick={() => setGoalConfirmation(null)} disabled={saving}>
               Cancel
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </>
+        }
+      >
+        <ul className="divide-y divide-hairline-soft overflow-hidden rounded-inner border border-hairline">
+          {(goalConfirmation?.changes ?? []).map((change) => {
+            const [label, value] = change.split(": ");
+            return (
+              <li key={change} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
+                <span className="text-sm text-ink-muted">{label}</span>
+                <span className="text-sm font-bold text-ink">{value}</span>
+              </li>
+            );
+          })}
+        </ul>
+        {goalConfirmationRenewed && (
+          <p role="status" className="mt-3 text-sm leading-normal text-ink-muted">
+            That confirmation is no longer valid. Review the change again.
+          </p>
+        )}
+      </Sheet>
     </div>
   );
 }
@@ -1732,7 +1721,7 @@ function WelcomeStep() {
         </h1>
         <p className="mt-1.5 max-w-2xl text-sm leading-normal text-ink-muted md:text-[15px]">
           Setup takes a few minutes. You will leave with calorie and macro
-          targets, food preferences, and enough context for the coach to make
+          targets, food preferences, and enough context for Coach to make
           useful suggestions immediately.
         </p>
       </div>

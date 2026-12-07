@@ -18,7 +18,7 @@ const editFieldClass =
   "min-h-11 w-full min-w-0 rounded-full bg-surface px-3.5 text-base text-ink outline-none ring-1 ring-inset ring-hairline-strong focus-visible:ring-2 focus-visible:ring-primary-500";
 
 function entryMeta(entry: WorkoutEntry) {
-  const time = new Date(entry.loggedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const time = new Date(entry.loggedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   const burn = entry.calories ? `${entry.calories} active kcal` : "burn not estimated";
   return entry.source === "manual_activity"
     ? `${entry.durationMin} min · ${burn} · ${time}`

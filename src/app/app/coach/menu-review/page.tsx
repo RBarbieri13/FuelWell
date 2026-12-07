@@ -94,7 +94,7 @@ export default function MenuReviewPage() {
             </Badge>
           </div>
           <p className="mt-1 text-sm leading-normal text-ink-muted">
-            These dishes are made up to show the layout. Nothing here is saved to your log.
+            These are sample dishes. Nothing here is saved to your log.
           </p>
           <ol className="mt-3 space-y-3">
             {EXAMPLE_MENU.map((dish, index) => {

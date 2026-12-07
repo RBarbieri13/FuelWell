@@ -3,7 +3,6 @@
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowLeft,
   ArrowLeftRight,
   ChevronLeft,
   ChevronRight,
@@ -15,6 +14,7 @@ import { usePreviewIdentity, useSessionOwner } from "@/components/auth/preview-i
 import { BodyMap, MUSCLE_LABEL, muscleGroupsFromText, type MuscleGroup } from "@/components/patterns/body-map";
 import { ExercisePhoto } from "@/components/patterns/exercise-photo";
 import { useMediaQuery } from "@/components/patterns/use-media-query";
+import { BackLink } from "@/components/ui/back-link";
 import { Tag } from "@/components/ui/badge";
 import { Button, buttonBaseStyles, buttonSizeStyles, buttonVariantStyles } from "@/components/ui/button";
 import { Check } from "@/components/ui/check";
@@ -23,6 +23,7 @@ import { useUndoToast } from "@/components/ui/toast";
 import { getExerciseDiagram } from "@/lib/exercise-diagrams";
 import { useWorkoutLog } from "@/lib/use-workout-log";
 import { deviceScope, useDeviceState } from "@/lib/use-device-state";
+import { cardSurfaceClass } from "@/components/ui/card";
 import { cn } from "@/lib/utils/cn";
 import { averageBurn, parseMinutes } from "@/lib/workout-session";
 import {
@@ -276,7 +277,7 @@ export function WorkoutDetail({ id }: { id: string }) {
   );
 
   const planCard = (
-    <div ref={planRef} className="overflow-hidden rounded-card border border-hairline bg-surface shadow-e2">
+    <div ref={planRef} className={cn(cardSurfaceClass, "overflow-hidden")}>
       {blocks.map((block, index) => (
         <div key={block.name} className={cn(index > 0 && "border-t border-hairline-soft")}>
           {blockHead(block, index, !block.main)}
@@ -297,7 +298,7 @@ export function WorkoutDetail({ id }: { id: string }) {
   );
 
   const kitCard = kit.length > 0 && (
-    <section aria-labelledby="kit-heading" className="rounded-card border border-hairline bg-surface p-4 shadow-e2 md:p-[18px]">
+    <section aria-labelledby="kit-heading" className={cn(cardSurfaceClass, "p-4 md:p-[18px]")}>
       <div className="flex items-baseline justify-between gap-3">
         <h2 id="kit-heading" className="type-card-title text-[21px] text-ink lg:font-sans lg:text-[17px] lg:font-semibold">
           You need
@@ -370,7 +371,7 @@ export function WorkoutDetail({ id }: { id: string }) {
   );
 
   const strip = (
-    <dl className="grid grid-cols-4 rounded-card border border-hairline bg-surface shadow-e2">
+    <dl className={cn(cardSurfaceClass, "grid grid-cols-4")}>
       {[
         [String(minutes), "min", "Time"],
         [String(plan.length), "", "Moves"],
@@ -390,13 +391,7 @@ export function WorkoutDetail({ id }: { id: string }) {
 
   return (
     <div className="min-w-0 px-4 pt-2 md:px-9 md:pt-8">
-      <Link
-        href="/app/workouts"
-        className="fw-press -ml-2 inline-flex min-h-11 items-center gap-1.5 rounded-full px-2 text-sm font-bold text-primary-700 hover:bg-primary-50"
-      >
-        <ArrowLeft aria-hidden="true" className="size-4" strokeWidth={2} />
-        Workouts
-      </Link>
+      <BackLink href="/app/workouts">Workouts</BackLink>
 
       <div className="mt-3 grid min-w-0 gap-5 lg:mt-5 lg:grid-cols-[minmax(0,1fr)_minmax(300px,400px)] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,1fr)_420px]">
         <div className="flex min-w-0 flex-col gap-5">
@@ -434,7 +429,7 @@ export function WorkoutDetail({ id }: { id: string }) {
             {planCard}
           </section>
 
-          <section aria-labelledby="works-heading" className="rounded-card border border-hairline bg-surface p-4 shadow-e2 md:p-[18px] lg:hidden">
+          <section aria-labelledby="works-heading" className={cn(cardSurfaceClass, "p-4 md:p-[18px] lg:hidden")}>
             <h2 id="works-heading" className="type-card-title text-[21px] text-ink">
               What it works
             </h2>
@@ -468,7 +463,7 @@ export function WorkoutDetail({ id }: { id: string }) {
 
           <div className="lg:hidden">{kitCard}</div>
 
-          <div className="divide-y divide-hairline-soft overflow-hidden rounded-card border border-hairline bg-surface shadow-e2 lg:hidden">
+          <div className={cn(cardSurfaceClass, "divide-y divide-hairline-soft overflow-hidden lg:hidden")}>
             {infoRow(<UtensilsCrossed className="size-5" strokeWidth={1.8} />, "Fuel", workout.fuel)}
             {infoRow(<Sparkles className="size-5" strokeWidth={1.8} />, "Why this one", workout.why)}
             {similar.length > 0 && (
@@ -503,11 +498,11 @@ export function WorkoutDetail({ id }: { id: string }) {
 
           <div className="hidden gap-4 lg:grid lg:grid-cols-3">
             {kitCard}
-            <section className="rounded-card border border-hairline bg-surface p-[18px] shadow-e2">
+            <section className={cn(cardSurfaceClass, "p-[18px]")}>
               <h2 className="font-sans text-[17px] font-semibold text-ink">Fuel</h2>
               <p className="mt-2 text-[15px] leading-normal text-ink-muted">{workout.fuel}</p>
             </section>
-            <section className="rounded-card border border-hairline bg-surface p-[18px] shadow-e2">
+            <section className={cn(cardSurfaceClass, "p-[18px]")}>
               <h2 className="font-sans text-[17px] font-semibold text-ink">Next up</h2>
               {next ? (
                 <Link href={workoutHref(next.id)} className="mt-2 block text-[15px] text-primary-800 hover:underline">
@@ -558,7 +553,7 @@ export function WorkoutDetail({ id }: { id: string }) {
 
         <aside aria-label="Selected move" className="hidden min-w-0 flex-col gap-4 lg:sticky lg:top-6 lg:flex">
           {selectedExercise && (
-            <div className="rounded-card border border-hairline bg-surface p-[18px] shadow-e2">
+            <div className={cn(cardSurfaceClass, "p-[18px]")}>
               <MoveDetail
                 exercise={selectedExercise}
                 name={nameOf(selectedExercise)}

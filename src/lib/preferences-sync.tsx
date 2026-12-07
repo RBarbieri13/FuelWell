@@ -186,7 +186,7 @@ export function PreferencesSync() {
   return (
     <div
       role="alert"
-      className="fixed bottom-24 right-4 z-50 max-w-sm rounded-inner border border-accent-200 bg-accent-50 px-4 py-3 text-sm font-semibold text-accent-700 shadow-e3"
+      className="fixed bottom-24 right-4 z-50 max-w-sm rounded-inner border border-rose-100 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700 shadow-e3"
     >
       {message}
     </div>

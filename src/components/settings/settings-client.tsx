@@ -19,14 +19,6 @@ import { ListCard } from "@/components/ui/list-card";
 import { MintBlock } from "@/components/ui/mint-block";
 import { PageHeader } from "@/components/ui/page-header";
 import { Badge } from "@/components/ui/badge";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils/cn";
 import {
   clearPreferencesForUser,
@@ -47,6 +39,7 @@ import {
 import { InitialsAvatar, NavRow, SoonTag } from "@/components/layout/nav-row";
 import { dangerFillClass, useSignOut } from "@/components/layout/sign-out-sheet";
 import { Sheet } from "@/components/ui/sheet";
+import { FacetChoices } from "@/components/patterns/facet-bar";
 import { useUndoToast } from "@/components/ui/toast";
 import { initialsFor } from "@/lib/initials";
 import { foodRulesUpdate, type FoodRulesChange } from "@/components/settings/food-rules";
@@ -1074,7 +1067,9 @@ export function SettingsClient({
             Settings
           </Link>
           <p className="type-eyebrow text-primary-700">{settingsSection(shownSection).group}</p>
-          <h2 className="type-display mt-1 text-ink">{settingsSection(shownSection).label}</h2>
+          {/* Below lg the hub and its "Settings" h1 are hidden, so the section title is the page title. */}
+          <h1 className="type-display mt-1 text-ink lg:hidden">{settingsSection(shownSection).label}</h1>
+          <h2 className="type-display mt-1 hidden text-ink lg:block">{settingsSection(shownSection).label}</h2>
           {SECTION_SUBTITLES[shownSection] && (
             <p className="mt-1.5 text-[15px] leading-normal text-ink-muted">{SECTION_SUBTITLES[shownSection]}</p>
           )}
@@ -1099,7 +1094,7 @@ export function SettingsClient({
         </ListCard>
         {isPreview && (
           <p className="mt-2 px-1 text-xs text-ink-muted">
-            Sign in to manage your real account details.
+            This is the sample account. Sign in to manage your own account.
           </p>
         )}
                 <Card className="border-accent-200">
@@ -1127,7 +1122,7 @@ export function SettingsClient({
                         Delete account
                       </Button>
                       {deleteError && !deleteDialogOpen && (
-                        <p className="text-xs font-semibold leading-5 text-accent-700">{deleteError}</p>
+                        <p className="text-xs font-semibold leading-5 text-rose-700">{deleteError}</p>
                       )}
                     </div>
                   </div>
@@ -1390,7 +1385,9 @@ export function SettingsClient({
           <div className="flex items-start gap-3 px-1">
             <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary-700" strokeWidth={2} />
             <p className="min-w-0 text-sm leading-normal text-ink-muted">
-              Preview saves stay on this device. Signed-in saves update your profile inputs and stored preference context.
+              {isPreview
+                ? "Sample mode. Saves stay on this device."
+                : "Saving updates your targets and the profile Coach uses."}
             </p>
           </div>
 
@@ -1678,14 +1675,14 @@ export function SettingsClient({
                   <p className="text-xs font-semibold leading-5 text-primary-800">{exportMessage}</p>
                 )}
                 {exportError && (
-                  <p className="text-xs font-semibold leading-5 text-accent-700">{exportError}</p>
+                  <p className="text-xs font-semibold leading-5 text-rose-700">{exportError}</p>
                 )}
               </div>
             </ActionCard>
           </div>
           <div id="privacy" className="min-w-0 scroll-mt-24">
             <ActionCard icon={Shield} title="Privacy controls" detail="Review what Coach can remember, what files are attached, and what data is used for guidance.">
-              <Badge variant="info">Preview</Badge>
+              <Badge variant="neutral">Coming soon</Badge>
             </ActionCard>
           </div>
           <div id="subscription" className="min-w-0 scroll-mt-24">
@@ -1790,52 +1787,47 @@ export function SettingsClient({
         </div>
       </Sheet>
 
-      <Dialog
+      <Sheet
         open={goalConfirmation !== null}
         onOpenChange={(open) => {
           if (!open && !savingHealth) cancelGoalChange();
         }}
-      >
-        <DialogContent aria-label="Confirm target change" className="sm:max-w-lg">
-          <DialogHeader className="pr-12">
-            <p className="type-eyebrow text-accent-700">Needs your confirmation</p>
-            <DialogTitle>Confirm target change</DialogTitle>
-            <DialogDescription>
-              Saving this health profile makes a large change to your daily targets.
-              Nothing is saved until you confirm.
-            </DialogDescription>
-          </DialogHeader>
-
-          <ul className="divide-y divide-hairline-soft overflow-hidden rounded-inner border border-hairline">
-            {(goalConfirmation?.changes ?? []).map((change) => {
-              const [label, value] = change.split(": ");
-              return (
-                <li key={change} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
-                  <span className="text-sm text-ink-muted">{label}</span>
-                  <span className="text-[15px] font-semibold text-ink">{value}</span>
-                </li>
-              );
-            })}
-          </ul>
-          {goalConfirmationRenewed && (
-            <p role="status" className="text-sm leading-normal text-ink-muted">
-              That confirmation is no longer valid. Review the change again.
-            </p>
-          )}
-
-          <DialogFooter>
+        eyebrow={<span className="text-accent-700">Needs your confirmation</span>}
+        title="Confirm target change"
+        description="Saving this health profile makes a large change to your daily targets. Nothing is saved until you confirm."
+        closeLabel="Close confirm target change"
+        actions={
+          <>
             <Button
+              size="lg"
               onClick={() => goalConfirmation && saveHealthProfile(goalConfirmation)}
               loading={savingHealth}
             >
               Confirm change
             </Button>
-            <Button variant="secondary" onClick={cancelGoalChange} disabled={savingHealth}>
+            <Button size="lg" variant="secondary" onClick={() => cancelGoalChange()} disabled={savingHealth}>
               Cancel
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </>
+        }
+      >
+        <ul className="divide-y divide-hairline-soft overflow-hidden rounded-inner border border-hairline">
+          {(goalConfirmation?.changes ?? []).map((change) => {
+            const [label, value] = change.split(": ");
+            return (
+              <li key={change} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
+                <span className="text-sm text-ink-muted">{label}</span>
+                <span className="text-[15px] font-semibold text-ink">{value}</span>
+              </li>
+            );
+          })}
+        </ul>
+        {goalConfirmationRenewed && (
+          <p role="status" className="mt-3 text-sm leading-normal text-ink-muted">
+            That confirmation is no longer valid. Review the change again.
+          </p>
+        )}
+      </Sheet>
     </div>
   );
 }
@@ -1870,10 +1862,10 @@ function InlineError({ message }: { message: string }) {
   return (
     <p
       role="alert"
-      className="flex gap-3 rounded-inner border border-accent-200 bg-accent-50 px-4 py-3"
+      className="flex gap-3 rounded-inner border border-rose-100 bg-rose-50 px-4 py-3"
     >
-      <ShieldAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent-700" strokeWidth={2} />
-      <span className="min-w-0 text-sm leading-normal text-accent-700">{message}</span>
+      <ShieldAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-rose-700" strokeWidth={2} />
+      <span className="min-w-0 text-sm leading-normal text-rose-700">{message}</span>
     </p>
   );
 }
@@ -2098,24 +2090,20 @@ function SelectField({
   hideLabel?: boolean;
 }) {
   return (
-    <label className="block min-w-0">
-      <span className={cn(fieldLabelClass, hideLabel && "sr-only")}>{label}</span>
-      <select
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={cn(
-          fieldShellClass,
-          "h-12 min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-primary-500",
-          !hideLabel && "mt-1.5"
-        )}
-      >
-        {options.map(([optionValue, optionLabel]) => (
-          <option key={optionValue} value={optionValue}>
-            {optionLabel}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div className="min-w-0">
+      {!hideLabel && <span className={fieldLabelClass}>{label}</span>}
+      <FacetChoices
+        mode="single"
+        label={label}
+        choices={options.map(([optionValue, optionLabel]) => ({ value: optionValue, label: optionLabel }))}
+        selected={value ? [value] : []}
+        // A choice cannot be cleared: tapping the chosen chip again keeps it.
+        onChange={(next) => {
+          if (next[0]) onChange(next[0]);
+        }}
+        className={cn(!hideLabel && "mt-1.5")}
+      />
+    </div>
   );
 }
 

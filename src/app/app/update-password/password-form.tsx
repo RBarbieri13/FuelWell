@@ -37,7 +37,7 @@ export function PasswordForm({ owner }: { owner: string }) {
             <PasswordChecklist id="new-password-rules" password={password} />
           </div>
           {error && (
-            <p role="alert" className="rounded-inner border border-accent-200 bg-accent-50 px-3.5 py-2.5 text-sm leading-5 text-accent-700">
+            <p role="alert" className="rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-sm leading-5 text-rose-700">
               {error}
             </p>
           )}
