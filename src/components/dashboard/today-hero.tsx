@@ -53,7 +53,7 @@ export function TodayHeroCard({
           </div>
           <div className="mt-3 flex flex-wrap gap-1">
             <Tag variant="warning" className="whitespace-nowrap px-2">{left.carbs}g carbs left</Tag>
-            <Tag variant="error" className="whitespace-nowrap px-2">{left.fat}g fat left</Tag>
+            <Tag variant="fat" className="whitespace-nowrap px-2">{left.fat}g fat left</Tag>
           </div>
         </div>
       </div>
@@ -104,7 +104,7 @@ export function FirstDayPlanCard({
           <div className="mt-3 flex flex-wrap gap-1.5">
             <Tag variant="info" size="lg">{started ? `${left!.protein}g protein left` : `${targets.protein}g protein`}</Tag>
             <Tag variant="warning" size="lg">{started ? `${left!.carbs}g carbs left` : `${targets.carbs}g carbs`}</Tag>
-            <Tag variant="error" size="lg">{started ? `${left!.fat}g fat left` : `${targets.fat}g fat`}</Tag>
+            <Tag variant="fat" size="lg">{started ? `${left!.fat}g fat left` : `${targets.fat}g fat`}</Tag>
           </div>
           <p className="mt-3 text-[13px] leading-normal text-ink-muted">
             {started

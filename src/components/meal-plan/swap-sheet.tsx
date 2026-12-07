@@ -112,7 +112,7 @@ export function SwapSheet({
                     <Tag variant="default">{recipe.perServing.calories.toLocaleString()} kcal</Tag>
                     <Tag variant="info">{recipe.perServing.protein}g P</Tag>
                     <Tag variant="warning">{recipe.perServing.carbs}g C</Tag>
-                    <Tag variant="error">{recipe.perServing.fat}g F</Tag>
+                    <Tag variant="fat">{recipe.perServing.fat}g F</Tag>
                   </span>
                   <span className="mt-1.5 block text-xs font-bold text-primary-700">{option.note}</span>
                 </span>

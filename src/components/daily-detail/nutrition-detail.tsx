@@ -787,7 +787,7 @@ function MealCard({
                   <Badge size="sm" variant="warning">
                     {fmt(item.carbs)}g C
                   </Badge>
-                  <Badge size="sm" variant="error">
+                  <Badge size="sm" variant="fat">
                     {fmt(item.fat)}g F
                   </Badge>
                   {onEdit && (

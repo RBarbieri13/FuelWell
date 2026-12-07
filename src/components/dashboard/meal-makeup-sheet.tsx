@@ -78,7 +78,7 @@ export function MealMakeupSheet({
                   <div className="mt-2.5 flex flex-wrap gap-1.5">
                     <Tag variant="info">{mealTotals.protein}g protein</Tag>
                     <Tag variant="warning">{mealTotals.carbs}g carbs</Tag>
-                    <Tag variant="error">{mealTotals.fat}g fat</Tag>
+                    <Tag variant="fat">{mealTotals.fat}g fat</Tag>
                   </div>
                 </>
               ) : (

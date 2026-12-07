@@ -97,7 +97,7 @@ export function FoodSearchResultsCard({
                       <Badge variant="default" size="sm">{`kcal ${Math.round(food.per100.kcal)}`}</Badge>
                       <Badge variant="info" size="sm">{`P ${grams(food.per100.protein)}`}</Badge>
                       <Badge variant="warning" size="sm">{`C ${grams(food.per100.carbs)}`}</Badge>
-                      <Badge variant="error" size="sm">{`F ${grams(food.per100.fat)}`}</Badge>
+                      <Badge variant="fat" size="sm">{`F ${grams(food.per100.fat)}`}</Badge>
                     </span>
                     {/* Category may be long; the scale the macros are quoted at
                         must survive regardless, so only the category truncates. */}

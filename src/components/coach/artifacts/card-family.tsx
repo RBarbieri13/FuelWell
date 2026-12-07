@@ -234,7 +234,7 @@ const MACRO_TAG = {
   calories: { variant: "default", unit: " kcal" },
   protein: { variant: "info", unit: "g P" },
   carbs: { variant: "warning", unit: "g C" },
-  fat: { variant: "error", unit: "g F" },
+  fat: { variant: "fat", unit: "g F" },
 } as const;
 
 /** Nutrient tags in their own colours: green kcal, sky protein, lemon carbs, coral fat. */
