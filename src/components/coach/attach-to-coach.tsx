@@ -76,7 +76,8 @@ export function AttachToCoach({
             prompt="What is in this meal, and what should I confirm?"
           >
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[15px] font-bold text-ink">Chicken quinoa bowl</p>
+              {/* Not a sample meal name, so a new preview user never sees the sample user's meals here (B6). */}
+              <p className="text-[15px] font-bold text-ink">Steak burrito bowl</p>
               <span className="rounded-full bg-surface px-2.5 py-0.5 text-xs font-bold text-ink ring-1 ring-inset ring-hairline-strong">Estimate</span>
             </div>
             <p className="mt-1.5 flex flex-wrap gap-1.5">
