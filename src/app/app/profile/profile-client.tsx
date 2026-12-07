@@ -204,7 +204,7 @@ export function ProfileClient({
             <ProfileTag>{formatGoal(effectiveGoal)}</ProfileTag>
             <ProfileTag>{formatActivity(effectiveActivityLevel)}</ProfileTag>
             {/* The only place an unfinished setup shows on this page, so it
-                reads as a state in the alert colour, not as a plain tag. */}
+                reads as a state in the attention colour, not as a plain tag. */}
             <ProfileTag attention={!onboardingComplete}>{onboardingComplete ? "Setup complete" : "Needs setup"}</ProfileTag>
           </ul>
 
@@ -288,7 +288,7 @@ function ProfileTag({ children, attention = false }: { children: React.ReactNode
     <li
       className={cn(
         "inline-flex min-h-8 items-center rounded-full border px-3 text-[13px] font-bold",
-        attention ? "border-accent-200 bg-accent-50 text-accent-700" : "border-hairline-strong bg-surface text-ink",
+        attention ? "border-lemon-200 bg-lemon-50 text-lemon-700" : "border-hairline-strong bg-surface text-ink",
       )}
     >
       {children}
