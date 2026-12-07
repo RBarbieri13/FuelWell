@@ -15,8 +15,9 @@ import {
   PasswordField,
 } from "@/components/auth/auth-shell";
 import { emailProblem, PASSWORD_MIN_LENGTH } from "@/lib/auth-validation";
-import { CircleCheck, ShieldCheck, UserPlus } from "lucide-react";
+import { AlertCircle, CircleCheck, ShieldCheck, UserPlus } from "lucide-react";
 import { writePreviewKindCookie } from "@/lib/preview-kind-cookie";
+import { AUTH_FAILURE, runAuthRequest } from "@/components/auth/auth-request";
 
 const ONBOARDING_STORAGE_KEY = "fuelwell:onboarding:v1";
 const PREVIEW_KIND_STORAGE_KEY = "fuelwell:preview-user-kind";
@@ -34,6 +35,7 @@ export default function SignupPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -70,6 +72,7 @@ export default function SignupPage() {
 
     setLoading(true);
     setError(null);
+    setFormError(null);
 
     if (isNewUserPreview) {
       try {
@@ -83,22 +86,30 @@ export default function SignupPage() {
       return;
     }
 
-    const supabase = createClient();
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        emailRedirectTo: `${window.location.origin}/callback?next=/app/onboarding`,
-      },
-    });
+    const { result, message } = await runAuthRequest(
+      () =>
+        createClient().auth.signUp({
+          email,
+          password,
+          options: {
+            emailRedirectTo: `${window.location.origin}/callback?next=/app/onboarding`,
+          },
+        }),
+      AUTH_FAILURE.signUp,
+    );
 
-    if (error) {
-      setError(error.message);
+    if (!result || message === AUTH_FAILURE.signUp) {
+      setFormError(AUTH_FAILURE.signUp);
+      setLoading(false);
+      return;
+    }
+    if (message) {
+      setError(message);
       setLoading(false);
       return;
     }
 
-    if (!data.session) {
+    if (!result.data.session) {
       setLoading(false);
       setPassword("");
       setConfirmationPending(true);
@@ -143,6 +154,15 @@ export default function SignupPage() {
             <AuthDivider label="or email" hidden={isNewUserPreview} />
 
             <form onSubmit={handleEmailSignup} noValidate className="space-y-4">
+              {formError && (
+                <p
+                  className="flex items-start gap-2 rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-sm leading-5 text-rose-700"
+                  role="alert"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2.25} />
+                  <span className="min-w-0">{formError}</span>
+                </p>
+              )}
               <AuthField
                 ref={emailRef}
                 id="email"

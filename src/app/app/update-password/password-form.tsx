@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { PasswordChecklist, PasswordField } from "@/components/auth/auth-shell";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { AUTH_FAILURE } from "@/components/auth/auth-request";
 
 export function PasswordForm({ owner }: { owner: string }) {
   const [password, setPassword] = useState("");
@@ -16,14 +17,18 @@ export function PasswordForm({ owner }: { owner: string }) {
     event.preventDefault();
     setError("");
     setSaving(true);
+    let message: string | null;
     try {
-      const message = await savePassword(owner, password);
-      if (message) throw new Error(message);
-      window.location.replace("/app/dashboard");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Your password could not be updated. Try again.");
-      setSaving(false);
+      message = await savePassword(owner, password);
+    } catch {
+      message = AUTH_FAILURE.password;
     }
+    if (message) {
+      setError(message);
+      setSaving(false);
+      return;
+    }
+    window.location.replace("/app/dashboard");
   }
 
   return (

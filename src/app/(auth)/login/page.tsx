@@ -17,6 +17,7 @@ import { emailProblem } from "@/lib/auth-validation";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertCircle, LogIn } from "lucide-react";
 import { safeNativeAuthNextPath } from "@/components/auth/native-oauth-bridge";
+import { AUTH_FAILURE, runAuthRequest } from "@/components/auth/auth-request";
 
 function LoginForm() {
   const router = useRouter();
@@ -46,14 +47,13 @@ function LoginForm() {
     setLoading(true);
     setError(null);
 
-    const supabase = createClient();
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
+    const { message } = await runAuthRequest(
+      () => createClient().auth.signInWithPassword({ email, password }),
+      AUTH_FAILURE.signIn,
+    );
 
-    if (error) {
-      setError(error.message);
+    if (message) {
+      setError(message);
       setLoading(false);
       return;
     }
