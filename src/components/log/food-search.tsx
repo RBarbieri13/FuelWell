@@ -1,313 +1,328 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Check, Plus, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
+import { forwardRef, useMemo, useRef, useState } from "react";
+import { Check, CheckCircle2, Plus, Search, SearchX, X, Zap } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
+import { FacetBar, FacetChoices, type Facet } from "@/components/patterns/facet-bar";
 import { cn } from "@/lib/utils/cn";
-import {
-  FOOD_DATABASE,
-  filterFoods,
-  searchFoods,
-  type FoodItem,
-} from "@/lib/food-database";
-import {
-  rankByPreference,
-  usePreferences,
-  type DietFilter,
-} from "@/lib/use-preferences";
-import { DietFilterChips } from "@/components/food/diet-filter-chips";
-import { PreferenceToggle } from "@/components/food/preference-toggle";
+import { FOOD_CATEGORIES, FOOD_COUNT, FOOD_DATABASE, searchFoods, type FoodItem } from "@/lib/food-database";
+import { rankByPreference, usePreferences, DIET_FILTERS, type DietFilter } from "@/lib/use-preferences";
+import { cleanServingLabel, portionTotals, standardServing } from "@/lib/log/meal-tray";
+import type { MacroTotals } from "@/lib/fuelwell-data";
+import { filterFoodList, type FoodFilters, type MineFilter, type FoodSort } from "@/lib/log/food-filters";
 
-/** DietFilter -> food-database filter id. "vegan" maps to "vegan-friendly". */
-const DIET_TO_FOOD_FILTER: Record<
-  DietFilter,
-  "high-protein" | "low-carb" | "low-fat" | "vegan-friendly"
-> = {
-  "high-protein": "high-protein",
-  "low-carb": "low-carb",
-  "low-fat": "low-fat",
-  vegan: "vegan-friendly",
-};
+/** The search field shared by phone and desktop. */
+export const FoodSearchField = forwardRef<
+  HTMLInputElement,
+  { value: string; onChange: (value: string) => void; className?: string }
+>(function FoodSearchField({ value, onChange, className }, ref) {
+  const label = `Search ${FOOD_COUNT.toLocaleString()} foods`;
+  return (
+    <div className={cn("relative min-w-0", className)}>
+      <Search
+        aria-hidden="true"
+        className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-ink-muted"
+        strokeWidth={2}
+      />
+      <input
+        ref={ref}
+        type="search"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={label}
+        aria-label={label}
+        enterKeyHint="search"
+        className={cn(
+          "h-[52px] w-full min-w-0 appearance-none rounded-full bg-surface pl-11 text-base text-ink ring-2 ring-inset ring-primary-500 transition-shadow placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none! [&::-webkit-search-cancel-button]:hidden",
+          value ? "pr-14" : "pr-4",
+        )}
+      />
+      {value && (
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          aria-label="Clear search"
+          className="fw-press absolute right-1 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-ink-muted hover:bg-page hover:text-ink"
+        >
+          <X className="size-4" strokeWidth={2.4} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+});
 
-type PreferenceFilter = "all" | "favorites" | "dislikes" | "recent";
-
-const PREFERENCE_FILTERS: { id: PreferenceFilter; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "favorites", label: "Favorites" },
-  { id: "dislikes", label: "Dislikes" },
-  { id: "recent", label: "Recently used" },
+const SORTS: { value: FoodSort; label: string }[] = [
+  { value: "best", label: "Best match" },
+  { value: "protein", label: "Most protein" },
+  { value: "kcal", label: "Fewest kcal" },
 ];
 
+const MINE: { value: MineFilter; label: string }[] = [
+  { value: "all", label: "All foods" },
+  { value: "favorites", label: "Favourites" },
+  { value: "dislikes", label: "Dislikes" },
+  { value: "recent", label: "Recently used" },
+];
+
+export const EMPTY_FILTERS: FoodFilters = { diets: [], group: "", mine: "all", estimates: true };
+
+export function activeFilterCount(filters: FoodFilters) {
+  return filters.diets.length + (filters.group ? 1 : 0) + (filters.mine === "all" ? 0 : 1) + (filters.estimates ? 0 : 1);
+}
+
 /**
- * Ranked autocomplete over the real food database. Fires searchFoods once the
- * query reaches 2 chars, intersects active diet filters, and floats
- * liked/sinks disliked items via rankByPreference. Each result is tappable.
+ * Ranked results with Diet, Food group and Mine facets (LOG-03). Each row: tap opens the portion
+ * sheet, the circle adds the standard serving to the meal tray, the bolt logs it on its own now.
  */
 export function FoodSearch({
-  selectedId,
-  onSelect,
-  recentFoodIds = [],
-  recentlyAddedId,
+  query,
+  mealWord,
+  trayFoodIds,
+  recentFoodIds,
+  leftAfterTray,
+  onOpen,
+  onAdd,
+  onRemove,
+  onLogNow,
 }: {
-  selectedId: string | null;
-  onSelect: (food: FoodItem) => void;
-  recentFoodIds?: string[];
-  recentlyAddedId?: string | null;
+  query: string;
+  mealWord: string;
+  trayFoodIds: string[];
+  recentFoodIds: string[];
+  /** Calories and protein left after the tray, or null before targets load. */
+  leftAfterTray: Pick<MacroTotals, "calories" | "protein"> | null;
+  onOpen: (food: FoodItem) => void;
+  onAdd: (food: FoodItem) => void;
+  onRemove: (food: FoodItem) => void;
+  onLogNow: (food: FoodItem) => void;
 }) {
   const { likes, dislikes } = usePreferences();
-  const [query, setQuery] = useState("");
-  const [diets, setDiets] = useState<DietFilter[]>([]);
-  const [preferenceFilter, setPreferenceFilter] = useState<PreferenceFilter>("all");
+  const [filters, setFilters] = useState<FoodFilters>(EMPTY_FILTERS);
+  const [sort, setSort] = useState<FoodSort>("best");
+  const trimmed = query.trim();
+  const tooShort = trimmed.length > 0 && trimmed.length < 2;
 
-  const toggleDiet = (id: DietFilter) =>
-    setDiets((current) =>
-      current.includes(id) ? current.filter((d) => d !== id) : [...current, id]
-    );
+  const base = useMemo(
+    () => (trimmed.length >= 2 ? searchFoods(trimmed, 80) : FOOD_DATABASE.slice(0, 60)),
+    [trimmed],
+  );
+  const mine = { likes, dislikes, recent: recentFoodIds };
+  const filtered = filterFoodList(base, filters, mine, sort);
+  const results = sort === "best" ? rankByPreference(filtered, (food) => food.id, { likes, dislikes }) : filtered;
+  const countWith = (next: Partial<FoodFilters>) => filterFoodList(base, { ...filters, ...next }, mine, "best").length;
 
-  const results = useMemo(() => {
-    const trimmed = query.trim();
-    let items =
-      trimmed.length >= 2 ? searchFoods(trimmed, 60) : FOOD_DATABASE.slice(0, 36);
-    for (const diet of diets) {
-      items = filterFoods(DIET_TO_FOOD_FILTER[diet], items);
-    }
-    if (preferenceFilter === "favorites") {
-      items = items.filter((item) => likes.includes(item.id));
-    }
-    if (preferenceFilter === "dislikes") {
-      items = items.filter((item) => dislikes.includes(item.id));
-    }
-    if (preferenceFilter === "recent") {
-      items = items.filter((item) => recentFoodIds.includes(item.id));
-    }
-    return rankByPreference(items, (f) => f.id, { likes, dislikes });
-  }, [query, diets, likes, dislikes, preferenceFilter, recentFoodIds]);
+  const update = (next: Partial<FoodFilters>) => setFilters((current) => ({ ...current, ...next }));
+  const groups = FOOD_CATEGORIES.map((group) => ({
+    value: group.key,
+    label: group.label,
+    count: countWith({ group: group.key }),
+  })).filter((group) => group.count > 0 || group.value === filters.group);
 
-  const tooShort = query.trim().length > 0 && query.trim().length < 2;
-  const activeFilterCount = diets.length + (preferenceFilter === "all" ? 0 : 1);
-
-  return (
-    <Card className="space-y-3 md:space-y-4">
-      <div className="relative">
-        <Search
-          aria-hidden="true"
-          className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-primary-600"
-          strokeWidth={2}
-        />
-        <input
-          type="text"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search 1,000+ foods by name"
-          aria-label="Search 1,000+ foods by name"
-          className={cn(
-            "min-h-12 w-full rounded-[1.35rem] border bg-primary-50/55 py-3 pl-12 text-base font-semibold text-ink shadow-e1 transition duration-200 ease-out-soft placeholder:text-ink-faint hover:border-primary-200 focus:border-primary-500 focus:bg-surface focus:outline-none focus:ring-[3px] focus:ring-primary-500/35",
-            // Reserve the trailing gutter only when the clear control is there,
-            // so short queries never sit under a floating button.
-            query ? "border-primary-200 pr-14" : "border-primary-100 pr-4"
-          )}
-          autoFocus
-        />
-        {query && (
-          <button
-            type="button"
-            onClick={() => setQuery("")}
-            aria-label="Clear search"
-            className="fw-press absolute right-2 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-ink-subtle ring-1 ring-inset ring-transparent hover:bg-surface hover:text-ink hover:ring-hairline-strong focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600"
-          >
-            <X className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
-          </button>
-        )}
-      </div>
-
-      <DietFilterChips active={diets} onToggle={toggleDiet} />
-
-      <div
-        className="flex flex-wrap gap-2"
-        role="group"
-        aria-label="Filter foods by your preferences"
-      >
-        {PREFERENCE_FILTERS.map((filter) => {
-          const isOn = preferenceFilter === filter.id;
-          return (
-            <button
-              key={filter.id}
-              type="button"
-              aria-pressed={isOn}
-              onClick={() => setPreferenceFilter(filter.id)}
-              className={cn(
-                "fw-press inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-bold ring-1 ring-inset focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2 md:min-h-9",
-                isOn
-                  ? "bg-primary-700 text-white shadow-e1 ring-primary-800"
-                  : "bg-surface-muted text-ink-muted ring-hairline hover:bg-primary-50 hover:text-primary-800 hover:ring-primary-100 active:bg-primary-100"
-              )}
-            >
-              {isOn && (
-                <Check aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={3} />
-              )}
-              {filter.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {query.trim().length === 0 && (
-        <p className="rounded-[1.15rem] bg-primary-50/70 px-4 py-3 text-sm font-semibold text-primary-900/70 ring-1 ring-inset ring-primary-100">
-          Showing common foods first. Type to narrow the list.
-        </p>
-      )}
-
-      {!tooShort && results.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1">
-          <p className="text-xs font-black uppercase tracking-[0.12em] text-ink-subtle">
-            <span className="tabular-nums">{results.length}</span>{" "}
-            {results.length === 1 ? "match" : "matches"}
-          </p>
-          {activeFilterCount > 0 && (
-            <Badge variant="info" size="sm" dot>
-              <span className="tabular-nums">{activeFilterCount}</span> filter
-              {activeFilterCount === 1 ? "" : "s"} on
-            </Badge>
-          )}
-        </div>
-      )}
-
-      {/* Results come from a synchronous useMemo over an in-memory array, so
-          there is no pending state to render — the list re-ranks in the same
-          commit as the keystroke and never blanks. */}
-      {tooShort ? (
-        <SearchState
-          title="Keep going."
-          body="Type at least two characters to see ranked matches."
-        />
-      ) : results.length === 0 ? (
-        <div className="rounded-[1.35rem] bg-surface-muted ring-1 ring-inset ring-hairline">
-          <EmptyState
-            size="inline"
-            icon={SearchX}
-            title="No matches yet."
-            description={
-              diets.length > 0
-                ? "Try removing a diet filter or a different search term."
-                : "Try a different search term, or add your own meal below."
-            }
+  const facets: Facet[] = [
+    {
+      id: "diet",
+      label: "Diet",
+      count: filters.diets.length + (filters.estimates ? 0 : 1),
+      eyebrow: trimmed ? `Filter ${trimmed}` : "Filter foods",
+      onClear: () => update({ diets: [], estimates: true }),
+      content: (
+        <div className="space-y-5">
+          <FacetChoices
+            label="Fits a goal"
+            mode="multi"
+            choices={DIET_FILTERS.map((diet) => ({
+              value: diet.id,
+              label: diet.label,
+              count: countWith({ diets: filters.diets.includes(diet.id) ? filters.diets : [...filters.diets, diet.id] }),
+            }))}
+            selected={filters.diets}
+            onChange={(values) => update({ diets: values as DietFilter[] })}
+          />
+          <FacetChoices
+            label="Source"
+            mode="single"
+            choices={[
+              { value: "database", label: "Food database only", count: countWith({ estimates: false }) },
+              { value: "all", label: "Include estimates", count: countWith({ estimates: true }) },
+            ]}
+            selected={[filters.estimates ? "all" : "database"]}
+            onChange={(values) => update({ estimates: values[0] !== "database" })}
           />
         </div>
+      ),
+    },
+    {
+      id: "group",
+      label: "Food group",
+      valueLabel: FOOD_CATEGORIES.find((group) => group.key === filters.group)?.label,
+      eyebrow: trimmed ? `Filter ${trimmed}` : "Filter foods",
+      onClear: () => update({ group: "" }),
+      content: (
+        <FacetChoices
+          label="Food group"
+          mode="single"
+          choices={groups}
+          selected={filters.group ? [filters.group] : []}
+          onChange={(values) => update({ group: values[0] ?? "" })}
+        />
+      ),
+    },
+    {
+      id: "mine",
+      label: "Mine",
+      valueLabel: filters.mine === "all" ? undefined : MINE.find((option) => option.value === filters.mine)?.label,
+      eyebrow: "Your foods",
+      onClear: () => update({ mine: "all" }),
+      content: (
+        <FacetChoices
+          label="Show"
+          mode="single"
+          choices={MINE.map((option) => ({ ...option, count: countWith({ mine: option.value }) }))}
+          selected={[filters.mine]}
+          onChange={(values) => update({ mine: (values[0] as MineFilter) ?? "all" })}
+        />
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-3">
+      <FacetBar
+        facets={facets}
+        resultCount={tooShort ? 0 : results.length}
+        resultNoun={{ one: "food", other: "foods" }}
+        sort={{ value: sort, options: SORTS, onChange: setSort, title: "Sort foods" }}
+        onClearAll={activeFilterCount(filters) > 0 ? () => setFilters(EMPTY_FILTERS) : undefined}
+      />
+
+      {tooShort ? (
+        <p className="rounded-card border-[1.5px] border-dashed border-primary-200 p-4 text-center text-sm text-ink-muted">
+          Type at least two letters to see matches.
+        </p>
+      ) : results.length === 0 ? (
+        <EmptyState
+          size="inline"
+          icon={SearchX}
+          title="No matches yet."
+          description={
+            activeFilterCount(filters) > 0
+              ? "Clear a filter or try another word."
+              : "Try another word, or add your own meal below."
+          }
+        />
       ) : (
-        <div
-          role="list"
-          aria-label="Food search results"
-          className={cn(
-            "grid gap-1.5 overflow-y-auto overscroll-contain pr-1",
-            // With a selection active the list shrinks so the portion card
-            // below stays in view instead of a long spatial jump (audit L2).
-            selectedId ? "max-h-56" : "max-h-[34rem]"
-          )}
-        >
-          {results.map((food) => {
-            const isSelected = selectedId === food.id;
-            const justAdded = recentlyAddedId === food.id;
-            return (
-              <div
-                role="listitem"
-                key={food.id}
-                className={cn(
-                  "fw-press relative grid min-h-[4.25rem] min-w-0 items-center gap-2 overflow-hidden rounded-[1rem] py-2.5 pl-4 pr-3 ring-1 ring-inset md:grid-cols-[minmax(0,1fr)_auto]",
-                  isSelected
-                    ? "bg-primary-50 shadow-e2 ring-2 ring-primary-400"
-                    : justAdded
-                      ? "bg-primary-50/60 ring-primary-200"
-                      : "bg-surface-muted ring-hairline hover:-translate-y-0.5 hover:bg-surface hover:shadow-e2 hover:ring-primary-200"
-                )}
-              >
-                {/* Full-height selection rail. A ring alone is easy to lose in a
-                    dense list; an edge marker survives peripheral vision. */}
-                {(isSelected || justAdded) && (
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "absolute inset-y-0 left-0 w-1",
-                      isSelected ? "bg-primary-500" : "bg-primary-300"
-                    )}
-                  />
-                )}
-                <button
-                  type="button"
-                  onClick={() => onSelect(food)}
-                  className="flex min-h-11 min-w-0 flex-col justify-center rounded-[0.75rem] text-left focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2 md:min-h-0"
-                >
-                  <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="min-w-0 truncate font-black text-ink">
-                      {food.name}
-                    </span>
-                    {isSelected ? (
-                      <Badge variant="success" size="sm" className="shrink-0">
-                        Selected
-                      </Badge>
-                    ) : justAdded ? (
-                      <Badge variant="default" size="sm" className="shrink-0" dot>
-                        Just logged
-                      </Badge>
-                    ) : null}
-                  </span>
-                  <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold text-ink-muted">
-                    <span className="min-w-0 truncate">{food.categoryLabel}</span>
-                    <span aria-hidden="true" className="text-ink-faint">
-                      &middot;
-                    </span>
-                    <span className="whitespace-nowrap">
-                      <span className="tabular-nums">{food.per100.kcal}</span> kcal
-                      /100
-                      {food.servingUnit}
-                    </span>
-                    <span aria-hidden="true" className="text-ink-faint">
-                      &middot;
-                    </span>
-                    <span className="whitespace-nowrap">
-                      <span className="tabular-nums">{food.per100.protein}</span>g
-                      protein
-                    </span>
-                  </span>
-                </button>
-                <div className="flex items-center justify-between gap-2 md:justify-end">
-                  <PreferenceToggle id={food.id} size="sm" />
-                  <button
-                    type="button"
-                    onClick={() => onSelect(food)}
-                    aria-label={`Choose ${food.name}`}
-                    className={cn(
-                      "fw-press inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[1rem] ring-1 ring-inset focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2",
-                      isSelected
-                        ? "bg-primary-700 text-white shadow-e1 ring-primary-800"
-                        : "bg-primary-100 text-primary-700 ring-primary-200/70 hover:bg-primary-200 active:bg-primary-300"
-                    )}
-                  >
-                    {isSelected ? (
-                      <Check className="h-5 w-5" strokeWidth={2.5} />
-                    ) : (
-                      <Plus className="h-5 w-5" strokeWidth={2.5} />
-                    )}
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <ul aria-label="Food search results" className="overflow-hidden rounded-card border border-hairline bg-surface shadow-e2">
+          {results.map((food) => (
+            <FoodRow
+              key={food.id}
+              food={food}
+              inTray={trayFoodIds.includes(food.id)}
+              mealWord={mealWord}
+              leftAfterTray={leftAfterTray}
+              onOpen={onOpen}
+              onAdd={onAdd}
+              onRemove={onRemove}
+              onLogNow={onLogNow}
+            />
+          ))}
+        </ul>
       )}
-    </Card>
+    </div>
   );
 }
 
-function SearchState({ title, body }: { title: string; body: string }) {
+export function FoodRow({
+  food,
+  inTray,
+  mealWord,
+  leftAfterTray,
+  onOpen,
+  onAdd,
+  onRemove,
+  onLogNow,
+  meta,
+}: {
+  food: FoodItem;
+  inTray: boolean;
+  mealWord: string;
+  leftAfterTray: Pick<MacroTotals, "calories" | "protein"> | null;
+  onOpen: (food: FoodItem) => void;
+  onAdd: (food: FoodItem) => void;
+  onRemove: (food: FoodItem) => void;
+  onLogNow: (food: FoodItem) => void;
+  meta?: string;
+}) {
+  const serving = standardServing(food);
+  const totals = portionTotals(food, serving.amount);
+  const estimate = food.category === "expanded_ingredients";
+  // A fast double tap on + must not add and then remove: the second tap lands on the check while the first settles.
+  const addedAt = useRef(0);
   return (
-    <div className="rounded-[1.35rem] border border-dashed border-primary-200 bg-primary-50/60 p-5">
-      <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-[1rem] bg-surface text-primary-700 shadow-e1 ring-1 ring-inset ring-primary-100">
-        <SlidersHorizontal className="h-5 w-5" strokeWidth={2} />
+    <li className={cn("border-b border-hairline-soft last:border-b-0", inTray ? "bg-mint-block" : "hover:bg-page")}>
+      <div className="flex min-w-0 items-center gap-1.5 py-2 pl-4 pr-2 md:gap-3">
+        <button
+          type="button"
+          onClick={() => onOpen(food)}
+          aria-label={`Choose portion of ${food.name}`}
+          className="flex min-h-12 min-w-0 flex-1 flex-col justify-center rounded-inner text-left"
+        >
+          <span className="line-clamp-2 text-[15px] font-semibold leading-snug text-ink">{food.name}</span>
+          <span className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-ink-muted">
+            {inTray ? `Added to ${mealWord}` : meta ?? `${estimate ? "Estimate · " : ""}${cleanServingLabel(serving.label)}`}
+            {" · "}
+            <span aria-hidden="true" className="mr-1 inline-block size-1.5 rounded-full bg-sky-500 align-middle" />
+            {totals.protein}g protein
+          </span>
+        </button>
+        <span className="shrink-0 whitespace-nowrap text-right leading-none">
+          <span className="type-figure text-[19px] text-ink md:text-[22px]">{totals.calories}</span>
+          <span className="ml-0.5 text-[11px] text-ink-muted md:ml-1 md:text-xs">kcal</span>
+        </span>
+        <button
+          type="button"
+          onClick={() => onLogNow(food)}
+          aria-label={`Log ${food.name} now, ${cleanServingLabel(serving.label)}`}
+          title="Log it now on its own"
+          className="fw-press inline-flex size-11 shrink-0 items-center justify-center rounded-full text-primary-700 transition-colors hover:bg-primary-50"
+        >
+          <Zap className="size-[18px]" strokeWidth={2.2} aria-hidden="true" />
+        </button>
+        {inTray ? (
+          <button
+            type="button"
+            onClick={() => {
+              if (Date.now() - addedAt.current < 700) return;
+              onRemove(food);
+            }}
+            aria-label={`Remove ${food.name} from ${mealWord}`}
+            className="fw-press inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-primary-700 text-white transition-colors hover:bg-primary-800"
+          >
+            <Check className="size-[18px]" strokeWidth={2.6} aria-hidden="true" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              addedAt.current = Date.now();
+              onAdd(food);
+            }}
+            aria-label={`Add ${food.name} to ${mealWord}`}
+            className="fw-press inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-surface text-primary-700 ring-1 ring-inset ring-hairline-strong transition-colors hover:bg-primary-50"
+          >
+            <Plus className="size-[18px]" strokeWidth={2.6} aria-hidden="true" />
+          </button>
+        )}
       </div>
-      <p className="mt-3 text-center font-black text-ink">{title}</p>
-      <p className="mt-1 text-center text-sm font-semibold text-ink-muted">{body}</p>
-    </div>
+      {inTray && leftAfterTray && (
+        <p className="flex items-center gap-1.5 pb-2.5 pl-4 pr-3 text-[13px] text-ink-muted">
+          <CheckCircle2 className="size-4 shrink-0 text-primary-700" strokeWidth={2} aria-hidden="true" />
+          <span>
+            In your {mealWord} ·{" "}
+            <b className="font-bold text-primary-800">{leftAfterTray.calories.toLocaleString()} kcal</b> and{" "}
+            <b className="font-bold text-primary-800">{leftAfterTray.protein}g protein</b> left
+          </span>
+        </p>
+      )}
+    </li>
   );
 }

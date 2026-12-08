@@ -32,7 +32,7 @@ describe("daily review sample history generator", () => {
     const days = buildSampleHistory(today);
     expect(days[0].dateLabel).toBe("Day 1");
     expect(days[0].label).toBe("Mon");
-    expect(total(days[0].intake)).toBe(4 * 112 + 4 * 158 + 9 * 42);
+    expect(total(days[0].intake)).toBe(4 * 152 + 4 * 118 + 9 * 42);
     expect(total(days[0].output)).toBe(1710 + 225 + 360 + 65);
     expect(days[1].output.map((s) => s.label)).toEqual(["Base burn", "Steps", "Mobility"]);
     expect(days.map((d) => total(d.intake) + total(d.output)).reduce((a, b) => a + b, 0)).toMatchInlineSnapshot(`120608`);

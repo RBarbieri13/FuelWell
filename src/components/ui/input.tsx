@@ -16,7 +16,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         {label && (
           <label
             htmlFor={inputId}
-            className="block text-sm font-medium text-neutral-700"
+            className="block text-[13px] font-semibold text-ink"
           >
             {label}
           </label>
@@ -25,12 +25,15 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           ref={ref}
           id={inputId}
           className={cn(
-            "w-full px-4 py-3 bg-neutral-50/80 border rounded-[1rem] text-sm font-semibold text-neutral-800 transition-all duration-150",
-            "placeholder:text-neutral-400",
+            "h-12 w-full rounded-full border bg-surface px-4 py-3 text-base text-ink transition-all duration-150",
+            "placeholder:text-ink-subtle",
             "focus:outline-none focus:ring-2 focus:ring-offset-0 focus:border-transparent",
+            // The 2px ring is the product focus indicator; without this the
+            // global :focus-visible outline draws a second ring around it.
+            "focus-visible:outline-none!",
             error
-              ? "border-red-300 focus:ring-red-400"
-              : "border-primary-100 focus:ring-primary-500",
+              ? "border-rose-500 focus:ring-rose-500"
+              : "border-hairline-strong focus:ring-primary-500",
             className
           )}
           aria-invalid={error ? "true" : undefined}
@@ -40,12 +43,12 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           {...props}
         />
         {error && (
-          <p id={`${inputId}-error`} className="text-sm text-red-600" role="alert">
+          <p id={`${inputId}-error`} className="text-[13px] text-rose-700" role="alert">
             {error}
           </p>
         )}
         {hint && !error && (
-          <p id={`${inputId}-hint`} className="text-sm text-neutral-500">
+          <p id={`${inputId}-hint`} className="text-xs text-ink-muted">
             {hint}
           </p>
         )}

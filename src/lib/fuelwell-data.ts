@@ -32,6 +32,8 @@ export type MealItem = MacroTotals & {
   id: string;
   name: string;
   servings: number;
+  /** Serving shown under the name, e.g. "Medium piece 150 g". Device storage only; see portionLabelFor. */
+  portionLabel?: string;
 };
 
 export type MealRecord = {
@@ -51,6 +53,16 @@ export type ScoreContributor = {
   detail: string;
   nextAction: string;
 };
+
+/** Today's movement and recovery signals, read from the same source as the Movement page. */
+export type DaySignals = {
+  activity?: { count: number; minutes: number; steps?: number; connectedLabel?: string };
+  recovery?: { sleepLabel?: string; connectedLabel?: string };
+};
+
+function formatStepsShort(steps: number) {
+  return steps >= 1000 ? `${(Math.round(steps / 100) / 10).toFixed(1).replace(/\.0$/, "")}k` : String(steps);
+}
 
 export const EMPTY_TOTALS: MacroTotals = {
   calories: 0,
@@ -255,6 +267,20 @@ export function scoreMacro(current: number, target: number) {
   return Math.max(35, Math.round(100 - (ratio - 1) * 120));
 }
 
+export const NUTRITION_SCORE_WEIGHTS = {
+  calories: 0.35,
+  protein: 0.35,
+  carbs: 0.15,
+  fat: 0.15,
+} as const satisfies Record<keyof MacroTotals, number>;
+
+export type NutritionScorePart = {
+  key: keyof MacroTotals;
+  label: string;
+  points: number;
+  maxPoints: number;
+};
+
 export function calculateNutritionScore(totals: MacroTotals, targets: MacroTargets) {
   if (totals.calories <= 0) return null;
   const calorieScore = scoreMacro(totals.calories, targets.calories);
@@ -263,17 +289,57 @@ export function calculateNutritionScore(totals: MacroTotals, targets: MacroTarge
   const fatScore = scoreMacro(totals.fat, targets.fat);
 
   return Math.round(
-    calorieScore * 0.35 + proteinScore * 0.35 + carbScore * 0.15 + fatScore * 0.15
+    calorieScore * NUTRITION_SCORE_WEIGHTS.calories +
+      proteinScore * NUTRITION_SCORE_WEIGHTS.protein +
+      carbScore * NUTRITION_SCORE_WEIGHTS.carbs +
+      fatScore * NUTRITION_SCORE_WEIGHTS.fat
   );
+}
+
+/**
+ * The nutrition score split into points per input. Rounding uses the largest
+ * remainder so the parts always add up to the score shown beside them.
+ */
+export function nutritionScoreParts(
+  totals: MacroTotals,
+  targets: MacroTargets
+): NutritionScorePart[] | null {
+  const score = calculateNutritionScore(totals, targets);
+  if (score === null) return null;
+  const keys = ["calories", "protein", "carbs", "fat"] as const;
+  const labels = { calories: "Calories", protein: "Protein", carbs: "Carbs", fat: "Fat" };
+  const raw = keys.map((key) => scoreMacro(totals[key], targets[key]) * NUTRITION_SCORE_WEIGHTS[key]);
+  const floors = raw.map(Math.floor);
+  let spare = score - floors.reduce((sum, value) => sum + value, 0);
+  const order = raw
+    .map((value, index) => ({ index, remainder: value - floors[index] }))
+    .sort((a, b) => b.remainder - a.remainder || a.index - b.index);
+  const points = [...floors];
+  for (let step = 0; spare > 0 && step < order.length; step += 1, spare -= 1) {
+    points[order[step].index] += 1;
+  }
+  return keys.map((key, index) => ({
+    key,
+    label: labels[key],
+    points: points[index],
+    maxPoints: Math.round(NUTRITION_SCORE_WEIGHTS[key] * 100),
+  }));
 }
 
 export function buildScoreContributors(
   totals: MacroTotals,
   targets: MacroTargets,
-  mealCount: number
+  mealCount: number,
+  signals: DaySignals = {}
 ): ScoreContributor[] {
   const nutritionScore = calculateNutritionScore(totals, targets);
   const hasNutrition = nutritionScore !== null;
+  const activity = signals.activity;
+  const activityParts = [
+    activity && activity.count > 0 ? `${activity.minutes} min logged` : null,
+    activity?.steps ? `${formatStepsShort(activity.steps)} steps` : null,
+  ].filter((part): part is string => Boolean(part));
+  const recovery = signals.recovery;
 
   return [
     {
@@ -294,17 +360,29 @@ export function buildScoreContributors(
       label: "Activity",
       score: null,
       href: "/app/fitness",
-      status: "No wearable connected",
-      detail: "Activity is waiting for a workout, step entry, or wearable connection.",
-      nextAction: "Open Activity detail to review movement or choose a workout.",
+      status: activityParts.length
+        ? `${activityParts.join(" · ")}${activity?.connectedLabel ? " · connected" : ""}`
+        : activity?.connectedLabel
+          ? `${activity.connectedLabel}, connected`
+          : "No wearable connected",
+      detail: activityParts.length
+        ? `Today so far: ${activityParts.join(", ")}. Activity is shown, not scored.`
+        : "Activity is waiting for a workout, step entry, or wearable connection.",
+      nextAction: "Open Today's movement to review movement or choose a workout.",
     },
     {
       key: "recovery",
       label: "Recovery",
       score: null,
       href: "/app/recovery",
-      status: "Checklist incomplete",
-      detail: "Recovery needs sleep, soreness, energy, or readiness inputs before it can score the day.",
+      status: recovery?.sleepLabel
+        ? `${recovery.sleepLabel} sleep${recovery.connectedLabel ? " · connected" : ""}`
+        : recovery?.connectedLabel
+          ? `${recovery.connectedLabel}, connected`
+          : "Checklist incomplete",
+      detail: recovery?.sleepLabel
+        ? `Sleep ${recovery.sleepLabel}. Recovery is shown, not scored.`
+        : "Recovery needs sleep, soreness, energy, or readiness inputs before it can score the day.",
       nextAction: "Open Recovery to complete a fast readiness check.",
     },
   ];
@@ -353,7 +431,7 @@ export function buildCoachVerdict(totals: MacroTotals, targets: MacroTargets, me
   return {
     title: "You have room to make a clean next choice.",
     body: `${remaining(totals.calories, targets.calories).toLocaleString()} calories and ${remaining(totals.protein, targets.protein)}g protein remain. Plan the next meal around that gap.`,
-    href: "/app/recipes",
+    href: "/app/recipes?fit=1",
     action: "Find meals that fit",
   };
 }

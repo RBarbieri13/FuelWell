@@ -43,7 +43,7 @@ export const colors = {
   // Semantic
   success: "#1eae84",
   warning: "#c7a91e",
-  error: "#ef4444",
+  error: "#9f3e28",
   info: "#3e92c9",
   // Macros
   protein: "#3e92c9",
@@ -64,8 +64,8 @@ export const spacing = {
 
 export const typography = {
   fontFamily: {
-    sans: '"Hanken Grotesk", system-ui, -apple-system, sans-serif',
-    display: '"Quicksand", system-ui, -apple-system, sans-serif',
+    sans: '"Onest", system-ui, -apple-system, sans-serif',
+    display: '"Newsreader", Georgia, serif',
     mono: '"Geist Mono", monospace',
   },
 } as const;

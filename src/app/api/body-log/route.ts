@@ -2,7 +2,8 @@ import { readBoundedJson } from "@/lib/bounded-json";
 import { rejectChangedOwner } from "@/lib/request-owner";
 import { z } from "zod";
 import { identityUnavailable, readApiIdentity } from "@/lib/api-identity";
-import { loadBodyLog, saveBodyLogEntry } from "@/lib/body-log-repository";
+import { clearBodyLogWeight, loadBodyLog, saveBodyLogEntry } from "@/lib/body-log-repository";
+import { coachErrorClass } from "@/lib/coach/action-failure";
 
 const bodyLogEntrySchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -20,9 +21,15 @@ async function authenticatedClient() {
   return { supabase: identity.supabase, userId: identity.user.id };
 }
 
-function failure(error: unknown) {
-  const message = error instanceof Error ? error.message : "Body log request failed.";
-  return Response.json({ error: message }, { status: 500 });
+const FAILURE_COPY = {
+  GET: "Could not load your body log.",
+  POST: "Could not save that entry.",
+  DELETE: "Could not undo that weigh-in.",
+} as const;
+
+function failure(method: keyof typeof FAILURE_COPY, error: unknown) {
+  console.error("body_log_request_failed", { method, errorClass: coachErrorClass(error) });
+  return Response.json({ error: FAILURE_COPY[method] }, { status: 500 });
 }
 
 export async function GET() {
@@ -36,7 +43,7 @@ export async function GET() {
       entries: await loadBodyLog(auth.supabase, auth.userId),
     });
   } catch (error) {
-    return failure(error);
+    return failure("GET", error);
   }
 }
 
@@ -65,6 +72,31 @@ export async function POST(request: Request) {
       ),
     });
   } catch (error) {
-    return failure(error);
+    return failure("POST", error);
+  }
+}
+
+/** Undo of a weigh-in on a day that had none: clears that day's weight only. */
+export async function DELETE(request: Request) {
+  const auth = await authenticatedClient();
+  if (auth === "unavailable") return identityUnavailable();
+  if (auth === "signed-out") return Response.json({ error: "Authentication required." }, { status: 401 });
+  const conflict = rejectChangedOwner(request, auth.userId);
+  if (conflict) return conflict;
+  const parsed = z.object({
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    field: z.literal("weightKg"),
+  }).safeParse(await readBoundedJson(request, 1024).catch(() => null));
+  if (!parsed.success) {
+    return Response.json({ error: "Invalid body log payload." }, { status: 400 });
+  }
+  try {
+    return Response.json({
+      signedIn: true,
+      userId: auth.userId,
+      entries: await clearBodyLogWeight(auth.supabase, auth.userId, parsed.data.date),
+    });
+  } catch (error) {
+    return failure("DELETE", error);
   }
 }

@@ -10,10 +10,6 @@ export type ManualActivityOption = {
   detail: string;
 };
 
-export const PROFILE_WEIGHT_KG = 82;
-export const PROFILE_WEIGHT_LB = 181;
-export const PROFILE_AGE = 38;
-
 export const MANUAL_ACTIVITY_OPTIONS: ManualActivityOption[] = [
   {
     id: "walking",
@@ -185,21 +181,45 @@ export const MANUAL_ACTIVITY_OPTIONS: ManualActivityOption[] = [
   },
 ];
 
+export const KM_PER_MILE = 1.609344;
+
+export type DistanceUnit = "mi" | "km";
+
+/** Distance follows the units chosen in Settings; it is stored in miles. */
+export function distanceUnitFor(system: "metric" | "imperial"): DistanceUnit {
+  return system === "metric" ? "km" : "mi";
+}
+
+/** A distance typed in the member's unit, as the miles the log stores. */
+export function milesFromDistance(value: number, unit: DistanceUnit) {
+  return unit === "km" ? value / KM_PER_MILE : value;
+}
+
+/** "1.4 mi" or "2.3 km" from stored miles. */
+export function formatDistance(miles: number, unit: DistanceUnit) {
+  return `${(unit === "km" ? miles * KM_PER_MILE : miles).toFixed(1)} ${unit}`;
+}
+
 export function estimateMinutesFromDistance(option: ManualActivityOption, distanceMiles: number) {
   if (!option.defaultPaceMph || distanceMiles <= 0) return 0;
   return Math.round((distanceMiles / option.defaultPaceMph) * 60);
 }
 
+/**
+ * Active kcal from the member's own latest weight (cohesion audit C). With no
+ * weight on record there is no estimate: undefined, never a made-up body.
+ */
 export function estimateWorkoutCalories({
   met,
   minutes,
-  weightKg = PROFILE_WEIGHT_KG,
+  weightKg,
 }: {
   met: number;
   minutes: number;
-  weightKg?: number;
-}) {
-  if (minutes <= 0 || weightKg <= 0) return 0;
+  weightKg: number | null | undefined;
+}): number | undefined {
+  if (!weightKg || !(weightKg > 0)) return undefined;
+  if (minutes <= 0) return 0;
   return Math.round(((met * 3.5 * weightKg) / 200) * minutes);
 }
 
@@ -212,7 +232,8 @@ export function buildManualWorkoutEntry({
   option: ManualActivityOption;
   minutes: number;
   distanceMiles?: number;
-  calories: number;
+  /** Undefined when no weight is on record: the activity is logged without a burn. */
+  calories: number | undefined;
 }): WorkoutEntry {
   const id = `manual-${option.id}-${Date.now()}`;
   return {
@@ -220,7 +241,7 @@ export function buildManualWorkoutEntry({
     name: option.label,
     category: option.category,
     durationMin: minutes,
-    calories,
+    ...(calories !== undefined ? { calories } : {}),
     distanceMiles,
     met: option.met,
     source: "manual_activity",
@@ -229,4 +250,53 @@ export function buildManualWorkoutEntry({
       ? `${option.detail} Distance: ${distanceMiles.toFixed(1)} mi.`
       : option.detail,
   };
+}
+
+const STEPS_PER_MILE = 2000;
+const STEPS_PER_MINUTE: Record<string, number> = { walking: 100, hiking: 90, running: 160, "golf-walking": 90 };
+
+export type StepsReading = {
+  steps: number;
+  /** "device" when a connected (or preview sample) wearable reports them. */
+  origin: "device" | "estimated";
+  sourceLabel: string;
+};
+
+/**
+ * One source for today's steps (fault 9). A wearable summary wins when it has
+ * a count; otherwise steps are estimated from logged walks, hikes and runs
+ * (distance when given, else minutes at an easy cadence). Null when neither
+ * exists, so nothing shows a made-up figure.
+ */
+export function stepsToday({
+  integration,
+  workouts,
+  sampleSteps = 0,
+}: {
+  integration?: { status: string; steps?: number; sourceLabel?: string };
+  workouts: readonly Pick<WorkoutEntry, "id" | "name" | "durationMin" | "distanceMiles">[];
+  sampleSteps?: number;
+}): StepsReading | null {
+  if (
+    integration &&
+    (integration.status === "connected" || integration.status === "preview_sample") &&
+    typeof integration.steps === "number"
+  ) {
+    return { steps: integration.steps, origin: "device", sourceLabel: integration.sourceLabel || "Wearable" };
+  }
+  let steps = sampleSteps;
+  for (const workout of workouts) {
+    const option = MANUAL_ACTIVITY_OPTIONS.find(
+      (item) => workout.id.startsWith(`manual-${item.id}-`) || item.label === workout.name,
+    );
+    if (!option || !(option.id in STEPS_PER_MINUTE)) continue;
+    steps += workout.distanceMiles
+      ? Math.round(workout.distanceMiles * STEPS_PER_MILE)
+      : Math.round(workout.durationMin * STEPS_PER_MINUTE[option.id]);
+  }
+  return steps > 0 ? { steps, origin: "estimated", sourceLabel: "Estimated from logged walks" } : null;
+}
+
+export function formatSteps(steps: number) {
+  return steps >= 1000 ? `${(Math.round(steps / 100) / 10).toFixed(1).replace(/\.0$/, "")}k` : String(steps);
 }

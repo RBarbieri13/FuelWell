@@ -93,9 +93,9 @@ describe("Fitness detail surface for a signed-in account", () => {
     state.persistence = loading;
     const html = render();
     expect(html).toContain("Loading your activity log...");
-    expect(html).not.toContain("No activity logged today.");
-    expect(html).not.toContain("No manual activity logged yet");
-    expect(html).not.toContain("Active calories");
+    expect(html).not.toContain("Nothing logged yet today");
+    expect(html).not.toContain("Pick one and it lands here.");
+    expect(html).not.toContain("Active burn");
   });
 
   it("shows an unavailable message with a retry after a failed load", () => {
@@ -104,15 +104,16 @@ describe("Fitness detail surface for a signed-in account", () => {
     const html = render();
     expect(html).toContain("Activity log could not load");
     expect(html).toContain("Try again");
-    expect(html).not.toContain("No activity logged today.");
+    expect(html).not.toContain("Nothing logged yet today");
     expect(html).not.toContain("My saved ride");
-    expect(html).not.toContain("Active calories");
+    expect(html).not.toContain("Active burn");
   });
 
   it("shows the empty state only after a load that returned no rows", () => {
     state.persistence = loaded;
     const html = render();
-    expect(html).toContain("No activity logged today.");
+    expect(html).toContain("Nothing logged yet today");
+    expect(html).toContain("Pick one and it lands here.");
     expect(html).not.toContain("Loading your activity log...");
     expect(html).not.toContain("Morning walk");
   });
@@ -122,7 +123,8 @@ describe("Fitness detail surface for a signed-in account", () => {
     state.workouts = [saved];
     const html = render();
     expect(html).toContain("My saved ride");
-    expect(html).not.toContain("No activity logged today.");
+    expect(html).toContain("Active burn");
+    expect(html).not.toContain("Nothing logged yet today");
     expect(html).not.toContain("Morning walk");
   });
 

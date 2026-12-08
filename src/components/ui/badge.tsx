@@ -2,34 +2,42 @@ import { cn } from "@/lib/utils/cn";
 
 interface BadgeProps {
   children: React.ReactNode;
-  variant?: "default" | "success" | "warning" | "error" | "info" | "neutral";
-  size?: "sm" | "md";
+  variant?: "default" | "success" | "warning" | "error" | "fat" | "info" | "neutral" | "recovery" | "alert";
+  /** "lg" is the remaining-macro tag (README 8.3). */
+  size?: "sm" | "md" | "lg";
   /** Leading status dot. Carries the state when the label is ambiguous. */
   dot?: boolean;
   className?: string;
 }
 
 const variantStyles = {
-  default: "bg-primary-50 text-primary-800 ring-primary-100",
-  success: "bg-primary-50 text-primary-700 ring-primary-100",
-  warning: "bg-lemon-50 text-lemon-700 ring-lemon-100",
-  error: "bg-red-50 text-red-700 ring-red-100",
-  info: "bg-sky-50 text-sky-700 ring-sky-100",
-  neutral: "bg-surface-muted text-ink-muted ring-hairline-strong",
+  default: "bg-mint-block text-primary-800",
+  success: "bg-mint-block text-primary-800",
+  warning: "bg-lemon-50 text-lemon-700",
+  error: "bg-rose-50 text-rose-700",
+  fat: "bg-accent-50 text-accent-700",
+  info: "bg-sky-50 text-sky-700",
+  neutral: "bg-page text-ink-muted",
+  recovery: "bg-violet-50 text-violet-700",
+  alert: "bg-rose-50 text-rose-700",
 };
 
 const dotStyles = {
   default: "bg-primary-500",
   success: "bg-primary-500",
   warning: "bg-lemon-500",
-  error: "bg-red-500",
+  error: "bg-rose-500",
+  fat: "bg-accent-500",
   info: "bg-sky-500",
-  neutral: "bg-ink-faint",
+  neutral: "bg-ink-subtle",
+  recovery: "bg-violet-500",
+  alert: "bg-rose-500",
 };
 
 const sizeStyles = {
-  sm: "px-2 py-0.5 text-[0.6875rem] gap-1.5",
+  sm: "px-2 py-0.5 text-xs gap-1",
   md: "px-2.5 py-1 text-xs gap-1.5",
+  lg: "px-[11px] py-1.5 text-xs gap-1.5",
 };
 
 export function Badge({
@@ -42,7 +50,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full font-bold ring-1 ring-inset",
+        "inline-flex items-center rounded-full font-bold",
         variantStyles[variant],
         sizeStyles[size],
         className
@@ -58,3 +66,6 @@ export function Badge({
     </span>
   );
 }
+
+/** Paper Lagoon calls the read-only pill a tag (README 8.3). Same component. */
+export { Badge as Tag };

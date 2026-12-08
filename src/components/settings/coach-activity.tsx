@@ -4,17 +4,19 @@
 
 import { useEffect, useState } from "react";
 import { History, Wrench } from "lucide-react";
-import { Card } from "@/components/ui/card";
+import { ListCard } from "@/components/ui/list-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
+import { calendarDate, deviceTimeZone, formatClockTime, formatDateTime } from "@/lib/calendar-day";
 
 type AuditRow = { tool: string; summary: string | null; ts?: string };
 
 function formatTimestamp(ts: string) {
+  const zone = deviceTimeZone();
   const date = new Date(ts);
-  const time = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  if (date.toDateString() === new Date().toDateString()) return time;
-  return `${date.toLocaleDateString([], { month: "short", day: "numeric" })}, ${time}`;
+  if (Number.isNaN(date.getTime())) return "";
+  if (calendarDate(date, zone) === calendarDate(new Date(), zone)) return formatClockTime(date, zone);
+  return formatDateTime(date, zone);
 }
 
 export function CoachActivity() {
@@ -28,30 +30,26 @@ export function CoachActivity() {
   }, []);
 
   return (
-    <Card padding="sm" data-testid="coach-activity">
+    <div data-testid="coach-activity">
       {rows === null ? (
-        // Same geometry as a real row (36px plate, min-h-14, py-2.5) inside the
-        // same sunken well, so nothing shifts when the fetch resolves.
-        <div aria-busy="true" className="rounded-[1.25rem] bg-surface-muted p-2 ring-1 ring-inset ring-hairline">
+        // Same geometry as a real row so nothing shifts when the fetch resolves.
+        <ListCard aria-busy="true">
           <span className="sr-only" role="status">
             Loading activity…
           </span>
           {Array.from({ length: 3 }, (_, index) => (
-            <div
-              key={index}
-              className="flex min-h-14 items-center justify-between gap-3 px-2 py-2.5"
-            >
-              <div className="flex min-w-0 flex-1 items-center gap-3">
-                <Skeleton className="h-9 w-9 shrink-0 rounded-[0.9rem] bg-surface-sunken" />
+            <div key={index} className="flex min-h-14 items-center justify-between gap-3 px-4 py-3">
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <Skeleton className="size-5 shrink-0 rounded-full" />
                 <div className="min-w-0 flex-1 space-y-1.5">
-                  <Skeleton className="h-3.5 w-32 max-w-full bg-surface-sunken" />
-                  <Skeleton className="h-3 w-48 max-w-full bg-surface-sunken/70" />
+                  <Skeleton className="h-3.5 w-32 max-w-full rounded-full" />
+                  <Skeleton className="h-3 w-48 max-w-full rounded-full" />
                 </div>
               </div>
-              <Skeleton className="h-3 w-12 shrink-0 bg-surface-sunken" />
+              <Skeleton className="h-3 w-12 shrink-0 rounded-full" />
             </div>
           ))}
-        </div>
+        </ListCard>
       ) : rows.length === 0 ? (
         <EmptyState
           size="inline"
@@ -60,45 +58,37 @@ export function CoachActivity() {
           description="Everything Coach does in chat is recorded here."
         />
       ) : (
-        <div className="rounded-[1.25rem] bg-surface-muted p-2 ring-1 ring-inset ring-hairline">
+        <ListCard>
           <ul
             aria-label="Coach action history, most recent first"
-            className="fw-rich-scroll max-h-64 overflow-y-auto"
+            className="fw-rich-scroll max-h-64 divide-y divide-hairline-soft overflow-y-auto"
           >
             {rows.map((row, i) => (
               <li
                 key={`${row.tool}-${i}`}
-                className="group relative flex min-h-14 items-center justify-between gap-3 px-2 py-2.5"
+                className="flex min-h-14 items-center justify-between gap-3 px-4 py-3"
               >
-                {/* Connector rail: an audit log reads as a trail, not as a pile
-                    of unrelated rows. Trimmed at both ends of the list. */}
-                <span
-                  aria-hidden="true"
-                  className="absolute left-[1.625rem] top-0 bottom-0 w-px bg-hairline-strong group-first:top-1/2 group-last:bottom-1/2"
-                />
-                <span className="flex min-w-0 items-center gap-3">
-                  <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.9rem] bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100">
-                    <Wrench className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                  </span>
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <Wrench aria-hidden="true" className="size-5 shrink-0 text-primary-700" strokeWidth={2} />
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-black capitalize text-ink">
+                    <span className="block truncate text-[15px] font-semibold capitalize leading-snug text-ink">
                       {row.tool.replaceAll("_", " ")}
                     </span>
                     {row.summary && (
-                      <span className="block truncate text-xs font-semibold leading-5 text-ink-muted">
+                      <span className="mt-0.5 block truncate text-xs text-ink-muted">
                         {row.summary}
                       </span>
                     )}
                   </span>
                 </span>
-                <span className="shrink-0 text-xs font-bold tabular-nums text-ink-muted">
+                <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-ink-muted">
                   {row.ts ? formatTimestamp(row.ts) : ""}
                 </span>
               </li>
             ))}
           </ul>
-        </div>
+        </ListCard>
       )}
-    </Card>
+    </div>
   );
 }

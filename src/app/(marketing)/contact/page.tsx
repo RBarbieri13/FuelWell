@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
-import { Section } from "@/components/ui/section";
-import { AnimatedSection } from "@/components/animated-section";
-import { GradientButton } from "@/components/ui/gradient-button";
 import { Mail, MessageSquare } from "lucide-react";
+import { ButtonLink, IconTile, PageIntro, PublicCard, Section } from "@/components/marketing/public-ui";
 
 export const metadata: Metadata = {
   title: "Contact",
@@ -17,67 +15,45 @@ const founders = [
 export default function ContactPage() {
   return (
     <>
-      <section className="relative overflow-hidden">
-        <div className="absolute inset-0 dot-grid" />
-        <div className="absolute top-[-10%] right-[10%] w-[300px] h-[300px] rounded-full bg-fw-accent/5 blur-[100px]" />
+      <PageIntro
+        align="center"
+        title="Get in Touch"
+        lede="Have a question, idea, or just want to say hello? We'd love to hear from you."
+      />
 
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-28 md:pt-36 pb-12">
-          <AnimatedSection className="text-center max-w-2xl mx-auto">
-            <h1 className="gradient-text">Get in Touch</h1>
-            <p className="mt-4 text-lg text-muted-foreground leading-relaxed">
-              Have a question, idea, or just want to say hello? We&apos;d love to
-              hear from you.
-            </p>
-          </AnimatedSection>
-        </div>
-      </section>
-
-      <Section className="pb-24">
-        <div className="max-w-2xl mx-auto">
-          <div className="grid sm:grid-cols-2 gap-6 mb-12">
-            {founders.map((founder, i) => (
-              <AnimatedSection key={founder.email} delay={0.1 + i * 0.1}>
+      <Section className="pt-0 sm:pt-0">
+        <div className="mx-auto max-w-2xl">
+          <h2 className="sr-only">Email the founders</h2>
+          <ul className="grid gap-4 sm:grid-cols-2">
+            {founders.map((founder) => (
+              <li key={founder.email}>
                 <a
                   href={`mailto:${founder.email}`}
-                  className="block rounded-2xl border border-fw-border bg-white p-6 text-center space-y-3 hover:border-fw-accent/30 transition-colors duration-300 shadow-card"
+                  className="fw-press flex h-full flex-col items-center gap-2 rounded-card border border-hairline bg-surface p-6 text-center shadow-e2 transition-colors hover:bg-primary-50"
                 >
-                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50 mx-auto">
-                    <Mail className="h-6 w-6 text-fw-accent" />
-                  </div>
-                  <h3 className="text-lg font-semibold text-foreground">{founder.name}</h3>
-                  <p className="text-xs text-muted-foreground/70">{founder.role}</p>
-                  <p className="text-sm text-fw-accent font-medium">
-                    {founder.email}
-                  </p>
+                  <IconTile icon={Mail} />
+                  <span className="mt-2 font-heading text-[21px] font-medium text-ink">{founder.name}</span>
+                  <span className="text-[13px] text-ink-muted">{founder.role}</span>
+                  <span className="text-[15px] font-semibold text-primary-700 [overflow-wrap:anywhere]">{founder.email}</span>
                 </a>
-              </AnimatedSection>
+              </li>
             ))}
+          </ul>
+
+          <PublicCard className="mt-4 flex flex-col items-center gap-2 text-center">
+            <IconTile icon={MessageSquare} />
+            <h2 className="mt-2 font-heading text-[21px] font-medium text-ink">Founders 100</h2>
+            <p className="text-[15px] text-ink-muted">Direct feedback channel for members</p>
+          </PublicCard>
+
+          <div className="mt-10 space-y-6 text-center">
+            <p className="text-[17px] leading-relaxed text-ink-muted">
+              We&apos;re a small team building something we believe in. We read
+              every message and respond personally. Whether it&apos;s feedback, a
+              feature request, or a partnership inquiry &mdash; reach out.
+            </p>
+            <ButtonLink href="/founders-100">Join the Founders 100 for Direct Access</ButtonLink>
           </div>
-
-          <AnimatedSection delay={0.3}>
-            <div className="rounded-2xl border border-fw-border bg-white p-6 text-center space-y-3 hover:border-violet-200 transition-colors duration-300 shadow-card mb-12">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-violet-50 mx-auto">
-                <MessageSquare className="h-6 w-6 text-violet-600" />
-              </div>
-              <h3 className="text-lg font-semibold text-foreground">Founders 100</h3>
-              <p className="text-sm text-muted-foreground">
-                Direct feedback channel for members
-              </p>
-            </div>
-          </AnimatedSection>
-
-          <AnimatedSection delay={0.4}>
-            <div className="text-center space-y-6">
-              <p className="text-muted-foreground leading-relaxed">
-                We&apos;re a small team building something we believe in. We read
-                every message and respond personally. Whether it&apos;s feedback, a
-                feature request, or a partnership inquiry &mdash; reach out.
-              </p>
-              <GradientButton href="/founders-100">
-                Join the Founders 100 for Direct Access
-              </GradientButton>
-            </div>
-          </AnimatedSection>
         </div>
       </Section>
     </>

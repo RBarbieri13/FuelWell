@@ -1,6 +1,6 @@
 "use client";
 
-import { Target } from "lucide-react";
+import { Check } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import type { MealGoalImpact } from "@/lib/goal-context";
 
@@ -12,85 +12,52 @@ const CONFIDENCE_LABEL: Record<MealGoalImpact["confidence"], string> = {
 };
 
 /**
- * How trustworthy the macros behind this impact are. Estimates and manual
- * entries are tinted differently from database matches so a soft number never
- * reads with the same authority as a verified one.
+ * The note left after a log: what was logged, what is left, and how sure the numbers are.
+ * Confidence is words, not colour: lemon means carbs, so an estimate is not tinted.
  */
-const CONFIDENCE_TONE: Record<
-  MealGoalImpact["confidence"],
-  { plate: string; dot: string; text: string }
-> = {
-  exact: {
-    plate: "bg-primary-50 text-primary-700 ring-primary-100",
-    dot: "bg-primary-500",
-    text: "text-primary-700",
-  },
-  database: {
-    plate: "bg-primary-50 text-primary-700 ring-primary-100",
-    dot: "bg-primary-500",
-    text: "text-primary-700",
-  },
-  estimate: {
-    plate: "bg-lemon-50 text-lemon-700 ring-lemon-200",
-    dot: "bg-lemon-500",
-    text: "text-lemon-700",
-  },
-  manual: {
-    plate: "bg-surface-muted text-ink-muted ring-hairline-strong",
-    dot: "bg-ink-faint",
-    text: "text-ink-muted",
-  },
-};
-
-export function GoalImpactCard({ impact }: { impact: MealGoalImpact }) {
-  const tone = CONFIDENCE_TONE[impact.confidence];
-
+export function GoalImpactCard({
+  impact,
+  text,
+  onDismiss,
+}: {
+  impact: MealGoalImpact | null;
+  text: string;
+  onDismiss: () => void;
+}) {
   return (
-    // Nested inside an elevated card, so this panel takes an inset ring rather
-    // than a second drop shadow — one depth per layer.
-    <div className="rounded-[1.35rem] bg-surface-subtle p-4 ring-1 ring-inset ring-hairline-strong">
+    <section aria-label="Logged" className="rounded-card border border-hairline bg-surface p-4 shadow-e2">
       <div className="flex items-start gap-3">
-        <span
-          className={cn(
-            "flex h-10 w-10 shrink-0 items-center justify-center rounded-[1rem] ring-1 ring-inset",
-            tone.plate
-          )}
-        >
-          <Target className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+        <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-700 text-white">
+          <Check className="size-4" strokeWidth={2.6} />
         </span>
         <div className="min-w-0 flex-1">
-          {/* Kept as one string in one element: "Goal impact · <confidence>"
-              is a single label, and splitting it into a heading plus a chip
-              both loses the separator and breaks the shipped assertions that
-              read this line verbatim. */}
-          <p
-            className={cn(
-              // Plain flow rather than a flex row: the label is normal text, so
-              // it wraps instead of overflowing a 320px column.
-              "text-xs font-black uppercase leading-4 tracking-[0.14em]",
-              tone.text
-            )}
-          >
-            <span
-              aria-hidden="true"
-              className={cn(
-                "mr-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle",
-                tone.dot
-              )}
-            />
-            Goal impact · {CONFIDENCE_LABEL[impact.confidence]}
+          <p className="text-[15px] font-semibold leading-snug text-ink" role="status">
+            {text}
           </p>
-          <p className="mt-1.5 text-sm font-black leading-5 text-ink">
-            {impact.headline}
-          </p>
-          <p className="mt-1 text-sm font-semibold leading-5 text-ink-muted">
-            {impact.nextAction}
-          </p>
-          <p className="mt-2.5 border-t border-hairline pt-2 text-xs font-semibold leading-5 text-ink-subtle">
-            {impact.sourceNote}
-          </p>
+          {impact && (
+            <>
+              {/* One string: "Goal impact · <confidence>" is read as a single label. */}
+              <p className={cn("mt-1 type-eyebrow leading-4", impact.confidence === "estimate" || impact.confidence === "manual" ? "text-ink-muted" : "text-primary-700")}>
+                Goal impact · {CONFIDENCE_LABEL[impact.confidence]}
+              </p>
+              <p className="mt-2 text-sm text-ink-muted">
+                <b className="type-figure text-[20px] font-normal text-ink">{Math.max(0, impact.caloriesLeft).toLocaleString()}</b> kcal ·{" "}
+                <b className="type-figure text-[20px] font-normal text-ink">{Math.max(0, impact.proteinLeft)}g</b> protein left
+              </p>
+              <p className="mt-1 text-sm leading-normal text-ink-muted">{impact.nextAction}</p>
+            </>
+          )}
         </div>
       </div>
-    </div>
+      <div className="mt-3 flex justify-end">
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="fw-press inline-flex min-h-11 items-center rounded-full px-4 text-[14px] font-bold text-primary-800 ring-1 ring-inset ring-hairline-strong hover:bg-primary-50"
+        >
+          Done
+        </button>
+      </div>
+    </section>
   );
 }

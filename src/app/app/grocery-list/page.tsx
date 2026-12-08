@@ -1,41 +1,55 @@
 "use client";
 
 import { usePreviewIdentity } from "@/components/auth/preview-identity";
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { CheckCheck, History, House, ListPlus, RotateCcw, Share, ShoppingBasket, Sun } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
 import { ProgressMeter } from "@/components/ui/progress-meter";
 import { SectionHeader } from "@/components/ui/section-header";
-import { cn } from "@/lib/utils/cn";
-import Link from "next/link";
-import {
-  Beef,
-  Carrot,
-  CheckCheck,
-  CheckCircle2,
-  ChevronDown,
-  Circle,
-  History,
-  ListPlus,
-  Milk,
-  Minus,
-  Plus,
-  RotateCcw,
-  ShoppingBasket,
-  Snowflake,
-  Sparkles,
-  SlidersHorizontal,
-  Trash2,
-  Wheat,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { Toggle } from "@/components/ui/toggle";
+import { useUndoToast } from "@/components/ui/toast";
+import { FacetBar, FacetChoices, facetPillClass } from "@/components/patterns/facet-bar";
+import { AddItemField } from "@/components/groceries/add-item-field";
+import { GroceryDetailPane, GroceryEditSheet, type GroceryPatch } from "@/components/groceries/grocery-editor";
+import { GroceryRow } from "@/components/groceries/grocery-row";
+import { groceryAmountIn } from "@/components/groceries/grocery-amount";
+import { useUnits } from "@/components/settings/use-units";
+import { RecipeCheckList } from "@/components/groceries/recipe-check-list";
+import { ShareSheet } from "@/components/groceries/share-sheet";
+import { PrintPortal } from "@/components/groceries/print-portal";
+import { PlanGrocerySheet } from "@/components/meal-plan/plan-grocery-sheet";
 import { RECIPES } from "@/lib/recipes-data";
+import { todayIsoDate } from "@/lib/fuelwell-data";
 import { documentSaveTarget, usePreferences, type StoredDocumentMode } from "@/lib/use-preferences";
 import { useMealPlan } from "@/lib/use-meal-plan";
+import { groceryAddMessage, groceryItemsFromPlan, planGroceries } from "@/lib/meal-plan-logic";
+import {
+  addGroceryEntry,
+  clearGroceryList,
+  markAllGroceriesShopped,
+  removeGroceryItem,
+  restoreGroceryList,
+  setGroceryHave,
+} from "@/lib/grocery-actions";
+import {
+  addSuggestions,
+  loadRecentAdds,
+  manualItem,
+  recentAddsKeyFor,
+  saveRecentAdds,
+  sectionCountLabel,
+  sectionGroups,
+  SECTION_ORDER,
+  sourceOf,
+  tripCounts,
+  withRecentAdd,
+  type AddSuggestion,
+} from "@/lib/grocery-logic";
 import { createClient } from "@/lib/supabase/client";
 import { hasSupabaseConfig } from "@/lib/preview-session";
+import { formatDateTime } from "@/lib/calendar-day";
 import {
   assertAuthenticatedResponseOwner,
   createIdentityRequestGate,
@@ -50,8 +64,8 @@ import {
   useGroceryList,
   initializeGroceryList,
   setGroceryItems,
+  getGrocerySnapshot,
   inferGroceryDetails,
-  inferGroceryCategory,
   type GroceryCategory,
   type RichGroceryItem,
 } from "@/lib/use-grocery-list";
@@ -71,59 +85,54 @@ function loadGroceryHistory(): GroceryHistoryEntry[] {
   }
 }
 
-/**
- * One tone + one glyph per aisle. Protein/Produce/Pantry/Dairy reuse the macro
- * hues the rest of the app already teaches (protein blue, carbs lemon, fat
- * coral), and every category carries an icon so the six groups stay separable
- * for anyone who cannot rely on hue alone.
- */
-const categoryTone: Record<GroceryCategory, string> = {
-  Protein: "bg-sky-50 text-sky-700 border-sky-100",
-  Produce: "bg-primary-50 text-primary-800 border-primary-100",
-  Pantry: "bg-lemon-50 text-lemon-700 border-lemon-200",
-  Dairy: "bg-accent-50 text-accent-700 border-accent-100",
-  Frozen: "bg-surface-sunken text-sky-700 border-hairline-strong",
-  Other: "bg-surface-muted text-ink-muted border-hairline-strong",
-};
+/** Where the editor opens: a pane beside the list on wide screens, a sheet otherwise. */
+const PANE_QUERY = "(min-width: 64rem)";
 
-const categoryIcon: Record<GroceryCategory, LucideIcon> = {
-  Protein: Beef,
-  Produce: Carrot,
-  Pantry: Wheat,
-  Dairy: Milk,
-  Frozen: Snowflake,
-  Other: ShoppingBasket,
-};
+/** Wide layout from lg; false where matchMedia is missing, so tests and the first paint get the phone layout. */
+function useWideScreen() {
+  return useSyncExternalStore(
+    (onChange) => {
+      if (typeof window.matchMedia !== "function") return () => {};
+      const list = window.matchMedia(PANE_QUERY);
+      list.addEventListener("change", onChange);
+      return () => list.removeEventListener("change", onChange);
+    },
+    () => typeof window.matchMedia === "function" && window.matchMedia(PANE_QUERY).matches,
+    () => false,
+  );
+}
 
-/** Aisle order — roughly how a store is walked, so the list reads as a route. */
-const CATEGORY_ORDER: GroceryCategory[] = [
-  "Protein",
-  "Produce",
-  "Dairy",
-  "Pantry",
-  "Frozen",
-  "Other",
-];
-
-const CATEGORY_OPTIONS: GroceryCategory[] = [
-  "Protein",
-  "Produce",
-  "Pantry",
-  "Dairy",
-  "Frozen",
-  "Other",
-];
-
-/** Groups the visible rows by aisle, dropping categories with nothing in them. */
-function groupByCategory(rows: RichGroceryItem[]) {
-  return CATEGORY_ORDER.map((category) => {
-    const groupItems = rows.filter((item) => item.category === category);
-    return {
-      category,
-      items: groupItems,
-      checked: groupItems.filter((item) => item.checked).length,
+/** Holds the screen on in the store while Store mode is on; browsers without the API simply ignore it. */
+function useWakeLock(enabled: boolean) {
+  const [supported, setSupported] = useState(true);
+  useEffect(() => {
+    if (!enabled) return;
+    const wakeLock = (navigator as Navigator & { wakeLock?: { request: (type: "screen") => Promise<{ release: () => Promise<void> }> } }).wakeLock;
+    if (!wakeLock) {
+      const frame = requestAnimationFrame(() => setSupported(false));
+      return () => cancelAnimationFrame(frame);
+    }
+    let sentinel: { release: () => Promise<void> } | null = null;
+    let active = true;
+    const request = () => {
+      wakeLock.request("screen").then((lock) => {
+        if (active) sentinel = lock;
+        else void lock.release();
+      }).catch(() => setSupported(false));
     };
-  }).filter((group) => group.items.length > 0);
+    // The lock drops whenever the tab is hidden, so it is taken again on return.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") request();
+    };
+    request();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", onVisible);
+      void sentinel?.release();
+    };
+  }, [enabled]);
+  return supported;
 }
 
 export default function GroceryListPage() {
@@ -136,8 +145,7 @@ export default function GroceryListPage() {
   const listLoaded = persistence.mode !== "unknown";
   const listLoadFailed = !listLoaded && persistence.status === "error";
   const { likes } = usePreferences();
-  const [newItemName, setNewItemName] = useState("");
-  const [newItemAmount, setNewItemAmount] = useState("");
+  const { units } = useUnits();
   const [history, setHistory] = useState<GroceryHistoryEntry[]>([]);
   const [historyMode, setHistoryMode] = useState<StoredDocumentMode>("loading");
   const [historyLoadAttempt, setHistoryLoadAttempt] = useState(0);
@@ -145,19 +153,25 @@ export default function GroceryListPage() {
   const historyUserIdRef = useRef<string | null>(null);
   const historyIdentityGenerationRef = useRef(0);
   const [selectedSources, setSelectedSources] = useState<string[]>([]);
-  const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
-  const [storeMode, setStoreMode] = useState({
-    hideChecked: false,
-    keepAwake: false,
-  });
-  // Bulk actions ask before firing (audit G1/G3/G5); one pending action at a time.
-  const [confirmAction, setConfirmAction] = useState<
-    | { type: "clear" }
-    | { type: "markAll" }
-    | { type: "restore"; entry: GroceryHistoryEntry }
-    | null
-  >(null);
+  const [selectedSections, setSelectedSections] = useState<string[]>([]);
+  const [hideChecked, setHideChecked] = useState(false);
+  const [keepAwake, setKeepAwake] = useState(false);
+  const wakeLockSupported = useWakeLock(keepAwake);
+  const [editing, setEditing] = useState<{ id: string; name: string; where: "sheet" | "pane" } | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [paneDismissed, setPaneDismissed] = useState(false);
+  const [planOpen, setPlanOpen] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [recent, setRecent] = useState<string[]>([]);
+  const recentKey = recentAddsKeyFor(persistence);
   const { days: planDays } = useMealPlan();
+  const { showUndo, undoToast } = useUndoToast();
+  const wide = useWideScreen();
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setRecent(recentKey ? loadRecentAdds(recentKey) : []));
+    return () => cancelAnimationFrame(frame);
+  }, [recentKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -233,19 +247,17 @@ export default function GroceryListPage() {
     };
   }, [preview, historyLoadAttempt]);
 
-  const checkedCount = items.filter((item) => item.checked).length;
-  const remainingCount = items.length - checkedCount;
+  const counts = tripCounts(items);
   const recipeOptions = useMemo(() => {
-    const counts = new Map<string, number>();
+    const tally = new Map<string, number>();
     items.forEach((item) => {
-      const source = item.source || "Added manually";
-      counts.set(source, (counts.get(source) ?? 0) + 1);
+      const source = sourceOf(item);
+      tally.set(source, (tally.get(source) ?? 0) + 1);
     });
     const likedRecipeTitles = new Set(
       RECIPES.filter((recipe) => likes.includes(recipe.id)).map((recipe) => recipe.title)
     );
-
-    return Array.from(counts.entries())
+    return Array.from(tally.entries())
       .map(([source, count]) => ({
         source,
         count,
@@ -270,24 +282,33 @@ export default function GroceryListPage() {
     });
     return map;
   }, [items]);
-  const visibleItems = storeMode.hideChecked
-    ? items.filter((item) => !item.checked)
-    : items;
-  const filteredItems =
-    selectedSources.length === 0
-      ? visibleItems
-      : visibleItems.filter((item) => selectedSources.includes(item.source || "Added manually"));
-  const groupedItems = groupByCategory(filteredItems);
-  // The hero summarises the whole list, so its aisle chips must not inherit
-  // the store-mode / recipe-filter view the rows below are showing.
-  const allGroups = groupByCategory(items);
-  const checkedPercent = items.length
-    ? Math.round((checkedCount / items.length) * 100)
-    : 0;
+  const groceryNames = useMemo(() => items.map((item) => item.name), [items]);
+  const planFrom = todayIsoDate();
+  const plan = useMemo(() => planGroceries(planDays, groceryNames, planFrom), [planDays, groceryNames, planFrom]);
 
-  function inferCategory(name: string): GroceryCategory {
-    return inferGroceryCategory(name);
-  }
+  const filteredItems = items.filter(
+    (item) =>
+      (!hideChecked || !item.checked) &&
+      (selectedSources.length === 0 || selectedSources.includes(sourceOf(item))) &&
+      (selectedSections.length === 0 || selectedSections.includes(item.category)),
+  );
+  const groups = sectionGroups(filteredItems);
+  const allGroups = sectionGroups(items);
+  // The store swaps placeholder ids for UUIDs on the first save, so the open
+  // item is found again by name when its id has changed under it.
+  const editingItem = editing
+    ? items.find((item) => item.id === editing.id) ??
+      items.find((item) => item.name.toLocaleLowerCase() === editing.name.toLocaleLowerCase())
+    : undefined;
+  const filtersOn = selectedSources.length + selectedSections.length > 0 || hideChecked;
+  // From 1024px the pane opens on the first item to buy, as the mock shows (PLN-10).
+  const paneItem = !wide
+    ? undefined
+    : editing?.where === "pane"
+      ? editingItem
+      : !editing && !paneDismissed
+        ? groups[0]?.open[0]
+        : undefined;
 
   async function persistHistory(next: GroceryHistoryEntry[]): Promise<boolean> {
     const previous = history;
@@ -346,995 +367,599 @@ export default function GroceryListPage() {
     }
   }
 
-  function toggleItem(itemId: string) {
-    setGroceryItems(
-      items.map((item) =>
-        item.id === itemId ? { ...item, checked: !item.checked } : item
-      )
+  async function save(next: RichGroceryItem[]) {
+    const result = await setGroceryItems(next);
+    if (!result.ok) setNote(`Groceries were not saved: ${result.error}`);
+    else setNote(null);
+    return result.ok;
+  }
+
+  function patchItem(itemId: string, patch: Partial<RichGroceryItem>) {
+    void save(
+      getGrocerySnapshot().items.map((item) => (item.id === itemId ? { ...item, ...patch } : item)),
     );
   }
 
-  function removeItem(itemId: string) {
-    setGroceryItems(items.filter((item) => item.id !== itemId));
-  }
-
-  function updateItem(itemId: string, patch: Partial<RichGroceryItem>) {
-    setGroceryItems(
-      items.map((item) => {
+  function editItem(itemId: string, patch: GroceryPatch) {
+    if (patch.name) setEditing((current) => (current ? { ...current, id: itemId, name: patch.name! } : current));
+    void save(
+      getGrocerySnapshot().items.map((item) => {
         if (item.id !== itemId) return item;
         const next = { ...item, ...patch };
         const inferred = inferGroceryDetails(next.name, next.amount, next.category);
         return {
           ...next,
-          servingSize: patch.servingSize ?? inferred.servingSize,
+          servingSize: patch.servingSize ?? item.servingSize ?? inferred.servingSize,
           classification: inferred.classification,
           vitaminBenefit: inferred.vitaminBenefit,
           quantity: inferred.quantity,
         };
-      })
+      }),
     );
   }
 
-  function adjustAmount(item: RichGroceryItem, delta: number) {
-    const match = item.amount.match(/^(\d+(?:\.\d+)?)(.*)$/);
-    const current = match ? Number(match[1]) : 1;
-    const unit = match?.[2]?.trim() || "item";
-    const nextAmount = `${Math.max(0, current + delta)} ${unit}`.trim();
-    updateItem(item.id, { amount: nextAmount });
+  // Direct taps are undone from the toast, not confirmed first (DECISIONS call 5);
+  // the toast appears only after the save succeeded (lead decision F).
+  const writeDeps = { items: () => getGrocerySnapshot().items, save, showUndo };
+
+  function removeItem(itemId: string) {
+    setEditing(null);
+    void removeGroceryItem(writeDeps, itemId);
   }
 
-  function toggleSource(source: string) {
-    setSelectedSources((current) =>
-      current.includes(source) ? current.filter((item) => item !== source) : [...current, source]
-    );
+  function setHave(itemId: string, have: boolean) {
+    void setGroceryHave(writeDeps, itemId, have);
   }
 
-  function addItem(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    const trimmedName = newItemName.trim();
-    if (!trimmedName) return;
-    const category = inferCategory(trimmedName);
-    const amount = newItemAmount.trim() || "1 item";
-
-    setGroceryItems([
+  function addEntry({ name, amount, pick }: { name: string; amount: string; pick?: AddSuggestion }) {
+    const base = manualItem(name, amount);
+    const item: RichGroceryItem = pick
+      ? {
+          ...base,
+          category: pick.category,
+          source: pick.kind === "planned" ? pick.source : base.source,
+          ...inferGroceryDetails(base.name, base.amount, pick.category),
+        }
+      : base;
+    const track = !pick || pick.kind === "past";
+    void addGroceryEntry(
       {
-        id: `custom-${Date.now().toString(36)}`,
-        name: trimmedName,
-        amount,
-        category,
-        source: "Added manually",
-        checked: false,
-        ...inferGroceryDetails(trimmedName, amount, category),
+        ...writeDeps,
+        recordRecent: track && recentKey
+          ? (added) => {
+              const next = withRecentAdd(recent, added);
+              setRecent(next);
+              saveRecentAdds(recentKey, next);
+            }
+          : undefined,
       },
-      ...items,
-    ]);
-    setNewItemName("");
-    setNewItemAmount("");
+      item,
+    );
   }
 
-  async function clearAndArchiveList() {
-    if (items.length === 0) return false;
-    const entry: GroceryHistoryEntry = {
-      id: `list-${Date.now().toString(36)}`,
-      savedAt: new Date().toISOString(),
-      itemCount: items.length,
-      checkedCount,
-      items,
-    };
-    const archived = await persistHistory([entry, ...history].slice(0, 4));
-    if (!archived) return false;
-    setGroceryItems([]);
-    return true;
+  function markAllShopped() {
+    void markAllGroceriesShopped(writeDeps);
+  }
+
+  async function clearList() {
+    const previousHistory = history;
+    const cleared = await clearGroceryList({
+      ...writeDeps,
+      makeEntry: (before): GroceryHistoryEntry => ({
+        id: `list-${Date.now().toString(36)}`,
+        savedAt: new Date().toISOString(),
+        itemCount: before.length,
+        checkedCount: before.filter((item) => item.checked).length,
+        items: before,
+      }),
+      archive: (entry) => persistHistory([entry, ...previousHistory].slice(0, 4)),
+      unarchive: () => persistHistory(previousHistory),
+    });
+    if (cleared) setEditing(null);
   }
 
   function restoreList(entry: GroceryHistoryEntry) {
-    setGroceryItems(entry.items);
+    void restoreGroceryList(writeDeps, entry);
   }
 
-  function requestRestore(entry: GroceryHistoryEntry) {
-    // Restoring over a non-empty list replaces it — that needs a confirm.
-    if (items.length === 0) {
-      restoreList(entry);
-      return;
-    }
-    setConfirmAction({ type: "restore", entry });
+  async function addPlanToGroceries(keys: string[]) {
+    const chosen = plan.additions.filter((item) => keys.includes(item.key));
+    const additions = groceryItemsFromPlan(chosen);
+    const before = getGrocerySnapshot().items;
+    if (!(await save([...additions, ...before]))) return false;
+    const addedNames = new Set(additions.map((item) => item.name.toLocaleLowerCase()));
+    const beforeNames = new Set(before.map((item) => item.name.toLocaleLowerCase()));
+    showUndo(groceryAddMessage(additions.length, plan.alreadyOnList), () => {
+      void save(
+        getGrocerySnapshot().items.filter((item) => {
+          const name = item.name.toLocaleLowerCase();
+          return beforeNames.has(name) || !addedNames.has(name);
+        }),
+      );
+    });
+    return true;
   }
 
-  async function runConfirmedAction() {
-    if (!confirmAction) return;
-    if (confirmAction.type === "clear") {
-      const cleared = await clearAndArchiveList();
-      if (!cleared) return;
-    }
-    if (confirmAction.type === "markAll") {
-      setGroceryItems(items.map((item) => ({ ...item, checked: true })));
-    }
-    if (confirmAction.type === "restore") restoreList(confirmAction.entry);
-    setConfirmAction(null);
+  function openEditor(item: RichGroceryItem) {
+    setEditing((current) => (current?.id === item.id ? null : { id: item.id, name: item.name, where: wide ? "pane" : "sheet" }));
   }
 
-  const confirmCopy =
-    confirmAction?.type === "clear"
-      ? {
-          title: `Clear all ${items.length} items?`,
-          detail: "The list is saved to Past lists below, so you can restore it any time.",
-          cta: "Yes, clear list",
-          destructive: true,
+  function clearFilters() {
+    setSelectedSources([]);
+    setSelectedSections([]);
+    setHideChecked(false);
+  }
+
+  const statusHeading = listLoadFailed
+    ? "Your grocery list did not load."
+    : !listLoaded
+    ? "Loading your grocery list…"
+    : counts.left === 0
+      ? "All shopped for this trip."
+      : `${counts.left} ${counts.left === 1 ? "item" : "items"} left of ${counts.trip}`;
+  const listEmpty = listLoaded && items.length === 0;
+  const lastList = history[0];
+
+  const pastLists = (
+    <Card id="past-lists" padding="none" className="min-w-0 scroll-mt-24 p-4">
+      <SectionHeader
+        as="h2"
+        title="Past lists"
+        action={
+          history.length > 0 ? (
+            <Badge variant="neutral" size="sm">
+              {history.length} saved
+            </Badge>
+          ) : undefined
         }
-      : confirmAction?.type === "markAll"
-        ? {
-            title: `Mark all ${remainingCount} remaining items as shopped?`,
-            detail: "You can uncheck individual items afterwards.",
-            cta: "Mark all shopped",
-            destructive: false,
-          }
-        : confirmAction?.type === "restore"
-          ? {
-              title: `Restore this past list (${confirmAction.entry.itemCount} items)?`,
-              detail: `It replaces the ${items.length} items currently on your list.`,
-              cta: "Restore list",
-              destructive: false,
-            }
-          : null;
+      />
+      <div className="mt-3 space-y-2">
+        {historyError && (
+          <p role="alert" className="rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-3 text-sm leading-normal text-rose-700">
+            {historyError}
+          </p>
+        )}
+        {historyMode === "failed" ? (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => setHistoryLoadAttempt((attempt) => attempt + 1)}
+          >
+            <RotateCcw className="size-3.5 shrink-0" strokeWidth={2.4} />
+            Try again
+          </Button>
+        ) : history.length === 0 ? (
+          <p className="rounded-inner bg-page px-3.5 py-3 text-sm leading-normal text-ink-muted">
+            {historyMode === "loading"
+              ? "Loading your saved grocery history…"
+              : "Cleared lists will appear here so you can review or restore what you bought before."}
+          </p>
+        ) : (
+          <ul className="divide-y divide-hairline-soft">
+            {history.map((entry) => {
+              const shoppedPercent = entry.itemCount
+                ? Math.round((entry.checkedCount / entry.itemCount) * 100)
+                : 0;
+              return (
+                <li
+                  key={entry.id}
+                  className="flex min-w-0 flex-wrap items-center justify-between gap-3 py-3 first:pt-1 last:pb-0"
+                >
+                  <div className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-semibold text-ink">
+                      {entry.itemCount} items · {entry.checkedCount} shopped
+                    </span>
+                    <span className="mt-0.5 block text-[13px] text-ink-muted">
+                      {formatDateTime(entry.savedAt)}
+                    </span>
+                    <ProgressMeter
+                      className="mt-2 max-w-52"
+                      size="sm"
+                      value={entry.checkedCount}
+                      target={Math.max(entry.itemCount, 1)}
+                      color="var(--color-primary-500)"
+                      label={`${shoppedPercent} percent of that list was shopped`}
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="shrink-0"
+                    disabled={!listLoaded}
+                    onClick={() => restoreList(entry)}
+                    aria-label={`Restore list of ${entry.itemCount} items`}
+                  >
+                    <RotateCcw className="size-3.5 shrink-0" strokeWidth={2.4} />
+                    Restore
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </Card>
+  );
+
+  // Mounted once: in the trip card on phones, in the header from lg (PLN-10).
+  const bulkActions = (
+    <>
+      <Button
+        type="button"
+        variant="secondary"
+        onClick={markAllShopped}
+        disabled={!listLoaded || counts.left === 0}
+        className="min-w-0 whitespace-nowrap px-3 max-[359px]:text-[13px] lg:px-4"
+      >
+        <CheckCheck aria-hidden="true" className="hidden size-4 shrink-0 min-[400px]:block" strokeWidth={2.4} />
+        Mark all shopped
+      </Button>
+      <Button
+        type="button"
+        variant="secondary"
+        onClick={() => { void clearList(); }}
+        disabled={!listLoaded || items.length === 0}
+        className="min-w-0 whitespace-nowrap px-3 text-accent-700 hover:bg-accent-50 max-[359px]:text-[13px] lg:px-4"
+      >
+        <History aria-hidden="true" className="hidden size-4 shrink-0 min-[400px]:block" strokeWidth={2.4} />
+        Clear list
+      </Button>
+    </>
+  );
+  const deskBulk = wide && listLoaded && items.length > 0;
+
+  const tripCard = (
+    <Card padding="none" className="min-w-0 p-[18px]">
+      <div className="flex min-w-0 items-start justify-between gap-3">
+        <h2 className="min-w-0 break-words font-sans text-[15px] leading-snug font-semibold text-ink-muted">
+          {listLoaded && counts.left > 0 ? (
+            <>
+              <span className="type-hero-figure mr-1.5 text-[34px] text-ink">{counts.left}</span>
+              {counts.left === 1 ? "item" : "items"} left of {counts.trip}
+            </>
+          ) : (
+            <span className="text-ink">{statusHeading}</span>
+          )}
+        </h2>
+        <div className="flex shrink-0 items-center gap-2.5 pt-1">
+          <span id="store-mode-label" className="text-sm font-bold text-primary-800">Store mode</span>
+          <Toggle
+            aria-labelledby="store-mode-label"
+            aria-describedby="store-mode-hint"
+            checked={keepAwake}
+            onCheckedChange={setKeepAwake}
+          />
+        </div>
+      </div>
+      <p id="store-mode-hint" className="sr-only">Keeps the screen awake while you shop.</p>
+      {keepAwake && !wakeLockSupported && (
+        <p className="mt-2 text-[13px] text-ink-muted">This browser cannot keep the screen awake.</p>
+      )}
+
+      {listLoadFailed && (
+        <div role="alert" className="mt-3 rounded-inner border border-rose-100 bg-rose-50 p-3.5">
+          <p className="text-sm leading-normal text-rose-700">
+            {persistence.error ?? "Grocery list request failed."} Nothing was changed. Adding
+            and editing are paused so your saved list is not overwritten.
+          </p>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="mt-3"
+            onClick={() => { void initializeGroceryList(); }}
+          >
+            <RotateCcw className="size-3.5 shrink-0" strokeWidth={2.4} />
+            Try again
+          </Button>
+        </div>
+      )}
+
+      {allGroups.length > 0 && (
+        <>
+          <div
+            className="mt-3 flex gap-1.5"
+            role="img"
+            aria-label={`${counts.bought} of ${counts.trip} items in the cart`}
+          >
+            {allGroups.filter((group) => group.count.trip > 0).map((group) => (
+              <span
+                key={group.category}
+                className="h-2 overflow-hidden rounded-full bg-track"
+                style={{ flexGrow: group.count.trip, flexBasis: 0 }}
+              >
+                <span
+                  className="block h-full rounded-full bg-primary-500"
+                  style={{ width: `${(group.count.bought / group.count.trip) * 100}%` }}
+                />
+              </span>
+            ))}
+          </div>
+          <p className="mt-2.5 text-[13px] leading-relaxed text-ink-muted">
+            {allGroups
+              .filter((group) => group.count.trip > 0)
+              .map((group) => `${group.category} ${group.count.bought}/${group.count.trip}`)
+              .join(" · ")}
+            {counts.have > 0 && ` · ${counts.have} at home`}
+          </p>
+        </>
+      )}
+
+      <div className="mt-4 grid min-w-0 grid-cols-2 gap-2">{bulkActions}</div>
+    </Card>
+  );
+
+  const emptyBlock = (
+    <section
+      aria-labelledby="empty-list-heading"
+      className="flex flex-col items-center rounded-card border-[1.5px] border-dashed border-mint-line bg-mint-block px-5 py-7 text-center"
+    >
+      <span className="flex size-12 items-center justify-center rounded-full bg-surface text-primary-700">
+        <ShoppingBasket aria-hidden="true" className="size-5" strokeWidth={2.2} />
+      </span>
+      <h2 id="empty-list-heading" className="mt-3 font-heading text-[22px] text-ink">
+        Your list is empty
+      </h2>
+      <p className="mt-1.5 text-[15px] text-ink-muted">
+        {plan.additions.length > 0
+          ? `Your meal plan has ${plan.additions.length} ${plan.additions.length === 1 ? "item" : "items"} from today ready to add.`
+          : "Add an item below, or plan meals to fill the list."}
+      </p>
+      <div className="mt-4 flex w-full max-w-xs flex-col items-center gap-2.5">
+        {plan.additions.length > 0 && (
+          <Button size="lg" className="w-full" onClick={() => setPlanOpen(true)}>
+            <ListPlus aria-hidden="true" className="size-4" strokeWidth={2.4} />
+            Add from meal plan
+          </Button>
+        )}
+        {lastList && (
+          <Button variant="secondary" size="lg" className="w-full" onClick={() => restoreList(lastList)}>
+            <RotateCcw aria-hidden="true" className="size-4" strokeWidth={2.4} />
+            Restore last list · {lastList.itemCount} items
+          </Button>
+        )}
+      </div>
+    </section>
+  );
 
   return (
-    <div className="fw-app-surface">
-      <header className="fw-page-header">
-        <div className="fw-page-inner flex min-w-0 flex-col gap-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:py-7">
-          <div className="min-w-0">
-            <h1 className="fw-heading text-2xl md:text-4xl">Grocery list</h1>
-            <p className="fw-muted mt-1 text-sm md:text-base">
-              Grouped from your planned meals — check off as you go.
-            </p>
-          </div>
-          <div className="grid min-w-0 grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-3">
-            <Button
-              type="button"
-              size="lg"
-              onClick={() => setConfirmAction({ type: "markAll" })}
-              disabled={!listLoaded || items.length === 0 || remainingCount === 0}
-              className="min-w-0 whitespace-nowrap rounded-full px-3 text-center text-sm sm:px-5 sm:text-base"
-            >
-              <CheckCheck className="hidden h-[1.125rem] w-[1.125rem] shrink-0 sm:block" strokeWidth={2.25} />
-              Mark all shopped
+    <div className="min-w-0 px-4 pt-2 pb-8 md:px-9 md:pt-8">
+      <header className="flex min-w-0 items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="type-display text-ink">Groceries</h1>
+          <p className="mt-1 hidden text-[15px] text-ink-muted lg:block">
+            {listLoaded && items.length > 0
+              ? `${counts.left} ${counts.left === 1 ? "item" : "items"} left of ${counts.trip} for ${planDays.length} planned ${planDays.length === 1 ? "day" : "days"}.`
+              : "Grouped by aisle. Check off as you go."}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2 pt-1">
+          {listLoaded && items.length > 0 && (
+            <Button variant="secondary" onClick={() => setShareOpen(true)} aria-label="Share" className="px-4 max-md:w-11 max-md:px-0">
+              <Share aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.2} />
+              <span aria-hidden="true" className="max-md:hidden">Share</span>
             </Button>
-            <Button
-              type="button"
-              size="lg"
-              variant="secondary"
-              onClick={() => setConfirmAction({ type: "clear" })}
-              disabled={!listLoaded || items.length === 0}
-              className="min-w-0 whitespace-nowrap rounded-full px-3 text-center text-sm sm:px-5 sm:text-base"
-            >
-              <History className="hidden h-[1.125rem] w-[1.125rem] shrink-0 sm:block" strokeWidth={2.25} />
-              Clear list
-            </Button>
-          </div>
+          )}
+          <a
+            href="#past-lists"
+            aria-label="Past lists"
+            className="fw-press inline-flex h-11 items-center gap-2 rounded-full bg-surface px-4 text-[15px] font-bold text-primary-800 ring-1 ring-inset ring-hairline-strong hover:bg-primary-50 max-[359px]:w-11 max-[359px]:justify-center max-[359px]:px-0"
+          >
+            <History aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.2} />
+            <span aria-hidden="true" className="max-[359px]:hidden">Past lists</span>
+          </a>
+          {deskBulk && bulkActions}
         </div>
       </header>
 
-      <div className="fw-page-inner grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_18rem] 2xl:grid-cols-[minmax(0,1fr)_20rem]">
-        {confirmAction && confirmCopy && (
-          <div
-            role="alertdialog"
-            aria-label={confirmCopy.title}
-            className={cn(
-              "min-w-0 rounded-[1.35rem] p-4 shadow-e1 ring-1 ring-inset lg:col-span-2",
-              confirmCopy.destructive
-                ? "bg-red-50/70 ring-red-200"
-                : "bg-primary-50/70 ring-primary-200"
-            )}
-          >
-            <p className="text-sm font-black text-ink">{confirmCopy.title}</p>
-            <p className="mt-1 text-sm font-semibold leading-6 text-ink-muted">{confirmCopy.detail}</p>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <Button
-                variant={confirmCopy.destructive ? "danger" : "primary"}
-                size="sm"
-                onClick={runConfirmedAction}
-              >
-                {confirmCopy.cta}
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => setConfirmAction(null)}>
-                Cancel
-              </Button>
-            </div>
-          </div>
-        )}
+      <div className="mt-4 grid min-w-0 gap-4 md:mt-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-x-8">
         <div className="min-w-0 space-y-4">
-          <Card className="fw-mint-panel min-w-0 border-primary-200/80 px-4 py-4 shadow-e1 sm:px-6 sm:py-6">
-            <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center md:gap-5">
-              <div className="min-w-0">
-                <div className="inline-flex min-h-8 items-center gap-2 rounded-full bg-surface px-3.5 py-1.5 text-sm font-black text-primary-700 ring-1 ring-inset ring-primary-100">
-                  <ShoppingBasket className="h-4 w-4 shrink-0" strokeWidth={2.25} />
-                  This week
-                </div>
-                <h2 className="mt-3 break-words font-heading text-[22px] font-black leading-snug tracking-tight text-ink md:text-2xl">
-                  {listLoadFailed
-                    ? "Your grocery list did not load."
-                    : !listLoaded
-                    ? "Loading your grocery list…"
-                    : items.length === 0
-                    ? "List cleared."
-                    : remainingCount === 0
-                      ? "All shopped for this week."
-                      : `${remainingCount} items left for ${planDays.length} planned days`}
-                </h2>
-                {listLoadFailed ? (
-                  <div role="alert" className="mt-3 max-w-xl">
-                    <p className="text-sm font-semibold leading-6 text-primary-900/75 md:text-[15px]">
-                      {persistence.error ?? "Grocery list request failed."} Nothing was changed. Adding
-                      and editing are paused so your saved list is not overwritten.
-                    </p>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      className="mt-3"
-                      onClick={() => { void initializeGroceryList(); }}
-                    >
-                      <RotateCcw className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
-                      Try again
-                    </Button>
-                  </div>
-                ) : !listLoaded ? null : items.length === 0 ? (
-                  <p className="mt-3 max-w-xl text-sm font-semibold leading-6 text-primary-900/75 md:text-[15px]">
-                    Restore a past list below, or add items manually.
-                  </p>
-                ) : remainingCount === 0 ? (
-                  <p className="mt-3 max-w-xl text-sm font-semibold leading-6 text-primary-900/75 md:text-[15px]">
-                    You&apos;re set — check back when new meals are planned.
-                  </p>
-                ) : null}
-                {allGroups.length > 0 && (
-                  <div className="mt-4 flex flex-wrap gap-1.5">
-                    {allGroups.map((group) => {
-                      const Icon = categoryIcon[group.category];
-                      const done = group.checked === group.items.length;
-                      return (
-                        <span
-                          key={group.category}
-                          className={cn(
-                            "inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-black ring-1 ring-inset",
-                            done
-                              ? "bg-surface/70 text-ink-faint ring-hairline"
-                              : `${categoryTone[group.category]} ring-hairline`
-                          )}
-                        >
-                          <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
-                          <span className="truncate">{group.category}</span>
-                          <span className="tabular-nums opacity-80">
-                            {group.checked}/{group.items.length}
-                          </span>
-                        </span>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-              {/* Nested inside a tinted panel, so this plate is held by a ring
-                  rather than a second drop shadow. */}
-              <div className="min-w-0 rounded-[1.25rem] bg-surface px-4 py-3.5 text-center ring-1 ring-inset ring-primary-100 sm:px-8 sm:py-6 md:px-5 md:py-5">
-                <p className="font-heading text-[2rem] font-black leading-none tabular-nums text-primary-600 md:text-[2.5rem]">
-                  {items.length === 0 ? "—" : `${checkedCount}/${items.length}`}
-                </p>
-                <p className="mt-1 text-sm font-bold text-ink-muted">
-                  {listLoadFailed ? "not loaded" : !listLoaded ? "loading" : items.length === 0 ? "no items yet" : "checked off"}
-                </p>
-                <ProgressMeter
-                  className="mt-2.5 w-full bg-primary-100"
-                  value={checkedCount}
-                  target={Math.max(items.length, 1)}
-                  color="var(--color-primary-500)"
-                  label={`${checkedCount} of ${items.length} grocery items checked off`}
-                />
-                <p className="mt-1.5 text-[11px] font-black uppercase tracking-[0.1em] text-ink-subtle">
-                  <span className="tabular-nums">{checkedPercent}%</span> done
-                </p>
-              </div>
-            </div>
-          </Card>
+          {listEmpty ? emptyBlock : deskBulk ? null : tripCard}
 
-          {remainingCount > 0 && (
-            <Card className="fw-dark-panel min-w-0 px-5 py-5 shadow-e3 sm:px-6">
-              <div className="flex min-w-0 items-start gap-4">
-                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[0.9rem] bg-gradient-to-br from-primary-500 to-teal-600 text-white ring-1 ring-inset ring-white/20">
-                  <Sparkles className="h-[1.125rem] w-[1.125rem]" strokeWidth={2.25} />
-                </span>
-                <div className="min-w-0">
-                  <h2 className="font-heading text-lg font-black tracking-tight text-white">
-                    Next best move
-                  </h2>
-                  <p className="mt-1 text-sm font-semibold leading-6 text-white/75">
-                    Shop protein first, then produce. If time is short, skip pantry
-                    items that are already marked as backup sides.
-                  </p>
-                </div>
-              </div>
-            </Card>
+          {note && (
+            <p role="alert" className="rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-3 text-sm leading-normal text-rose-700">
+              {note}
+            </p>
           )}
-        </div>
 
-        <aside className="min-w-0 space-y-5 max-lg:order-3">
-          <Card className="min-w-0 px-4 py-5 sm:px-6 sm:py-6">
-            <SectionHeader as="h3" icon={ListPlus} title="Add custom item" />
+          <section className="relative z-20 min-w-0" aria-label="Add an item">
             {!listLoaded ? (
-              <p className="mt-5 rounded-[1.15rem] bg-surface-muted px-4 py-3 text-sm font-semibold leading-6 text-ink-muted ring-1 ring-inset ring-hairline">
+              <p className="rounded-card border-[1.5px] border-dashed border-primary-200 p-[18px] text-center text-sm leading-normal text-ink-muted">
                 {listLoadFailed
                   ? "You can add items once your grocery list has loaded."
                   : "Loading your grocery list…"}
               </p>
             ) : (
-            <form onSubmit={addItem} className="mt-5 space-y-4">
-              <div>
-                <label htmlFor="item-name" className="text-sm font-black text-ink-muted">
-                  Item
-                </label>
-                <input
-                  id="item-name"
-                  value={newItemName}
-                  onChange={(event) => setNewItemName(event.target.value)}
-                  placeholder="e.g. sparkling water"
-                  className="mt-2 min-h-12 w-full rounded-[1.1rem] bg-surface-muted px-4 py-3 text-base font-semibold text-ink outline-none ring-1 ring-inset ring-hairline-strong transition placeholder:text-ink-faint hover:bg-surface-subtle focus:bg-surface focus:ring-2 focus:ring-primary-500"
-                />
-              </div>
-              <div>
-                <label htmlFor="item-amount" className="text-sm font-black text-ink-muted">
-                  Amount
-                </label>
-                <input
-                  id="item-amount"
-                  value={newItemAmount}
-                  onChange={(event) => setNewItemAmount(event.target.value)}
-                  placeholder="1 pack"
-                  className="mt-2 min-h-12 w-full rounded-[1.1rem] bg-surface-muted px-4 py-3 text-base font-semibold text-ink outline-none ring-1 ring-inset ring-hairline-strong transition placeholder:text-ink-faint hover:bg-surface-subtle focus:bg-surface focus:ring-2 focus:ring-primary-500"
-                />
-              </div>
-              <Button
-                type="submit"
-                size="lg"
-                className="w-full"
-                disabled={newItemName.trim().length === 0}
-              >
-                <Plus className="h-[1.125rem] w-[1.125rem] shrink-0" strokeWidth={2.25} />
-                Add item
-              </Button>
-            </form>
+              <AddItemField
+                recent={recent.filter((name) => !groceryNames.some((existing) => existing.toLocaleLowerCase() === name.toLocaleLowerCase())).slice(0, 3)}
+                suggest={(query) => addSuggestions(query, plan.additions, history, items)}
+                onAdd={addEntry}
+              />
             )}
-          </Card>
-        </aside>
+          </section>
 
-        <section className="order-3 grid min-w-0 gap-5 lg:col-span-2 lg:grid-cols-2">
-          <Card className="min-w-0 px-5 py-6 sm:px-6">
-            <SectionHeader
-              as="h3"
-              icon={History}
-              title="Past lists"
-              action={
-                history.length > 0 ? (
-                  <Badge variant="neutral" size="sm" className="tabular-nums">
-                    {history.length} saved
-                  </Badge>
-                ) : undefined
-              }
-            />
-            <div className="mt-4 space-y-2">
-              {historyError && (
-                <p role="alert" className="rounded-[1.15rem] bg-coral-50 px-4 py-3 text-sm font-bold leading-6 text-coral-800 ring-1 ring-inset ring-coral-200">
-                  {historyError}
-                </p>
-              )}
-              {historyMode === "failed" ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setHistoryLoadAttempt((attempt) => attempt + 1)}
-                >
-                  <RotateCcw className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
-                  Try again
-                </Button>
-              ) : history.length === 0 ? (
-                <p className="rounded-[1.15rem] bg-surface-muted px-4 py-3 text-sm font-semibold leading-6 text-ink-muted ring-1 ring-inset ring-hairline">
-                  {historyMode === "loading"
-                    ? "Loading your saved grocery history…"
-                    : "Cleared lists will appear here so you can review or restore what you bought before."}
-                </p>
-              ) : (
-                history.map((entry) => {
-                  const shoppedPercent = entry.itemCount
-                    ? Math.round((entry.checkedCount / entry.itemCount) * 100)
-                    : 0;
-                  return (
-                    <div
-                      key={entry.id}
-                      className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-[1.15rem] bg-surface-subtle px-4 py-3 ring-1 ring-inset ring-hairline transition-colors hover:bg-primary-50/60 hover:ring-primary-100"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <span className="block text-sm font-black tabular-nums text-ink">
-                          {entry.itemCount} items · {entry.checkedCount} shopped
-                        </span>
-                        <span className="mt-1 block text-xs font-semibold text-ink-muted">
-                          {new Date(entry.savedAt).toLocaleDateString([], {
-                            month: "short",
-                            day: "numeric",
-                            hour: "numeric",
-                            minute: "2-digit",
-                          })}
-                        </span>
-                        <ProgressMeter
-                          className="mt-2 max-w-52 bg-surface-sunken"
-                          size="sm"
-                          value={entry.checkedCount}
-                          target={Math.max(entry.itemCount, 1)}
-                          color="var(--color-primary-400)"
-                          label={`${shoppedPercent} percent of that list was shopped`}
-                        />
-                      </div>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        className="shrink-0"
-                        disabled={!listLoaded}
-                        onClick={() => requestRestore(entry)}
-                        aria-label={`Restore list of ${entry.itemCount} items`}
-                      >
-                        <RotateCcw className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
-                        Restore
-                      </Button>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </Card>
-
-          <Card className="min-w-0 px-5 py-6 sm:px-6">
-            <SectionHeader
-              as="h3"
-              icon={SlidersHorizontal}
-              title="Store mode"
-            />
-            <div className="mt-4 space-y-2">
-              {[
-                ["hideChecked", "Hide checked"],
-                ["keepAwake", "Keep screen awake"],
-              ].map(([key, label]) => {
-                const settingKey = key as keyof typeof storeMode;
-                const enabled = storeMode[settingKey];
-                return (
-                <button
-                  key={key}
-                  type="button"
-                  role="switch"
-                  aria-checked={enabled}
-                  onClick={() =>
-                    setStoreMode((current) => ({
-                      ...current,
-                      [settingKey]: !current[settingKey],
-                    }))
-                  }
-                  className={cn(
-                    "fw-press flex min-h-11 w-full items-center justify-between gap-3 rounded-[1.15rem] px-3.5 py-2 text-left ring-1 ring-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600",
-                    enabled
-                      ? "bg-primary-50 ring-primary-100"
-                      : "bg-surface-subtle ring-hairline hover:bg-surface-muted"
-                  )}
-                >
-                  <span
-                    className={cn(
-                      "min-w-0 break-words text-base font-bold",
-                      enabled ? "text-primary-800" : "text-ink-muted"
-                    )}
-                  >
-                    {label}
-                  </span>
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "inline-flex h-7 w-12 shrink-0 items-center rounded-full ring-1 ring-inset transition-colors duration-200 ease-out-soft",
-                      enabled
-                        ? "bg-primary-600 ring-primary-700/40"
-                        : "bg-surface-sunken ring-hairline-strong"
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "h-5 w-5 rounded-full bg-surface shadow-e1 transition-transform duration-200 ease-spring",
-                        enabled ? "translate-x-6" : "translate-x-1"
-                      )}
+          {listLoaded && items.length > 0 && (
+            <FacetBar
+              facets={[
+                {
+                  id: "recipe",
+                  label: "Recipe",
+                  eyebrow: "Filter",
+                  title: "Shop for a recipe",
+                  count: selectedSources.length,
+                  onClear: () => setSelectedSources([]),
+                  content: (
+                    <RecipeCheckList options={recipeOptions} selected={selectedSources} onChange={setSelectedSources} />
+                  ),
+                },
+                {
+                  id: "section",
+                  label: "Section",
+                  eyebrow: "Filter",
+                  title: "Store section",
+                  count: selectedSections.length,
+                  onClear: () => setSelectedSections([]),
+                  content: (
+                    <FacetChoices
+                      label="Store section"
+                      mode="multi"
+                      selected={selectedSections}
+                      onChange={setSelectedSections}
+                      choices={SECTION_ORDER.map((section: GroceryCategory) => ({
+                        value: section,
+                        label: section,
+                        count: items.filter((item) => item.category === section).length,
+                      })).filter((choice) => choice.count > 0)}
                     />
-                  </span>
-                </button>
-              );
-              })}
-            </div>
-          </Card>
-        </section>
-
-        <section className="order-2 min-w-0 space-y-4 lg:col-span-2">
-          <Card variant="outlined" className="min-w-0 px-4 py-4 shadow-e1">
-            <SectionHeader
-              as="h3"
-              title="Recipe filters"
-              description="Highlight a recipe source to show only the groceries needed for that meal."
-              action={
-                selectedSources.length > 0 ? (
-                  <Button
-                    type="button"
-                    variant="tonal"
-                    size="sm"
-                    onClick={() => setSelectedSources([])}
-                  >
-                    Show all groceries
-                  </Button>
-                ) : undefined
-              }
-            />
-            <div className="mt-3 sm:hidden">
-              <label htmlFor="mobile-recipe-filter" className="sr-only">
-                Add a recipe filter
-              </label>
-              <select
-                id="mobile-recipe-filter"
-                value=""
-                onChange={(event) => {
-                  if (event.target.value) toggleSource(event.target.value);
-                }}
-                className="min-h-12 w-full rounded-[1.1rem] bg-surface-subtle px-3 text-sm font-black text-ink outline-none ring-1 ring-inset ring-primary-100 transition focus:ring-2 focus:ring-primary-500"
-              >
-                <option value="">Filter by recipe</option>
-                {recipeOptions.map((option) => (
-                  <option key={option.source} value={option.source}>
-                    {option.source} ({option.count})
-                  </option>
-                ))}
-              </select>
-              {selectedSources.length > 0 && (
-                <div className="mt-2 flex min-w-0 flex-wrap gap-2" aria-label="Active recipe filters">
-                  {selectedSources.map((source) => (
-                    <button
-                      key={source}
-                      type="button"
-                      onClick={() => toggleSource(source)}
-                      className="fw-press min-h-11 max-w-full rounded-full bg-primary-600 px-3 py-2 text-left text-xs font-black text-white shadow-e1 ring-1 ring-inset ring-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
-                      aria-label={`Remove ${source} filter`}
-                    >
-                      <span className="block truncate">{source} ×</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div className="mt-3 hidden gap-2 overflow-x-auto pb-1 sm:flex">
-              {recipeOptions.map((option) => {
-                const selected = selectedSources.includes(option.source);
-                return (
-                  <button
-                    key={option.source}
-                    type="button"
-                    onClick={() => toggleSource(option.source)}
-                    className={cn(
-                      "fw-press inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full px-3.5 py-2 text-xs font-black ring-1 ring-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600",
-                      selected
-                        ? "bg-primary-600 text-white shadow-glow ring-primary-700"
-                        : option.liked
-                          ? "bg-primary-50 text-primary-800 ring-primary-200 hover:bg-primary-100"
-                          : "bg-surface text-ink-muted ring-hairline-strong hover:bg-primary-50 hover:text-primary-800 hover:ring-primary-100"
-                    )}
-                    aria-pressed={selected}
-                  >
-                    {option.source}
-                    <span
-                      className={cn(
-                        "rounded-full px-1.5 py-0.5 text-[10px] tabular-nums",
-                        selected ? "bg-white/20" : "bg-surface-muted text-ink-subtle"
-                      )}
-                    >
-                      {option.count}
-                    </span>
+                  ),
+                },
+              ]}
+              trailing={
+                <>
+                  <button type="button" aria-pressed={hideChecked} onClick={() => setHideChecked((value) => !value)} className={facetPillClass(hideChecked)}>
+                    Hide checked
                   </button>
-                );
-              })}
-            </div>
-          </Card>
-
-          {filteredItems.length > 0 && (
-          <Card padding="sm" className="min-w-0 overflow-hidden p-0 md:p-4">
-            <div className="space-y-5 p-2 md:hidden" data-testid="mobile-grocery-list">
-              {groupedItems.map((group) => {
-                const GroupIcon = categoryIcon[group.category];
-                const groupDone = group.checked === group.items.length;
-                return (
-                <section key={group.category} className="min-w-0 space-y-2">
-                  {/* Aisle header — the list is walked category by category, so
-                      the grouping needs a real heading, not just chip colour. */}
-                  <header className="flex min-w-0 items-center gap-2.5 rounded-[1rem] bg-surface-muted px-2.5 py-2 ring-1 ring-inset ring-hairline">
-                    <span
-                      className={cn(
-                        "flex h-8 w-8 shrink-0 items-center justify-center rounded-[0.75rem] ring-1 ring-inset ring-hairline",
-                        categoryTone[group.category]
-                      )}
+                  {wide && (
+                    <button
+                      type="button"
+                      aria-pressed={keepAwake}
+                      onClick={() => setKeepAwake((value) => !value)}
+                      className={facetPillClass(keepAwake)}
                     >
-                      <GroupIcon className="h-4 w-4" strokeWidth={2.25} />
-                    </span>
-                    <h3 className="min-w-0 flex-1 truncate text-sm font-black uppercase tracking-[0.1em] text-ink">
+                      <Sun aria-hidden="true" className="size-3.5" strokeWidth={2.4} />
+                      Keep screen awake
+                    </button>
+                  )}
+                </>
+              }
+              resultCount={filteredItems.length}
+              resultNoun={{ one: `of ${items.length} items`, other: `of ${items.length} items` }}
+              resultSuffix={selectedSources.length === 1 ? <span className="text-ink"> for {selectedSources[0]}</span> : undefined}
+              wrap
+              onClearAll={filtersOn ? clearFilters : undefined}
+            />
+          )}
+          {wide && keepAwake && !wakeLockSupported && (
+            <p className="text-[13px] text-ink-muted">This browser cannot keep the screen awake.</p>
+          )}
+
+          {listLoaded && items.length > 0 && (
+            <section
+              className="min-w-0 space-y-4 lg:space-y-0 lg:overflow-hidden lg:rounded-card lg:border lg:border-hairline lg:bg-surface lg:shadow-e1"
+              aria-label="Grocery list"
+              data-testid="mobile-grocery-list"
+            >
+              {groups.map((group) => (
+                <section
+                  key={group.category}
+                  className="min-w-0 lg:border-t lg:border-hairline-soft lg:first:border-t-0"
+                  aria-labelledby={`aisle-${group.category}`}
+                >
+                  <header className="flex min-w-0 items-center justify-between gap-2 px-1 pb-2 lg:px-5 lg:pt-4 lg:pb-1">
+                    <h3 id={`aisle-${group.category}`} className="type-eyebrow min-w-0 truncate text-primary-700">
                       {group.category}
                     </h3>
-                    <span
-                      className={cn(
-                        "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-black tabular-nums ring-1 ring-inset",
-                        groupDone
-                          ? "bg-primary-50 text-primary-700 ring-primary-100"
-                          : "bg-surface text-ink-muted ring-hairline"
-                      )}
-                    >
-                      {group.checked}/{group.items.length}
-                    </span>
+                    <span className="shrink-0 text-[13px] font-semibold text-ink-muted">{sectionCountLabel(group.count)}</span>
                   </header>
-              {group.items.map((item) => {
-                const details = inferGroceryDetails(item.name, item.amount, item.category);
-                const servingSize = item.servingSize ?? details.servingSize;
-                const classification = item.classification ?? details.classification;
-                const vitaminBenefit = item.vitaminBenefit ?? details.vitaminBenefit;
-                const expanded = expandedItemId === item.id;
-                return (
-                  <article
-                    key={item.id}
-                    data-testid="mobile-grocery-item"
-                    className={cn(
-                      "min-w-0 rounded-[1.15rem] p-3 ring-1 ring-inset transition-colors duration-200 ease-out-soft",
-                      item.checked
-                        ? "bg-primary-50/55 ring-primary-100"
-                        : "bg-surface ring-hairline-strong"
-                    )}
-                  >
-                    <div className="grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => toggleItem(item.id)}
-                        aria-label={item.checked ? `Uncheck ${item.name}` : `Check ${item.name}`}
-                        className={cn(
-                          "fw-press flex h-11 w-11 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600",
-                          item.checked
-                            ? "bg-primary-100 text-primary-600"
-                            : "text-primary-400 hover:bg-primary-50 hover:text-primary-600"
-                        )}
-                      >
-                        {item.checked ? (
-                          <CheckCircle2
-                            className="h-6 w-6 motion-safe:animate-in motion-safe:zoom-in-75 motion-safe:duration-200"
-                            strokeWidth={2.25}
-                          />
-                        ) : (
-                          <Circle className="h-6 w-6" strokeWidth={2} />
-                        )}
-                      </button>
-                      <textarea
-                        value={item.name}
-                        onChange={(event) => updateItem(item.id, { name: event.target.value })}
-                        rows={2}
-                        data-testid="mobile-grocery-name"
-                        className={cn(
-                          "min-h-12 min-w-0 w-full resize-none overflow-hidden whitespace-pre-wrap break-words rounded-[0.9rem] border border-transparent bg-transparent px-2 py-2 font-heading text-base font-black leading-6 text-ink outline-none transition focus:border-primary-200 focus:bg-surface-subtle focus:ring-2 focus:ring-primary-100",
-                          item.checked && "text-ink-faint line-through decoration-primary-300 decoration-2"
-                        )}
-                        aria-label={`Edit item name for ${item.name}`}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => removeItem(item.id)}
-                        aria-label={`Remove ${item.name}`}
-                        className="fw-press flex h-11 w-11 items-center justify-center rounded-[0.9rem] text-ink-faint transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
-                      >
-                        <Trash2 className="h-4 w-4" strokeWidth={2.25} />
-                      </button>
-                    </div>
-
-                    <div className="mt-2 min-w-0">
-                      <span className="text-[11px] font-black uppercase tracking-[0.1em] text-ink-subtle">Quantity</span>
-                      <div className="mt-1 grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => adjustAmount(item, -1)}
-                          className="fw-press flex h-11 w-11 items-center justify-center rounded-full bg-surface-muted text-ink-muted transition hover:bg-primary-50 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
-                          aria-label={`Reduce quantity for ${item.name}`}
-                        >
-                          <Minus className="h-4 w-4" strokeWidth={2.5} />
-                        </button>
-                        <input
-                          value={item.amount}
-                          onChange={(event) => updateItem(item.id, { amount: event.target.value })}
-                          className="min-h-11 min-w-0 w-full rounded-[0.9rem] bg-surface-subtle px-3 py-2 text-center text-sm font-black tabular-nums text-ink outline-none ring-1 ring-inset ring-primary-100 transition focus:bg-surface focus:ring-2 focus:ring-primary-500"
-                          aria-label={`Edit quantity for ${item.name}`}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => adjustAmount(item, 1)}
-                          className="fw-press flex h-11 w-11 items-center justify-center rounded-full bg-surface-muted text-ink-muted transition hover:bg-primary-50 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
-                          aria-label={`Increase quantity for ${item.name}`}
-                        >
-                          <Plus className="h-4 w-4" strokeWidth={2.5} />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Serving/category/benefit are planning-time edits — collapsed so
-                        in-store check-offs stay a short scroll. */}
-                    <div className="mt-2 flex min-w-0 items-center justify-between gap-2 border-t border-hairline pt-2 text-xs font-bold text-ink-muted">
-                      <p className="min-w-0 break-words">
-                        <span className="text-ink-subtle">Recipe:</span>{" "}
-                        {recipeHrefBySource.has(item.source) ? (
-                          <Link
-                            href={recipeHrefBySource.get(item.source)!}
-                            className="rounded font-black text-primary-700 underline decoration-primary-300 underline-offset-2 transition hover:text-primary-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
-                          >
-                            {item.source}
-                          </Link>
-                        ) : (
-                          item.source
-                        )}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setExpandedItemId(expanded ? null : item.id)}
-                        aria-expanded={expanded}
-                        aria-label={`${expanded ? "Hide" : "Show"} details for ${item.name}`}
-                        className="fw-press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-primary-600 transition hover:bg-primary-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
-                      >
-                        <ChevronDown
-                          className={cn(
-                            "h-5 w-5 transition-transform duration-200 ease-out-soft",
-                            expanded && "rotate-180"
-                          )}
-                          strokeWidth={2.25}
-                        />
-                      </button>
-                    </div>
-
-                    {expanded && (
-                      <>
-                        <div className="mt-1 grid min-w-0 gap-3 min-[360px]:grid-cols-2">
-                          <label className="min-w-0 text-[11px] font-black uppercase tracking-[0.1em] text-ink-subtle">
-                            Serving
-                            <input
-                              value={servingSize}
-                              onChange={(event) => updateItem(item.id, { servingSize: event.target.value })}
-                              className="mt-1 min-h-11 min-w-0 w-full rounded-[0.9rem] bg-surface-subtle px-3 py-2 text-sm font-bold normal-case tracking-normal text-ink outline-none ring-1 ring-inset ring-primary-100 transition focus:bg-surface focus:ring-2 focus:ring-primary-500"
-                              aria-label={`Edit serving size for ${item.name}`}
-                            />
-                          </label>
-                          <label className="min-w-0 text-[11px] font-black uppercase tracking-[0.1em] text-ink-subtle">
-                            Category
-                            <select
-                              value={item.category}
-                              onChange={(event) => updateItem(item.id, { category: event.target.value as GroceryCategory })}
-                              className={cn(
-                                "mt-1 min-h-11 min-w-0 w-full rounded-[0.9rem] border px-3 py-2 text-sm font-black normal-case tracking-normal outline-none transition focus:ring-2 focus:ring-primary-500",
-                                categoryTone[item.category]
-                              )}
-                              aria-label={`Edit category for ${item.name}`}
-                            >
-                              {CATEGORY_OPTIONS.map((category) => (
-                                <option key={category} value={category}>{category}</option>
-                              ))}
-                            </select>
-                          </label>
-                        </div>
-
-                        <div className="mt-3 flex min-w-0 flex-wrap gap-1.5">
-                          <span className="max-w-full break-words rounded-full bg-surface-muted px-2.5 py-1 text-[11px] font-black text-ink-muted ring-1 ring-inset ring-hairline">{classification}</span>
-                          <span className="max-w-full break-words rounded-full bg-primary-50 px-2.5 py-1 text-[11px] font-black text-primary-800 ring-1 ring-inset ring-primary-100">{vitaminBenefit}</span>
-                        </div>
-                      </>
-                    )}
-                  </article>
-                );
-              })}
-                </section>
-                );
-              })}
-            </div>
-            <div className="hidden overflow-x-auto md:block">
-              <table className="w-full min-w-[1080px] border-separate border-spacing-0 text-left">
-                <thead>
-                  <tr className="bg-surface-muted text-[11px] font-black uppercase tracking-[0.12em] text-ink-subtle">
-                    <th scope="col" className="w-12 rounded-tl-[0.9rem] px-3 py-3">Done</th>
-                    <th scope="col" className="min-w-[11rem] px-3 py-3">Item</th>
-                    <th scope="col" className="px-3 py-3">Quantity</th>
-                    <th scope="col" className="px-3 py-3">Serving</th>
-                    <th scope="col" className="px-3 py-3">Category</th>
-                    <th scope="col" className="px-3 py-3">Recipe</th>
-                    <th scope="col" className="px-3 py-3">Benefit</th>
-                    <th scope="col" className="w-24 rounded-tr-[0.9rem] px-3 py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                {groupedItems.map((group) => {
-                  const GroupIcon = categoryIcon[group.category];
-                  return (
-                <tbody key={group.category}>
-                  {/* Aisle band — the same grouping the phone list uses, so both
-                      breakpoints teach the list the same way. */}
-                  <tr>
-                    <th
-                      scope="colgroup"
-                      colSpan={8}
-                      className="border-t border-hairline bg-surface-subtle px-3 py-2 text-left"
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <span
-                          className={cn(
-                            "flex h-7 w-7 shrink-0 items-center justify-center rounded-[0.65rem] ring-1 ring-inset ring-hairline",
-                            categoryTone[group.category]
-                          )}
-                        >
-                          <GroupIcon className="h-3.5 w-3.5" strokeWidth={2.25} />
-                        </span>
-                        <span className="text-xs font-black uppercase tracking-[0.12em] text-ink">
-                          {group.category}
-                        </span>
-                        <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-black tabular-nums text-ink-muted ring-1 ring-inset ring-hairline">
-                          {group.checked}/{group.items.length}
-                        </span>
-                      </span>
-                    </th>
-                  </tr>
-                  {group.items.map((item) => {
-                    const details = inferGroceryDetails(item.name, item.amount, item.category);
-                    const servingSize = item.servingSize ?? details.servingSize;
-                    const classification = item.classification ?? details.classification;
-                    const vitaminBenefit = item.vitaminBenefit ?? details.vitaminBenefit;
-                    return (
-                      <tr
+                  <ul className="divide-y divide-hairline-soft overflow-hidden rounded-card border border-hairline bg-surface shadow-e1 lg:rounded-none lg:border-0 lg:shadow-none">
+                    {[...group.open, ...group.home].map((item) => (
+                      <GroceryRow
                         key={item.id}
-                        className={cn(
-                          "h-[4.25rem] text-sm font-semibold text-ink-muted transition-colors duration-200 ease-out-soft",
-                          item.checked
-                            ? "bg-primary-50/45 hover:bg-primary-50/70"
-                            : "bg-surface hover:bg-surface-subtle"
-                        )}
-                      >
-                        <td className="border-t border-hairline px-3 py-2 align-middle">
-                          <button
-                            type="button"
-                            onClick={() => toggleItem(item.id)}
-                            aria-label={item.checked ? `Uncheck ${item.name}` : `Check ${item.name}`}
-                            className={cn(
-                              "fw-press flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600",
-                              item.checked
-                                ? "bg-primary-100 text-primary-600"
-                                : "text-primary-400 hover:bg-primary-50 hover:text-primary-600"
-                            )}
-                          >
-                            {item.checked ? (
-                              <CheckCircle2
-                                className="h-6 w-6 motion-safe:animate-in motion-safe:zoom-in-75 motion-safe:duration-200"
-                                strokeWidth={2.25}
-                              />
-                            ) : (
-                              <Circle className="h-6 w-6" strokeWidth={2} />
-                            )}
-                          </button>
-                        </td>
-                        <td className="min-w-[11rem] border-t border-hairline px-3 py-2 align-middle">
-                          <input
-                            value={item.name}
-                            onChange={(event) => updateItem(item.id, { name: event.target.value })}
-                            className={cn(
-                              "w-full min-w-[11rem] rounded-[0.9rem] border border-transparent bg-transparent px-2 py-2 font-heading text-base font-black text-ink outline-none transition focus:border-primary-200 focus:bg-surface-subtle focus:ring-2 focus:ring-primary-100",
-                              item.checked && "text-ink-faint line-through decoration-primary-300 decoration-2"
-                            )}
-                            aria-label={`Edit item name for ${item.name}`}
-                          />
-                        </td>
-                        <td className="border-t border-hairline px-3 py-2 align-middle">
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => adjustAmount(item, -1)}
-                              className="fw-press flex h-8 w-8 items-center justify-center rounded-full bg-surface-muted text-ink-muted transition hover:bg-primary-50 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
-                              aria-label={`Reduce quantity for ${item.name}`}
-                            >
-                              <Minus className="h-4 w-4" strokeWidth={2.5} />
-                            </button>
-                            <input
-                              value={item.amount}
-                              onChange={(event) => updateItem(item.id, { amount: event.target.value })}
-                              className="w-28 rounded-[0.9rem] bg-surface-subtle px-3 py-2 text-sm font-black tabular-nums text-ink outline-none ring-1 ring-inset ring-primary-100 transition focus:bg-surface focus:ring-2 focus:ring-primary-500"
-                              aria-label={`Edit quantity for ${item.name}`}
-                            />
-                            <button
-                              type="button"
-                              onClick={() => adjustAmount(item, 1)}
-                              className="fw-press flex h-8 w-8 items-center justify-center rounded-full bg-surface-muted text-ink-muted transition hover:bg-primary-50 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
-                              aria-label={`Increase quantity for ${item.name}`}
-                            >
-                              <Plus className="h-4 w-4" strokeWidth={2.5} />
-                            </button>
-                          </div>
-                        </td>
-                        <td className="border-t border-hairline px-3 py-2 align-middle">
-                          <input
-                            value={servingSize}
-                            onChange={(event) => updateItem(item.id, { servingSize: event.target.value })}
-                            className="w-32 rounded-[0.9rem] bg-surface-subtle px-3 py-2 text-sm font-bold text-ink outline-none ring-1 ring-inset ring-primary-100 transition focus:bg-surface focus:ring-2 focus:ring-primary-500"
-                            aria-label={`Edit serving size for ${item.name}`}
-                          />
-                        </td>
-                        <td className="border-t border-hairline px-3 py-2 align-middle">
-                          <select
-                            value={item.category}
-                            onChange={(event) => updateItem(item.id, { category: event.target.value as GroceryCategory })}
-                            className={cn(
-                              "rounded-full border px-3 py-2 text-xs font-black outline-none transition focus:ring-2 focus:ring-primary-500",
-                              categoryTone[item.category]
-                            )}
-                            aria-label={`Edit category for ${item.name}`}
-                          >
-                            {CATEGORY_OPTIONS.map((category) => (
-                              <option key={category} value={category}>
-                                {category}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="border-t border-hairline px-3 py-2 align-middle">
-                          {recipeHrefBySource.has(item.source) ? (
-                            <Link
-                              href={recipeHrefBySource.get(item.source)!}
-                              className="inline-block rounded-full bg-primary-50 px-2.5 py-1 text-xs font-black text-primary-700 ring-1 ring-inset ring-primary-100 transition hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
-                            >
-                              {item.source}
-                            </Link>
-                          ) : (
-                            <span className="inline-block rounded-full bg-surface-muted px-2.5 py-1 text-xs font-black text-ink-muted ring-1 ring-inset ring-hairline">
-                              {item.source}
-                            </span>
-                          )}
-                        </td>
-                        <td className="border-t border-hairline px-3 py-2 align-middle">
-                          <div className="flex flex-col items-start gap-1">
-                            <span className="max-w-[9rem] truncate rounded-full bg-surface-muted px-2.5 py-1 text-[11px] font-black text-ink-muted ring-1 ring-inset ring-hairline" title={classification}>
-                              {classification}
-                            </span>
-                            <span className="max-w-[9rem] truncate rounded-full bg-primary-50 px-2.5 py-1 text-[11px] font-black text-primary-800 ring-1 ring-inset ring-primary-100" title={vitaminBenefit}>
-                              {vitaminBenefit}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="border-t border-hairline px-3 py-2 text-right align-middle">
-                          <button
-                            type="button"
-                            onClick={() => removeItem(item.id)}
-                            aria-label={`Remove ${item.name}`}
-                            className="fw-press rounded-[0.9rem] p-2 text-ink-faint transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
-                          >
-                            <Trash2 className="h-4 w-4" strokeWidth={2.25} />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-                  );
-                })}
-              </table>
-            </div>
-          </Card>
+                        item={item}
+                        selected={paneItem?.id === item.id}
+                        onCheck={(checked) => patchItem(item.id, { checked })}
+                        onHave={(have) => setHave(item.id, have)}
+                        onOpen={() => openEditor(item)}
+                      />
+                    ))}
+                    {group.cart.length > 0 && (
+                      <li className="flex min-h-10 items-center gap-2 bg-page px-5 text-[13px] font-bold text-ink-muted" aria-hidden="true">
+                        <CheckCheck className="size-3.5" strokeWidth={2.4} />
+                        In the cart
+                      </li>
+                    )}
+                    {group.cart.map((item) => (
+                      <GroceryRow
+                        key={item.id}
+                        item={item}
+                        selected={paneItem?.id === item.id}
+                        onCheck={(checked) => patchItem(item.id, { checked })}
+                        onHave={(have) => setHave(item.id, have)}
+                        onOpen={() => openEditor(item)}
+                      />
+                    ))}
+                  </ul>
+                </section>
+              ))}
+              {groups.length === 0 && (
+                <p className="rounded-card border-[1.5px] border-dashed border-primary-200 p-[18px] text-center text-sm leading-normal text-ink-muted">
+                  No items match these filters.
+                </p>
+              )}
+              <p className="flex items-start gap-2 px-1 text-[13px] leading-relaxed text-ink-muted lg:border-t lg:border-hairline-soft lg:px-5 lg:py-3.5">
+                <House aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" strokeWidth={2.2} />
+                Tap the box when it goes in the cart. Tap Have it when it is already in your kitchen.
+              </p>
+            </section>
           )}
-          {listLoaded && filteredItems.length === 0 && (
-            <Card variant="tinted" padding="none">
-              <EmptyState
-                icon={ShoppingBasket}
-                title="Nothing to shop"
-                description="Items from your planned meals will appear here, or add one manually. Clear recipe filters if you expected more rows."
-              />
-            </Card>
+        </div>
+
+        <aside className="min-w-0 space-y-4 lg:sticky lg:top-6">
+          {paneItem && (
+            <GroceryDetailPane
+              item={paneItem}
+              recipeHref={recipeHrefBySource.get(paneItem.source)}
+              onChange={(patch) => editItem(paneItem.id, patch)}
+              onRemove={() => removeItem(paneItem.id)}
+              onClose={() => {
+                setEditing(null);
+                setPaneDismissed(true);
+              }}
+            />
           )}
-        </section>
+          {pastLists}
+        </aside>
       </div>
+
+      {editingItem && editing?.where === "sheet" && (
+        <GroceryEditSheet
+          item={editingItem}
+          recipeHref={recipeHrefBySource.get(editingItem.source)}
+          onChange={(patch) => editItem(editingItem.id, patch)}
+          onRemove={() => removeItem(editingItem.id)}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      {shareOpen && <ShareSheet items={items} onClose={() => setShareOpen(false)} />}
+      {planOpen && <PlanGrocerySheet plan={plan} onOpenChange={setPlanOpen} onAdd={addPlanToGroceries} />}
+      {undoToast}
+      {listLoaded && items.length > 0 && (
+        <PrintPortal>
+          <h1 className="text-2xl font-bold">Groceries</h1>
+          <p className="mt-1 text-sm">
+            {counts.left} items left of {counts.trip}
+          </p>
+          {allGroups.map((group) => (
+            <section key={group.category} className="mt-4 break-inside-avoid">
+              <h2 className="text-sm font-bold tracking-wide uppercase">{group.category}</h2>
+              <ul className="mt-1 text-sm">
+                {[...group.open, ...group.home, ...group.cart].map((item) => (
+                  <li key={item.id} className="flex gap-2 border-b border-gray-300 py-1">
+                    <span aria-hidden="true">{item.checked ? "\u2611" : "\u2610"}</span>
+                    <span className={item.checked ? "line-through" : undefined}>
+                      {item.name}, {groceryAmountIn(item.amount, units)}
+                      {item.have && !item.checked ? " (at home)" : ""}
+                      <span className="text-gray-600"> · {item.source}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </PrintPortal>
+      )}
     </div>
   );
 }

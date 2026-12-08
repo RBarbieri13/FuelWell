@@ -183,7 +183,8 @@ describe("App Store foundations", () => {
     expect(existsSync(path.join(root, "public/brand/fuelwell-lockup-ondark.png"))).toBe(true);
     expect(existsSync(path.join(root, "public/icon-192.png"))).toBe(true);
     expect(existsSync(path.join(root, "public/icon-512.png"))).toBe(true);
-    expect(readFileSync(logoPath, "utf8")).toContain("/brand/fuelwell-lockup.png");
+    expect(existsSync(path.join(root, "public/brand/fuelwell-emblem.png"))).toBe(true);
+    expect(readFileSync(logoPath, "utf8")).toContain("/brand/fuelwell-emblem.png");
     expect(readFileSync(manifestPath, "utf8")).toContain("/icon-192.png");
     expect(readFileSync(manifestPath, "utf8")).toContain("/icon-512.png");
   });

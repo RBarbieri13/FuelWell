@@ -2,150 +2,109 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  LayoutDashboard,
-  MessageSquare,
-  PlusCircle,
-  ShoppingBasket,
-  ClipboardList,
-  Dumbbell,
-} from "lucide-react";
+import { useState } from "react";
+import { LayoutDashboard, MessageSquare, PlusCircle, Dumbbell, Plus } from "lucide-react";
+import { QuickLogSheet } from "@/components/layout/quick-log-menu";
+import { isTabBarHiddenRoute } from "@/components/layout/nav-visibility";
 import { cn } from "@/lib/utils/cn";
 
-// Each tab carries its active ink *and* the plate tint that belongs to it, so
-// the filled plate never sits a hue away from the glyph it holds. Inks are the
-// 700-step (or accent/sky 600) rather than the 600-step throughout, because the
-// 10px label has to clear 4.5:1 against the bar's near-white fill — primary-600
-// and teal-600 both landed near 4.1:1.
-const mobileNavItems = [
-  {
-    href: "/app/dashboard",
-    label: "Home",
-    icon: LayoutDashboard,
-    color: "text-primary-700",
-    plate: "bg-primary-50 ring-primary-100",
-  },
-  {
-    href: "/app/log",
-    label: "Log",
-    icon: PlusCircle,
-    highlight: true,
-    color: "text-accent-600",
-    plate: "bg-accent-50 ring-accent-100",
-  },
-  {
-    href: "/app/coach",
-    label: "Coach",
-    icon: MessageSquare,
-    color: "text-sky-600",
-    plate: "bg-sky-50 ring-sky-100",
-  },
-  {
-    href: "/app/workouts",
-    label: "Move",
-    icon: Dumbbell,
-    color: "text-primary-700",
-    plate: "bg-primary-50 ring-primary-100",
-  },
-  {
-    href: "/app/grocery-list",
-    label: "Groceries",
-    icon: ShoppingBasket,
-    color: "text-primary-700",
-    plate: "bg-primary-50 ring-primary-100",
-  },
-  {
-    href: "/app/daily-review",
-    label: "Review",
-    icon: ClipboardList,
-    color: "text-lemon-700",
-    plate: "bg-lemon-50 ring-lemon-100",
-  },
+type Tab = {
+  href: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+};
+
+// Every tab icon, Coach included, is white at rest and primary-700 when
+// active: coral is reserved for fat, delete and needs-your-OK (decision A).
+// Quick log docks between Log and Coach (SHL-02).
+const leftTabs: Tab[] = [
+  { href: "/app/dashboard", label: "Home", icon: LayoutDashboard },
+  { href: "/app/log", label: "Log", icon: PlusCircle },
+];
+const rightTabs: Tab[] = [
+  { href: "/app/coach", label: "Coach", icon: MessageSquare },
+  { href: "/app/workouts", label: "Move", icon: Dumbbell },
 ];
 
-// Movement-cluster subpages without their own tab highlight the Workouts tab
-// so deep routes still show a location (F7).
+// Subpages without their own tab highlight their owning tab so deep routes
+// still show a location (F7).
 const activeAliases: Record<string, string> = {
   "/app/fitness": "/app/workouts",
   "/app/activity": "/app/workouts",
   "/app/progress": "/app/workouts",
+  "/app/recovery": "/app/workouts",
   "/app/nutrition": "/app/log",
 };
 
+function TabLink({ item, active }: { item: Tab; active: boolean }) {
+  return (
+    <Link
+      href={item.href}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "fw-press flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-inner pb-[7px] pt-2",
+        // The global primary-600 ring disappears against the weave.
+        "focus-visible:outline-white!",
+        active ? "bg-surface text-primary-950" : "text-white/90 hover:bg-white/8"
+      )}
+    >
+      <item.icon
+        aria-hidden="true"
+        className={cn(
+          "size-5 shrink-0",
+          active && "text-primary-700"
+        )}
+        strokeWidth={2}
+      />
+      <span className="type-tab-label whitespace-nowrap text-center">{item.label}</span>
+    </Link>
+  );
+}
+
 export function MobileNav() {
   const pathname = usePathname();
+  const [sheetOpen, setSheetOpen] = useState(false);
+
+  // Unmounted, not just hidden: onboarding finds the bar with :has(.fw-nav-bar).
+  if (isTabBarHiddenRoute(pathname)) return null;
 
   const aliasTarget = Object.entries(activeAliases).find(([alias]) =>
     pathname.startsWith(alias)
   )?.[1];
+  const isActive = (href: string) => pathname.startsWith(href) || aliasTarget === href;
 
   return (
     <nav
-      className="fixed bottom-0 left-0 right-0 z-50 border-t border-hairline bg-surface/94 pb-[max(env(safe-area-inset-bottom),0.5rem)] shadow-e3 backdrop-blur-xl md:hidden"
-      role="navigation"
+      className="fw-nav-bar fw-app-nav fixed bottom-0 left-0 right-0 z-50 rounded-t-nav pb-[max(env(safe-area-inset-bottom),0.875rem)] pl-[max(env(safe-area-inset-left),0.375rem)] pr-[max(env(safe-area-inset-right),0.375rem)] pt-2 shadow-nav md:hidden"
       aria-label="Mobile navigation"
     >
-      <div className="flex items-stretch justify-around gap-0.5 px-1 pb-1 pt-1.5">
-        {mobileNavItems.map((item) => {
-          const isActive = pathname.startsWith(item.href) || aliasTarget === item.href;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={isActive ? "page" : undefined}
-              className={cn(
-                // 44px minimum target; six tabs still fit a 320px viewport
-                // because the plate — not the label — carries the width.
-                "fw-press group relative flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-0.5 py-1 tracking-tight",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-1",
-                // Inactive tabs use ink-muted, not ink-subtle: the label is
-                // 10px and ink-subtle only reaches 3.77:1 on the bar's
-                // near-white fill. ink-muted clears 4.5:1 at 5.78:1.
-                isActive ? item.color : "text-ink-muted hover:text-primary-700"
-              )}
-            >
-              {/* Rail across the top edge of the active tab. The plate alone
-                  reads as "hovered" on a bar of six; a hard rail against the
-                  nav's own border is what reads as "you are here". */}
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "absolute -top-1.5 left-1/2 h-[3px] w-9 -translate-x-1/2 rounded-full bg-current transition-opacity duration-200 ease-out-soft",
-                  isActive ? "opacity-100" : "opacity-0"
-                )}
-              />
-              {/* Filled plate behind the glyph — a colour change alone is too
-                  weak an active signal at this size. */}
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "flex h-7 w-full max-w-[3.25rem] items-center justify-center rounded-full ring-inset transition-colors duration-200 ease-out-soft",
-                  isActive
-                    ? cn("ring-1", item.plate)
-                    : "group-hover:bg-surface-muted"
-                )}
-              >
-                <item.icon
-                  className={cn(
-                    "h-5 w-5 shrink-0 transition-transform duration-200 ease-spring",
-                    isActive && "scale-110",
-                    item.highlight && !isActive && "text-accent-500"
-                  )}
-                  strokeWidth={isActive ? 2.4 : 2}
-                />
-              </span>
-              <span
-                className={cn(
-                  "w-full truncate text-center text-[0.625rem] leading-none",
-                  isActive ? "font-black" : "font-bold"
-                )}
-              >
-                {item.label}
-              </span>
-            </Link>
-          );
-        })}
+      <div aria-hidden="true" className="fw-nav-fade absolute inset-x-0 bottom-full" />
+      <div className="relative grid grid-cols-[1fr_1fr_4.5rem_1fr_1fr] items-stretch gap-0.5">
+        {leftTabs.map((item) => (
+          <TabLink key={item.href} item={item} active={isActive(item.href)} />
+        ))}
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={sheetOpen}
+          onClick={() => setSheetOpen(true)}
+          className="fw-press group/ql -mt-6.5 flex min-w-0 flex-col items-center gap-1 rounded-inner text-white focus-visible:outline-white!"
+        >
+          <span
+            aria-hidden="true"
+            className="flex size-14.5 items-center justify-center rounded-full bg-surface shadow-float ring-4 ring-primary-800"
+          >
+            <span className="flex size-11 items-center justify-center rounded-full bg-primary-700 text-white transition-colors group-hover/ql:bg-primary-800">
+              <Plus className="size-5.5" strokeWidth={2.6} />
+            </span>
+          </span>
+          <span className="type-tab-label whitespace-nowrap text-center">Quick log</span>
+        </button>
+        {rightTabs.map((item) => (
+          <TabLink key={item.href} item={item} active={isActive(item.href)} />
+        ))}
       </div>
+      <QuickLogSheet open={sheetOpen} onOpenChange={setSheetOpen} />
     </nav>
   );
 }

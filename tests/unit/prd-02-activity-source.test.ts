@@ -96,7 +96,7 @@ describe("Fitness detail surface", () => {
     expect(html).not.toContain("Morning walk");
     expect(html).not.toContain("Zone 2 ride");
     expect(html).not.toContain("Mobility reset");
-    expect(html).toContain("No activity logged today.");
+    expect(html).toContain("Nothing logged yet today");
   });
 
   it("shows only the signed-in account's own activity", () => {
@@ -105,7 +105,7 @@ describe("Fitness detail surface", () => {
     const html = render();
     expect(html).toContain("My saved ride");
     expect(html).not.toContain("Morning walk");
-    expect(html).not.toContain("No activity logged today.");
+    expect(html).not.toContain("Nothing logged yet today");
   });
 
   it("keeps the sample activities for the preview user", () => {

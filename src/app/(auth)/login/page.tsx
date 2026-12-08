@@ -5,17 +5,19 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { OAuthButtons } from "@/components/auth/oauth-buttons";
 import {
   AuthDivider,
+  AuthField,
   AuthLink,
   AuthShell,
-  authFieldClass,
+  PasswordField,
 } from "@/components/auth/auth-shell";
+import { emailProblem } from "@/lib/auth-validation";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AlertCircle, BarChart3, Brain, LogIn, Utensils } from "lucide-react";
+import { AlertCircle, LogIn } from "lucide-react";
 import { safeNativeAuthNextPath } from "@/components/auth/native-oauth-bridge";
+import { AUTH_FAILURE, runAuthRequest } from "@/components/auth/auth-request";
 
 function LoginForm() {
   const router = useRouter();
@@ -23,6 +25,7 @@ function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const redirectTo = safeNativeAuthNextPath(searchParams.get("redirect"));
@@ -44,14 +47,13 @@ function LoginForm() {
     setLoading(true);
     setError(null);
 
-    const supabase = createClient();
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
+    const { message } = await runAuthRequest(
+      () => createClient().auth.signInWithPassword({ email, password }),
+      AUTH_FAILURE.signIn,
+    );
 
-    if (error) {
-      setError(error.message);
+    if (message) {
+      setError(message);
       setLoading(false);
       return;
     }
@@ -63,25 +65,19 @@ function LoginForm() {
   return (
     <AuthShell
       title="Welcome back"
-      subtitle="Sign in to continue your daily decision system."
-      panelTitle="Your nutrition, simplified."
-      panelCopy="Return to your plate, coach, workouts, and progress without rebuilding the context every day."
-      features={[
-        { icon: Utensils, text: "Meal logging stays connected to your targets" },
-        { icon: BarChart3, text: "Macros, trends, and streaks stay in one place" },
-        { icon: Brain, text: "The coach remembers your latest context" },
-      ]}
+      subtitle="Sign in to pick up today where you left it."
+      panelTitle="One clear next step, every meal."
       footer={
         <>
-          Don&apos;t have an account?{" "}
-          <AuthLink href="/signup">Sign up</AuthLink>
+          New to FuelWell?{" "}
+          <AuthLink href="/signup">Create an account</AuthLink>
         </>
       }
     >
       <div className="space-y-6">
             {accountDeleted && (
               <p
-                className="rounded-2xl bg-primary-50 px-3.5 py-2.5 text-sm font-bold leading-5 text-primary-800 ring-1 ring-inset ring-primary-100"
+                className="rounded-inner border border-mint-line bg-mint-block px-3.5 py-2.5 text-sm font-semibold leading-5 text-primary-800"
                 role="status"
               >
                 Your FuelWell account and stored data were deleted.
@@ -89,13 +85,13 @@ function LoginForm() {
             )}
             {authError && (
               <p
-                className="flex items-start gap-2 rounded-2xl bg-red-50 px-3.5 py-2.5 text-sm font-bold leading-5 text-red-700 ring-1 ring-inset ring-red-100"
+                className="flex items-start gap-2 rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-sm leading-5 text-rose-700"
                 role="alert"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2.25} />
                 <span className="min-w-0">
                   {authError}{" "}
-                  {recoveryFailed && <Link className="underline" href="/forgot-password">Request a new reset link</Link>}
+                  {recoveryFailed && <Link className="font-bold underline underline-offset-2" href="/forgot-password">Request a new reset link</Link>}
                 </span>
               </p>
             )}
@@ -107,7 +103,7 @@ function LoginForm() {
             <form onSubmit={handleEmailLogin} className="space-y-4">
               {error && !isCredentialError && (
                 <p
-                  className="flex items-start gap-2 rounded-2xl bg-red-50 px-3.5 py-2.5 text-sm font-bold leading-5 text-red-700 ring-1 ring-inset ring-red-100"
+                  className="flex items-start gap-2 rounded-inner border border-rose-100 bg-rose-50 px-3.5 py-2.5 text-sm leading-5 text-rose-700"
                   role="alert"
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2.25} />
@@ -117,11 +113,16 @@ function LoginForm() {
               {/* iOS capitalises and autocorrects the first token of a plain
                   email field, which turns "rob@…" into "Rob@…" and fails the
                   sign-in before it is sent. */}
-              <Input
+              <AuthField
+                id="email"
                 label="Email"
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (emailError && !emailProblem(e.target.value)) setEmailError(null);
+                }}
+                onBlur={() => setEmailError(email ? emailProblem(email) : null)}
                 required
                 placeholder="you@example.com"
                 autoComplete="email"
@@ -129,29 +130,27 @@ function LoginForm() {
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
-                className={authFieldClass}
+                error={emailError || undefined}
               />
-              <div>
-                <Input
-                  label="Password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  placeholder="Your password"
-                  autoComplete="current-password"
-                  error={isCredentialError ? error || undefined : undefined}
-                  className={authFieldClass}
-                />
-                <div className="mt-1 flex justify-end">
+              <PasswordField
+                id="password"
+                label="Password"
+                labelAction={
                   <Link
                     href="/forgot-password"
-                    className="-mr-2 inline-flex min-h-11 items-center rounded-full px-2 text-xs font-bold text-primary-700 underline-offset-4 transition-colors hover:text-primary-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2"
+                    aria-label="Forgot? Get a reset link"
+                    className="-my-3 -mr-2 inline-flex min-h-11 items-center rounded-full px-2 text-[13px] font-bold text-primary-700 underline-offset-4 transition-colors hover:text-primary-800 hover:underline"
                   >
-                    Forgot password?
+                    Forgot?
                   </Link>
-                </div>
-              </div>
+                }
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                placeholder="Your password"
+                autoComplete="current-password"
+                error={isCredentialError ? error || undefined : undefined}
+              />
 
               <Button type="submit" size="lg" className="w-full" loading={loading}>
                 {!loading && <LogIn className="h-4 w-4 shrink-0" strokeWidth={2.25} />}
@@ -167,28 +166,23 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        // Shape-matched to the real card — same radius, same border, same
-        // fw-lift-edge depth, same header block — so the swap is a content
-        // change rather than a layout jump.
-        <div className="fw-app-surface flex min-h-dvh items-center justify-center px-4 py-8">
+        // Shape-matched to the real card (radius, edge, header block) so the
+        // swap is a content change rather than a layout jump.
+        <div className="flex min-h-dvh items-center justify-center bg-page px-4 py-8">
           <div
-            className="fw-lift-edge w-full max-w-md rounded-[2rem] border border-hairline-strong bg-surface/95 p-5 sm:p-7"
+            className="w-full max-w-md rounded-card border border-hairline bg-surface p-5 shadow-e2 sm:p-7"
             role="status"
             aria-label="Loading sign-in"
           >
             <div className="space-y-3">
               <Skeleton className="h-3 w-20" />
-              <Skeleton className="h-7 w-48" />
+              <Skeleton className="h-8 w-48 rounded-full" />
               <Skeleton className="h-4 w-full max-w-xs" />
             </div>
-            <span
-              aria-hidden="true"
-              className="mt-5 block h-px w-full bg-gradient-to-r from-primary-200 via-hairline to-transparent"
-            />
             <div className="mt-6 space-y-2.5">
-              <Skeleton className="h-12 w-full rounded-[1.15rem]" />
-              <Skeleton className="h-12 w-full rounded-[1.15rem]" />
-              <Skeleton className="h-12 w-full rounded-[1.15rem]" />
+              <Skeleton className="h-11.5 w-full rounded-full" />
+              <Skeleton className="h-11.5 w-full rounded-full" />
+              <Skeleton className="h-11.5 w-full rounded-full" />
             </div>
             <span className="sr-only">Loading…</span>
           </div>

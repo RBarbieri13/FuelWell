@@ -1,16 +1,19 @@
+import type { CSSProperties } from "react";
 import type { Metadata, Viewport } from "next";
-import { Geist_Mono, Hanken_Grotesk, Quicksand } from "next/font/google";
+import { Geist_Mono, Newsreader, Onest } from "next/font/google";
 import "katex/dist/katex.min.css";
 import "./globals.css";
 
-const hankenGrotesk = Hanken_Grotesk({
+const onest = Onest({
   variable: "--font-fw-body",
   subsets: ["latin"],
 });
 
-const quicksand = Quicksand({
+const newsreader = Newsreader({
   variable: "--font-fw-display",
   subsets: ["latin"],
+  style: "normal",
+  axes: ["opsz"],
 });
 
 const geistMono = Geist_Mono({
@@ -33,9 +36,8 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  // Matches --background, so the translucent iOS status bar and the Android
-  // browser chrome blend into the app surface instead of framing it in white.
-  themeColor: "#e8f5f1",
+  // The Paper Lagoon page colour, so browser chrome blends into every surface.
+  themeColor: "#f1f6f3",
   // The palette is light-only; declaring it stops the UA from inverting form
   // controls and scrollbars when the device is in dark mode.
   colorScheme: "light",
@@ -92,7 +94,8 @@ export default function RootLayout({
     <html
       lang="en"
       data-scroll-behavior="smooth"
-      className={`${hankenGrotesk.variable} ${quicksand.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${onest.variable} ${newsreader.variable} ${geistMono.variable} h-full antialiased`}
+      style={{ "--font-fw-brand": onest.style.fontFamily } as CSSProperties}
     >
       {/* touch-manipulation removes the double-tap-zoom delay so taps on the
           marketing and auth pages register as fast as they do in the shell.

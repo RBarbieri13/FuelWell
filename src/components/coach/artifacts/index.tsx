@@ -29,6 +29,7 @@ import { TodaysPlateCard } from "./TodaysPlateCard";
 import { UndoConfirmCard } from "./UndoConfirmCard";
 import { WeightTrendSpark } from "./WeightTrendSpark";
 import { WeeklyGoalReviewCard } from "./WeeklyGoalReviewCard";
+import { WorkoutDeletedCard } from "./WorkoutDeletedCard";
 import { WorkoutLoggedCard } from "./WorkoutLoggedCard";
 import { WorkoutPlanCard } from "./WorkoutPlanCard";
 import { WorkoutSessionCard } from "./WorkoutSessionCard";
@@ -66,6 +67,8 @@ export function ArtifactRenderer({ artifact, onAction }: ArtifactRendererProps) 
       return <MealPlanCard artifact={a} onAction={onAction} />;
     case "workout_logged":
       return <WorkoutLoggedCard artifact={a} onAction={onAction} />;
+    case "workout_deleted":
+      return <WorkoutDeletedCard artifact={a} onAction={onAction} />;
     case "workout_plan":
       return <WorkoutPlanCard artifact={a} onAction={onAction} />;
     case "workout_session":
@@ -112,18 +115,16 @@ export function ArtifactRenderer({ artifact, onAction }: ArtifactRendererProps) 
       // Honest degradation: name the gap and show the raw type, rather than
       // silently dropping a payload the transcript was told to expect.
       return (
-        <div className="flex min-h-11 items-center gap-3 rounded-2xl border border-dashed border-hairline-strong bg-surface-muted px-3 py-2.5">
-          <span
-            aria-hidden="true"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[0.9rem] bg-surface text-ink-faint ring-1 ring-inset ring-hairline"
-          >
-            <CircleAlert strokeWidth={2} className="h-[1.125rem] w-[1.125rem]" />
-          </span>
+        <div
+          data-own-edge
+          className="flex min-h-11 items-center gap-3 rounded-card border-[1.5px] border-dashed border-primary-200 bg-surface px-4 py-3"
+        >
+          <CircleAlert aria-hidden="true" strokeWidth={2} className="size-5 shrink-0 text-ink-muted" />
           <span className="min-w-0 flex-1">
-            <span className="block text-[0.6875rem] font-black uppercase tracking-[0.12em] text-ink-muted">
+            <span className="type-eyebrow block tracking-[0.14em] text-ink-muted">
               Unsupported card
             </span>
-            <code className="mt-0.5 block min-w-0 break-all font-mono text-xs font-bold text-ink-muted">
+            <code className="mt-1 block min-w-0 break-all font-mono text-xs font-bold text-ink-muted">
               {artifact.type}
             </code>
           </span>

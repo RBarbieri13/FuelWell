@@ -49,7 +49,7 @@ function category(value: string | null): GroceryCategory {
 
 type StoredDetails = Pick<
   RichGroceryItem,
-  "source" | "servingSize" | "classification" | "vitaminBenefit"
+  "source" | "servingSize" | "classification" | "vitaminBenefit" | "have"
 >;
 
 function parseDetails(notes: string | null): Partial<StoredDetails> {
@@ -80,6 +80,7 @@ function mapItem(row: GroceryItemRow): RichGroceryItem {
     category: category(row.category),
     source: details.source || "Manual",
     checked: row.checked,
+    ...(details.have === true ? { have: true } : {}),
     ...(details.servingSize ? { servingSize: details.servingSize } : {}),
     ...(details.classification ? { classification: details.classification } : {}),
     ...(details.vitaminBenefit ? { vitaminBenefit: details.vitaminBenefit } : {}),
@@ -114,6 +115,7 @@ function itemRow(item: RichGroceryItem) {
       servingSize: item.servingSize,
       classification: item.classification,
       vitaminBenefit: item.vitaminBenefit,
+      ...(item.have ? { have: true } : {}),
     } satisfies StoredDetails),
   };
 }

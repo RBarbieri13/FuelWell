@@ -1,4 +1,4 @@
-import { localDayBounds } from "@/lib/calendar-day";
+import { calendarDate, localDayBounds } from "@/lib/calendar-day";
 import { commitLogChange, type LogWrite } from "@/lib/log-transaction";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -95,4 +95,34 @@ export async function deleteDayMeal(
 ): Promise<MealRecord[]> {
   await commitLogChange(supabase, userId, date, timeZone, "delete_meal", { mealId }, write);
   return loadDayMeals(supabase, userId, date, timeZone);
+}
+
+/**
+ * Meals for a run of local days, grouped by the local date each was logged
+ * on. One query for the whole range (the week strip's dots and a past day).
+ */
+export async function loadMealsByDay(
+  supabase: SupabaseClient,
+  userId: string,
+  firstDate: string,
+  lastDate: string,
+  timeZone = "UTC",
+): Promise<Map<string, MealRecord[]>> {
+  const { start } = localDayBounds(firstDate, timeZone);
+  const { end } = localDayBounds(lastDate, timeZone);
+  const { data, error } = await supabase
+    .from("meals")
+    .select(MEAL_SELECT)
+    .eq("user_id", userId)
+    .gte("logged_at", start)
+    .lt("logged_at", end)
+    .order("logged_at", { ascending: true });
+
+  if (error) throw new Error(errorMessage(error, "Unable to load meals."));
+  const byDay = new Map<string, MealRecord[]>();
+  for (const meal of ((data ?? []) as DatabaseMeal[]).map(mapMeal)) {
+    const day = calendarDate(new Date(meal.loggedAt), timeZone);
+    byDay.set(day, [...(byDay.get(day) ?? []), meal]);
+  }
+  return byDay;
 }

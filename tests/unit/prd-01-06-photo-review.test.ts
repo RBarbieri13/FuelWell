@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CoachMutation, CoachSseEvent, ToolRunResult } from "@/lib/coach/types";
-import { PHOTO_REVIEW, photoReviewTarget } from "@/lib/coach/photo-review";
+import { PHOTO_REVIEW, PHOTO_REVIEW_SUBJECT, photoReviewTarget } from "@/lib/coach/photo-review";
 import { makeSnapshot } from "./helpers";
 
 const mocks = vi.hoisted(() => ({
@@ -13,6 +13,9 @@ const mocks = vi.hoisted(() => ({
   commitConfirmation: vi.fn(),
   receipts: new Map<string, unknown>(),
   commitTool: vi.fn(),
+  photoReview: vi.fn(),
+  cardUses: new Map<string, "cancelled" | "saved">(),
+  staleReceipt: false,
   audit: vi.fn(),
   history: vi.fn(),
   saveMessages: vi.fn(),
@@ -31,11 +34,33 @@ vi.mock("@/lib/coach/service-client", () => ({ createCoachServiceClient: () => (
 vi.mock("@/lib/coach/tool-transaction", async (original) => ({
   ...await original<typeof import("@/lib/coach/tool-transaction")>(),
   // Receipts as the database keeps them: one saved result for each request id.
-  loadToolReceipt: vi.fn(async (tx: { request: string }) => mocks.receipts.get(tx.request) ?? null),
+  loadToolReceipt: vi.fn(async (tx: { request: string }) => {
+    if (mocks.staleReceipt) { mocks.staleReceipt = false; return null; }
+    return mocks.receipts.get(tx.request) ?? null;
+  }),
   commitCoachTool: vi.fn(async (tx: { request: string }, _revision: unknown, _zone: unknown, _trace: unknown, result: unknown) => {
     mocks.commitTool(tx, result);
     mocks.receipts.set(tx.request, result);
     return result;
+  }),
+  // commit_coach_photo_review as the migration defines it: the card's use is checked and
+  // recorded together with its save.
+  commitCoachPhotoReview: vi.fn(async (
+    tx: { request: string }, card: { nonceHash: string; expiresAt: number }, _zone: unknown, _trace: unknown,
+    save: { result: unknown } | null,
+  ) => {
+    const answer = (() => {
+      if (mocks.receipts.has(tx.request)) return save ? { outcome: "replayed", result: mocks.receipts.get(tx.request) } : { outcome: "replayed" };
+      if (card.expiresAt <= Date.now()) return { outcome: "unavailable" };
+      if (mocks.cardUses.has(card.nonceHash)) return { outcome: "used" };
+      if (!save) { mocks.cardUses.set(card.nonceHash, "cancelled"); return { outcome: "cancelled" }; }
+      mocks.cardUses.set(card.nonceHash, "saved");
+      mocks.commitTool(tx, save.result);
+      mocks.receipts.set(tx.request, save.result);
+      return { outcome: "saved", result: save.result };
+    })();
+    mocks.photoReview(card, save ? "save" : "cancel", answer.outcome);
+    return answer;
   }),
 }));
 
@@ -61,18 +86,20 @@ vi.mock("@/lib/coach/persistence", () => ({
   loadCoachKnowledge: vi.fn(async () => null),
   persistCoachKnowledge: vi.fn(async () => undefined),
   saveCoachUploadedArtifacts: vi.fn(async () => undefined),
-  saveMessages: vi.fn(async (_supabase: unknown, _conversation: unknown, rows: unknown) => mocks.saveMessages(rows)),
+  saveMessages: vi.fn(async (_supabase: unknown, _conversation: unknown, rows: unknown, key: unknown) => mocks.saveMessages(rows, key)),
 }));
 
 const PHOTO = { id: "photo-1", name: "plate.png", mediaType: "image/png", size: 3, kind: "image", data: "AAAA" };
 const USAGE = { input_tokens: 10, output_tokens: 5 };
 const PHOTO_NOTE = "Macro source: estimate from your photo; review before relying on it.";
-const AFTER_PHOTO = { messages: [{ role: "user", content: "what is on this plate?", artifacts: [], image: true }, { role: "assistant", content: "Chicken and rice.", artifacts: [] }] };
+const AFTER_PHOTO = { messages: [{ id: "photo-row", role: "user", content: "what is on this plate?", artifacts: [], image: true }, { role: "assistant", content: "Chicken and rice.", artifacts: [] }] };
 const fixedDay = makeSnapshot();
 
 beforeEach(() => {
   for (const mock of Object.values(mocks)) if (typeof mock === "function") mock.mockReset();
   mocks.receipts.clear();
+  mocks.cardUses.clear();
+  mocks.staleReceipt = false;
   mocks.currentUser = "user-1";
   mocks.session = "session-1";
   mocks.readRevision.mockResolvedValue("revision-1");
@@ -132,6 +159,13 @@ async function post(body: Record<string, unknown>) {
 }
 
 const saves = () => mocks.commitTool.mock.calls.map(([, result]) => result as ToolRunResult);
+// History as the route saved it, turn by turn, cut to the 20 newest rows the route asks for.
+const saved = () => ({
+  messages: mocks.saveMessages.mock.calls.flatMap(([rows]) =>
+    (rows as Array<{ role: string; content: string; image?: boolean }>)
+      .map(({ role, content, image }) => ({ role, content, artifacts: [], ...(image ? { image: true as const } : {}) }))).slice(-20),
+});
+const audits = () => mocks.audit.mock.calls.map(([row]) => row.resultSummary);
 function savedMeal(index = 0) {
   const added = saves()[index]?.mutations?.find((mutation): mutation is Extract<CoachMutation, { kind: "add_meal" }> => mutation.kind === "add_meal");
   return added?.meal;
@@ -157,7 +191,7 @@ describe("PRD-01.06 a meal that comes from an image is held for review and saved
     expect(saves()).toEqual([]);
     expect(turn.artifacts).toEqual([]);
     expect(turn.mutations).toEqual([]);
-    expect(mocks.audit).not.toHaveBeenCalled();
+    expect(audits()).toEqual(["review-card-shown"]);
     expect(turn.cards).toHaveLength(1);
     const card = turn.cards[0];
     expect(card.toolName).toBe(name);
@@ -183,7 +217,7 @@ describe("PRD-01.06 a meal that comes from an image is held for review and saved
       .toMatchObject({ confidence: "estimate", source: "estimate", sourceNote: PHOTO_NOTE });
     expect(shown).not.toMatch(/user-entered|food database|"confidence":"(database|manual|exact)"/);
     expect(confirmed.mutations.map((mutation) => mutation.kind)).toEqual(["add_meal"]);
-    expect(mocks.audit.mock.calls.map(([row]) => row.resultSummary)).toEqual(["mutation-requested"]);
+    expect(audits()).toEqual(["review-card-shown", "mutation-requested"]);
   });
 
   it("a photo in one turn, then 'yes log that' in the next: held, and a photo estimate when saved", async () => {
@@ -208,21 +242,24 @@ describe("PRD-01.06 a meal that comes from an image is held for review and saved
     expect(mocks.saveMessages.mock.calls[2][0][0]).toEqual({ role: "user", content: "Yes — go ahead." });
   });
 
-  it("the typed fast path and a button tap are held too on the turn after a photo", async () => {
+  it("a button tap is held on the turn after a photo; a meal typed with its own calories is the member's and saved at once", async () => {
     mocks.history.mockResolvedValue(AFTER_PHOTO);
-    const typed = await post({ messages: [{ role: "user", content: "log lasagna 620 calories for dinner" }] });
     const button = await post({
       messages: [{ role: "user", content: "Log it" }],
       confirmedTool: { name: "log_meal", input: { food_id: "chicken breast", portion: 150, meal_slot: "dinner" }, mode: "propose" },
     });
 
     expect(saves()).toEqual([]);
-    for (const turn of [typed, button]) {
-      expect(turn.cards).toHaveLength(1);
-      expect(turn.text).toBe(PHOTO_REVIEW.replyCard);
-      expect(turn.artifacts).toEqual([]);
-    }
-    expect(typed.text).not.toMatch(/logged|added/i);
+    expect(button.cards).toHaveLength(1);
+    expect(button.text).toBe(PHOTO_REVIEW.replyCard);
+    expect(button.artifacts).toEqual([]);
+
+    const typed = await post({ messages: [{ role: "user", content: "log lasagna 620 calories for dinner" }] });
+    expect(typed.cards).toEqual([]);
+    expect(typed.text).not.toBe(PHOTO_REVIEW.replyCard);
+    expect(saves()).toHaveLength(1);
+    expect(savedMeal(0)!.items[0]).toMatchObject({ nutritionSource: "description_estimate", calories: 620 });
+    expect(JSON.stringify([typed.artifacts, saves()[0].modelResult])).not.toMatch(/photo/i);
     expect(mocks.providerStream).not.toHaveBeenCalled();
   });
 
@@ -267,6 +304,7 @@ describe("PRD-01.06 a meal that comes from an image is held for review and saved
     for (const turn of [changed, forged, otherTool, otherSession, otherAccount]) expect(turn.text).toBe(refused);
     expect(saves()).toEqual([]);
     expect(reasons()).toEqual([
+      ["review-card-shown", undefined],
       ["rejected-confirmed-tool", "wrong_input"], ["rejected-confirmed-tool", "invalid_signature"],
       ["rejected-confirmed-tool", "wrong_tool"], ["rejected-confirmed-tool", "wrong_session"], ["rejected-confirmed-tool", "wrong_user"],
     ]);
@@ -280,7 +318,7 @@ describe("PRD-01.06 a meal that comes from an image is held for review and saved
     const shown = { id: "x", mealType: "lunch" as const, name: "Chicken breast, grilled", loggedAt: "", items: [{ id: "y", name: "Chicken breast, grilled (150 g)", servings: 1, nutritionSource: "photo_estimate" as const, calories: 100, protein: 47, carbs: 0, fat: 6 }] };
     const token = issueCoachConfirmationToken({
       sessionId: "session-1", userId: "user-1", conversationId: "conversation-1", toolName: "log_meal", input,
-      target: photoReviewTarget(fixedDay.date, shown),
+      target: photoReviewTarget(fixedDay.date, shown), subject: PHOTO_REVIEW_SUBJECT,
     })!;
 
     const turn = await tap({ type: "confirm_required", toolName: "log_meal", input, prompt: "", token });
@@ -297,8 +335,9 @@ describe("PRD-01.06 a meal that comes from an image is held for review and saved
 
     const cancelled = await tap(card, { mode: "cancel" });
     expect(cancelled.text).toBe(PHOTO_REVIEW.cancelled);
-    expect(mocks.commitConfirmation).toHaveBeenCalledTimes(1);
-    expect(mocks.commitConfirmation.mock.calls[0].slice(0, 2)).toEqual([expect.objectContaining({ userId: "user-1", toolName: "log_meal" }), null]);
+    // The cancel is one database call that uses the card and saves nothing.
+    expect(mocks.photoReview.mock.calls).toEqual([[expect.objectContaining({ nonceHash: expect.any(String) }), "cancel", "cancelled"]]);
+    expect(mocks.commitConfirmation).not.toHaveBeenCalled();
 
     // The database now reports the card as used by a cancel.
     const { CoachConfirmationOutcome } = await import("@/lib/coach/action-failure");
@@ -314,7 +353,7 @@ describe("PRD-01.06 a meal that comes from an image is held for review and saved
     const afterSave = await tap(second, { mode: "cancel" });
     expect(afterSave.text).toBe(PHOTO_REVIEW.cancelAfterSave);
     expect(saves()).toHaveLength(1);
-    expect(mocks.commitConfirmation).toHaveBeenCalledTimes(1);
+    expect(mocks.photoReview.mock.calls.filter(([, kind]) => kind === "cancel")).toHaveLength(1);
   });
 
   it("one card a turn: a second meal from the same photo is refused, not saved", async () => {
@@ -407,19 +446,7 @@ describe("PRD-01.06 an edit on an image turn is stored and shown as a photo esti
   });
 });
 
-describe("PRD-01.06 a turn with no image saves as before", () => {
-  it("the model's log_meal is saved in the same turn as database data, with no card", async () => {
-    modelCalls({ name: "log_meal", input: { food_id: "chicken breast", portion: 150, meal_slot: "lunch" } });
-    const turn = await post({ messages: [{ role: "user", content: "log 150 g chicken breast for lunch please" }] });
-
-    expect(saves()).toHaveLength(1);
-    expect(turn.cards).toEqual([]);
-    expect(savedMeal()!.items[0].nutritionSource).toBe("food_database");
-    expect(turn.artifacts).toHaveLength(1);
-    expect(turn.mutations.map((mutation) => mutation.kind)).toEqual(["add_meal"]);
-    expect(mocks.saveMessages.mock.calls[0][0][0]).toEqual({ role: "user", content: "log 150 g chicken breast for lunch please" });
-  });
-
+describe("PRD-01.06 a turn with no image: the model's meal waits for its card, the user's own log saves at once", () => {
   it("the typed fast path and a button tap save at once", async () => {
     const typed = await post({ messages: [{ role: "user", content: "log lasagna 620 calories for dinner" }] });
     const button = await post({
@@ -434,12 +461,7 @@ describe("PRD-01.06 a turn with no image saves as before", () => {
     expect(typed.text).not.toBe(PHOTO_REVIEW.replyCard);
   });
 
-  it("a meal typed after a photo meal was reviewed and saved is the member's own, saved at once", async () => {
-    // History as the route saved it, turn by turn.
-    const saved = () => ({
-      messages: mocks.saveMessages.mock.calls.flatMap(([rows]) => rows as Array<{ role: string; content: string; image?: boolean }>)
-        .map(({ role, content, image }) => ({ role, content, artifacts: [], ...(image ? { image: true as const } : {}) })),
-    });
+  it("a meal the model logs with the numbers the member typed, after a photo meal was saved: a plain card, saved once as the member's own", async () => {
     modelCalls({ name: "log_meal", input: { food_id: "chicken breast", portion: 150, meal_slot: "lunch" } });
     const { cards: [card] } = await post({ messages: [{ role: "user", content: "log this", attachments: [PHOTO] }] });
     mocks.history.mockResolvedValue(saved());
@@ -450,10 +472,15 @@ describe("PRD-01.06 a turn with no image saves as before", () => {
     modelCalls({ name: "log_custom_meal", input: { name: "Lasagna", kcal: 620, protein: 32, carbs: 48, fat: 30, meal_slot: "dinner", macros_source: "user_stated" } });
     const typed = await post({ messages: [{ role: "user", content: "Dinner was lasagna: 620 calories, 32g protein, 48g carbs, 30g fat" }] });
 
-    expect(typed.cards).toEqual([]);
+    expect(saves()).toHaveLength(1);
+    expect(typed.cards).toHaveLength(1);
+    expect(typed.cards[0].prompt).toBe("Save this meal to dinner? Lasagna: 620 kcal, 32 g protein, 48 g carbs, 30 g fat.");
+    expect(typed.cards[0].input).toMatchObject({ macros_source: "user_stated" });
+
+    mocks.history.mockResolvedValue(saved());
+    expect((await tap(typed.cards[0])).text).toBe(PHOTO_REVIEW.savedMeal);
     expect(saves()).toHaveLength(2);
     expect(savedMeal(1)!.items[0]).toMatchObject({ nutritionSource: "manual", calories: 620, protein: 32, carbs: 48, fat: 30 });
-    expect(typed.artifacts).toHaveLength(1);
   });
 
   it("an image two turns back does not hold a typed log", async () => {
@@ -464,5 +491,166 @@ describe("PRD-01.06 a turn with no image saves as before", () => {
     await post({ messages: [{ role: "user", content: "log lasagna 620 calories for dinner" }] });
 
     expect(saves()).toHaveLength(1);
+  });
+});
+
+describe("PRD-01.06 every meal the Coach model proposes waits for its card", () => {
+  const chicken = { name: "log_meal", input: { food_id: "chicken breast", portion: 150, meal_slot: "lunch" } };
+  const say = (text: string) => mocks.providerStream.mockReturnValueOnce({
+    on: vi.fn((event: string, listener: (delta: string) => void) => { if (event === "text") listener(text); }),
+    finalMessage: vi.fn(async () => ({ stop_reason: "end_turn", usage: USAGE, content: [{ type: "text", text }] })),
+  });
+  async function turn(content: string, extra: Record<string, unknown> = {}) {
+    mocks.history.mockResolvedValue(saved());
+    return post({ messages: [{ role: "user", content, ...extra }] });
+  }
+  async function tapNow(card: Card, extra: Record<string, unknown> = {}) {
+    mocks.history.mockResolvedValue(saved());
+    return tap(card, extra);
+  }
+
+  it.each([
+    ["log_meal", { food_id: "chicken breast", portion: 150, meal_slot: "lunch" }, "Chicken breast, grilled (150 g): 248 kcal, 47 g protein, 0 g carbs, 6 g fat", "food_database"],
+    ["log_custom_meal", { name: "Lasagna", kcal: 620, protein: 32, carbs: 48, fat: 30, meal_slot: "lunch", macros_source: "user_stated" }, "Lasagna: 620 kcal, 32 g protein, 48 g carbs, 30 g fat", "description_estimate"],
+    ["log_recipe_as_meal", { recipe_id: "greek-yogurt-power-bowl", servings: 2, meal_slot: "lunch" }, "Greek yogurt power bowl (2 servings): 720 kcal, 60 g protein, 76 g carbs, 18 g fat", undefined],
+  ])("%s with no photo saves nothing on its turn, shows a plain card, then saves once on Yes", async (name, input, numbers, source) => {
+    modelCalls({ name, input });
+    const proposed = await turn("track my lunch please");
+
+    expect(saves()).toEqual([]);
+    expect(mocks.photoReview).not.toHaveBeenCalled();
+    expect(proposed.artifacts).toEqual([]);
+    expect(proposed.mutations).toEqual([]);
+    expect(proposed.cards).toHaveLength(1);
+    const card = proposed.cards[0];
+    expect(card.prompt).toBe(`Save this meal to lunch? ${numbers}.`);
+    expect(JSON.stringify(card)).not.toMatch(/photo/i);
+    expect(proposed.toolResults).toEqual([{ type: "tool_result", tool_use_id: "toolu_1", content: JSON.stringify({ saved: false, paused: PHOTO_REVIEW.pausedMeal }) }]);
+    expect(audits()).toEqual(["review-card-shown"]);
+    expect(mocks.audit.mock.calls[0][0].args).toEqual({ source: "provider-tool", photo: false });
+
+    const yes = await tapNow(card);
+    expect(yes.text).toBe(PHOTO_REVIEW.savedMeal);
+    expect(saves()).toHaveLength(1);
+    const meal = savedMeal()!;
+    expect(meal.mealType).toBe("lunch");
+    expect(card.prompt).toContain(`: ${meal.items[0].calories} kcal, ${meal.items[0].protein} g protein`);
+    if (source) expect(meal.items[0].nutritionSource).toBe(source);
+    expect(meal.items[0].nutritionSource).not.toBe("photo_estimate");
+    expect(yes.mutations.map((mutation) => mutation.kind)).toEqual(["add_meal"]);
+    expect(audits()).toEqual(["review-card-shown", "mutation-requested"]);
+  });
+
+  it("a second Yes on a plain card saves nothing and says so; Cancel on another saves nothing", async () => {
+    modelCalls(chicken);
+    const first = await turn("track 150 g chicken breast please");
+    expect((await tapNow(first.cards[0])).text).toBe(PHOTO_REVIEW.savedMeal);
+    const again = await tapNow(first.cards[0]);
+    expect(again.text).toBe(PHOTO_REVIEW.alreadySaved);
+    expect(saves()).toHaveLength(1);
+
+    modelCalls(chicken);
+    const second = await turn("track another one please");
+    expect((await tapNow(second.cards[0], { mode: "cancel" })).text).toBe(PHOTO_REVIEW.cancelled);
+    expect(saves()).toHaveLength(1);
+    expect(audits().filter((summary) => summary === "receipt-replayed")).toHaveLength(1);
+  });
+
+  it("two cards waiting at once: each Yes saves only its own meal", async () => {
+    modelCalls(chicken);
+    const first = await turn("track 150 g chicken breast please");
+    modelCalls({ name: "log_custom_meal", input: { name: "Oatmeal", kcal: 300, protein: 10, carbs: 54, fat: 6, meal_slot: "breakfast" } });
+    const second = await turn("and my oatmeal for breakfast");
+
+    expect(saves()).toEqual([]);
+    expect((await tapNow(second.cards[0])).text).toBe(PHOTO_REVIEW.savedMeal);
+    expect((await tapNow(first.cards[0])).text).toBe(PHOTO_REVIEW.savedMeal);
+    expect(saves()).toHaveLength(2);
+    expect([savedMeal(0), savedMeal(1)].map((meal) => [meal!.name, meal!.mealType])).toEqual([["Oatmeal", "breakfast"], ["Chicken breast, grilled", "lunch"]]);
+    // A card cannot be answered with the other card's meal.
+    const swapped = await tapNow({ ...first.cards[0], input: second.cards[0].input, toolName: second.cards[0].toolName });
+    expect(swapped.text).toBe("I couldn't verify that confirmation. Ask me to do it again for a fresh card.");
+    expect(saves()).toHaveLength(2);
+  });
+
+  it("photo, a question, then 'ok log it': the model's meal waits for its card and saves once", async () => {
+    say("Chicken and rice.");
+    await turn("what is on this plate?", { attachments: [PHOTO] });
+    say("About 47 g.");
+    await turn("how much protein is that?");
+    modelCalls(chicken);
+    const logIt = await turn("ok log it");
+
+    expect(saves()).toEqual([]);
+    expect(logIt.artifacts).toEqual([]);
+    expect(logIt.cards).toHaveLength(1);
+    expect((await tapNow(logIt.cards[0])).text).toMatch(/^Saved/);
+    expect(saves()).toHaveLength(1);
+  });
+
+  it.each([
+    ["in digits", "From your photo: chicken and rice, about 650 calories, 45 g protein, 70 g carbs, 15 g fat.", "log it: 650 calories, 45g protein, 70g carbs, 15g fat"],
+    ["in words only", "From your photo: a plate of grilled chicken with white rice.", "please put that chicken and rice plate in my diary"],
+  ])("a restatement of a photo %s, turns later, still gets a card and no save", async (_how, reply, ask) => {
+    say("Chicken and rice.");
+    await turn("what is on this plate?", { attachments: [PHOTO] });
+    for (let index = 0; index < 3; index += 1) { say("Sure."); await turn("thanks"); }
+    say(reply);
+    await turn("what did my plate have again?");
+    expect(mocks.saveMessages.mock.calls.flatMap(([rows]) => rows as object[]).some((row) => "photo" in row)).toBe(false);
+
+    modelCalls({ name: "log_custom_meal", input: { name: "Chicken and rice", kcal: 650, protein: 45, carbs: 70, fat: 15, meal_slot: "lunch" } });
+    const diary = await turn(ask);
+    modelCalls(chicken);
+    const alone = await turn("and the chicken on its own too");
+
+    expect(saves()).toEqual([]);
+    expect(diary.cards).toHaveLength(1);
+    expect(alone.cards).toHaveLength(1);
+    expect([diary.artifacts, alone.artifacts, diary.mutations, alone.mutations]).toEqual([[], [], [], []]);
+  });
+
+  it("a meal the model calls a photo estimate is worded and stored as one, with or without a photo in view", async () => {
+    modelCalls({ name: "log_custom_meal", input: { name: "Chicken and rice", kcal: 650, protein: 45, carbs: 70, fat: 15, meal_slot: "lunch", macros_source: "photo_estimate" } });
+    const logged = await turn("log it: 650 calories, 45g protein, 70g carbs, 15g fat");
+
+    expect(saves()).toEqual([]);
+    expect(logged.cards[0].prompt).toMatch(/^Save this photo estimate to lunch\?.*estimated from your photo/);
+    expect(logged.cards[0].input).toMatchObject({ macros_source: "photo_estimate" });
+    expect((await tapNow(logged.cards[0])).text).toBe(PHOTO_REVIEW.saved);
+    expect(savedMeal()!.items[0].nutritionSource).toBe("photo_estimate");
+  });
+});
+
+describe("PRD-01.06 Yes and Cancel on one review card: exactly one takes effect", () => {
+  async function card() {
+    modelCalls({ name: "log_meal", input: { food_id: "chicken breast", portion: 150, meal_slot: "lunch" } });
+    return (await post({ messages: [{ role: "user", content: "log this", attachments: [PHOTO] }] })).cards[0];
+  }
+
+  it("a Yes that read the card as unused after the Cancel committed saves nothing", async () => {
+    const shown = await card();
+    expect((await tap(shown, { mode: "cancel" })).text).toBe(PHOTO_REVIEW.cancelled);
+    // The Yes passed its unused check before the Cancel committed.
+    mocks.checkUnused.mockResolvedValue(undefined);
+    const yes = await tap(shown);
+
+    expect(saves()).toEqual([]);
+    expect(yes.mutations).toEqual([]);
+    expect(yes.text).toContain("the card was cancelled, so nothing was changed");
+    expect(mocks.photoReview.mock.calls.map(([, kind, outcome]) => [kind, outcome])).toEqual([["cancel", "cancelled"], ["save", "used"]]);
+  });
+
+  it("a Cancel that found no save before the Yes committed is told the meal was saved, and records no cancel", async () => {
+    const shown = await card();
+    expect((await tap(shown)).text).toBe(PHOTO_REVIEW.saved);
+    // The Cancel looked for the save's receipt before the Yes committed.
+    mocks.staleReceipt = true;
+    const cancel = await tap(shown, { mode: "cancel" });
+
+    expect(cancel.text).toBe(PHOTO_REVIEW.cancelAfterSave);
+    expect(saves()).toHaveLength(1);
+    expect(mocks.photoReview.mock.calls.map(([, kind, outcome]) => [kind, outcome])).toEqual([["save", "saved"], ["cancel", "replayed"]]);
+    expect(mocks.commitConfirmation).not.toHaveBeenCalled();
   });
 });

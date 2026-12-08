@@ -1,39 +1,30 @@
-"use client";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { Logo } from "@/components/ui/logo";
+import { buttonBaseStyles, buttonSizeStyles, buttonVariantStyles } from "@/components/ui/button";
+import { cn } from "@/lib/utils/cn";
 
-import { GradientButton } from "@/components/ui/gradient-button";
-import { OutlineButton } from "@/components/ui/outline-button";
-import { AnimatedSection } from "@/components/animated-section";
-
+// Unmatched URLs outside /app. App URLs get src/app/app/not-found.tsx inside
+// the shell instead.
 export default function NotFound() {
   return (
-    <section className="relative overflow-hidden">
-      <div className="absolute inset-0 dot-grid" />
-      <div className="absolute top-[20%] left-[35%] w-[400px] h-[400px] rounded-full bg-emerald-200/20 blur-[120px] animate-float-slow" />
-      <div className="absolute bottom-[20%] right-[25%] w-[300px] h-[300px] rounded-full bg-orange-200/15 blur-[100px] animate-float-slower" />
-
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col items-center justify-center min-h-[70vh] text-center">
-        <AnimatedSection>
-          <p className="text-8xl md:text-9xl font-bold gradient-text mb-4 animate-pulse-glow">
-            404
-          </p>
-        </AnimatedSection>
-        <AnimatedSection delay={0.1}>
-          <h1 className="text-2xl md:text-3xl font-bold text-foreground mb-4">
-            Page not found
-          </h1>
-        </AnimatedSection>
-        <AnimatedSection delay={0.2}>
-          <p className="text-muted-foreground mb-8 max-w-md">
-            The page you&apos;re looking for doesn&apos;t exist or has been moved.
-            Let&apos;s get you back on track.
-          </p>
-        </AnimatedSection>
-        <AnimatedSection delay={0.3}>
-          <div className="flex flex-col sm:flex-row items-center gap-4">
-            <GradientButton href="/">Go Home</GradientButton>
-            <OutlineButton href="/features">View Features</OutlineButton>
-          </div>
-        </AnimatedSection>
+    <section className="flex min-h-dvh flex-col bg-page px-4 pt-[max(env(safe-area-inset-top),1.5rem)] pb-12">
+      <Logo href="/" size="sm" className="md:text-2xl" />
+      <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center">
+        <p className="type-eyebrow text-primary-700">Page not found</p>
+        <h1 className="type-display mt-2 text-ink">This page moved or never existed</h1>
+        <p className="mt-2 text-[15px] leading-normal text-ink-muted">
+          Check the address, or pick up from one of these.
+        </p>
+        <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
+          <Link href="/app/dashboard" className={cn(buttonBaseStyles, buttonVariantStyles.primary, buttonSizeStyles.lg)}>
+            Open FuelWell
+            <ArrowRight aria-hidden="true" className="size-4" strokeWidth={2.4} />
+          </Link>
+          <Link href="/" className={cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.lg)}>
+            Go to the home page
+          </Link>
+        </div>
       </div>
     </section>
   );

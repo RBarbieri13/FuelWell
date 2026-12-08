@@ -9,7 +9,13 @@ vi.mock("@/lib/use-meal-plan", async importOriginal => ({
   ...await importOriginal<typeof import("@/lib/use-meal-plan")>(),
   useMealPlan: () => ({ ...state, setPlanMeal: vi.fn(), createStarterMealPlan: vi.fn() }),
 }));
-vi.mock("@/lib/use-day-log", () => ({ useDayLog: () => ({ addMeal: vi.fn() }) }));
+vi.mock("@/lib/use-day-log", () => ({
+  useDayLog: () => ({
+    addMeal: vi.fn(),
+    totals: { calories: 0, protein: 0, carbs: 0, fat: 0 },
+    targets: { calories: 2250, protein: 175, carbs: 240, fat: 75 },
+  }),
+}));
 
 const { default: MealPlanPage } = await import("@/app/app/meal-plan/page");
 

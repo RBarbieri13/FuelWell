@@ -76,9 +76,9 @@ describe("high-impact goal change thresholds", () => {
   it("states what changes in plain words", () => {
     const impact = assessGoalChange(stored, { ...stored, calories: 1700, protein: 150, calorieFloor: null });
     expect(impact.changes).toEqual([
-      "Daily calories: 2000 kcal to 1700 kcal", "Protein: 160 g to 150 g", "Calorie floor: 1650 kcal to none",
+      "Daily calories: 2,000 kcal to 1,700 kcal", "Protein: 160 g to 150 g", "Calorie floor: 1,650 kcal to none",
     ]);
-    expect(impact.summary).toBe("Daily calories: 2000 kcal to 1700 kcal. Protein: 160 g to 150 g. Calorie floor: 1650 kcal to none.");
+    expect(impact.summary).toBe("Daily calories: 2,000 kcal to 1,700 kcal. Protein: 160 g to 150 g. Calorie floor: 1,650 kcal to none.");
     expect(impact.reasons).toEqual(["calorie target change", "calorie floor removed"]);
   });
 

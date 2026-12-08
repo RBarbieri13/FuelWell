@@ -1,25 +1,24 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { AlertCircle, Camera, ImageOff, Info, Search } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { AlertCircle, Camera, Check, CircleAlert, MessageSquare, Pencil, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
-import { SectionHeader } from "@/components/ui/section-header";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { PhotoEstimateCandidate, PhotoEstimateResult } from "@/lib/food/photo-estimate";
+import { FOOD_DATABASE, type FoodItem } from "@/lib/food-database";
+import { readDescription, type PhotoEstimateCandidate, type PhotoEstimateResult } from "@/lib/food/describe-meal";
+import {
+  cleanServingLabel,
+  portionTotals,
+  shortServingLabel,
+  standardServing,
+  trayItemFromFood,
+  type TrayItem,
+} from "@/lib/log/meal-tray";
+import type { MacroTotals } from "@/lib/fuelwell-data";
+import { cn } from "@/lib/utils/cn";
 
-/** Macro roles carry the same colour as the totals panel and portion picker. */
-const CANDIDATE_MACROS: {
-  key: "protein" | "carbs" | "fat";
-  label: string;
-  color: string;
-}[] = [
-  { key: "protein", label: "protein", color: "var(--color-macro-protein)" },
-  { key: "carbs", label: "carbs", color: "var(--color-macro-carbs)" },
-  { key: "fat", label: "fat", color: "var(--color-macro-fat)" },
-];
+const BY_ID = new Map(FOOD_DATABASE.map((food) => [food.id, food]));
 
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -30,18 +29,58 @@ function readFileAsDataUrl(file: File): Promise<string> {
   });
 }
 
+type Row = {
+  key: string;
+  candidate: PhotoEstimateCandidate;
+  food: FoodItem | undefined;
+  checked: boolean;
+  /** Serving amount in grams for database foods; the candidate's own portion otherwise. */
+  amount: number;
+};
+
+function rowTotals(row: Row): MacroTotals {
+  return row.food ? portionTotals(row.food, row.amount) : row.candidate.totals;
+}
+
+function toRows(candidates: PhotoEstimateCandidate[]): Row[] {
+  return candidates.map((candidate, index) => {
+    const food = candidate.foodId ? BY_ID.get(candidate.foodId) : undefined;
+    return {
+      key: `${candidate.name}-${index}`,
+      candidate,
+      food,
+      checked: true,
+      amount: food ? standardServing(food).amount : 0,
+    };
+  });
+}
+
+/**
+ * Photo and description review (LOG-06): found foods as checked rows with portion chips, the words
+ * that matched nothing with a Search button, and one button that adds the checked rows to the meal.
+ * Nothing is saved from here; the rows go to the tray, where the meal is logged.
+ */
 export function PhotoEstimateReview({
-  onLogCandidate,
+  mealWord,
+  leftBefore,
+  onAddItems,
+  onSearch,
 }: {
-  onLogCandidate: (candidate: PhotoEstimateCandidate) => void;
+  mealWord: string;
+  /** What is left today after the current meal, or null until the plan loads. */
+  leftBefore: { calories: number; protein: number } | null;
+  onAddItems: (items: TrayItem[]) => void;
+  onSearch: (text: string) => void;
 }) {
   const requestKey = useRef<string | null>(null);
   const [description, setDescription] = useState("");
-  const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
   const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<PhotoEstimateResult | null>(null);
+  const [result, setResult] = useState<{ data: PhotoEstimateResult; description: string; hadPhoto: boolean } | null>(null);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [added, setAdded] = useState("");
+  const [nothing, setNothing] = useState(false);
 
   async function handleFile(file?: File) {
     if (!file) return;
@@ -54,33 +93,36 @@ export function PhotoEstimateReview({
     setImageDataUrl(await readFileAsDataUrl(file));
   }
 
+  const ready = Boolean(imageDataUrl) || description.trim().length >= 2;
+
   async function estimate() {
-    const currentDescription =
-      (document.querySelector(
-        '[aria-label="Describe visible foods"]'
-      ) as HTMLTextAreaElement | null)?.value.trim() ||
-      descriptionRef.current?.value.trim() ||
-      description.trim();
+    const text = description.trim();
     setLoading(true);
     setError("");
+    setAdded("");
+    setNothing(false);
     setResult(null);
     try {
       const res = await fetch("/api/food/photo-estimate", {
         method: "POST",
         headers: { "Content-Type": "application/json", "idempotency-key": requestKey.current ??= crypto.randomUUID() },
-        body: JSON.stringify({
-          ...(imageDataUrl ? { imageDataUrl } : {}),
-          description: currentDescription || undefined,
-        }),
+        body: JSON.stringify({ ...(imageDataUrl ? { imageDataUrl } : {}), description: text || undefined }),
       });
       const data = (await res.json()) as PhotoEstimateResult | { error?: string };
       // Only a photo the model actually analyzed keeps its key; any other answer makes the next tap a new attempt.
       if (!res.ok || !("enabled" in data) || data.enabled !== true) requestKey.current = null;
-      if (!res.ok && "error" in data) {
-        setError(data.error ?? "Photo estimate failed.");
-      } else {
-        setResult(data as PhotoEstimateResult);
+      if (!res.ok || !("candidates" in data)) {
+        setError(("error" in data && data.error) || "Photo estimate failed.");
+        return;
       }
+      const unmatched = data.unmatched ?? (text ? readDescription(text).unmatched : []);
+      // Nothing found and nothing left over: stay on the form so the next try is one tap away.
+      if (data.candidates.length === 0 && unmatched.length === 0) {
+        setNothing(true);
+        return;
+      }
+      setResult({ data: { ...data, unmatched }, description: text, hadPhoto: Boolean(imageDataUrl) });
+      setRows(toRows(data.candidates));
     } catch {
       setError("Photo estimate is unavailable right now.");
     } finally {
@@ -88,164 +130,305 @@ export function PhotoEstimateReview({
     }
   }
 
-  return (
-    <Card className="space-y-4">
-      <SectionHeader
-        as="h2"
-        icon={Camera}
-        title="Photo review draft"
-        description="Upload a meal photo and review candidates before saving. FuelWell never auto-logs a photo estimate."
-      />
-
-      <input
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        aria-label="Meal photo"
-        onChange={(event) => void handleFile(event.target.files?.[0])}
-        className="block w-full cursor-pointer rounded-[1.25rem] border border-dashed border-primary-200 bg-primary-50/55 px-4 py-4 text-sm font-semibold text-ink-muted transition duration-200 ease-out-soft hover:border-primary-300 hover:bg-primary-50 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2 file:mr-3 file:cursor-pointer file:rounded-full file:border-0 file:bg-primary-700 file:px-4 file:py-2 file:text-xs file:font-black file:text-white hover:file:bg-primary-800"
-      />
-
-      {imageDataUrl && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={imageDataUrl}
-          alt="Selected meal preview"
-          className="max-h-56 w-full rounded-[1.25rem] object-cover shadow-e1 ring-1 ring-inset ring-hairline"
-        />
-      )}
-
-      <textarea
-        ref={descriptionRef}
-        value={description}
-        onChange={(event) => { requestKey.current = null; setDescription(event.target.value); }}
-        placeholder="Optional: describe visible foods, e.g. chicken, rice, broccoli"
-        aria-label="Describe visible foods"
-        className="min-h-24 w-full min-w-0 rounded-[1.25rem] bg-surface px-4 py-3 text-base font-semibold leading-6 text-ink ring-1 ring-inset ring-hairline-strong transition duration-200 ease-out-soft placeholder:font-semibold placeholder:text-ink-faint hover:ring-primary-200 focus:outline-none focus:ring-[3px] focus:ring-primary-500"
-      />
-
-      <Button
-        onClick={estimate}
-        loading={loading}
-        disabled={!imageDataUrl && description.trim().length < 2}
-        className="w-full sm:w-auto"
-      >
-        <Search className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
-        Estimate draft
-      </Button>
-
-      {loading && (
-        <div
-          className="space-y-2"
-          role="status"
-          aria-label="Building estimate candidates"
-        >
-          <Skeleton className="h-12 rounded-[1.25rem] bg-lemon-50" />
-          {[0, 1].map((i) => (
-            <Skeleton key={i} className="h-[5.5rem] rounded-[1.25rem] bg-surface-muted" />
-          ))}
-        </div>
-      )}
-
-      {error && (
-        <p
-          role="alert"
-          className="flex items-start gap-2 rounded-[1.15rem] bg-red-50 px-4 py-3 text-sm font-bold leading-5 text-red-700 ring-1 ring-inset ring-red-100"
-        >
-          <AlertCircle
-            className="mt-0.5 h-4 w-4 shrink-0"
-            strokeWidth={2}
-            aria-hidden="true"
+  if (!result) {
+    return (
+      <section aria-label="Photo or description" className="space-y-3">
+        {added && (
+          <Card role="status" padding="none" className="flex items-center gap-2 px-4 py-3 text-sm font-semibold text-ink">
+            <Check className="size-4 shrink-0 text-primary-700" strokeWidth={2.4} aria-hidden="true" />
+            {added}
+          </Card>
+        )}
+        <div className="flex flex-col items-center gap-2.5 rounded-card border-[1.5px] border-dashed border-primary-200 bg-surface px-5 py-6 text-center">
+          <span className="flex size-12 items-center justify-center rounded-full bg-surface text-primary-700 ring-1 ring-inset ring-hairline">
+            <Camera aria-hidden="true" className="size-[22px]" strokeWidth={2} />
+          </span>
+          <h2 className="type-card-title text-[20px] text-ink">Photo or description</h2>
+          <p className="max-w-sm text-sm leading-normal text-ink-muted">
+            Add a meal photo, describe what you ate, or both. You check every food before it is added.
+          </p>
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            aria-label="Meal photo"
+            onChange={(event) => void handleFile(event.target.files?.[0])}
+            className="mt-1.5 block w-full max-w-md cursor-pointer rounded-full bg-page py-1.5 pl-1.5 pr-4 text-left text-sm text-ink-muted file:mr-3 file:min-h-10 file:cursor-pointer file:rounded-full file:border-0 file:bg-primary-700 file:px-4 file:text-[13px] file:font-bold file:text-white hover:file:bg-primary-800"
           />
-          {error}
+        </div>
+
+        {imageDataUrl && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={imageDataUrl} alt="Selected meal preview" className="max-h-56 w-full rounded-card border border-hairline object-cover" />
+        )}
+
+        <textarea
+          value={description}
+          onChange={(event) => {
+            requestKey.current = null;
+            setDescription(event.target.value);
+          }}
+          placeholder="Describe the foods, e.g. chicken, rice, broccoli"
+          aria-label="Describe visible foods"
+          className="min-h-24 w-full min-w-0 rounded-inner bg-surface px-4 py-3 text-base leading-normal text-ink ring-1 ring-inset ring-hairline-strong transition-shadow placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none! focus:ring-2 focus:ring-primary-500"
+        />
+
+        <Button
+          onClick={estimate}
+          loading={loading}
+          disabled={!ready}
+          aria-describedby={ready ? undefined : "photo-estimate-hint"}
+          size="lg"
+          className="w-full sm:w-auto"
+        >
+          <Search className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
+          Estimate draft
+        </Button>
+        {!ready && (
+          <p id="photo-estimate-hint" className="text-[13px] leading-5 text-ink-muted">
+            {description.trim()
+              ? "Add a few more letters, or a photo, to estimate."
+              : "Add a photo or describe the food to estimate."}
+          </p>
+        )}
+
+        {loading && (
+          <div className="space-y-2" role="status" aria-label="Building estimate candidates">
+            <Skeleton className="h-16 rounded-card" />
+            <Skeleton className="h-28 rounded-card" />
+          </div>
+        )}
+
+        {nothing && (
+          <div className="flex items-start gap-3 rounded-card border-[1.5px] border-dashed border-primary-200 p-4 text-sm leading-normal text-ink-muted">
+            <CircleAlert className="mt-0.5 size-5 shrink-0" strokeWidth={2} aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold text-ink">No foods found.</p>
+              <p>Name the foods in a few words, or search for them.</p>
+            </div>
+          </div>
+        )}
+
+        {error && (
+          <p role="alert" className="flex items-start gap-2 rounded-inner border border-rose-100 bg-rose-50 px-4 py-3 text-sm leading-5 text-rose-700">
+            <AlertCircle className="mt-0.5 size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+            {error}
+          </p>
+        )}
+      </section>
+    );
+  }
+
+  const { data } = result;
+  const unmatched = data.unmatched ?? [];
+  const fromPhoto = data.enabled && data.candidates.some((candidate) => candidate.source === "vision_model");
+  const asked = rows.length + unmatched.length;
+  const checked = rows.filter((row) => row.checked);
+  const checkedTotals = checked.reduce(
+    (sum, row) => {
+      const totals = rowTotals(row);
+      return { calories: sum.calories + totals.calories, protein: sum.protein + totals.protein };
+    },
+    { calories: 0, protein: 0 },
+  );
+  const leaves = leftBefore
+    ? {
+        calories: Math.max(0, Math.round(leftBefore.calories - checkedTotals.calories)),
+        protein: Math.max(0, Math.round(leftBefore.protein - checkedTotals.protein)),
+      }
+    : null;
+  const summaryLine = fromPhoto
+    ? "Read from your photo"
+    : result.hadPhoto
+      ? "Matched from your words · photo not analysed"
+      : "Matched from your words · no photo added";
+
+  function update(key: string, patch: Partial<Row>) {
+    setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+  }
+
+  function addChecked() {
+    const items: TrayItem[] = checked.map((row) => {
+      const source = row.candidate.source === "vision_model" ? "photo_estimate" : "description_estimate";
+      if (row.food) {
+        const serving = row.food.commonServings.find((option) => option.amount === row.amount) ?? { label: `${row.amount} g`, amount: row.amount };
+        return trayItemFromFood(row.food, serving, 1, source);
+      }
+      return {
+        id: `tray-photo-${Math.random().toString(36).slice(2, 8)}`,
+        name: row.candidate.name,
+        portionLabel: cleanServingLabel(row.candidate.portionLabel),
+        amount: 0,
+        servings: 1,
+        base: row.candidate.totals,
+        nutritionSource: source,
+      };
+    });
+    if (items.length === 0) return;
+    onAddItems(items);
+    setAdded(`${items.length} ${items.length === 1 ? "item" : "items"} added to ${mealWord}.`);
+    setResult(null);
+    setRows([]);
+    setDescription("");
+    setImageDataUrl(null);
+  }
+
+  return (
+    <section aria-label="Check the estimate" className="space-y-3.5">
+      <Card padding="none" className="flex items-center gap-3 p-3">
+        <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-full text-primary-700 ring-1 ring-inset ring-hairline">
+          {fromPhoto ? <Camera className="size-[22px]" strokeWidth={2} /> : <MessageSquare className="size-[22px]" strokeWidth={2} />}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="line-clamp-2 break-words text-[14px] font-bold leading-snug text-ink">{result.description || "Meal photo"}</p>
+          <p className="mt-0.5 text-[13px] text-ink-muted">{summaryLine}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setResult(null);
+            setRows([]);
+          }}
+          aria-label="Edit description"
+          className="fw-press inline-flex size-11 shrink-0 items-center justify-center rounded-full text-primary-700 ring-1 ring-inset ring-hairline-strong hover:bg-primary-50"
+        >
+          <Pencil className="size-[15px]" strokeWidth={2.2} aria-hidden="true" />
+        </button>
+      </Card>
+
+      <div className="flex items-baseline justify-between gap-3 px-0.5 text-[13px] text-ink-muted">
+        <p>
+          <b className="font-bold text-ink">
+            {rows.length} of {asked}
+          </b>{" "}
+          found · check each portion
         </p>
+        <p className="capitalize">{mealWord}</p>
+      </div>
+
+      {asked > 0 && (
+        <Card padding="none" className="overflow-hidden">
+          <ul aria-label="Estimated foods">
+            {rows.map((row) => (
+              <CandidateRow key={row.key} row={row} onChange={(patch) => update(row.key, patch)} />
+            ))}
+            {unmatched.map((words) => (
+              <li key={words} className="flex items-center gap-3 border-t border-hairline-soft bg-page px-4 py-3 first:border-t-0">
+                <CircleAlert className="size-5 shrink-0 text-ink-muted" strokeWidth={2} aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <p className="break-words text-[15px] font-semibold text-ink">“{words}”</p>
+                  <p className="text-[13px] text-ink-muted">No sure match. Pick the right one.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onSearch(words)}
+                  aria-label={`Search for ${words}`}
+                  className="fw-press inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-surface px-4 text-[14px] font-bold text-primary-800 ring-1 ring-inset ring-hairline-strong hover:bg-primary-50"
+                >
+                  <Search className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
+                  Search
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
 
-      {result && (
-        <div className="space-y-3">
-          <div className="flex items-start gap-2 rounded-[1.25rem] bg-lemon-50 px-4 py-3 ring-1 ring-inset ring-lemon-200">
-            <Info
-              className="mt-0.5 h-4 w-4 shrink-0 text-lemon-700"
-              strokeWidth={2}
-              aria-hidden="true"
-            />
-            <p className="text-sm font-bold leading-5 text-lemon-700">
-              {result.sourceNote} Review is required before anything is saved.
+      {rows.length > 0 && (
+        <Card padding="none" className="flex flex-wrap items-center justify-between gap-3 py-3 pl-4 pr-3">
+          <div className="min-w-0" aria-live="polite">
+            <p className="text-[14px] font-bold text-ink">
+              {checked.length} {checked.length === 1 ? "item" : "items"} · {checkedTotals.calories.toLocaleString()} kcal
+            </p>
+            {leaves && (
+              <p className="text-[13px] text-ink-muted">
+                Leaves {leaves.calories.toLocaleString()} kcal · {leaves.protein}g protein
+              </p>
+            )}
+          </div>
+          <Button size="lg" onClick={addChecked} disabled={checked.length === 0}>
+            Add to {mealWord}
+          </Button>
+        </Card>
+      )}
+    </section>
+  );
+}
+
+function CandidateRow({ row, onChange }: { row: Row; onChange: (patch: Partial<Row>) => void }) {
+  const totals = rowTotals(row);
+  const { candidate, food } = row;
+  const severalMatch = candidate.sourceNote.includes("several foods match");
+  const servings = food ? food.commonServings.slice(0, 3) : [];
+  return (
+    <li className="flex gap-3 border-t border-hairline-soft px-4 py-3.5 first:border-t-0">
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={row.checked}
+        aria-label={`Include ${candidate.name}`}
+        onClick={() => onChange({ checked: !row.checked })}
+        className="fw-press -m-2 flex size-11 shrink-0 items-center justify-center rounded-full"
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            "flex size-6 items-center justify-center rounded-[7px] transition-colors",
+            row.checked ? "bg-primary-700 text-white" : "bg-surface ring-2 ring-inset ring-hairline-strong",
+          )}
+        >
+          {row.checked && <Check className="size-3.5" strokeWidth={3} />}
+        </span>
+      </button>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <p className="break-words text-[16px] font-semibold leading-snug text-ink">{candidate.name}</p>
+            <p className="mt-0.5 text-[13px] text-ink-muted">
+              {totals.protein}g protein · {totals.carbs}g carbs · {totals.fat}g fat
             </p>
           </div>
-
-          {result.candidates.length === 0 ? (
-            <div className="rounded-[1.35rem] border border-dashed border-primary-200 bg-primary-50/60">
-              <EmptyState
-                size="inline"
-                icon={ImageOff}
-                title="No useful draft yet."
-                description="Add a short description or use Search so macros stay truthful."
-              />
-            </div>
-          ) : (
-            <ul className="space-y-2">
-              {result.candidates.map((candidate) => (
-                <li
-                  key={`${candidate.name}-${candidate.portionLabel}`}
-                  className="rounded-[1.25rem] bg-surface-muted p-3 ring-1 ring-inset ring-hairline"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <p className="min-w-0 truncate text-sm font-black text-ink">
-                          {candidate.name}
-                        </p>
-                        <Badge variant="warning" size="sm" dot>
-                          Assumed portion
-                        </Badge>
-                      </div>
-                      <p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs font-bold text-ink-muted">
-                        <span className="min-w-0 truncate">
-                          {candidate.portionLabel}
-                        </span>
-                        <span className="whitespace-nowrap font-black text-ink">
-                          <span className="tabular-nums">
-                            {candidate.totals.calories.toLocaleString()}
-                          </span>{" "}
-                          kcal
-                        </span>
-                        {CANDIDATE_MACROS.map((macro) => (
-                          <span
-                            key={macro.key}
-                            className="inline-flex items-center gap-1 whitespace-nowrap"
-                          >
-                            <span
-                              aria-hidden="true"
-                              className="h-1.5 w-1.5 shrink-0 rounded-full"
-                              style={{ backgroundColor: macro.color }}
-                            />
-                            <span className="tabular-nums">
-                              {candidate.totals[macro.key]}
-                            </span>
-                            g {macro.label}
-                          </span>
-                        ))}
-                      </p>
-                      <p className="mt-1.5 text-xs font-semibold leading-5 text-ink-subtle">
-                        {candidate.sourceNote}
-                      </p>
-                    </div>
-                    <Button
-                      size="sm"
-                      className="shrink-0"
-                      onClick={() =>
-                        onLogCandidate(candidate)
-                      }
-                    >
-                      Save reviewed
-                    </Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
+          <p className="shrink-0 whitespace-nowrap">
+            <span className="type-figure text-[22px] text-ink">{totals.calories}</span>
+            <span className="ml-1 text-[13px] text-ink-muted">kcal</span>
+          </p>
         </div>
-      )}
-    </Card>
+        <p className="mt-2 flex flex-wrap gap-1.5">
+          <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-bold text-ink ring-1 ring-inset ring-hairline">
+            {candidate.source === "vision_model" ? (
+              <Camera className="size-3" strokeWidth={2.2} aria-hidden="true" />
+            ) : (
+              <MessageSquare className="size-3" strokeWidth={2.2} aria-hidden="true" />
+            )}
+            {candidate.source === "vision_model" ? "From the photo" : "From your words"}
+          </span>
+          <span className="rounded-full px-2.5 py-1 text-[12px] font-bold text-ink ring-1 ring-inset ring-hairline">Portion assumed</span>
+          {severalMatch && <span className="rounded-full px-2.5 py-1 text-[12px] font-bold text-ink ring-1 ring-inset ring-hairline">One of several matches</span>}
+        </p>
+        {servings.length > 0 ? (
+          <div role="radiogroup" aria-label={`Portion of ${candidate.name}`} className="mt-2.5 flex flex-wrap gap-2">
+            {servings.map((option) => (
+              <button
+                key={option.label}
+                type="button"
+                role="radio"
+                aria-checked={row.amount === option.amount}
+                aria-label={cleanServingLabel(option.label)}
+                onClick={() => onChange({ amount: option.amount, checked: true })}
+                className={cn(
+                  "fw-press inline-flex min-h-11 items-center rounded-full px-4 text-[14px] font-bold transition-colors",
+                  row.amount === option.amount
+                    ? "bg-primary-700 text-white"
+                    : "bg-surface text-primary-800 ring-1 ring-inset ring-hairline-strong hover:bg-primary-50",
+                )}
+              >
+                {shortServingLabel(option.label)}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-2 text-[13px] text-ink-muted">{cleanServingLabel(candidate.portionLabel)}</p>
+        )}
+      </div>
+    </li>
   );
 }

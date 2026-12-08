@@ -1,15 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Store, UtensilsCrossed } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Plus, Store } from "lucide-react";
+import { FacetChoices } from "@/components/patterns/facet-bar";
 import { EmptyState } from "@/components/ui/empty-state";
-import { SectionHeader } from "@/components/ui/section-header";
-import { cn } from "@/lib/utils/cn";
 import type { ArtifactSpec } from "@/lib/coach/types";
 import type { ArtifactCardProps } from "./contract";
+import { CardPill, CoachCard, MacroTags } from "./card-family";
 
 type RestaurantPick = {
   foodId: string;
@@ -27,124 +24,74 @@ type RestaurantPicksArtifact = ArtifactSpec & {
 const SLOTS = ["breakfast", "lunch", "dinner", "snack"] as const;
 type Slot = (typeof SLOTS)[number];
 
-/**
- * Canonical macro palette, shared verbatim by every coach card that prints a
- * macro figure. Bright `--color-macro-*` tokens are reserved for fills; text
- * uses the darker step so each figure clears 4.5:1 on the surfaces it sits on.
- */
-const MACRO_TEXT = {
-  calories: "var(--color-primary-800)",
-  protein: "var(--color-sky-700)",
-  carbs: "var(--color-lemon-700)",
-  fat: "var(--color-accent-700)",
-} as const;
-
-/**
- * Fixed metric cell — macros align column-wise across every pick. Sits on the
- * sunken pick panel, so it takes the raised surface tone (one step up), and the
- * label is the only part allowed to truncate.
- */
-function MetricCell({ label, value, tone }: { label: string; value: string; tone: string }) {
-  return (
-    <span className="flex min-h-6 min-w-0 items-baseline justify-between gap-1.5 rounded-lg bg-surface px-1.5 py-1 ring-1 ring-inset ring-hairline">
-      <span className="min-w-0 truncate text-[0.625rem] font-black uppercase tracking-wide text-ink-muted">
-        {label}
-      </span>
-      <span
-        className="shrink-0 text-[0.6875rem] font-black tabular-nums"
-        style={{ color: tone }}
-      >
-        {value}
-      </span>
-    </span>
-  );
+/** "Chicken Burrito Bowl (chicken, white rice, ...)" reads as a name and a short detail line. */
+function splitName(name: string) {
+  const match = /^(.*?)\s*\((.*)\)\s*$/.exec(name);
+  const title = (match?.[1] ?? name).trim();
+  const sentence = title.charAt(0) + title.slice(1).toLowerCase();
+  if (!match) return { title: sentence, detail: null };
+  const parts = match[2].split(",").map((part) => part.trim()).filter(Boolean);
+  const head = title.toLowerCase();
+  const rest = parts.filter((part) => !head.includes(part.toLowerCase()));
+  const detail = rest.join(", ");
+  return { title: sentence, detail: detail ? detail.charAt(0).toUpperCase() + detail.slice(1) : null };
 }
-
-const round1 = (n: number) => Math.round(n * 10) / 10;
 
 export function RestaurantPicksCard({ artifact, onAction }: ArtifactCardProps<RestaurantPicksArtifact>) {
   const [slot, setSlot] = useState<Slot>("dinner");
   const picks = artifact.picks ?? [];
+  const count = picks.length === 1 ? "One pick" : picks.length === 2 ? "Two picks" : `${picks.length} picks`;
 
   return (
-    <Card padding="sm" className="min-w-0 max-w-full">
-      <SectionHeader
-        as="h3"
-        icon={artifact.restaurant ? Store : UtensilsCrossed}
-        eyebrow="Eating out"
-        title={artifact.restaurant ? `Picks at ${artifact.restaurant}` : "Restaurant picks"}
-        description={
-          picks.length > 0
-            ? `${picks.length} option${picks.length === 1 ? "" : "s"} · macros for the portion shown`
-            : undefined
-        }
-      />
-
+    <CoachCard
+      icon={Store}
+      eyebrow={artifact.restaurant ? `Eating out · ${artifact.restaurant}` : "Eating out"}
+      title={picks.length > 0 ? `${count} that fit` : "No picks found"}
+      label="Restaurant picks"
+      bodyClassName="pt-1"
+      actions={
+        picks.length > 0 ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 text-[13px] text-ink-muted">
+            <span aria-hidden="true">Logs to</span>
+            <FacetChoices
+              mode="single"
+              label="Meal slot"
+              choices={SLOTS.map((s) => ({ value: s, label: s.charAt(0).toUpperCase() + s.slice(1) }))}
+              selected={[slot]}
+              onChange={(next) => {
+                if (next[0]) setSlot(next[0]);
+              }}
+            />
+          </div>
+        ) : undefined
+      }
+    >
       {picks.length === 0 ? (
         <EmptyState
           size="inline"
           icon={Store}
           title="No picks found for this spot"
-          description="Name a different restaurant and the coach will look again."
+          description="Name a different restaurant and Coach will look again."
         />
       ) : (
-        <>
-          {/* The slot picker had no visible label — sighted users saw four
-              pills with no stated effect. The eyebrow states what they set. */}
-          <div className="mt-3" role="group" aria-label="Meal slot">
-            <p
-              aria-hidden="true"
-              className="px-0.5 text-[0.625rem] font-black uppercase tracking-[0.12em] text-ink-muted"
-            >
-              Log to
-            </p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {SLOTS.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  aria-label={`Use ${s} slot`}
-                  aria-pressed={slot === s}
-                  onClick={() => setSlot(s)}
-                  className={cn(
-                    "fw-press min-h-11 rounded-full px-3.5 text-xs font-black capitalize focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2 md:min-h-9",
-                    slot === s
-                      ? "bg-primary-600 text-white shadow-e1 ring-1 ring-inset ring-primary-700"
-                      : "bg-surface-muted text-ink-muted ring-1 ring-inset ring-hairline-strong hover:bg-primary-50 hover:text-primary-800 active:bg-primary-100"
-                  )}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <ul className="mt-3 space-y-2">
-            {picks.map((pick) => (
-              <li
-                key={pick.foodId}
-                className="rounded-2xl bg-surface-muted p-3 ring-1 ring-inset ring-hairline"
-              >
-                <div className="fw-artifact-mobile-stack flex items-start justify-between gap-3">
+        <ul className="divide-y divide-hairline-soft">
+          {picks.map((pick) => {
+            const { title, detail } = splitName(pick.name);
+            return (
+              <li key={pick.foodId} className="py-3">
+                <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-black text-ink">{pick.name}</p>
-                    {pick.portion && (
-                      <p className="mt-1">
-                        <Badge variant="neutral" size="sm">
-                          {pick.portion}
-                        </Badge>
-                      </p>
+                    <p className="text-[15px] font-bold leading-snug text-ink">{title}</p>
+                    {(detail || pick.portion) && (
+                      <p className="mt-0.5 text-[13px] leading-snug text-ink-muted">{[detail, pick.portion].filter(Boolean).join(" · ")}</p>
                     )}
+                    <MacroTags className="mt-1.5" macros={pick.macros} />
                   </div>
-                  <Button
-                    type="button"
-                    variant="tonal"
-                    size="sm"
+                  <CardPill
                     aria-label={`Log ${pick.name} as ${slot}`}
                     onClick={() =>
-                      // Restaurant items live in the restaurant DB (per-serving
-                      // published macros), not the per-100g food DB — log them
-                      // as a custom meal with their exact macros.
+                      // Restaurant items carry per-serving published macros, not the per-100g food
+                      // database, so they log as a custom meal with their exact macros.
                       onAction({
                         kind: "invoke_tool",
                         name: "log_custom_meal",
@@ -158,45 +105,17 @@ export function RestaurantPicksCard({ artifact, onAction }: ArtifactCardProps<Re
                         },
                       })
                     }
-                    className="shrink-0"
                   >
-                    Log it
-                  </Button>
+                    <Plus className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
+                    Log
+                  </CardPill>
                 </div>
-
-                <div className="mt-2 grid grid-cols-2 gap-1 sm:grid-cols-4">
-                  <MetricCell
-                    label="kcal"
-                    value={`${Math.round(pick.macros.calories)}`}
-                    tone={MACRO_TEXT.calories}
-                  />
-                  <MetricCell
-                    label="P"
-                    value={`${round1(pick.macros.protein)}g`}
-                    tone={MACRO_TEXT.protein}
-                  />
-                  <MetricCell
-                    label="C"
-                    value={`${round1(pick.macros.carbs)}g`}
-                    tone={MACRO_TEXT.carbs}
-                  />
-                  <MetricCell
-                    label="F"
-                    value={`${round1(pick.macros.fat)}g`}
-                    tone={MACRO_TEXT.fat}
-                  />
-                </div>
-
-                {pick.why && (
-                  <p className="mt-2 rounded-xl bg-surface px-2.5 py-1.5 text-xs font-semibold leading-5 text-ink-muted ring-1 ring-inset ring-hairline">
-                    {pick.why}
-                  </p>
-                )}
+                {pick.why && <p className="mt-1.5 text-[13px] leading-normal text-ink-muted">{pick.why}</p>}
               </li>
-            ))}
-          </ul>
-        </>
+            );
+          })}
+        </ul>
       )}
-    </Card>
+    </CoachCard>
   );
 }

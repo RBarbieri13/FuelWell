@@ -1,19 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import {
-  Activity,
-  ArrowRight,
-  BarChart3,
-  ChevronDown,
-  Flame,
-  Layers3,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { ArrowRight, BarChart3 } from "lucide-react";
+import { buttonBaseStyles, buttonSizeStyles, buttonVariantStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Chip } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ListCard } from "@/components/ui/list-card";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Sheet } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils/cn";
+import { BASE_BURN_KCAL } from "@/lib/daily-story";
 import { sumMeals, type MacroTargets, type MealRecord } from "@/lib/fuelwell-data";
 import {
   buildChartDays,
@@ -24,237 +22,150 @@ import {
 } from "./sample-history";
 import type { ActivityLogState } from "./activity-source";
 
-type BarKind = "intake" | "output";
-type RangeOption = 1 | 3 | 7 | 14 | 30;
+type RangeOption = "1" | "3" | "7" | "14" | "30";
 
 export type ActivityOutputSignal = {
   label: string;
   calories: number;
   tone: Extract<SegmentTone, "steps" | "training" | "mobility">;
   detail: string;
+  /** Not done yet: drawn as an outline and left out of the balance. */
+  planned?: boolean;
 };
 
-type SelectedBar = {
-  day: BalanceDay;
-  kind: BarKind;
-};
-
-/** Fixed plot band height in px. Bars and gridlines share this scale. */
 const PLOT_HEIGHT = 168;
 
-/**
- * Headroom above the plot band, in Tailwind steps (`pt-5` = 20px), shared by
- * the y-axis, the gridline layer, and every day column. The per-bar value label
- * rides just above its bar, and the day strip is a horizontal scroller —
- * `overflow-x: auto` forces `overflow-y` to compute to `auto` as well, so
- * without this reserved band a full-height bar's label is clipped away.
- */
-const PLOT_TOP_PAD = "pt-5";
-/** Same 20px offset, expressed for the absolutely-positioned gridline layer. */
-const PLOT_TOP_OFFSET = "top-5";
-
-const TONE_CLASSES: Record<SegmentTone, string> = {
+const TONE_FILL: Record<SegmentTone, string> = {
   protein: "bg-sky-500",
   carbs: "bg-lemon-500",
   fat: "bg-accent-400",
-  bmr: "bg-primary-700",
-  steps: "bg-primary-400",
+  bmr: "bg-neutral-400",
+  steps: "bg-teal-500",
   training: "bg-teal-500",
-  mobility: "bg-teal-400/70",
-};
-
-const TONE_DOTS: Record<SegmentTone, string> = {
-  protein: "bg-sky-500",
-  carbs: "bg-lemon-500",
-  fat: "bg-accent-400",
-  bmr: "bg-primary-700",
-  steps: "bg-primary-400",
-  training: "bg-teal-500",
-  mobility: "bg-teal-400/70",
+  mobility: "bg-teal-500",
 };
 
 const RANGE_OPTIONS: { label: string; value: RangeOption }[] = [
-  { label: "Today", value: 1 },
-  { label: "3 days", value: 3 },
-  { label: "7 days", value: 7 },
-  { label: "14 days", value: 14 },
-  { label: "30 days", value: 30 },
+  { label: "Today", value: "1" },
+  { label: "3d", value: "3" },
+  { label: "7d", value: "7" },
+  { label: "14d", value: "14" },
+  { label: "30d", value: "30" },
 ];
 
-function totalCalories(segments: Segment[]) {
-  return segments.reduce((total, segment) => total + segment.calories, 0);
+const fmt = (value: number) => Math.round(value).toLocaleString("en-US");
+/** Signed figure with a real minus sign, e.g. "−978" or "+43". */
+export const signed = (value: number) =>
+  `${value > 0 ? "+" : value < 0 ? "−" : ""}${fmt(Math.abs(value))}`;
+
+function total(segments: Segment[]) {
+  return segments.reduce((sum, segment) => sum + segment.calories, 0);
+}
+
+/** Output that has happened. Planned activity never counts. */
+export function countedOutput(day: BalanceDay) {
+  return total(day.output.filter((segment) => !segment.planned));
+}
+
+export function plannedOutput(day: BalanceDay) {
+  return total(day.output.filter((segment) => segment.planned));
+}
+
+/** Day balance: food in minus everything burned so far. Planned activity is left out. */
+export function balanceOf(day: BalanceDay) {
+  return total(day.intake) - countedOutput(day);
 }
 
 /**
- * Segment heights as percentages that always sum to exactly 100. Clamping
- * each segment to a visible minimum independently used to push the stack past
- * the bar's own height, so the largest segment was silently clipped away by
- * the bar's overflow. Flooring first and then renormalising keeps every
- * segment visible *and* inside the painted box.
+ * Window averages. A day with no food logged would drag every average down
+ * with a zero nobody ate, so unlogged days are skipped.
  */
-function segmentHeights(segments: Segment[], total: number) {
-  const safeTotal = Math.max(total, 1);
-  const floored = segments.map((segment) =>
-    Math.max((segment.calories / safeTotal) * 100, 2.5)
-  );
-  const sum = floored.reduce((a, b) => a + b, 0) || 1;
-  return floored.map((value) => (value / sum) * 100);
+export function ledgerAverages(days: BalanceDay[]) {
+  const logged = days.filter((day) => total(day.intake) > 0);
+  if (logged.length === 0) return null;
+  const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
+  return {
+    intake: Math.round(mean(logged.map((day) => total(day.intake)))),
+    burn: Math.round(mean(logged.map(countedOutput))),
+    balance: Math.round(mean(logged.map(balanceOf))),
+  };
 }
 
 /**
  * Scale macro-derived segment calories so the intake bar total equals the
- * item-level calorie total shown in the overview tiles — both surfaces then
- * report the same "food in" number (grams in each segment stay as logged).
+ * item-level calorie total the figures above show.
  */
 function scaleSegmentsToTotal(segments: Segment[], targetTotal: number): Segment[] {
-  const macroTotal = totalCalories(segments);
-  if (macroTotal <= 0 || targetTotal <= 0) {
-    return segments;
-  }
+  const macroTotal = total(segments);
+  if (macroTotal <= 0 || targetTotal <= 0) return segments;
   let allocated = 0;
   return segments.map((segment, index) => {
-    if (index === segments.length - 1) {
-      return { ...segment, calories: Math.max(0, targetTotal - allocated) };
-    }
+    if (index === segments.length - 1) return { ...segment, calories: Math.max(0, targetTotal - allocated) };
     const scaled = Math.round((segment.calories / macroTotal) * targetTotal);
     allocated += scaled;
     return { ...segment, calories: scaled };
   });
 }
 
-function buildToday(
-  meals: MealRecord[],
-  targets: MacroTargets,
-  activityOutputSignals: ActivityOutputSignal[] = [],
-  includeSamples = true
-): BalanceDay {
+/** Today from what is logged. With nothing eaten the intake is empty, never estimated. */
+export function buildToday(meals: MealRecord[], activityOutputSignals: ActivityOutputSignal[], todayDate?: string): BalanceDay {
   const totals = sumMeals(meals);
-  const hasMeals = meals.length > 0;
-  const signalCount = includeSamples && activityOutputSignals.length === 0 ? 3 : activityOutputSignals.length;
-  const estimateIntake = !hasMeals && includeSamples;
-  const protein = estimateIntake ? Math.round(targets.protein * 0.78) : totals.protein;
-  const carbs = estimateIntake ? Math.round(targets.carbs * 0.72) : totals.carbs;
-  const fat = estimateIntake ? Math.round(targets.fat * 0.68) : totals.fat;
-  const macroSegments = macroSegmentsForTotals({ protein, carbs, fat });
-
+  const done = activityOutputSignals.filter((signal) => !signal.planned).length;
   return {
     id: "today",
     label: "Today",
-    dateLabel: "Current day",
-    intake: hasMeals ? scaleSegmentsToTotal(macroSegments, totals.calories) : macroSegments,
+    dateLabel: "Today",
+    ...(todayDate ? { date: todayDate } : {}),
+    intake: meals.length > 0 ? scaleSegmentsToTotal(macroSegmentsForTotals(totals), totals.calories) : [],
     output: [
-      {
-        label: "Base burn",
-        calories: 1710,
-        tone: "bmr" as const,
-        detail: "Resting metabolic estimate",
-      },
-      ...(activityOutputSignals.length > 0 || !includeSamples
-        ? activityOutputSignals
-        : [
-            {
-              label: "Morning walk",
-              calories: 118,
-              tone: "steps" as const,
-              detail: "24 min easy neighborhood loop",
-            },
-            {
-              label: "Zone 2 ride",
-              calories: 310,
-              tone: "training" as const,
-              detail: "42 min conversational aerobic base",
-            },
-            {
-              label: "Mobility reset",
-              calories: 55,
-              tone: "mobility" as const,
-              detail: "18 min hips and upper back",
-            },
-          ]),
+      { label: "Base burn", calories: BASE_BURN_KCAL, tone: "bmr", detail: "Resting metabolic estimate" },
+      ...activityOutputSignals,
     ],
-    note: hasMeals
-      ? `${meals.length} meal${meals.length === 1 ? "" : "s"} logged and ${signalCount} activity signal${signalCount === 1 ? "" : "s"} counted.`
-      : includeSamples
-        ? "Uses starting-plan estimates until meals are logged."
-        : "Meals are not logged yet.",
+    note:
+      meals.length > 0
+        ? `${meals.length} meal${meals.length === 1 ? "" : "s"} logged and ${done} activity signal${done === 1 ? "" : "s"} counted.`
+        : "No food logged yet today.",
   };
 }
 
 export function CalorieBalanceChart({
   meals,
-  targets,
   activityOutputSignals = [],
   includeSamples = true,
   activityLogState = "ready",
+  todayDate,
 }: {
   meals: MealRecord[];
-  targets: MacroTargets;
+  /** Accepted for older callers; the ledger draws what was eaten, not the target. */
+  targets?: MacroTargets;
   activityOutputSignals?: ActivityOutputSignal[];
   includeSamples?: boolean;
   activityLogState?: ActivityLogState;
+  todayDate?: string;
 }) {
-  const [range, setRange] = useState<RangeOption>(7);
+  const [range, setRange] = useState<RangeOption>("7");
+  const [showIntake, setShowIntake] = useState(true);
+  const [showOutput, setShowOutput] = useState(true);
   const [showBmr, setShowBmr] = useState(true);
   const [showSessions, setShowSessions] = useState(true);
-  const [selectedBar, setSelectedBar] = useState<SelectedBar | null>(null);
-  const [previewBar, setPreviewBar] = useState<SelectedBar | null>(null);
-  const [intakeExpanded, setIntakeExpanded] = useState(true);
-  const [outputExpanded, setOutputExpanded] = useState(true);
-  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
 
   const days = useMemo(
-    () => buildChartDays(buildToday(meals, targets, activityOutputSignals, includeSamples), includeSamples),
-    [activityOutputSignals, includeSamples, meals, targets]
+    () => buildChartDays(buildToday(meals, activityOutputSignals, todayDate), includeSamples, todayDate),
+    [activityOutputSignals, includeSamples, meals, todayDate]
   );
+  const visible = days.slice(-Number(range));
   const hasRealData = meals.length > 0 || activityOutputSignals.length > 0;
-  const start = Math.max(0, days.length - range);
-  const visibleDays = days.slice(start, start + range);
-
-  // Days render oldest → newest; on a page about today the strip should open
-  // with Today in view (swipe left for history), not scrolled to the oldest day.
-  useEffect(() => {
-    const element = scrollRef.current;
-    if (element) {
-      element.scrollLeft = element.scrollWidth;
-    }
-  }, [range, intakeExpanded, outputExpanded]);
-  const filteredDays = visibleDays.map((day) => ({
-    ...day,
-    output: day.output.filter((segment) => {
-      if (!showBmr && segment.tone === "bmr") return false;
-      if (!showSessions && segment.tone !== "bmr") return false;
-      return true;
-    }),
-  }));
-  const maxTotal = Math.max(
-    1,
-    ...filteredDays.flatMap((day) => [
-      ...(intakeExpanded ? [totalCalories(day.intake)] : []),
-      ...(outputExpanded ? [totalCalories(day.output)] : []),
-    ])
-  );
-  const hasExpandedSeries = intakeExpanded || outputExpanded;
-  const windowLabel = range === 1 ? "Today only" : `Latest ${range}`;
-
-  const clearPreview = useCallback(() => setPreviewBar(null), []);
 
   // An output bar drawn before the activity log loads would show base burn
   // with no movement, which states a zero-activity day nobody has counted.
   if (activityLogState !== "ready") {
     const loading = activityLogState === "loading";
     return (
-      <Card className="px-5 py-5 md:px-6 md:py-6">
-        <p className="inline-flex items-center gap-2 text-[0.6875rem] font-black uppercase tracking-[0.14em] text-primary-700">
-          <BarChart3 className="h-4 w-4" strokeWidth={2} />
-          Energy ledger
-        </p>
-        <h2 className="mt-1.5 font-heading text-xl font-black text-ink md:text-3xl">
-          Intake and output by day
-        </h2>
-        <div
-          role="status"
-          className="mt-4 rounded-[1.35rem] border border-dashed border-primary-200 bg-primary-50/50"
-        >
+      <Card>
+        <LedgerHeading />
+        <div role="status" className="mt-4">
           <EmptyState
             size="inline"
             icon={BarChart3}
@@ -262,7 +173,7 @@ export function CalorieBalanceChart({
             description={
               loading
                 ? "FuelWell is checking your saved workouts before charting calories burned."
-                : "Calories burned are unknown until your saved workouts load. Try again from the Fitness log."
+                : "Calories burned are unknown until your saved workouts load. Try again from the Activity log."
             }
           />
         </div>
@@ -270,503 +181,378 @@ export function CalorieBalanceChart({
     );
   }
 
-  // Controls make no sense with nothing charted: without a single logged
-  // meal or activity signal the card explains itself and points at Log.
   if (!hasRealData) {
     return (
-      <Card className="px-5 py-5 md:px-6 md:py-6">
-        <p className="inline-flex items-center gap-2 text-[0.6875rem] font-black uppercase tracking-[0.14em] text-primary-700">
-          <BarChart3 className="h-4 w-4" strokeWidth={2} />
-          Energy ledger
-        </p>
-        <h2 className="mt-1.5 font-heading text-xl font-black text-ink md:text-3xl">
-          Intake and output by day
-        </h2>
-        <div className="mt-4 rounded-[1.35rem] border border-dashed border-primary-200 bg-primary-50/50">
+      <Card>
+        <LedgerHeading />
+        <div className="mt-4">
+          {/* White, not mint: the page's one mint block is its next move. */}
           <EmptyState
             size="inline"
             icon={BarChart3}
             title="No energy data yet today."
             description="Log a meal or a workout and this becomes a day-by-day comparison of calories eaten against calories burned."
             action={{ label: "Log your first meal", href: "/app/log" }}
+            className="bg-surface"
           />
         </div>
       </Card>
     );
   }
 
-  const readout = previewBar ?? selectedBar;
-  const readoutSegments = readout
-    ? readout.kind === "intake"
-      ? readout.day.intake
-      : readout.day.output
-    : [];
+  const shown = (segment: Segment) =>
+    segment.tone === "bmr" ? showBmr : showSessions;
+  const barTotal = (day: BalanceDay) =>
+    Math.max(
+      showIntake ? total(day.intake) : 0,
+      showOutput ? total(day.output.filter(shown)) : 0
+    );
+  const maxTotal = Math.max(1, ...visible.map(barTotal));
+  const today = days[days.length - 1];
+  const readout = visible.find((day) => day.id === focusId) ?? today;
+  const averages = ledgerAverages(visible);
+  const open = days.find((day) => day.id === openId) ?? null;
+  const fits = visible.length <= 7;
 
   return (
-    <>
-      <Card className="px-5 py-5 md:px-6 md:py-6">
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-          <div className="min-w-0">
-            <p className="inline-flex items-center gap-2 text-[0.6875rem] font-black uppercase tracking-[0.14em] text-primary-700">
-              <BarChart3 className="h-4 w-4" strokeWidth={2} />
-              Energy ledger
-            </p>
-            <h2 className="mt-1.5 font-heading text-xl font-black text-ink md:text-3xl">
-              Intake and output by day
-            </h2>
-            <p className="mt-1 max-w-3xl text-sm font-semibold leading-6 text-ink-muted md:text-base">
-              Compare calories eaten against calories burned. Each day has an intake bar
-              for protein, carbs, and fat, plus an output bar for base burn and movement.
-            </p>
-          </div>
+    <Card>
+      <LedgerHeading />
 
-          <div className="flex flex-col gap-3 xl:items-end">
-            <div
-              role="group"
-              aria-label="Ledger window"
-              className="flex flex-wrap gap-1.5 rounded-[1.4rem] bg-surface-sunken p-1 ring-1 ring-inset ring-hairline"
-            >
-              {RANGE_OPTIONS.map((option) => {
-                const selected = range === option.value;
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    onClick={() => setRange(option.value)}
-                    aria-pressed={selected}
-                    className={cn(
-                      "fw-press min-h-11 rounded-full px-3.5 py-2 text-xs font-black focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-1 md:min-h-9",
-                      selected
-                        ? "bg-primary-600 text-white shadow-e2"
-                        : "text-ink-muted hover:bg-surface hover:text-primary-800"
-                    )}
-                  >
-                    {option.label}
-                  </button>
-                );
-              })}
+      <SegmentedControl
+        label="Ledger window"
+        options={RANGE_OPTIONS}
+        value={range}
+        onValueChange={setRange}
+        className="mt-4"
+      />
+
+      <div role="group" aria-label="Show on the chart" data-testid="energy-ledger-controls" className="mt-3 flex gap-1.5 sm:gap-2">
+        <Chip kind="filter" selected={showIntake} onClick={() => setShowIntake((v) => !v)} data-testid="energy-ledger-intake-toggle" className={LEDGER_CHIP}>
+          Intake
+        </Chip>
+        <Chip kind="filter" selected={showOutput} onClick={() => setShowOutput((v) => !v)} data-testid="energy-ledger-output-toggle" className={LEDGER_CHIP}>
+          Output
+        </Chip>
+        <Chip kind="filter" selected={showBmr} disabled={!showOutput} onClick={() => setShowBmr((v) => !v)} className={LEDGER_CHIP}>
+          Base burn
+        </Chip>
+        <Chip kind="filter" selected={showSessions} disabled={!showOutput} onClick={() => setShowSessions((v) => !v)} className={LEDGER_CHIP}>
+          Sessions
+        </Chip>
+      </div>
+
+      <div data-testid="energy-ledger-content">
+        <Readout day={readout} isDefault={focusId === null} />
+
+        <div className={cn("mt-3 min-w-0", !fits && "overflow-x-auto pb-1")}>
+          <p aria-hidden="true" className="mb-1 text-[11px] font-semibold text-ink-muted">
+            {fmt(maxTotal)} kcal
+          </p>
+          <div
+            className="relative grid items-end gap-1"
+            style={{
+              gridTemplateColumns: `repeat(${visible.length}, minmax(${fits ? 0 : 30}px, 1fr))`,
+            }}
+          >
+            <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0" style={{ height: PLOT_HEIGHT }}>
+              <span className="absolute inset-x-0 top-0 border-t border-dashed border-hairline-strong" />
+              <span className="absolute inset-x-0 top-1/2 border-t border-dashed border-hairline-strong" />
+              <span className="absolute inset-x-0 bottom-0 border-t border-hairline-strong" />
             </div>
-          </div>
-        </div>
-
-        <div
-          className="mt-4 grid gap-2 sm:grid-cols-2"
-          aria-label="Energy ledger visibility"
-          data-testid="energy-ledger-controls"
-        >
-          <LedgerSeriesToggle
-            label="Intake"
-            detail="Protein, carbs, and fat"
-            expanded={intakeExpanded}
-            onClick={() => setIntakeExpanded((value) => !value)}
-            tone="intake"
-            controlsId={hasExpandedSeries ? "energy-ledger-content" : undefined}
-          />
-          <LedgerSeriesToggle
-            label="Output"
-            detail="Base burn and activity"
-            expanded={outputExpanded}
-            onClick={() => setOutputExpanded((value) => !value)}
-            tone="output"
-            controlsId={hasExpandedSeries ? "energy-ledger-content" : undefined}
-          />
-        </div>
-
-        {hasExpandedSeries && (
-          <div id="energy-ledger-content" data-testid="energy-ledger-content">
-            <div className="mt-4 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-sm font-black text-ink">{windowLabel}</p>
-                <p className="text-xs font-semibold text-ink-muted">
-                  Tap any bar to pin its full breakdown open.
-                </p>
-              </div>
-            </div>
-
-            {outputExpanded && (
-              <div className="mt-3 flex flex-wrap gap-2">
-                <FilterButton active={showBmr} onClick={() => setShowBmr((value) => !value)}>
-                  Base burn
-                </FilterButton>
-                <FilterButton active={showSessions} onClick={() => setShowSessions((value) => !value)}>
-                  Sessions
-                </FilterButton>
-              </div>
-            )}
-
-            {/* Hover / focus readout. It lives outside the horizontal scroller
-                so a breakdown is never clipped by the strip's own overflow. */}
-            <div
-              className="mt-3 min-h-[3.25rem] rounded-[1rem] bg-surface-subtle px-3.5 py-2.5 ring-1 ring-inset ring-hairline"
-              aria-live="polite"
-            >
-              {readout ? (
-                <>
-                  <p className="flex flex-wrap items-baseline gap-x-2 text-sm font-black tabular-nums text-ink">
-                    <span>
-                      {readout.day.label} · {readout.kind === "intake" ? "Intake" : "Output"}
-                    </span>
-                    <span className="text-primary-700">
-                      {totalCalories(readoutSegments).toLocaleString()} kcal
-                    </span>
-                  </p>
-                  <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-bold tabular-nums text-ink-muted">
-                    {readoutSegments.map((segment) => (
-                      <span key={segment.label} className="inline-flex items-center gap-1.5">
-                        <span
-                          aria-hidden="true"
-                          className={cn("h-2 w-2 rounded-full", TONE_DOTS[segment.tone])}
-                        />
-                        {segment.label} {segment.calories.toLocaleString()}
-                      </span>
-                    ))}
-                  </p>
-                </>
-              ) : (
-                <p className="text-xs font-semibold leading-5 text-ink-subtle">
-                  Hover or focus a bar for its breakdown. Scale runs 0 to{" "}
-                  <span className="tabular-nums">{maxTotal.toLocaleString()}</span> kcal.
-                </p>
-              )}
-            </div>
-
-            {range >= 7 && (
-              <p className="mt-3 text-[10px] font-black uppercase tracking-[0.12em] text-ink-subtle md:hidden">
-                Swipe sideways to compare days
-              </p>
-            )}
-
-            <div className="mt-3 flex min-w-0 gap-2">
-              {/* Shared y axis, parked outside the scroller so the scale stays
-                  on screen while the day strip pans. */}
-              <div aria-hidden="true" className={cn("w-9 shrink-0 sm:w-11", PLOT_TOP_PAD)}>
-                <div
-                  className="flex flex-col justify-between text-right text-[10px] font-bold leading-none tabular-nums text-ink-faint"
-                  style={{ height: PLOT_HEIGHT }}
-                >
-                  <span>{maxTotal.toLocaleString()}</span>
-                  <span>{Math.round(maxTotal / 2).toLocaleString()}</span>
-                  <span>0</span>
-                </div>
-              </div>
-
-              <div ref={scrollRef} className="min-w-0 flex-1 overflow-x-auto pb-2">
-                {/* Column minimums alone size the grid: narrow ranges fit the
-                    viewport (no phantom scroll area), wide ranges scroll. The
-                    minimum has to clear the column's own content — two 36px
-                    bars, an 8px gap, and 16px of column padding — or the bars
-                    spill past the track they are supposed to sit inside. */}
-                <div
-                  className="relative grid items-end gap-2"
-                  style={{
-                    gridTemplateColumns: `repeat(${filteredDays.length}, minmax(${
-                      intakeExpanded && outputExpanded ? 100 : 72
-                    }px, 1fr))`,
-                  }}
-                >
-                  {/* Gridlines span the whole strip at the same stops as the
-                      axis labels — values are being compared across days. */}
-                  <div
-                    aria-hidden="true"
-                    className={cn("pointer-events-none absolute inset-x-0", PLOT_TOP_OFFSET)}
-                    style={{ height: PLOT_HEIGHT }}
-                  >
-                    <span className="absolute inset-x-0 top-0 border-t border-dashed border-hairline-strong" />
-                    <span className="absolute inset-x-0 top-1/2 border-t border-dashed border-hairline-strong" />
-                    <span className="absolute inset-x-0 bottom-0 border-t border-hairline-strong" />
-                  </div>
-
-                  {filteredDays.map((day) => (
-                    <DayColumn
-                      key={day.id}
-                      day={day}
-                      maxTotal={maxTotal}
-                      onSelect={setSelectedBar}
-                      onPreview={setPreviewBar}
-                      onPreviewEnd={clearPreview}
-                      showIntake={intakeExpanded}
-                      showOutput={outputExpanded}
-                    />
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {range === 30 && (
-              <AggregateThirtyDayCharts
-                days={filteredDays}
-                showIntake={intakeExpanded}
-                showOutput={outputExpanded}
+            {visible.map((day) => (
+              <DayColumn
+                key={day.id}
+                day={day}
+                isToday={day.id === "today"}
+                selected={day.id === readout.id}
+                maxTotal={maxTotal}
+                showIntake={showIntake}
+                showOutput={showOutput}
+                shown={shown}
+                compact={!fits}
+                onFocus={() => setFocusId(day.id)}
+                onOpen={() => setOpenId(day.id)}
               />
-            )}
-
-            <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 border-t border-hairline pt-4 text-xs font-bold text-ink-muted">
-              {intakeExpanded && <LegendItem tone="protein" label="Protein" />}
-              {intakeExpanded && <LegendItem tone="carbs" label="Carbs" />}
-              {intakeExpanded && <LegendItem tone="fat" label="Fat" />}
-              {outputExpanded && <LegendItem tone="bmr" label="Base burn" />}
-              {outputExpanded && <LegendItem tone="steps" label="Steps" />}
-              {outputExpanded && <LegendItem tone="training" label="Workout" />}
-              {outputExpanded && <LegendItem tone="mobility" label="Mobility" />}
-            </div>
-
-            <div className={cn("mt-4 grid gap-3", intakeExpanded && outputExpanded ? "md:grid-cols-3" : "md:grid-cols-1")}>
-              {intakeExpanded && (
-                <TrendCard
-                  icon={Flame}
-                  label="Avg intake"
-                  value={`${Math.round(average(filteredDays.map((day) => totalCalories(day.intake)))).toLocaleString()} kcal`}
-                  detail="Macro calories over visible window"
-                />
-              )}
-              {outputExpanded && (
-                <TrendCard
-                  icon={Activity}
-                  label="Avg output"
-                  value={`${Math.round(average(filteredDays.map((day) => totalCalories(day.output)))).toLocaleString()} kcal`}
-                  detail="Base burn plus visible movement filters"
-                />
-              )}
-              {intakeExpanded && outputExpanded && (
-                <TrendCard
-                  icon={Layers3}
-                  label="Avg balance"
-                  value={`${Math.round(
-                    average(filteredDays.map((day) => totalCalories(day.intake) - totalCalories(day.output)))
-                  ).toLocaleString()} kcal`}
-                  detail="Negative means output exceeded intake"
-                />
-              )}
-            </div>
+            ))}
           </div>
-        )}
-      </Card>
+        </div>
 
-      {selectedBar && (
-        <BarDetailModal selected={selectedBar} onClose={() => setSelectedBar(null)} />
-      )}
-    </>
+        {range === "30" && (
+          <AggregateThirtyDayCharts
+            days={visible}
+            showIntake={showIntake}
+            showOutput={showOutput}
+            shown={shown}
+          />
+        )}
+
+        <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs font-semibold text-ink-muted">
+          {showIntake && <LegendItem tone="protein" label="Protein" />}
+          {showIntake && <LegendItem tone="carbs" label="Carbs" />}
+          {showIntake && <LegendItem tone="fat" label="Fat" />}
+          {showOutput && showBmr && <LegendItem tone="bmr" label="Base burn" />}
+          {showOutput && showSessions && <LegendItem tone="training" label="Activity" />}
+          {showOutput && showSessions && (
+            <span className="inline-flex items-center gap-1.5">
+              <span aria-hidden="true" className="size-2.5 rounded-full ring-[1.5px] ring-inset ring-teal-500" />
+              Planned
+            </span>
+          )}
+        </div>
+
+        {averages && (
+          <dl className="mt-4 grid grid-cols-3 divide-x divide-hairline border-t border-hairline-soft pt-4">
+            <Average label="Avg intake" value={fmt(averages.intake)} />
+            <Average label="Avg burn" value={fmt(averages.burn)} />
+            <Average label="Avg balance" value={signed(averages.balance)} />
+          </dl>
+        )}
+      </div>
+
+      <DayBreakdownSheet day={open} onClose={() => setOpenId(null)} />
+    </Card>
   );
 }
 
-function LedgerSeriesToggle({
-  label,
-  detail,
-  expanded,
-  onClick,
-  tone,
-  controlsId,
-}: {
-  label: string;
-  detail: string;
-  expanded: boolean;
-  onClick: () => void;
-  tone: BarKind;
-  controlsId?: string;
-}) {
-  const isIntake = tone === "intake";
-
+function LedgerHeading() {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "fw-press flex min-h-12 w-full min-w-0 items-center justify-between gap-2 rounded-[1rem] px-3 py-2 text-left ring-1 ring-inset focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-1",
-        expanded
-          ? isIntake
-            ? "bg-primary-600 text-white shadow-e2 ring-primary-700 hover:bg-primary-700"
-            : "bg-sky-600 text-white shadow-e2 ring-sky-700 hover:bg-sky-700"
-          : isIntake
-            ? "bg-primary-50 text-primary-800 ring-primary-200 hover:bg-primary-100"
-            : "bg-sky-50 text-sky-700 ring-sky-200 hover:bg-sky-100"
+    <div className="min-w-0">
+      <p className="type-eyebrow text-primary-700">Energy ledger</p>
+      <h2 className="mt-1.5 type-card-title text-ink md:text-[24px]">Intake and burn by day</h2>
+    </div>
+  );
+}
+
+function Readout({ day, isDefault }: { day: BalanceDay; isDefault: boolean }) {
+  const eaten = total(day.intake);
+  const burned = countedOutput(day);
+  const planned = plannedOutput(day);
+  return (
+    <div className="mt-3 rounded-inner bg-page px-3.5 py-3" aria-live="polite">
+      <p className="text-xs text-ink-muted">
+        {day.dateLabel}
+        {isDefault && " · tap a day for its breakdown"}
+      </p>
+      {eaten > 0 ? (
+        <p className="mt-0.5">
+          <span className="type-figure text-[26px] leading-tight text-ink">{signed(balanceOf(day))}</span>
+          <span className="text-sm text-ink-muted"> kcal balance</span>
+        </p>
+      ) : (
+        <p className="mt-0.5 type-figure text-[22px] leading-tight text-ink">No food logged yet</p>
       )}
-      aria-expanded={expanded}
-      aria-controls={controlsId}
-      aria-label={`${expanded ? "Collapse" : "Expand"} ${label.toLowerCase()} series`}
-      data-testid={`energy-ledger-${tone}-toggle`}
-    >
-      <span className="min-w-0">
-        <span className="block text-xs font-black sm:text-sm">
-          {expanded ? `Collapse ${label.toLowerCase()}` : `Expand ${label.toLowerCase()}`}
-        </span>
-        <span className={cn("hidden text-xs font-semibold sm:block", expanded ? "text-white/80" : "opacity-75")}>
-          {detail}
-        </span>
-      </span>
-      <ChevronDown
-        className={cn("h-5 w-5 shrink-0 transition-transform duration-200 ease-out-soft", expanded && "rotate-180")}
-        strokeWidth={2.25}
-      />
-    </button>
+      <p className="mt-1 text-xs leading-normal text-ink-muted">
+        {fmt(eaten)} eaten · {fmt(burned)} burned
+        {planned > 0 && ` · ${fmt(planned)} planned not counted`}
+      </p>
+    </div>
   );
 }
 
 function DayColumn({
   day,
+  isToday,
+  selected,
   maxTotal,
-  onSelect,
-  onPreview,
-  onPreviewEnd,
   showIntake,
   showOutput,
+  shown,
+  compact,
+  onFocus,
+  onOpen,
 }: {
   day: BalanceDay;
+  isToday: boolean;
+  selected: boolean;
   maxTotal: number;
-  onSelect: (selected: SelectedBar) => void;
-  onPreview: (selected: SelectedBar) => void;
-  onPreviewEnd: () => void;
   showIntake: boolean;
   showOutput: boolean;
+  shown: (segment: Segment) => boolean;
+  compact: boolean;
+  onFocus: () => void;
+  onOpen: () => void;
 }) {
-  const intakeTotal = totalCalories(day.intake);
-  const outputTotal = totalCalories(day.output);
-  const net = intakeTotal - outputTotal;
-  const isToday = day.id === "today";
-
+  const eaten = total(day.intake);
+  const output = day.output.filter(shown);
+  const logged = eaten > 0;
+  const label = logged
+    ? `${day.dateLabel}: ${fmt(eaten)} kcal eaten, ${fmt(countedOutput(day))} burned, day balance ${signed(balanceOf(day))} kcal. Open breakdown`
+    : `${day.dateLabel}: no food logged, ${fmt(countedOutput(day))} kcal burned. Open breakdown`;
   return (
-    <div
+    <button
+      type="button"
+      onClick={onOpen}
+      onMouseEnter={onFocus}
+      onFocus={onFocus}
+      aria-label={label}
       className={cn(
-        "flex min-w-0 flex-col rounded-[1.1rem] px-2 pb-2 transition-colors duration-200 ease-out-soft",
-        // Reserved headroom keeps the tallest bar's value label inside the
-        // scroller's painted box instead of clipped at its top edge.
-        PLOT_TOP_PAD,
-        isToday
-          ? "bg-primary-50/60 ring-1 ring-inset ring-primary-200"
-          : "ring-1 ring-inset ring-transparent hover:bg-surface hover:ring-hairline"
+        "fw-press relative flex min-w-0 flex-col items-center rounded-[14px] pb-1.5 outline-offset-2 ring-inset",
+        selected && isToday && "ring-2 ring-ink",
+        selected && !isToday && "ring-1 ring-hairline-strong"
       )}
     >
-      <div className="flex items-end justify-center gap-2" style={{ height: PLOT_HEIGHT }}>
-        {showIntake && (
-          <StackedBar
-            label="Intake"
-            total={intakeTotal}
-            segments={day.intake}
-            maxTotal={maxTotal}
-            onClick={() => onSelect({ day, kind: "intake" })}
-            onPreview={() => onPreview({ day, kind: "intake" })}
-            onPreviewEnd={onPreviewEnd}
-          />
-        )}
-        {showOutput && (
-          <StackedBar
-            label="Output"
-            total={outputTotal}
-            segments={day.output}
-            maxTotal={maxTotal}
-            onClick={() => onSelect({ day, kind: "output" })}
-            onPreview={() => onPreview({ day, kind: "output" })}
-            onPreviewEnd={onPreviewEnd}
-          />
-        )}
-      </div>
-      <div aria-hidden="true" className="mt-1.5 flex justify-center gap-2">
-        {showIntake && (
-          <span className="w-9 text-center text-[9px] font-black uppercase tracking-[0.06em] text-ink-faint">
-            In
-          </span>
-        )}
-        {showOutput && (
-          <span className="w-9 text-center text-[9px] font-black uppercase tracking-[0.06em] text-ink-faint">
-            Out
-          </span>
-        )}
-      </div>
-      <div className="mt-1.5 text-center">
-        <p className="truncate text-sm font-black text-ink">{day.label}</p>
-        <p
+      <span aria-hidden="true" className={cn("flex w-full items-end justify-center gap-[3px]", !isToday && "opacity-60")} style={{ height: PLOT_HEIGHT }}>
+        {/* Reversed so protein sits on top of the intake stack, as the legend reads. */}
+        {showIntake &&
+          (!logged && isToday ? (
+            // Not logged yet: an outline the height of the plot, not an empty gap (NUT-08 mock).
+            <span className="h-full w-[38%] max-w-4 rounded-[3px] border-[1.5px] border-dashed border-primary-300 bg-primary-50" />
+          ) : (
+            <Bar segments={[...day.intake].reverse()} maxTotal={maxTotal} />
+          ))}
+        {showOutput && <Bar segments={output} maxTotal={maxTotal} />}
+      </span>
+      <span className={cn("mt-1.5 text-[12px] leading-none", isToday ? "font-bold text-ink" : "text-ink-muted")}>
+        {compact ? day.label.slice(0, 1) : day.label}
+      </span>
+      {!compact && (
+        <span className="mt-1 text-[11px] font-bold leading-none tabular-nums text-ink">
+          {logged ? signed(balanceOf(day)) : "—"}
+        </span>
+      )}
+    </button>
+  );
+}
+
+function Bar({ segments, maxTotal }: { segments: Segment[]; maxTotal: number }) {
+  const height = (total(segments) / maxTotal) * PLOT_HEIGHT;
+  if (height <= 0) return <span className="w-[38%] max-w-4" />;
+  return (
+    <span className="flex w-[38%] max-w-4 flex-col-reverse gap-[2px]" style={{ height }}>
+      {segments.map((segment, index) => (
+        <span
+          key={index}
           className={cn(
-            "text-xs font-black tabular-nums",
-            net <= 0 ? "text-primary-700" : "text-accent-600"
+            "w-full rounded-[3px]",
+            segment.planned ? "bg-surface ring-[1.5px] ring-inset ring-teal-500" : TONE_FILL[segment.tone]
           )}
-        >
-          {net <= 0 ? "" : "+"}
-          {net.toLocaleString()} net
-        </p>
-      </div>
+          style={{ height: `${(segment.calories / total(segments)) * 100}%`, minHeight: 3 }}
+        />
+      ))}
+    </span>
+  );
+}
+
+function DayBreakdownSheet({ day, onClose }: { day: BalanceDay | null; onClose: () => void }) {
+  const isToday = day?.id === "today";
+  const eaten = day ? total(day.intake) : 0;
+  const secondary = cn(buttonBaseStyles, buttonVariantStyles.secondary, buttonSizeStyles.lg, "flex-1");
+  const primary = cn(buttonBaseStyles, buttonVariantStyles.primary, buttonSizeStyles.lg, "flex-1");
+  return (
+    <Sheet
+      open={day !== null}
+      onOpenChange={(next) => !next && onClose()}
+      eyebrow={day ? `${day.dateLabel} · Day balance` : "Day balance"}
+      title={day ? (eaten > 0 ? `${signed(balanceOf(day))} kcal balance` : "No food logged") : ""}
+      description={day?.note}
+      closeLabel="Close day breakdown"
+    >
+      {day && (
+        <div className="space-y-4">
+          <BreakdownList title={`Intake · ${fmt(eaten)} kcal`} segments={day.intake} empty="Nothing eaten yet." />
+          <BreakdownList title={`Output · ${fmt(countedOutput(day))} kcal`} segments={day.output} empty="No output counted." />
+          <div className="flex flex-wrap gap-2">
+            {isToday ? (
+              <>
+                <Link href="/app/fitness" className={secondary} onClick={onClose}>
+                  Today&apos;s output
+                </Link>
+                <Link href="/app/nutrition" className={primary} onClick={onClose}>
+                  Today&apos;s meals
+                  <ArrowRight className="size-4" strokeWidth={2.2} />
+                </Link>
+              </>
+            ) : day.date ? (
+              <Link href={`/app/nutrition?date=${day.date}`} className={primary} onClick={onClose}>
+                Open {day.dateLabel} in Nutrition
+                <ArrowRight className="size-4" strokeWidth={2.2} />
+              </Link>
+            ) : null}
+          </div>
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+function BreakdownList({ title, segments, empty }: { title: string; segments: Segment[]; empty: string }) {
+  return (
+    <section>
+      <h3 className="type-eyebrow text-primary-700">{title}</h3>
+      {segments.length === 0 ? (
+        <p className="mt-2 text-sm text-ink-muted">{empty}</p>
+      ) : (
+        <ListCard as="ul" className="mt-2">
+          {segments.map((segment, index) => (
+            <li key={index} className="flex min-w-0 items-center gap-3 px-4 py-3">
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "size-2.5 shrink-0 rounded-full",
+                  segment.planned ? "ring-[1.5px] ring-inset ring-teal-500" : TONE_FILL[segment.tone]
+                )}
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-semibold text-ink">{segment.label}</span>
+                <span className="block text-xs text-ink-muted">
+                  {segment.planned ? "Planned, not counted" : segment.detail}
+                </span>
+              </span>
+              <span className="shrink-0 whitespace-nowrap">
+                <span className="type-figure text-[19px] text-ink">{fmt(segment.calories)}</span>
+                <span className="text-xs text-ink-muted"> kcal</span>
+              </span>
+            </li>
+          ))}
+        </ListCard>
+      )}
+    </section>
+  );
+}
+
+function LegendItem({ tone, label }: { tone: SegmentTone; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span aria-hidden="true" className={cn("size-2.5 rounded-full", TONE_FILL[tone])} />
+      {label}
+    </span>
+  );
+}
+
+function Average({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0 px-3 first:pl-0">
+      <dt className="text-xs font-semibold text-ink-muted">{label}</dt>
+      <dd className="mt-1 type-figure text-[22px] text-ink">{value}</dd>
     </div>
   );
 }
 
-function StackedBar({
-  label,
-  total,
-  segments,
-  maxTotal,
-  onClick,
-  onPreview,
-  onPreviewEnd,
-}: {
-  label: string;
-  total: number;
-  segments: Segment[];
-  maxTotal: number;
-  onClick: () => void;
-  onPreview: () => void;
-  onPreviewEnd: () => void;
-}) {
-  const heightPercent = Math.max(total > 0 ? 4 : 0, (total / Math.max(maxTotal, 1)) * 100);
-  const heights = segmentHeights(segments, total);
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      onMouseEnter={onPreview}
-      onMouseLeave={onPreviewEnd}
-      onFocus={onPreview}
-      onBlur={onPreviewEnd}
-      className="group relative flex h-full w-9 shrink-0 items-end justify-center rounded-lg focus:outline-none focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600"
-      aria-haspopup="dialog"
-      aria-label={`Open ${label.toLowerCase()} detail with ${total.toLocaleString()} calories`}
-    >
-      {/* Value rides above the bar, outside its clipped box, so it is never
-          swallowed the way an inside-the-bar label would be. */}
-      <span
-        className="pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] font-black leading-none tabular-nums text-ink-subtle transition-opacity duration-200 ease-out-soft group-hover:text-ink group-focus-visible:text-ink"
-        style={{ bottom: `calc(${heightPercent}% + 0.3rem)` }}
-      >
-        {total.toLocaleString()}
-      </span>
-      <span
-        className="flex w-8 flex-col justify-end overflow-hidden rounded-t-[0.5rem] rounded-b-[0.2rem] bg-surface-sunken ring-1 ring-inset ring-ink/5 transition-[height,box-shadow] duration-500 ease-out-soft group-hover:ring-primary-400 group-focus-visible:ring-2 group-focus-visible:ring-primary-600"
-        style={{ height: `${heightPercent}%` }}
-      >
-        {segments.map((segment, index) => (
-          <span
-            key={`${label}-${segment.label}`}
-            className={cn(
-              "block w-full",
-              TONE_CLASSES[segment.tone],
-              index > 0 && "border-t border-white/40"
-            )}
-            style={{ height: `${heights[index]}%` }}
-            title={`${segment.label}: ${segment.calories} calories`}
-          />
-        ))}
-      </span>
-    </button>
-  );
-}
+// One row of four at 320: the chips share the width on a phone and take
+// their natural size from sm up.
+const LEDGER_CHIP = "min-w-0 flex-1 shrink px-1.5 text-[12px] sm:flex-none sm:px-3.5 sm:text-[13px]";
 
 function AggregateThirtyDayCharts({
   days,
   showIntake,
   showOutput,
+  shown,
 }: {
   days: BalanceDay[];
   showIntake: boolean;
   showOutput: boolean;
+  shown: (segment: Segment) => boolean;
 }) {
   const intake = aggregateSegments(days.flatMap((day) => day.intake));
-  const output = aggregateSegments(days.flatMap((day) => day.output));
+  const output = aggregateSegments(days.flatMap((day) => day.output.filter((segment) => !segment.planned && shown(segment))));
 
   return (
-    <div className={cn("mt-6 grid gap-4", showIntake && showOutput && "lg:grid-cols-2")}>
+    <div className={cn("mt-4 grid gap-3", showIntake && showOutput && "lg:grid-cols-2")}>
       {showIntake && (
         <AggregateChart title="30-day intake aggregate" detail="Protein, carbs, and fat across the full window." segments={intake} />
       )}
       {showOutput && (
-        <AggregateChart title="30-day output aggregate" detail="Base burn and movement across the full window." segments={output} />
+        <AggregateChart title="30-day output aggregate" detail="Base burn and completed movement across the full window." segments={output} />
       )}
     </div>
   );
@@ -776,273 +562,49 @@ function aggregateSegments(segments: Segment[]): Segment[] {
   const totals = new Map<string, Segment>();
   segments.forEach((segment) => {
     const current = totals.get(segment.label);
-    totals.set(segment.label, {
-      ...segment,
-      calories: (current?.calories ?? 0) + segment.calories,
-    });
+    totals.set(segment.label, { ...segment, calories: (current?.calories ?? 0) + segment.calories });
   });
   return Array.from(totals.values());
 }
 
-function AggregateChart({
-  title,
-  detail,
-  segments,
-}: {
-  title: string;
-  detail: string;
-  segments: Segment[];
-}) {
+function AggregateChart({ title, detail, segments }: { title: string; detail: string; segments: Segment[] }) {
   const max = Math.max(1, ...segments.map((segment) => segment.calories));
-
   return (
-    <div className="min-w-0 rounded-[1.5rem] bg-surface-subtle p-4 ring-1 ring-inset ring-hairline sm:p-5">
-      <h3 className="font-heading text-lg font-black text-ink md:text-xl">{title}</h3>
-      <p className="mt-1 text-sm font-semibold leading-6 text-ink-muted">{detail}</p>
+    <div className="min-w-0 rounded-inner bg-page p-4">
+      <h3 className="font-sans text-[15px] font-bold text-ink">{title}</h3>
+      <p className="mt-1 text-xs leading-normal text-ink-muted">{detail}</p>
       {segments.length === 0 ? (
-        <p className="mt-4 rounded-[1rem] bg-surface-sunken px-4 py-5 text-center text-xs font-semibold leading-5 text-ink-muted">
+        <p className="mt-3 rounded-inner bg-surface px-4 py-5 text-center text-xs leading-normal text-ink-muted">
           Nothing in this series over the visible window.
         </p>
       ) : (
-      <>
-      {/* Every bar below is measured against the same maximum — say what it is
-          rather than leaving the widths unscaled. */}
-      <p className="mt-3 text-[11px] font-bold tabular-nums text-ink-subtle">
-        Bars scaled 0 – {max.toLocaleString()} kcal
-      </p>
-      <div className="mt-4 grid gap-4">
-        {segments.map((segment) => (
-          <div key={`${title}-${segment.label}`} className="grid min-w-0 gap-2">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <span className="inline-flex items-center gap-2 text-sm font-black text-ink-muted">
-                <span
-                  aria-hidden="true"
-                  className={cn("h-3 w-3 rounded-full", TONE_DOTS[segment.tone])}
-                />
-                {segment.label}
-              </span>
-              <span className="text-sm font-black tabular-nums text-ink">
-                {segment.calories.toLocaleString()} kcal
-              </span>
-            </div>
-            <div
-              className="h-3.5 overflow-hidden rounded-full bg-surface-sunken"
-              role="img"
-              aria-label={`${segment.label}: ${segment.calories.toLocaleString()} kcal of a ${max.toLocaleString()} kcal maximum`}
-            >
-              <div
-                className={cn("h-full rounded-full transition-[width] duration-700 ease-out-soft", TONE_CLASSES[segment.tone])}
-                style={{ width: `${Math.max(4, (segment.calories / max) * 100)}%` }}
-              />
-            </div>
-          </div>
-        ))}
-      </div>
-      </>
-      )}
-    </div>
-  );
-}
-
-function FilterButton({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        "fw-press min-h-11 rounded-full px-3.5 py-2 text-xs font-black ring-1 ring-inset focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-1 md:min-h-9",
-        active
-          ? "bg-primary-100 text-primary-800 ring-primary-200"
-          : "bg-surface-muted text-ink-subtle line-through ring-hairline-strong hover:bg-surface"
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
-function BarDetailModal({
-  selected,
-  onClose,
-}: {
-  selected: SelectedBar;
-  onClose: () => void;
-}) {
-  const segments = selected.kind === "intake" ? selected.day.intake : selected.day.output;
-  const total = totalCalories(segments);
-  const isIntake = selected.kind === "intake";
-  const heights = segmentHeights(segments, total);
-  const closeRef = useRef<HTMLButtonElement | null>(null);
-
-  // Escape closes the pinned breakdown — a modal that only closes by a small
-  // corner target is a trap on a phone.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  // Move focus into the dialog so the close control is the first stop for
-  // keyboard and screen-reader users rather than whatever was behind it.
-  useEffect(() => {
-    closeRef.current?.focus();
-  }, []);
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-primary-950/40 p-4 backdrop-blur-sm"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={`${selected.day.label} ${selected.kind} breakdown`}
-        onClick={(event) => event.stopPropagation()}
-        className="max-h-[88vh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-[2rem] border border-hairline bg-surface p-5 shadow-e4 md:p-7"
-      >
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <p className="text-[0.6875rem] font-black uppercase tracking-[0.14em] text-primary-700">
-              {selected.day.dateLabel}
-            </p>
-            <h2 className="mt-2 font-heading text-2xl font-black text-ink">
-              {selected.day.label} {isIntake ? "intake" : "output"} breakdown
-            </h2>
-            <p className="mt-2 text-sm font-semibold leading-6 text-ink-muted">
-              {selected.day.note}
-            </p>
-          </div>
-          <button
-            ref={closeRef}
-            type="button"
-            onClick={onClose}
-            className="fw-press flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface-muted text-ink-muted ring-1 ring-inset ring-hairline hover:bg-primary-50 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600"
-            aria-label="Close detail"
-          >
-            <X className="h-5 w-5" strokeWidth={2.25} />
-          </button>
-        </div>
-
-        <div className="mt-6 rounded-[1.5rem] bg-surface-subtle p-4 ring-1 ring-inset ring-hairline">
-          <div className="flex flex-wrap items-end gap-x-3 gap-y-1">
-            <p className="text-4xl font-black tabular-nums text-ink">
-              {total.toLocaleString()}
-            </p>
-            <p className="pb-1 text-sm font-black uppercase tracking-[0.08em] text-ink-subtle">
-              calories in this {isIntake ? "intake" : "output"} bar
-            </p>
-          </div>
-          <div
-            className="mt-4 flex h-5 overflow-hidden rounded-full bg-surface-sunken"
-            role="img"
-            aria-label={segments
-              .map((segment) => `${segment.label} ${segment.calories.toLocaleString()} kcal`)
-              .join(", ")}
-          >
-            {segments.map((segment, index) => (
-              <span
-                key={segment.label}
-                className={cn(TONE_CLASSES[segment.tone], index > 0 && "border-l border-white/40")}
-                style={{ width: `${heights[index]}%` }}
-              />
-            ))}
-          </div>
-        </div>
-
-        <div className="mt-5 grid gap-2.5">
-          {segments.map((segment) => (
-            <div
-              key={segment.label}
-              className="flex flex-col gap-3 rounded-[1.25rem] bg-surface-muted px-4 py-3.5 ring-1 ring-inset ring-hairline md:flex-row md:items-center md:justify-between"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <span
-                  aria-hidden="true"
-                  className={cn("h-3 w-3 shrink-0 rounded-full", TONE_DOTS[segment.tone])}
-                />
-                <div className="min-w-0">
-                  <p className="font-heading text-base font-black text-ink">
+        <>
+          <p className="mt-2 text-xs text-ink-muted">Bars scaled 0 to {fmt(max)} kcal</p>
+          <div className="mt-3 grid gap-3">
+            {segments.map((segment) => (
+              <div key={`${title}-${segment.label}`} className="grid min-w-0 gap-1.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <span className="inline-flex items-center gap-2 text-[13px] font-bold text-ink">
+                    <span aria-hidden="true" className={cn("size-2.5 rounded-full", TONE_FILL[segment.tone])} />
                     {segment.label}
-                  </p>
-                  <p className="text-sm font-semibold text-ink-muted">{segment.detail}</p>
+                  </span>
+                  <span className="text-[13px] text-ink-muted">{fmt(segment.calories)} kcal</span>
+                </div>
+                <div
+                  className="h-[9px] overflow-hidden rounded-full bg-track"
+                  role="img"
+                  aria-label={`${segment.label}: ${fmt(segment.calories)} kcal of a ${fmt(max)} kcal maximum`}
+                >
+                  <div
+                    className={cn("h-full rounded-full", TONE_FILL[segment.tone])}
+                    style={{ width: `${Math.max(4, (segment.calories / max) * 100)}%` }}
+                  />
                 </div>
               </div>
-              <p className="shrink-0 text-lg font-black tabular-nums text-ink">
-                {segment.calories.toLocaleString()} kcal
-              </p>
-            </div>
-          ))}
-        </div>
-
-        {isIntake && selected.day.id === "today" && (
-          <div className="mt-5 rounded-[1.25rem] bg-primary-50/70 p-4 ring-1 ring-inset ring-primary-100">
-            <p className="text-sm font-black text-primary-800">Meal detail available below</p>
-            <a
-              href="#nutrition-log"
-              onClick={onClose}
-              className="fw-press mt-2 inline-flex min-h-11 items-center gap-2 rounded-full bg-surface px-4 py-2 text-sm font-black text-primary-700 shadow-e1 ring-1 ring-inset ring-primary-100 hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 md:min-h-0"
-            >
-              Jump to the nutrition log
-              <ArrowRight className="h-4 w-4" strokeWidth={2.25} />
-            </a>
+            ))}
           </div>
-        )}
-      </div>
+        </>
+      )}
     </div>
   );
-}
-
-function LegendItem({ tone, label }: { tone: SegmentTone; label: string }) {
-  return (
-    <span className="inline-flex items-center gap-2">
-      <span
-        aria-hidden="true"
-        className={cn("h-2.5 w-2.5 shrink-0 rounded-full", TONE_DOTS[tone])}
-      />
-      {label}
-    </span>
-  );
-}
-
-function TrendCard({
-  icon: Icon,
-  label,
-  value,
-  detail,
-}: {
-  icon: LucideIcon;
-  label: string;
-  value: string;
-  detail: string;
-}) {
-  return (
-    <div className="rounded-[1.25rem] bg-surface-subtle px-4 py-4 ring-1 ring-inset ring-hairline">
-      <div className="flex items-center gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100">
-          <Icon className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
-        </span>
-        <p className="text-[0.6875rem] font-black uppercase tracking-[0.12em] text-ink-subtle">
-          {label}
-        </p>
-      </div>
-      <p className="mt-3 text-2xl font-black tabular-nums text-ink">{value}</p>
-      <p className="mt-1 text-xs font-semibold leading-5 text-ink-muted">{detail}</p>
-    </div>
-  );
-}
-
-function average(values: number[]) {
-  if (!values.length) return 0;
-  return values.reduce((total, value) => total + value, 0) / values.length;
 }

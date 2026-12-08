@@ -9,6 +9,7 @@ import { mealLoggedResult } from "./meal-tools";
 import {
   RECIPES,
   applyRecipeFilters,
+  recipeMatchesDiet,
   resolveRecipe,
   recipeNutritionSource,
   searchRecipes,
@@ -24,6 +25,33 @@ function isDietFilter(value: string): value is DietFilter {
 
 function snapshotDiets(diets: string[]): DietFilter[] {
   return diets.filter(isDietFilter);
+}
+
+export type MealPlanPool = { recipes: Recipe[]; relaxed: boolean };
+
+/**
+ * Recipes for one plan slot, graded so a plan can always be built: every diet
+ * on the slot's meal, then every diet on the fallback meals, then the slot's
+ * recipes that meet the most diets (highest protein first). Allergies are never
+ * relaxed.
+ */
+export function mealPlanPool(
+  meal: Recipe["meal"],
+  slotFallback: Recipe["meal"][],
+  diets: DietFilter[],
+  allergies: string[],
+): MealPlanPool {
+  const exact = applyRecipeFilters(RECIPES.filter((r) => r.meal === meal), diets, allergies);
+  if (exact.length > 0) return { recipes: exact, relaxed: false };
+  const fallback = applyRecipeFilters(RECIPES.filter((r) => slotFallback.includes(r.meal)), diets, allergies);
+  if (fallback.length > 0) return { recipes: fallback, relaxed: false };
+  const safe = applyRecipeFilters(RECIPES.filter((r) => r.meal === meal), [], allergies);
+  const met = (recipe: Recipe) => diets.filter((diet) => recipeMatchesDiet(recipe, diet)).length;
+  const best = Math.max(0, ...safe.map(met));
+  const recipes = safe
+    .filter((recipe) => met(recipe) === best)
+    .sort((a, b) => b.perServing.protein - a.perServing.protein);
+  return { recipes, relaxed: true };
 }
 
 /** Preserves the per-tool schema generic so `input` is typed inside `run`. */
@@ -295,25 +323,10 @@ registerTools([
       const dayCount = Math.min(7, Math.max(1, Math.round(input.days)));
       const diets = snapshotDiets(ctx.snapshot.preferences.diets);
       const allergies = ctx.snapshot.preferences.allergies;
-      const pool = (meal: Recipe["meal"], slotFallback: Recipe["meal"][]) => {
-        let candidates = applyRecipeFilters(
-          RECIPES.filter((r) => r.meal === meal),
-          diets,
-          allergies
-        );
-        if (candidates.length === 0) {
-          candidates = applyRecipeFilters(
-            RECIPES.filter((r) => slotFallback.includes(r.meal)),
-            diets,
-            allergies
-          );
-        }
-        return candidates;
-      };
-      const slots: Array<{ slot: string; recipes: Recipe[] }> = [
-        { slot: "breakfast", recipes: pool("Breakfast", ["Snack"]) },
-        { slot: "lunch", recipes: pool("Lunch", ["Dinner"]) },
-        { slot: "dinner", recipes: pool("Dinner", ["Lunch"]) },
+      const slots = [
+        { slot: "breakfast", ...mealPlanPool("Breakfast", ["Snack"], diets, allergies) },
+        { slot: "lunch", ...mealPlanPool("Lunch", ["Dinner"], diets, allergies) },
+        { slot: "dinner", ...mealPlanPool("Dinner", ["Lunch"], diets, allergies) },
       ];
       if (slots.some((s) => s.recipes.length === 0)) {
         return {
@@ -343,11 +356,16 @@ registerTools([
       const avgCalories = Math.round(
         days.reduce((s, d) => s + d.dayTotals.calories, 0) / days.length
       );
-      const summary = `${dayCount}-day plan${input.goal ? ` for ${input.goal}` : ""}, ~${avgCalories} kcal/day, respecting your diet and allergy filters.`;
+      const relaxedSlots = slots.filter((s) => s.relaxed).map((s) => s.slot);
+      const dietNote = relaxedSlots.length
+        ? ` No ${relaxedSlots.join(" or ")} recipe meets every diet filter, so ${relaxedSlots.length === 1 ? "that slot uses" : "those slots use"} the closest matches; allergies are still respected.`
+        : "";
+      const summary = `${dayCount}-day plan${input.goal ? ` for ${input.goal}` : ""}, ~${avgCalories} kcal/day, ${relaxedSlots.length ? "respecting your allergy filters" : "respecting your diet and allergy filters"}.${dietNote}`;
       return {
         persisted: false,
         modelResult: {
           summary,
+          ...(relaxedSlots.length ? { relaxedDietSlots: relaxedSlots } : {}),
           days: days.map((d) => ({
             day: d.day,
             meals: d.meals.map((m) => `${m.slot}: ${m.title}`),

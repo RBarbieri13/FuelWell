@@ -165,16 +165,16 @@ describe("PRD-01.06 the review card states the foods, the portions and the four 
   });
 
   it("renders in the confirm card with the photo wording and no claim of typed or database numbers", () => {
-    const input = photoReviewCardInput("log_custom_meal", { name: "Lasagna", kcal: 620, protein: 32, carbs: 48, fat: 30, meal_slot: "dinner", macros_source: "user_stated" });
+    const input = photoReviewCardInput("log_custom_meal", { name: "Lasagna", kcal: 620, protein: 32, carbs: 48, fat: 30, meal_slot: "dinner", macros_source: "user_stated" }, meal);
     expect(input).toMatchObject({ macros_source: "photo_estimate" });
-    expect(photoReviewCardInput("log_meal", { food_id: "chicken breast", portion: 150 })).toEqual({ food_id: "chicken breast", portion: 150 });
+    expect(photoReviewCardInput("log_meal", { food_id: "chicken breast", portion: 150 }, meal)).toEqual({ food_id: "chicken breast", portion: 150 });
 
     const onAction = vi.fn();
     const markup = renderToStaticMarkup(createElement(ConfirmCard, { toolName: "log_custom_meal", input, prompt: photoReviewPrompt(meal), token: "t", onAction }));
     expect(markup).toContain("Save this photo estimate to lunch?");
     expect(markup).toContain("248 kcal, 46.5 g protein, 0 g carbs, 5.4 g fat");
-    expect(markup).toContain("photo_estimate");
-    expect(markup).toContain("Cancel");
+    expect(markup).toContain("Photo estimate");
+    expect(markup).toContain("Dismiss");
     expect(markup).not.toMatch(/user_stated|user-entered|Manual entry|Verified match|food database/);
   });
 
@@ -193,7 +193,7 @@ describe("PRD-01.06 the review card states the foods, the portions and the four 
     // what is still open is the buttons' own two wrappers, less the scrolling part itself.
     expect((scrolling.match(/<div/g) ?? []).length - (scrolling.match(/<\/div>/g) ?? []).length).toBe(1);
     expect(buttons).toContain("Yes, do it");
-    expect(buttons).toContain("Cancel");
-    expect(markup).toMatch(/class="flex max-h-\[[^"]*flex-col overflow-hidden/);
+    expect(buttons).toContain("Dismiss");
+    expect(markup).toMatch(/class="relative flex max-h-\[[^"]*flex-col overflow-hidden/);
   });
 });

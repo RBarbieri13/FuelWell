@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { registerTools } from "../registry";
 import { buildScoreContributors, calculateHealthScore } from "@/lib/fuelwell-data";
-import { buildSampleHistory } from "@/components/progress/sample-history";
-import type { BodyLogEntry, CoachToolDef } from "../types";
+import { loggedAverages, macroHistory } from "../history";
+import type { BodyLogEntry, CoachDaySnapshot, CoachToolDef } from "../types";
 
 /** Preserves the schema generic so `input` is typed inside `run`. */
 function defineTool<S extends z.ZodTypeAny>(def: CoachToolDef<S>): CoachToolDef {
@@ -13,44 +13,11 @@ function defineTool<S extends z.ZodTypeAny>(def: CoachToolDef<S>): CoachToolDef 
  * Progress & body-log tools: health score, macro/weight history, energy
  * balance, and quick body-log writes (weight, mood, water).
  *
- * History windows reuse the Progress page's deterministic sample-history
- * synthesis (buildSampleHistory) so Coach charts match the Progress page;
- * today's bar is always the real snapshot.
+ * History reads come from ctx.history (see ../history): a member's own logged
+ * days, the labelled sample history for the sample user, or nothing.
  */
 
-const KCAL_PER_G = { protein: 4, carbs: 4, fat: 9 } as const;
 const LB_TO_KG = 0.45359237;
-
-type MacroHistoryDay = {
-  date: string;
-  calories: number;
-  protein: number;
-  carbs: number;
-  fat: number;
-  source: "logged" | "sample";
-};
-
-function buildMacroSeries(
-  windowDays: number,
-  snapshot: { date: string; totals: { calories: number; protein: number; carbs: number; fat: number } }
-): MacroHistoryDay[] {
-  return buildSampleHistory(windowDays).map((day) => {
-    if (day.date === snapshot.date && snapshot.totals.calories > 0) {
-      return { date: day.date, ...snapshot.totals, source: "logged" as const };
-    }
-    return {
-      date: day.date,
-      calories:
-        day.protein * KCAL_PER_G.protein +
-        day.carbs * KCAL_PER_G.carbs +
-        day.fat * KCAL_PER_G.fat,
-      protein: day.protein,
-      carbs: day.carbs,
-      fat: day.fat,
-      source: "sample" as const,
-    };
-  });
-}
 
 const ACTIVITY_MULTIPLIERS: Record<string, number> = {
   sedentary: 1.2,
@@ -63,13 +30,22 @@ const ACTIVITY_MULTIPLIERS: Record<string, number> = {
   athlete: 1.9,
 };
 
-function estimateDailyBurn(profile: { weightKg?: number; heightCm?: number; activityLevel?: string }) {
-  const assumptions: string[] = [];
+/** The latest weigh-in, else the weight given in setup; null when neither exists. */
+function latestWeightKg(snapshot: Pick<CoachDaySnapshot, "bodyLog" | "profile">): number | null {
+  const weighIn = snapshot.bodyLog
+    .filter((entry) => typeof entry.weightKg === "number" && entry.weightKg > 0)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .at(-1)?.weightKg;
+  const weightKg = weighIn ?? snapshot.profile.weightKg;
+  return typeof weightKg === "number" && weightKg > 0 ? weightKg : null;
+}
 
-  const weightKg = profile.weightKg ?? 75;
-  if (profile.weightKg === undefined) assumptions.push("Weight not in profile; assumed 165 lb.");
-  const heightCm = profile.heightCm ?? 175;
-  if (profile.heightCm === undefined) assumptions.push("Height not in profile; assumed 69 in.");
+/** Null without the member's own weight and height: no burn is estimated from made-up figures. */
+function estimateDailyBurn(snapshot: Pick<CoachDaySnapshot, "bodyLog" | "profile">) {
+  const weightKg = latestWeightKg(snapshot);
+  const heightCm = snapshot.profile.heightCm;
+  if (weightKg === null || !(typeof heightCm === "number" && heightCm > 0)) return null;
+  const assumptions: string[] = [];
 
   // Mifflin-St Jeor BMR. Profile has no age or sex: assume age 35 and use the
   // midpoint of the male (+5) and female (-161) constants (-78).
@@ -78,16 +54,17 @@ function estimateDailyBurn(profile: { weightKg?: number; heightCm?: number; acti
   assumptions.push("Sex not in profile; used midpoint of Mifflin-St Jeor male/female constants.");
   const bmr = 10 * weightKg + 6.25 * heightCm - 5 * age - 78;
 
-  const levelKey = (profile.activityLevel ?? "").toLowerCase().replace(/\s+/g, "_");
+  const activityLevel = snapshot.profile.activityLevel;
+  const levelKey = (activityLevel ?? "").toLowerCase().replace(/\s+/g, "_");
   const multiplier = ACTIVITY_MULTIPLIERS[levelKey] ?? 1.375;
   if (ACTIVITY_MULTIPLIERS[levelKey] === undefined) {
     assumptions.push(
-      profile.activityLevel
-        ? `Unrecognized activity level "${profile.activityLevel}"; used 1.375 (light).`
+      activityLevel
+        ? `Unrecognized activity level "${activityLevel}"; used 1.375 (light).`
         : "Activity level not in profile; used 1.375 (light)."
     );
   } else {
-    assumptions.push(`Activity multiplier ${multiplier} from level "${profile.activityLevel}".`);
+    assumptions.push(`Activity multiplier ${multiplier} from level "${activityLevel}".`);
   }
 
   return { dailyBurnKcal: Math.round(bmr * multiplier), assumptions };
@@ -139,28 +116,33 @@ registerTools([
   defineTool({
     name: "get_macro_history",
     description:
-      "Get a daily calories/protein/carbs/fat series for the last 7, 14, or 30 days. Today is real logged data; earlier days are deterministic sample history (same synthesis as the Progress page), flagged sample.",
+      "Get the user's daily calories/protein/carbs/fat for the last 7, 14, or 30 days. Only days the user logged are included; a day with nothing logged is absent, not zero. Averages count logged days only. In sample mode the sample user's unlogged days are sample history, flagged sample.",
     schema: z.object({
       window: z.enum(["7d", "14d", "30d"]).describe("History window to chart: 7, 14, or 30 days ending today."),
     }),
-    run: (input, ctx) => {
+    run: async (input, ctx) => {
       const windowDays = { "7d": 7, "14d": 14, "30d": 30 }[input.window];
-      const series = buildMacroSeries(windowDays, ctx.snapshot);
+      const series = await macroHistory(ctx.history, ctx.snapshot, windowDays);
       const sample = series.some((d) => d.source === "sample");
-      const avg = (key: "calories" | "protein") =>
-        Math.round(series.reduce((sum, d) => sum + d[key], 0) / series.length);
-      const today = series.find((d) => d.source === "logged");
+      const { loggedDays, avgCalories, avgProtein } = loggedAverages(series);
+      const today = series.find((d) => d.date === ctx.snapshot.date && d.source === "logged");
       return {
         persisted: false,
         modelResult: {
           window: input.window,
-          avgCalories: avg("calories"),
-          avgProtein: avg("protein"),
+          loggedDays,
+          avgCalories,
+          avgProtein,
           today: today
             ? { calories: today.calories, protein: today.protein, carbs: today.carbs, fat: today.fat }
             : null,
           sample,
-          note: sample ? "Past days are sample history, not measured intake." : undefined,
+          note: [
+            loggedDays === 0
+              ? "No logged days in this window, so there is no average."
+              : `Averages cover ${loggedDays} logged day${loggedDays === 1 ? "" : "s"} of ${windowDays}; days with nothing logged are left out.`,
+            sample ? "Unlogged days shown are sample history, not measured intake, and are not in the averages." : null,
+          ].filter(Boolean).join(" "),
         },
         artifact: {
           id: ctx.newArtifactId(),
@@ -176,27 +158,55 @@ registerTools([
   defineTool({
     name: "get_inflows_outflows",
     description:
-      "Compare calories consumed (inflow) against estimated calories burned (outflow: Mifflin-St Jeor BMR from profile weight/height times an activity multiplier) for today or the last 7 days. Outflow is an estimate; assumptions are listed.",
+      "Compare calories consumed (inflow) against estimated calories burned (outflow: Mifflin-St Jeor BMR from the user's latest weight and height times an activity multiplier) for today or the last 7 days. Only logged days count. With no weight or height on record there is no estimate and no balance. Assumptions are listed.",
     schema: z.object({
       window: z.enum(["today", "7d"]).describe("Energy-balance window: today only, or the last 7 days."),
     }),
-    run: (input, ctx) => {
-      const { dailyBurnKcal, assumptions } = estimateDailyBurn(ctx.snapshot.profile);
-      let inflowKcal: number;
-      let outflowKcal: number;
-      if (input.window === "today") {
-        inflowKcal = ctx.snapshot.totals.calories;
-        outflowKcal = dailyBurnKcal;
-      } else {
-        const series = buildMacroSeries(7, ctx.snapshot);
-        inflowKcal = series.reduce((sum, d) => sum + d.calories, 0);
-        outflowKcal = dailyBurnKcal * 7;
-        assumptions.push("7d inflow uses sample history for past days (only today is logged).");
+    run: async (input, ctx) => {
+      const burn = estimateDailyBurn(ctx.snapshot);
+      if (!burn) {
+        return {
+          persisted: false,
+          modelResult: {
+            window: input.window,
+            estimate: null,
+            note: "No weight or height on record, so there is no burn estimate and no energy balance.",
+          },
+        };
       }
+      const { dailyBurnKcal, assumptions } = burn;
+      let inflowKcal: number;
+      let days: number;
+      if (input.window === "today") {
+        days = ctx.snapshot.meals.length > 0 ? 1 : 0;
+        inflowKcal = ctx.snapshot.totals.calories;
+      } else {
+        const series = await macroHistory(ctx.history, ctx.snapshot, 7);
+        days = series.length;
+        inflowKcal = series.reduce((sum, d) => sum + d.calories, 0);
+        const loggedDays = series.filter((d) => d.source === "logged").length;
+        assumptions.push(
+          series.length > loggedDays
+            ? `Sample history: ${series.length - loggedDays} of 7 days are sample days, not measured intake.`
+            : `${loggedDays} of 7 days logged; burn is counted for logged days only.`
+        );
+      }
+      if (days === 0) {
+        return {
+          persisted: false,
+          modelResult: {
+            window: input.window,
+            dailyBurnKcal,
+            note: "Nothing logged in this window, so there is no energy balance.",
+            assumptions,
+          },
+        };
+      }
+      const outflowKcal = dailyBurnKcal * days;
       const net = inflowKcal - outflowKcal;
       return {
         persisted: false,
-        modelResult: { window: input.window, inflowKcal, outflowKcal, net, assumptions },
+        modelResult: { window: input.window, days, inflowKcal, outflowKcal, net, assumptions },
         artifact: {
           id: ctx.newArtifactId(),
           type: "inflows_outflows",
@@ -263,7 +273,7 @@ registerTools([
       unit: z.enum(["kg", "lb"]).describe("Unit of the weight value: kg or lb."),
     }),
     run: (input, ctx) => {
-      const weightKg = Math.round((input.unit === "lb" ? input.weight * LB_TO_KG : input.weight) * 10) / 10;
+      const weightKg = Math.round((input.unit === "lb" ? input.weight * LB_TO_KG : input.weight) * 100) / 100;
       const mutation = { kind: "add_body_log" as const, entry: { date: ctx.snapshot.date, weightKg } };
       ctx.applyMutation(mutation);
       return {

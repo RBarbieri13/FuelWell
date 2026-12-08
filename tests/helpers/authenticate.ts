@@ -17,12 +17,17 @@ export async function authenticateCandidate(page: Page, destination = "/app/dash
   });
 
   if (new URL(page.url()).pathname === "/login") {
-    await page.getByLabel("Email").fill(email!);
-    await page.getByLabel("Password").fill(password!);
-    await Promise.all([
-      page.waitForURL((url) => url.pathname.startsWith("/app/"), { timeout: AUTH_TIMEOUT }),
-      page.getByRole("button", { name: "Sign in" }).click(),
-    ]);
+    // The form is server-rendered, and input typed before it becomes interactive
+    // is discarded. Repeat the sign-in until it lands.
+    await expect(async () => {
+      if (new URL(page.url()).pathname.startsWith("/app/")) return;
+      // Exact: other controls on the page can carry these words in their own labels
+      // (the show-password toggle, the reset link).
+      await page.getByLabel("Email", { exact: true }).fill(email!, { timeout: 5_000 });
+      await page.getByLabel("Password", { exact: true }).fill(password!, { timeout: 5_000 });
+      await page.getByRole("button", { name: "Sign in" }).click({ timeout: 5_000 });
+      await page.waitForURL((url) => url.pathname.startsWith("/app/"), { timeout: 15_000 });
+    }).toPass({ timeout: AUTH_TIMEOUT });
   }
 
   const current = new URL(page.url());

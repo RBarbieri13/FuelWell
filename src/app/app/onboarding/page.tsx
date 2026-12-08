@@ -25,13 +25,11 @@ import {
   Scale,
   ShoppingBasket,
   SlidersHorizontal,
-  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Target,
   UserRound,
   Utensils,
-  WheatOff,
   type LucideIcon,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -57,43 +55,111 @@ import {
   type Gender,
   type Goal,
 } from "@/lib/macros";
+import { intensityForGoal, intensityOptionsForGoal } from "@/lib/target-save";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Sheet } from "@/components/ui/sheet";
+import { Chip } from "@/components/ui/chip";
 import { Input } from "@/components/ui/input";
+import { ListCard, ListRowButton, listRowClassName } from "@/components/ui/list-card";
+import { Ring } from "@/components/ui/ring";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { useUnits, type UnitSystem } from "@/components/settings/use-units";
+import { BodyMeasures } from "@/components/onboarding/body-measures";
+import { TASTE_PLATE_SUBJECTS } from "@/components/onboarding/taste-plates";
+import { Plate } from "@/components/patterns/plate";
 import { Logo } from "@/components/ui/logo";
+import { UserMenu } from "@/components/layout/user-menu";
+import { SessionModeTag } from "@/components/layout/session-mode-tag";
+import { SETUP_CHAPTERS, chapterFill, chapterPosition, resumeStepId } from "@/components/onboarding/setup-chapters";
+import { StatTile } from "@/components/ui/stat-tile";
+import { toneFor, toneStyles } from "@/lib/design/tones";
 import { cn } from "@/lib/utils/cn";
+import { GOAL_LABELS } from "@/lib/goal-labels";
 import {
   readPreviewOnboardingOverride,
   writePreviewOnboardingOverride,
 } from "@/lib/preview-onboarding";
 import {
   PREVIEW_IDENTITY_SCOPE,
-  combineHeightParts,
   normalizeAllergies,
   normalizeDisplayName,
   normalizeGoalTimeline,
   onboardingDraftStorageKey,
-  splitHeightInches,
   toggleAllergySelection,
   updateProfileAndVerify,
   GoalChangeConfirmationRequiredError,
   type GoalChangeConfirmation,
   type ProfileUpdateClient,
 } from "@/lib/profile-preferences";
+import { writePreviewKindCookie } from "@/lib/preview-kind-cookie";
 
 const LEGACY_STORAGE_KEY = "fuelwell:onboarding:v1";
+
+// The pinned action bar rests on the phone tab bar when the shell draws one
+// (58px + its safe-area padding, measured from mobile-nav) and on the screen
+// edge when it does not. Sticky offsets are measured inside the shell main's
+// bottom padding (--onb-shell-pad, the shell's --fw-main-pad-bottom), so the
+// bar subtracts it, and the page pulls it back so
+// the bar's resting place and its stuck place are the same.
+const PINNED_BAR_VARS =
+  "[--onb-bar-bottom:0px] [--onb-bar-safe:env(safe-area-inset-bottom,0px)] [--onb-shell-pad:var(--fw-main-pad-bottom)] md:[--onb-bar-safe:0px]";
+const PINNED_BAR_PULL = "-mb-[calc(var(--onb-shell-pad)-var(--onb-bar-bottom))]";
+const PINNED_BAR_OFFSET = "bottom-[calc(var(--onb-bar-bottom)-var(--onb-shell-pad))]";
+// Keeps a focused field clear of the pinned bar when focus scrolls it into view.
+const FIELD_CLEARANCE = "scroll-mb-[calc(var(--onb-bar-bottom)+8.5rem)]";
 const PREVIEW_KIND_STORAGE_KEY = "fuelwell:preview-user-kind";
+
+// Each question is its own history entry (decision C), so browser and
+// hardware Back step back one question. The trail mirrors this tab's setup
+// entries so the in-app back arrow can reuse the browser's entry; it lives in
+// sessionStorage because Next rewrites history.state after a reload.
+const SETUP_TRAIL_KEY = "fuelwell:onboarding:trail";
+type SetupTrail = { ids: string[]; pos: number };
+
+function readTrail(currentId: string): SetupTrail {
+  try {
+    const trail = JSON.parse(window.sessionStorage.getItem(SETUP_TRAIL_KEY) ?? "null") as SetupTrail | null;
+    if (trail && Array.isArray(trail.ids) && trail.ids[trail.pos] === currentId) return trail;
+  } catch {
+    // A missing or unreadable trail starts a new one.
+  }
+  return { ids: [currentId], pos: 0 };
+}
+
+function writeTrail(trail: SetupTrail) {
+  try {
+    window.sessionStorage.setItem(SETUP_TRAIL_KEY, JSON.stringify(trail));
+  } catch {
+    // Without storage the arrow falls back to replacing the entry.
+  }
+}
+
+function setupUrl(stepId: string) {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("reset");
+  url.searchParams.set("step", stepId);
+  return `${url.pathname}${url.search}`;
+}
+
+function urlStepId() {
+  return new URLSearchParams(window.location.search).get("step");
+}
+
+/** Once a reset has run, a reload must not wipe the draft again. */
+function dropResetParam() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has("reset")) return;
+  url.searchParams.delete("reset");
+  window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}`);
+}
 
 interface PersistedProgress {
   step: number;
+  /** Names the screen; older drafts have only `step` (see resumeStepId). */
+  stepId?: string;
   data: OnboardingData;
+  /** The Units answer on the body step; absent until the member picks one. */
+  units?: UnitSystem;
 }
 
 type MacroTargets = {
@@ -179,31 +245,35 @@ const STEP_META = [
   { id: "activity", title: "Activity", short: "Move", icon: Activity },
   { id: "goal", title: "Goal", short: "Goal", icon: Target },
   { id: "pace", title: "Goal pace", short: "Pace", icon: Clock3 },
-  { id: "style", title: "Nutrition style", short: "Style", icon: SlidersHorizontal },
+  { id: "style", title: "Goal aggressiveness", short: "Push", icon: SlidersHorizontal },
+  { id: "flexibility", title: "Diet flexibility", short: "Flex", icon: Sparkles },
   { id: "diet", title: "Food style", short: "Diet", icon: Leaf },
   { id: "tastes", title: "Diet tastes", short: "Tastes", icon: Salad },
-  { id: "food", title: "Food habits", short: "Food", icon: ChefHat },
   { id: "allergies", title: "Allergies", short: "Safety", icon: ShieldCheck },
+  { id: "budget", title: "Grocery budget", short: "Budget", icon: ShoppingBasket },
   { id: "workouts", title: "Workouts", short: "Train", icon: Dumbbell },
   { id: "methods", title: "Favorite methods", short: "Methods", icon: Flame },
-  { id: "coach", title: "Coach setup", short: "Coach", icon: MessageCircle },
+  { id: "location", title: "Workout location", short: "Where", icon: MapPin },
+  { id: "check-ins", title: "Check-ins", short: "Check-ins", icon: Clock3 },
+  { id: "coach", title: "Coach style", short: "Coach", icon: MessageCircle },
   { id: "plan", title: "Plan preview", short: "Plan", icon: BadgeCheck },
 ] satisfies { id: string; title: string; short: string; icon: LucideIcon }[];
 
 type StepId = (typeof STEP_META)[number]["id"];
 
+// The week dots are a picture of a typical week for each level, Monday first.
 const ACTIVITY_OPTIONS = [
-  { value: "sedentary", label: "Sedentary", desc: "Mostly seated days", icon: UserRound },
-  { value: "light", label: "Light", desc: "1-3 workouts weekly", icon: Leaf },
-  { value: "moderate", label: "Moderate", desc: "3-5 workouts weekly", icon: Activity },
-  { value: "active", label: "Active", desc: "Most days include training", icon: Dumbbell },
-  { value: "very_active", label: "Very active", desc: "Hard training or active work", icon: Flame },
-] satisfies { value: ActivityLevel; label: string; desc: string; icon: LucideIcon }[];
+  { value: "sedentary", label: "Mostly seated", desc: "0 days", week: "0000000", icon: UserRound },
+  { value: "light", label: "Light", desc: "1 to 3 days", week: "1001000", icon: Leaf },
+  { value: "moderate", label: "Moderate", desc: "3 to 5 days", week: "1011010", icon: Activity },
+  { value: "active", label: "Active", desc: "Most days", week: "1110111", icon: Dumbbell },
+  { value: "very_active", label: "Very active", desc: "Hard training", week: "1111111", icon: Flame },
+] satisfies { value: ActivityLevel; label: string; desc: string; week: string; icon: LucideIcon }[];
 
 const GOAL_OPTIONS = [
-  { value: "lose", label: "Lose weight", desc: "A steady calorie deficit", icon: Scale },
-  { value: "maintain", label: "Maintain", desc: "Hold the current lane", icon: Target },
-  { value: "gain", label: "Gain weight", desc: "A controlled surplus", icon: Activity },
+  { value: "lose", label: GOAL_LABELS.lose, desc: "A steady calorie deficit", icon: Scale },
+  { value: "maintain", label: GOAL_LABELS.maintain, desc: "Hold the current lane", icon: Target },
+  { value: "gain", label: GOAL_LABELS.gain, desc: "A controlled surplus", icon: Activity },
 ] satisfies { value: Goal; label: string; desc: string; icon: LucideIcon }[];
 
 const TIMELINE_OPTIONS = [
@@ -264,8 +334,8 @@ const DIET_TASTE_OPTIONS = [
   { value: "middle_eastern", label: "Middle Eastern", icon: Leaf },
   { value: "american_comfort", label: "American comfort", icon: HeartPulse },
   { value: "high_protein_bowls", label: "High-protein bowls", icon: Dumbbell },
-  { value: "fresh_light", label: "Fresh & light", icon: Salad },
-  { value: "spicy", label: "Bold & spicy", icon: Flame },
+  { value: "fresh_light", label: "Fresh and light", icon: Salad },
+  { value: "spicy", label: "Bold and spicy", icon: Flame },
 ];
 
 const EXERCISE_METHOD_OPTIONS = [
@@ -326,14 +396,23 @@ export default function OnboardingPage() {
   const [draftMode, setDraftMode] = useState<StoredDocumentMode>("loading");
   const [draftLoadAttempt, setDraftLoadAttempt] = useState(0);
   const hydrated = useRef(false);
+  const urlSynced = useRef(false);
+  const stepRef = useRef(0);
   const draftWriteVersion = useRef(0);
   const draftUserIdRef = useRef<string | null>(null);
 
+  const { units: savedUnits } = useUnits();
+  const [bodyUnits, setBodyUnits] = useState<UnitSystem | null>(null);
+  const shownUnits = bodyUnits ?? savedUnits;
   const totalSteps = STEP_META.length;
-  const progress = ((step + 1) / totalSteps) * 100;
   const currentStep = STEP_META[step];
   const stepId: StepId = currentStep.id;
-  const CurrentStepIcon = currentStep.icon;
+  const chapterNow = chapterPosition(stepId);
+  const chapterBars = chapterFill(STEP_META.map((meta) => meta.id), step);
+  useEffect(() => {
+    stepRef.current = step;
+  }, [step]);
+  const stepIndexOf = (id: string) => STEP_META.findIndex((meta) => meta.id === id);
   const [celebration, setCelebration] = useState<{
     macros: { calories: number; protein: number; carbs: number; fat: number };
   } | null>(null);
@@ -357,6 +436,7 @@ export default function OnboardingPage() {
       setStep(0);
       setMaxStepReached(0);
       setData(INITIAL_DATA);
+      setBodyUnits(null);
       setResumed(false);
       setCelebration(null);
     }
@@ -370,9 +450,13 @@ export default function OnboardingPage() {
           allergies: normalizeAllergies(saved.data.allergies),
         });
       }
+      if (saved?.units === "metric" || saved?.units === "imperial") setBodyUnits(saved.units);
       if (saved && typeof saved.step === "number") {
-        const restoredStep = Math.min(Math.max(saved.step, 0), totalSteps - 1);
-        setStep(restoredStep);
+        const resumedIndex = STEP_META.findIndex((meta) => meta.id === resumeStepId(saved));
+        const restoredStep = Math.max(resumedIndex, 0);
+        // A reload after browser Back stays on the earlier question it showed.
+        const shownIndex = STEP_META.findIndex((meta) => meta.id === urlStepId());
+        setStep(shownIndex >= 0 && shownIndex <= restoredStep ? shownIndex : restoredStep);
         setMaxStepReached(restoredStep);
         setResumed(true);
       } else if (previewMode) {
@@ -397,7 +481,10 @@ export default function OnboardingPage() {
             window.localStorage.removeItem(storageKey);
             if (newUserPreview) {
               window.localStorage.setItem(PREVIEW_KIND_STORAGE_KEY, "new-user");
+              writePreviewKindCookie("new-user");
               window.history.replaceState(null, "", "/app/onboarding?preview=new-user");
+            } else {
+              dropResetParam();
             }
           }
           const raw = resetRequested ? null : window.localStorage.getItem(storageKey);
@@ -450,6 +537,7 @@ export default function OnboardingPage() {
           if (!response.ok) throw new Error(body.error ?? "Unable to reset saved onboarding progress.");
           assertAuthenticatedResponseOwner(body, userId);
           resetRequested = false;
+          dropResetParam();
         } else {
           const response = await fetch("/api/user-state/onboarding-draft", {
             cache: "no-store",
@@ -494,11 +582,51 @@ export default function OnboardingPage() {
     };
   }, [preview, totalSteps, draftLoadAttempt]);
 
+  useEffect(() => {
+    if (!documentSaveTarget(draftMode) || urlSynced.current) return;
+    urlSynced.current = true;
+    const id = STEP_META[step].id;
+    if (urlStepId() === id) return;
+    const shown = urlStepId();
+    // Arriving without a step in the URL is a fresh visit: older entries in
+    // this tab are not setup questions, so the trail starts over.
+    if (shown !== id) {
+      writeTrail({ ids: [id], pos: 0 });
+      window.history.replaceState(window.history.state, "", setupUrl(id));
+      return;
+    }
+    writeTrail(readTrail(id));
+  }, [draftMode, step]);
+
+  useEffect(() => {
+    function onPopState() {
+      const id = urlStepId();
+      const index = STEP_META.findIndex((meta) => meta.id === id);
+      if (!id || index < 0) return;
+      const trail = readTrail(STEP_META[stepRef.current].id);
+      if (trail.ids[trail.pos - 1] === id) trail.pos -= 1;
+      else if (trail.ids[trail.pos + 1] === id) trail.pos += 1;
+      writeTrail(trail.ids[trail.pos] === id ? trail : { ids: [id], pos: 0 });
+      setError(null);
+      setStep(index);
+    }
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  function showStep(index: number) {
+    const id = STEP_META[index].id;
+    const trail = readTrail(STEP_META[step].id);
+    writeTrail({ ids: [...trail.ids.slice(0, trail.pos + 1), id], pos: trail.pos + 1 });
+    setStep(index);
+    window.history.pushState(null, "", setupUrl(id));
+  }
+
   // Preview progress stays browser-only. Authenticated progress is saved
   // through the user-scoped API and never falls back to localStorage.
   useEffect(() => {
     if (!hydrated.current) return;
-    const payload: PersistedProgress = { step, data };
+    const payload: PersistedProgress = { step, stepId: STEP_META[step].id, data, units: bodyUnits ?? undefined };
     const saveTarget = documentSaveTarget(draftMode);
     if (saveTarget === "browser" && draftStorageKey) {
       try {
@@ -518,9 +646,12 @@ export default function OnboardingPage() {
       });
     }, 450);
     return () => clearTimeout(timer);
-  }, [step, data, draftStorageKey, draftMode]);
+  }, [step, data, bodyUnits, draftStorageKey, draftMode]);
 
   const previewMacros = useMemo(() => getPreviewMacros(data), [data]);
+  // The running estimate shows once body and activity are known; until the
+  // goal is answered it assumes maintain, as the mock's About you 5 of 5 does.
+  const planMacros = useMemo(() => getPreviewMacros(data.goal ? data : { ...data, goal: "maintain" }), [data]);
 
   async function saveServerDraft(payload: PersistedProgress): Promise<boolean> {
     const expectedUserId = draftUserIdRef.current;
@@ -570,7 +701,7 @@ export default function OnboardingPage() {
 
   async function handleSkip() {
     if (documentSaveTarget(draftMode) === "server") {
-      const saved = await saveServerDraft({ step, data });
+      const saved = await saveServerDraft({ step, stepId: STEP_META[step].id, data, units: bodyUnits ?? undefined });
       if (!saved) {
         setError("We couldn't save your progress. Try again before leaving setup.");
         return;
@@ -623,11 +754,19 @@ export default function OnboardingPage() {
       case "pace":
         return !!data.goalTimeline;
       case "style":
-        return !!data.nutritionAggressiveness && !!data.dietFlexibility;
+        return !!data.nutritionAggressiveness;
+      case "flexibility":
+        return !!data.dietFlexibility;
+      case "budget":
+        return !!data.groceryBudget && !!data.cookingHabits;
       case "workouts":
         return data.preferredWorkoutTypes.length > 0;
+      case "location":
+        return !!data.workoutLocation;
+      case "check-ins":
+        return !!data.checkInPreference;
       case "coach":
-        return !!data.workoutLocation && !!data.checkInPreference && !!data.coachStyle;
+        return !!data.coachStyle;
       case "plan":
         return !!previewMacros;
       default:
@@ -643,19 +782,24 @@ export default function OnboardingPage() {
       case "biology":
         return "Choose an option to continue.";
       case "body":
-        return "Enter your height (3 ft or more) and weight (60 lb or more) to continue.";
+        return shownUnits === "metric"
+          ? "Enter your height (92 cm or more) and weight (27.3 kg or more) to continue."
+          : "Enter your height (3 ft or more) and weight (60 lb or more) to continue.";
       case "activity":
         return "Choose your activity level to continue.";
       case "goal":
         return "Pick a goal to continue.";
       case "pace":
         return "Pick a timeline to continue.";
-      case "style":
-        return "Answer both questions to continue.";
       case "workouts":
         return "Pick at least one workout type to continue.";
+      case "style":
+      case "flexibility":
+      case "budget":
+      case "location":
+      case "check-ins":
       case "coach":
-        return "Answer all three questions to continue.";
+        return "Choose an option to continue.";
       default:
         return null;
     }
@@ -665,20 +809,30 @@ export default function OnboardingPage() {
     if (step < totalSteps - 1 && canProceed()) {
       const nextStep = step + 1;
       if (documentSaveTarget(draftMode) === "server") {
-        const saved = await saveServerDraft({ step: nextStep, data });
+        const saved = await saveServerDraft({ step: nextStep, stepId: STEP_META[nextStep].id, data, units: bodyUnits ?? undefined });
         if (!saved) {
           setError("We couldn't save this step. Check your connection and try again.");
           return;
         }
       }
       setError(null);
-      setStep(nextStep);
+      showStep(nextStep);
       setMaxStepReached((reached) => Math.max(reached, nextStep));
     }
   }
 
   function back() {
-    if (step > 0) setStep(step - 1);
+    if (step <= 0) return;
+    const previousId = STEP_META[step - 1].id;
+    const trail = readTrail(STEP_META[step].id);
+    if (trail.ids[trail.pos - 1] === previousId) {
+      window.history.back();
+      return;
+    }
+    trail.ids[trail.pos] = previousId;
+    writeTrail(trail);
+    setStep(step - 1);
+    window.history.replaceState(window.history.state, "", setupUrl(previousId));
   }
 
   async function handleComplete(confirmation?: GoalChangeConfirmation) {
@@ -701,9 +855,9 @@ export default function OnboardingPage() {
       age,
       activityLevel: data.activityLevel as ActivityLevel,
       goal: data.goal as Goal,
-      goalAggressiveness: data.nutritionAggressiveness,
+      goalAggressiveness: intensityForGoal(data.goal as Goal, data.nutritionAggressiveness),
     });
-    const preferencesJson = buildOnboardingPreferences(data);
+    const preferencesJson = buildOnboardingPreferences(data, shownUnits);
 
     if (preview) {
       try {
@@ -713,6 +867,7 @@ export default function OnboardingPage() {
           macros,
         });
         window.localStorage.setItem(PREVIEW_KIND_STORAGE_KEY, "new-user");
+        writePreviewKindCookie("new-user");
       } catch {
         // Local-only preview completion can still continue without storage.
       }
@@ -785,924 +940,662 @@ export default function OnboardingPage() {
     router.refresh();
   }
 
-  // A checklist item is done only once its step has actually been visited —
-  // defaults alone (e.g. dietaryPreference "none") must not pre-check items.
-  const stepReached = (id: StepId) =>
-    maxStepReached >= STEP_META.findIndex((meta) => meta.id === id);
-
-  const completionItems = [
-    { label: "Basics", icon: HeartPulse, done: stepReached("biology") && !!data.dateOfBirth && !!data.gender },
-    { label: "Body metrics", icon: Ruler, done: stepReached("body") && !!data.heightIn && !!data.weightLb },
-    { label: "Activity", icon: Activity, done: stepReached("activity") && !!data.activityLevel },
-    { label: "Goal pace", icon: Clock3, done: stepReached("pace") && !!data.goal && !!data.goalTimeline },
-    { label: "Food rules", icon: Leaf, done: stepReached("diet") && !!data.dietaryPreference },
-    { label: "Training", icon: Dumbbell, done: stepReached("workouts") && data.preferredWorkoutTypes.length > 0 },
-  ];
-  const completedCount = completionItems.filter((item) => item.done).length;
 
   if (draftMode === "failed") {
     return (
-      <main className="fw-app-surface min-h-full">
-        <div className="fw-page-inner flex min-h-full max-w-3xl flex-col items-stretch justify-center gap-5 py-10">
-          <section
-            role="alert"
-            className="rounded-[2rem] border border-hairline bg-surface/95 p-6 text-center shadow-e4 md:p-10"
-          >
-            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-red-50 text-red-600 ring-1 ring-inset ring-red-200">
-              <ShieldAlert className="h-8 w-8" strokeWidth={2} aria-hidden="true" />
-            </span>
-            <h1 className="fw-heading mt-5 text-2xl md:text-4xl">Your setup progress did not load</h1>
-            <p className="mx-auto mt-3 max-w-md text-base font-semibold leading-7 text-ink-muted">
+      <div className="min-h-full">
+        <div className="px-4 pt-2 md:px-9 md:pt-8">
+          <section role="alert" className="max-w-2xl">
+            <h1 className="type-display text-ink">Your setup progress did not load</h1>
+            <p className="mt-1.5 text-sm leading-normal text-ink-muted md:text-[15px]">
               {error ?? "Unable to load onboarding progress."} Setup is paused so nothing saved to
               your account is overwritten.
             </p>
-            <Button size="lg" className="mt-8 w-full sm:w-auto" onClick={() => setDraftLoadAttempt((attempt) => attempt + 1)}>
+            <Button
+              variant="secondary"
+              size="lg"
+              className="mt-6 w-full sm:w-auto"
+              onClick={() => setDraftLoadAttempt((attempt) => attempt + 1)}
+            >
               Try again
             </Button>
           </section>
         </div>
-      </main>
+      </div>
     );
   }
 
   if (celebration) {
     return (
-      <main className="fw-app-surface min-h-full">
-        <div className="fw-page-inner flex min-h-full max-w-3xl flex-col items-stretch justify-center gap-5 py-10">
+      <div className="min-h-full">
+        <header className="sticky top-0 z-40 flex min-h-13 items-center gap-1 bg-page pl-[max(env(safe-area-inset-left),1rem)] pr-[max(env(safe-area-inset-right),0.5rem)] pt-[calc(env(safe-area-inset-top,0px)+0.25rem)] lg:min-h-18 lg:border-b lg:border-hairline lg:px-9 lg:pt-0">
+          <Logo href="" size="md" />
+          <span aria-hidden="true" className="min-w-0 flex-1" />
+          <SessionModeTag session={preview ? "preview" : "authenticated"} testId="session-mode-label-setup-done" />
+          <UserMenu session={preview ? "preview" : "authenticated"} />
+        </header>
+        <div className="max-w-2xl px-4 pt-2 md:px-9 md:pt-8">
           {/* The payoff screen. Content lands in sequence — seal, headline,
-              target, macros — so it reads as a reveal rather than a form that
+              target — so it reads as a reveal rather than a form that
               happened to change. All delays are transitions/animations, which
               the global prefers-reduced-motion rule collapses to ~0ms. */}
-          <section className="animate-in fade-in slide-in-from-bottom-3 relative overflow-hidden rounded-[2rem] border border-hairline bg-surface/95 p-6 text-center shadow-e4 duration-500 ease-out-soft md:p-10">
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute -top-24 left-1/2 h-56 w-[28rem] max-w-[140%] -translate-x-1/2 rounded-full bg-primary-100/55 blur-3xl"
+          <section className="animate-in fade-in slide-in-from-bottom-3 duration-500 ease-out-soft">
+            <span className="animate-in zoom-in flex size-12 items-center justify-center rounded-full bg-primary-700 text-white duration-700 ease-out-soft">
+              <Check className="size-6" strokeWidth={2.5} />
+            </span>
+            <p className="type-eyebrow animate-in fade-in mt-5 text-primary-700 delay-150 duration-500 fill-mode-both">
+              Setup complete
+            </p>
+            <h1 className="type-display animate-in fade-in slide-in-from-bottom-2 mt-2 text-ink delay-200 duration-500 ease-out-soft fill-mode-both">
+              {data.displayName ? `You're set, ${data.displayName}.` : "You're all set."}
+            </h1>
+            <p className="animate-in fade-in mt-1.5 max-w-xl text-sm leading-normal text-ink-muted delay-300 duration-500 fill-mode-both md:text-[15px]">
+              Your plan is live. The dashboard, coach, and meal suggestions now
+              use these targets.
+            </p>
+            <FuelCard
+              eyebrow="Daily calorie target"
+              macros={celebration.macros}
+              className="animate-in fade-in slide-in-from-bottom-2 mt-6 delay-300 duration-500 ease-out-soft fill-mode-both"
             />
-            <div className="relative">
-              <span className="relative mx-auto flex h-24 w-24 items-center justify-center">
-                <span
-                  aria-hidden="true"
-                  className="animate-in zoom-in absolute inset-0 rounded-full bg-primary-100/60 duration-700 ease-out-soft"
-                />
-                <span
-                  aria-hidden="true"
-                  className="animate-in zoom-in absolute inset-2 rounded-full ring-1 ring-inset ring-primary-200 delay-100 duration-700 ease-out-soft"
-                />
-                <span className="animate-in zoom-in relative flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-b from-primary-500 to-teal-600 text-white shadow-glow duration-700 ease-spring">
-                  <Check className="h-8 w-8" strokeWidth={2.5} />
-                </span>
-              </span>
-              <p className="animate-in fade-in mt-5 text-[0.6875rem] font-black uppercase tracking-[0.18em] text-primary-700 delay-150 duration-500 fill-mode-both">
-                Setup complete
-              </p>
-              <h1 className="fw-heading animate-in fade-in slide-in-from-bottom-2 mt-1.5 text-2xl delay-200 duration-500 ease-out-soft fill-mode-both md:text-4xl">
-                {data.displayName ? `You're set, ${data.displayName}.` : "You're all set."}
-              </h1>
-              <p className="animate-in fade-in mx-auto mt-3 max-w-md text-base font-semibold leading-7 text-ink-muted delay-300 duration-500 fill-mode-both">
-                Your plan is live. The dashboard, coach, and meal suggestions now
-                use these targets.
-              </p>
-              <div className="fw-mint-panel animate-in fade-in slide-in-from-bottom-2 mt-6 rounded-[1.75rem] border p-5 delay-300 duration-500 ease-out-soft fill-mode-both">
-                <p className="text-sm font-black uppercase tracking-[0.16em] text-primary-700">
-                  Daily calorie target
-                </p>
-                <div className="mt-2 flex flex-wrap items-end justify-center gap-x-2 gap-y-1">
-                  <p className="text-5xl font-black leading-none tabular-nums text-ink">
-                    {celebration.macros.calories}
-                  </p>
-                  <p className="pb-1 text-sm font-black uppercase tracking-[0.1em] text-primary-700">
-                    kcal/day
-                  </p>
-                </div>
-              </div>
-              <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                {(
-                  [
-                    ["protein", "Protein", celebration.macros.protein],
-                    ["carbs", "Carbs", celebration.macros.carbs],
-                    ["fat", "Fat", celebration.macros.fat],
-                  ] as const
-                ).map(([color, label, value], index) => (
-                  <MacroTile
-                    key={label}
-                    color={color}
-                    label={label}
-                    value={value}
-                    className="animate-in fade-in slide-in-from-bottom-2 duration-500 ease-out-soft fill-mode-both"
-                    style={{ animationDelay: `${380 + index * 90}ms` }}
-                  />
-                ))}
-              </div>
-              <MacroSplitMeter
-                className="animate-in fade-in mt-4 delay-700 duration-500 fill-mode-both"
-                macros={celebration.macros}
-              />
-              <Button
-                size="lg"
-                className="mt-8 w-full sm:w-auto"
-                onClick={() => router.push("/app/dashboard?setup=complete")}
-              >
-                Open your dashboard
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            </div>
+            <Button
+              size="lg"
+              className="mt-6 w-full sm:w-auto"
+              onClick={() => router.push("/app/dashboard?setup=complete")}
+            >
+              Open your dashboard
+              <ArrowRight className="h-4 w-4" />
+            </Button>
           </section>
         </div>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="fw-app-surface min-h-full">
-      <div className="fw-page-inner flex min-h-full max-w-7xl flex-col gap-5">
-        <header className="flex items-center justify-between gap-4">
+    <div className={cn(PINNED_BAR_VARS, "flex min-h-full flex-col")}>
+      <SetupHeader
+        bars={chapterBars}
+        currentChapter={chapterNow?.chapterIndex ?? -1}
+        isUnlocked={(chapterIndex) => stepIndexOf(SETUP_CHAPTERS[chapterIndex].steps[0]) <= maxStepReached}
+        onChapter={(chapterIndex) => showStep(stepIndexOf(SETUP_CHAPTERS[chapterIndex].steps[0]))}
+        onBack={step > 0 ? back : undefined}
+        onExit={handleSkip}
+        session={preview ? "preview" : "authenticated"}
+        stepLabel={`Step ${step + 1} of ${totalSteps}`}
+      />
+      {/* One grid so the pinned bar's sticky range is the whole page: on the
+          phone it stays put while the question scrolls; on desktop it sits
+          under the question column. */}
+      <div
+        onFocus={keepFocusedFieldClear}
+        className={cn("mx-auto grid w-full max-w-[62rem] flex-1 gap-x-14 max-md:grid-rows-[1fr_auto] gap-y-6 px-4 pt-3 md:grid-cols-[minmax(0,1fr)_336px] md:grid-rows-[auto_1fr] md:px-9 md:pt-12", PINNED_BAR_PULL)}
+      >
+        <div className="min-w-0 md:col-start-1 md:row-start-1">
+          {isNewUserPreview && step === 0 && (
+            <p className="mb-5 flex items-start gap-2.5 rounded-inner border border-hairline bg-surface px-4 py-3 text-sm leading-normal text-ink-muted">
+              <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary-700" strokeWidth={2} />
+              <span className="min-w-0">
+                New-user preview mode: complete the intake exactly like a first-time
+                user. Answers stay in this browser only and never write to
+                production accounts.
+              </span>
+            </p>
+          )}
+
+          {resumed && step > 0 && (
+            <p role="status" className="mb-3 flex items-center gap-1.5 text-[13px] text-ink-muted">
+              <Clock3 aria-hidden="true" className="size-3.5 shrink-0 text-primary-700" strokeWidth={2} />
+              Picked up where you left off.
+            </p>
+          )}
+
+          {chapterNow && (
+            <p className="type-eyebrow mb-2 text-primary-700">
+              {chapterNow.chapter.label} · {chapterNow.position} of {chapterNow.count}
+            </p>
+          )}
+
           <div>
-            <div className="hidden md:block">
-              <Logo href="/app/dashboard" size="lg" />
-            </div>
-            <h1 className="fw-heading text-2xl md:hidden">Setup FuelWell</h1>
-            <p className="mt-1 text-sm font-semibold text-ink-muted">
-              Daily decision setup
-            </p>
-          </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleSkip}
-            className="shrink-0 rounded-full px-4"
-          >
-            Skip for now
-          </Button>
-        </header>
-
-        {isNewUserPreview && (
-          <div className="flex gap-3 rounded-[1.5rem] border border-hairline bg-surface/85 px-4 py-3 shadow-e1">
-            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[0.8rem] bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100">
-              <ShieldCheck className="h-4 w-4" strokeWidth={2} />
-            </span>
-            <p className="min-w-0 text-sm font-semibold leading-6 text-ink-muted">
-              New-user preview mode: complete the intake exactly like a first-time
-              user. Answers stay in this browser only and never write to
-              production accounts.
-            </p>
-          </div>
-        )}
-
-        <section className="grid flex-1 gap-4 lg:grid-cols-[0.72fr_1fr] lg:gap-5">
-          <aside className="fw-dark-panel order-2 flex flex-col justify-between rounded-[2rem] border p-6 lg:order-1 lg:p-8">
-            <div className="space-y-8">
-              <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-black uppercase tracking-[0.18em] text-primary-100">
-                <Sparkles className="h-4 w-4" />
-                Setup that becomes your daily plan
-              </div>
-
-              <div>
-                <h1 className="max-w-xl text-4xl font-black leading-[1.03] tracking-tight text-white md:text-5xl">
-                  Build the nutrition system around your real day.
-                </h1>
-                <p className="mt-4 max-w-lg text-base font-semibold leading-7 text-white/70">
-                  FuelWell uses these basics to size your targets, shape meal
-                  suggestions, and keep the coach honest.
-                </p>
-              </div>
-
-              <div>
-                <div className="mb-3 flex items-baseline justify-between gap-3">
-                  <p className="text-[0.6875rem] font-black uppercase tracking-[0.16em] text-primary-100/80">
-                    What we have so far
-                  </p>
-                  <p className="text-xs font-black tabular-nums text-white/70">
-                    {completedCount}/{completionItems.length} ready
-                  </p>
-                </div>
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-                  {completionItems.map((item) => (
-                    <div
-                      key={item.label}
-                      className={cn(
-                        "flex min-h-14 items-center gap-3 rounded-[1.25rem] p-3 ring-1 ring-inset transition-colors duration-300 ease-out-soft",
-                        item.done
-                          ? "bg-white/[0.12] ring-primary-300/40"
-                          : "bg-white/[0.05] ring-white/10"
-                      )}
+            {stepId === "welcome" && <WelcomeStep />}
+            {stepId === "name" && (
+              <StepWrapper
+                title="What should your coach call you?"
+                subtitle="This is optional, but it makes the app feel more personal."
+              >
+                <Input
+                  type="text"
+                  value={data.displayName}
+                  onChange={(event) => update("displayName", event.target.value)}
+                  placeholder="Maya"
+                  autoFocus
+                  className={FIELD_CLEARANCE}
+                />
+                <InsightRow icon={UserRound} title="Coach tone" body="Your name only personalizes in-app guidance. You can change it later in Profile." />
+              </StepWrapper>
+            )}
+            {stepId === "birthday" && (
+              <StepWrapper
+                title="When were you born?"
+                subtitle="Age helps estimate your resting burn without asking you to do math."
+              >
+                <BirthdaySelector
+                  value={data.dateOfBirth}
+                  onChange={(value) => update("dateOfBirth", value)}
+                />
+                <InsightRow icon={CalendarDays} title="Why it matters" body="This feeds the same metabolism estimate used for your daily targets." />
+              </StepWrapper>
+            )}
+            {stepId === "biology" && (
+              <StepWrapper
+                title="Which biology should targets use?"
+                subtitle="FuelWell uses this only for calorie math and keeps the plan adjustable."
+              >
+                <div className="grid grid-cols-3 gap-2">
+                  {(["male", "female", "other"] as Gender[]).map((gender) => (
+                    <Chip
+                      key={gender}
+                      selected={data.gender === gender}
+                      onClick={() => update("gender", gender)}
+                      className="w-full"
                     >
-                      <span
-                        className={cn(
-                          "flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors duration-300 ease-out-soft",
-                          item.done ? "bg-primary-300 text-primary-950" : "bg-white/10 text-white/50"
-                        )}
-                      >
-                        {item.done ? (
-                          <Check className="h-[1.125rem] w-[1.125rem]" strokeWidth={2.5} />
-                        ) : (
-                          <item.icon className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
-                        )}
-                      </span>
-                      <span
-                        className={cn(
-                          "min-w-0 text-sm font-black",
-                          item.done ? "text-white" : "text-white/60"
-                        )}
-                      >
-                        {item.label}
-                      </span>
-                    </div>
+                      {capitalize(gender)}
+                    </Chip>
                   ))}
                 </div>
-              </div>
-            </div>
-
-            <PlanPreview macros={previewMacros} data={data} />
-          </aside>
-
-          <section className="order-1 flex flex-col rounded-[2rem] border border-hairline bg-surface/90 shadow-e4 backdrop-blur lg:order-2">
-            <div className="border-b border-hairline p-4 md:p-7">
-              <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-                <div className="flex min-w-0 items-center gap-4">
-                  <div className="fw-icon-chip shrink-0 ring-1 ring-inset ring-primary-200/70">
-                    <CurrentStepIcon className="h-[1.375rem] w-[1.375rem]" strokeWidth={2} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-black uppercase tracking-[0.18em] text-primary-700">
-                      Step <span className="tabular-nums">{step + 1}</span> of{" "}
-                      <span className="tabular-nums">{totalSteps}</span>
-                    </p>
-                    <h2 className="fw-heading text-2xl md:text-3xl">{currentStep.title}</h2>
-                  </div>
-                </div>
-                <p className="shrink-0 text-sm font-black tabular-nums text-ink-muted md:text-right">
-                  {Math.round(progress)}% complete
-                </p>
-              </div>
-
-              <StepProgress current={step} total={totalSteps} className="mt-4 md:mt-5" />
-
-              {/* Four states, not three: answered steps carry a check so the
-                  jump-back targets are distinguishable from steps that are
-                  merely unlocked but still ahead of the cursor. */}
-              <div className="mt-4 hidden flex-wrap gap-1.5 md:flex">
-                {STEP_META.map((meta, index) => {
-                  const isCurrent = index === step;
-                  const isUnlocked = index <= maxStepReached;
-                  const isAnswered = isUnlocked && index < step;
-                  return (
-                    <button
-                      key={meta.short}
-                      type="button"
-                      onClick={() => setStep(index)}
-                      disabled={!isUnlocked}
-                      title={meta.title}
-                      aria-current={isCurrent ? "step" : undefined}
-                      className={cn(
-                        "fw-press inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-black ring-1 ring-inset",
-                        isCurrent
-                          ? "bg-primary-600 text-white ring-primary-700 shadow-e1"
-                          : isAnswered
-                            ? "bg-primary-50 text-primary-800 ring-primary-200 hover:bg-primary-100"
-                            : isUnlocked
-                              ? "bg-surface text-ink-muted ring-hairline-strong hover:bg-primary-50 hover:text-primary-800 hover:ring-primary-200"
-                              : "cursor-default bg-surface-muted text-ink-faint ring-hairline"
-                      )}
-                    >
-                      {isAnswered && (
-                        <Check
-                          aria-hidden="true"
-                          className="h-3 w-3 shrink-0 text-primary-600"
-                          strokeWidth={3}
-                        />
-                      )}
-                      {meta.short}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {resumed && (
-                <p
-                  role="status"
-                  className="mt-4 flex items-start gap-2.5 rounded-2xl bg-primary-50 px-4 py-3 text-sm font-bold leading-6 text-primary-800 ring-1 ring-inset ring-primary-100"
-                >
-                  <Clock3
-                    aria-hidden="true"
-                    className="mt-0.5 h-4 w-4 shrink-0 text-primary-600"
-                    strokeWidth={2}
-                  />
-                  <span className="min-w-0">
-                    Picked up where you left off. Your progress is saved on this device.
-                  </span>
-                </p>
-              )}
-            </div>
-
-            <div className="flex-1 p-4 md:p-8">
-              {stepId === "welcome" && <WelcomeStep />}
-              {stepId === "name" && (
-                <StepWrapper
-                  title="What should your coach call you?"
-                  subtitle="This is optional, but it makes the app feel more personal."
-                >
-                  <Input
-                    type="text"
-                    value={data.displayName}
-                    onChange={(event) => update("displayName", event.target.value)}
-                    placeholder="Maya"
-                    autoFocus
-                    className="h-14 text-base"
-                  />
-                  <InsightRow icon={UserRound} title="Coach tone" body="Your name only personalizes in-app guidance. You can change it later in Profile." />
-                </StepWrapper>
-              )}
-              {stepId === "birthday" && (
-                <StepWrapper
-                  title="When were you born?"
-                  subtitle="Age helps estimate your resting burn without asking you to do math."
-                >
-                  <BirthdaySelector
-                    value={data.dateOfBirth}
-                    onChange={(value) => update("dateOfBirth", value)}
-                  />
-                  <InsightRow icon={CalendarDays} title="Why it matters" body="This feeds the same metabolism estimate used for your dashboard targets." />
-                </StepWrapper>
-              )}
-              {stepId === "biology" && (
-                <StepWrapper
-                  title="Which biology should targets use?"
-                  subtitle="FuelWell uses this only for calorie math and keeps the plan adjustable."
-                >
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    {(["male", "female", "other"] as Gender[]).map((gender) => (
-                      <OptionTile
-                        key={gender}
-                        selected={data.gender === gender}
-                        onClick={() => update("gender", gender)}
-                        icon={gender === "male" ? Activity : gender === "female" ? HeartPulse : Sparkles}
-                        title={capitalize(gender)}
-                      />
-                    ))}
-                  </div>
-                </StepWrapper>
-              )}
-              {stepId === "body" && (
-                <StepWrapper
-                  title="Add body context"
-                  subtitle="Height and weight set the baseline. Targets stay editable."
-                >
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="grid grid-cols-2 gap-3">
-                      <Input
-                        label="Height (ft)"
-                        type="number"
-                        min={3}
-                        max={8}
-                        value={splitHeightInches(data.heightIn).feet}
-                        onChange={(event) =>
-                          update(
-                            "heightIn",
-                            combineHeightParts(
-                              event.target.value ? Number(event.target.value) : "",
-                              splitHeightInches(data.heightIn).inches
-                            )
-                          )
-                        }
-                        placeholder="5"
-                        className="h-14 text-base"
-                      />
-                      <Input
-                        label="Height (in)"
-                        type="number"
-                        min={0}
-                        max={11}
-                        value={splitHeightInches(data.heightIn).inches}
-                        onChange={(event) =>
-                          update(
-                            "heightIn",
-                            combineHeightParts(
-                              splitHeightInches(data.heightIn).feet,
-                              event.target.value ? Number(event.target.value) : 0
-                            )
-                          )
-                        }
-                        placeholder="11"
-                        className="h-14 text-base"
-                      />
-                    </div>
-                    <Input
-                      label="Weight (lb)"
-                      type="number"
-                      value={data.weightLb}
-                      onChange={(event) => update("weightLb", event.target.value ? Number(event.target.value) : "")}
-                      placeholder="180"
-                      className="h-14 text-base"
+              </StepWrapper>
+            )}
+            {stepId === "body" && (
+              <StepWrapper
+                title="Your height and weight"
+                subtitle="These set your starting targets. Change them any time."
+              >
+                <SegmentedControl
+                  label="Units"
+                  value={shownUnits}
+                  onValueChange={setBodyUnits}
+                  options={[
+                    { value: "metric", label: "Metric" },
+                    { value: "imperial", label: "Imperial" },
+                  ]}
+                />
+                <BodyMeasures
+                  units={shownUnits}
+                  heightIn={data.heightIn}
+                  weightLb={data.weightLb}
+                  onHeight={(next) => setData((prev) => ({ ...prev, heightIn: typeof next === "function" ? next(prev.heightIn) : next }))}
+                  onWeight={(next) => setData((prev) => ({ ...prev, weightLb: typeof next === "function" ? next(prev.weightLb) : next }))}
+                />
+              </StepWrapper>
+            )}
+            {stepId === "activity" && (
+              <StepWrapper
+                title="How active is a normal week?"
+                subtitle="Pick the closest. Your logs refine it later."
+              >
+                <ListCard>
+                  {ACTIVITY_OPTIONS.map((option) => (
+                    <OptionRow
+                      key={option.value}
+                      selected={data.activityLevel === option.value}
+                      onClick={() => update("activityLevel", option.value)}
+                      title={option.label}
+                      description={<WeekDots week={option.week} />}
+                      aside={option.desc}
                     />
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <MiniMetric
-                      icon={Ruler}
-                      label="Height"
-                      value={
-                        data.heightIn
-                          ? `${splitHeightInches(data.heightIn).feet} ft ${splitHeightInches(data.heightIn).inches} in`
-                          : "Needed"
+                  ))}
+                </ListCard>
+              </StepWrapper>
+            )}
+            {stepId === "goal" && (
+              <StepWrapper
+                title="What is the main direction?"
+                subtitle="This changes the calorie target, not your ability to make flexible choices."
+              >
+                <ListCard>
+                  {GOAL_OPTIONS.map((option) => (
+                    <OptionRow
+                      key={option.value}
+                      selected={data.goal === option.value}
+                      onClick={() =>
+                        // The intensity follows the goal (re-audit B11): a gain never runs on a cut.
+                        setData((prev) => ({
+                          ...prev,
+                          goal: option.value,
+                          nutritionAggressiveness: intensityForGoal(option.value, prev.nutritionAggressiveness),
+                        }))
                       }
+                      title={option.label}
+                      description={option.desc}
                     />
-                    <MiniMetric icon={Scale} label="Weight" value={data.weightLb ? `${data.weightLb} lb` : "Needed"} />
-                  </div>
-                </StepWrapper>
-              )}
-              {stepId === "activity" && (
-                <StepWrapper
-                  title="How active is a normal week?"
-                  subtitle="Choose the closest pattern. The coach can refine from logged behavior later."
-                >
-                  <div className="grid gap-3">
-                    {ACTIVITY_OPTIONS.map((option) => (
-                      <OptionTile
-                        key={option.value}
-                        selected={data.activityLevel === option.value}
-                        onClick={() => update("activityLevel", option.value)}
-                        icon={option.icon}
-                        title={option.label}
-                        description={option.desc}
-                      />
-                    ))}
-                  </div>
-                </StepWrapper>
-              )}
-              {stepId === "goal" && (
-                <StepWrapper
-                  title="What is the main direction?"
-                  subtitle="This changes the calorie target, not your ability to make flexible choices."
-                >
-                  <div className="grid gap-3 md:grid-cols-3">
-                    {GOAL_OPTIONS.map((option) => (
-                      <OptionTile
-                        key={option.value}
-                        selected={data.goal === option.value}
-                        onClick={() => update("goal", option.value)}
-                        icon={option.icon}
-                        title={option.label}
-                        description={option.desc}
-                      />
-                    ))}
-                  </div>
-                </StepWrapper>
-              )}
-              {stepId === "pace" && (
-                <StepWrapper
-                  title="How quickly would you like to reach it?"
-                  subtitle="This sets the pace. The coach should always make clear that you can change it later."
-                >
-                  <div className="grid gap-3 md:grid-cols-3">
-                    {TIMELINE_OPTIONS.map((option) => (
-                      <OptionTile
-                        key={option.value}
-                        selected={data.goalTimeline === option.value}
-                        onClick={() => update("goalTimeline", option.value)}
-                        icon={option.icon}
-                        title={option.label}
-                        description={option.desc}
-                      />
-                    ))}
-                  </div>
-                </StepWrapper>
-              )}
-              {stepId === "style" && (
-                <StepWrapper
-                  title="How should nutrition feel?"
-                  subtitle="Pick both the deficit intensity and how much flexibility should be preserved."
-                >
-                  <div className="space-y-5">
-                    <div>
-                      <p className="mb-3 text-[0.6875rem] font-black uppercase tracking-[0.16em] text-ink-muted">
-                        Goal aggressiveness
-                      </p>
-                      <div className="grid gap-3 md:grid-cols-2">
-                        {AGGRESSION_OPTIONS.map((option) => (
-                          <OptionTile
-                            key={option.value}
-                            selected={data.nutritionAggressiveness === option.value}
-                            onClick={() => update("nutritionAggressiveness", option.value)}
-                            icon={option.icon}
-                            title={option.label}
-                            description={option.desc}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <p className="mb-3 text-[0.6875rem] font-black uppercase tracking-[0.16em] text-ink-muted">
-                        Diet flexibility
-                      </p>
-                      <div className="grid gap-3 md:grid-cols-2">
-                        {FLEXIBILITY_OPTIONS.map((option) => (
-                          <OptionTile
-                            key={option.value}
-                            selected={data.dietFlexibility === option.value}
-                            onClick={() => update("dietFlexibility", option.value)}
-                            icon={option.icon}
-                            title={option.label}
-                            description={option.desc}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </StepWrapper>
-              )}
-              {stepId === "diet" && (
-                <StepWrapper
-                  title="Any food style to respect?"
-                  subtitle="This tunes recipes and coach suggestions without hiding manual logging."
-                >
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {DIET_OPTIONS.map((option) => (
-                      <OptionTile
-                        key={option.value}
-                        selected={data.dietaryPreference === option.value}
-                        onClick={() => update("dietaryPreference", option.value)}
-                        icon={option.icon}
-                        title={option.label}
-                      />
-                    ))}
-                  </div>
-                </StepWrapper>
-              )}
-              {stepId === "tastes" && (
-                <StepWrapper
-                  title="What do you actually like eating?"
-                  subtitle="Pick every style that sounds good. Meal and recipe suggestions lead with these."
-                >
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {DIET_TASTE_OPTIONS.map((option) => (
-                      <OptionTile
-                        key={option.value}
-                        selected={data.dietTastes.includes(option.value)}
-                        onClick={() => toggleListValue("dietTastes", option.value)}
-                        icon={option.icon}
-                        title={option.label}
-                      />
-                    ))}
-                  </div>
-                  <InsightRow
-                    icon={Salad}
-                    title="Optional but powerful"
-                    body="Tastes steer suggestions toward food you want, without restricting what you can log."
+                  ))}
+                </ListCard>
+              </StepWrapper>
+            )}
+            {stepId === "pace" && (
+              <StepWrapper
+                title="How quickly would you like to reach it?"
+                subtitle="This sets the pace. The coach should always make clear that you can change it later."
+              >
+                <ListCard>
+                  {TIMELINE_OPTIONS.map((option) => (
+                    <OptionRow
+                      key={option.value}
+                      selected={data.goalTimeline === option.value}
+                      onClick={() => update("goalTimeline", option.value)}
+                      title={option.label}
+                      description={option.desc}
+                    />
+                  ))}
+                </ListCard>
+              </StepWrapper>
+            )}
+            {stepId === "style" && (
+              <StepWrapper
+                title="How hard should the plan push?"
+                subtitle="This sets the daily calorie gap. You can change it any time."
+              >
+                <ListCard>
+                  {AGGRESSION_OPTIONS.filter(
+                    (option) => !data.goal || intensityOptionsForGoal(data.goal).some((fit) => fit.value === option.value),
+                  ).map((option) => (
+                    <OptionRow
+                      key={option.value}
+                      selected={data.nutritionAggressiveness === option.value}
+                      onClick={() => update("nutritionAggressiveness", option.value)}
+                      title={option.label}
+                      description={option.desc}
+                    />
+                  ))}
+                </ListCard>
+              </StepWrapper>
+            )}
+            {stepId === "flexibility" && (
+              <StepWrapper
+                title="How flexible should eating feel?"
+                subtitle="This decides how tightly suggestions stick to the plan."
+              >
+                <ListCard>
+                  {FLEXIBILITY_OPTIONS.map((option) => (
+                    <OptionRow
+                      key={option.value}
+                      selected={data.dietFlexibility === option.value}
+                      onClick={() => update("dietFlexibility", option.value)}
+                      title={option.label}
+                      description={option.desc}
+                    />
+                  ))}
+                </ListCard>
+              </StepWrapper>
+            )}
+            {stepId === "diet" && (
+              <StepWrapper
+                title="Any food style to respect?"
+                subtitle="This tunes recipes and coach suggestions without hiding manual logging."
+              >
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {DIET_OPTIONS.map((option) => (
+                    <Chip
+                      key={option.value}
+                      selected={data.dietaryPreference === option.value}
+                      onClick={() => update("dietaryPreference", option.value)}
+                      className="w-full"
+                    >
+                      {option.label}
+                    </Chip>
+                  ))}
+                </div>
+              </StepWrapper>
+            )}
+            {stepId === "tastes" && (
+              <StepWrapper
+                title="What do you like eating?"
+                subtitle="Pick any. Recipes lead with these."
+              >
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+                  {DIET_TASTE_OPTIONS.map((option) => (
+                    <TasteCard
+                      key={option.value}
+                      label={option.label}
+                      subject={TASTE_PLATE_SUBJECTS[option.value]}
+                      selected={data.dietTastes.includes(option.value)}
+                      onClick={() => toggleListValue("dietTastes", option.value)}
+                    />
+                  ))}
+                </div>
+                <section aria-labelledby="onb-foods-love" className="space-y-3 pt-2">
+                  <h2 id="onb-foods-love" className="text-base font-bold text-ink">Which foods do you love?</h2>
+                  <Input
+                    label="Foods you love, optional"
+                    type="text"
+                    value={data.foodsLove}
+                    onChange={(event) => update("foodsLove", event.target.value)}
+                    placeholder="Greek yogurt, steak, berries"
+                    className={FIELD_CLEARANCE}
                   />
-                </StepWrapper>
-              )}
-              {stepId === "food" && (
-                <StepWrapper
-                  title="What foods and habits should FuelWell remember?"
-                  subtitle="These answers feed the coach and grocery/recipe suggestions without forcing strict meal plans."
-                >
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <Input
-                      label="Foods you love"
-                      type="text"
-                      value={data.foodsLove}
-                      onChange={(event) => update("foodsLove", event.target.value)}
-                      placeholder="Greek yogurt, steak, berries"
-                      className="h-14 text-base"
-                    />
-                    <Input
-                      label="Foods you avoid or dislike"
-                      type="text"
-                      value={data.foodsAvoid}
-                      onChange={(event) => update("foodsAvoid", event.target.value)}
-                      placeholder="Mushrooms, spicy food"
-                      className="h-14 text-base"
-                    />
-                  </div>
-                  <div className="grid gap-5 xl:grid-cols-2">
-                    <div>
-                      <p className="mb-3 text-[0.6875rem] font-black uppercase tracking-[0.16em] text-ink-muted">
-                        Grocery budget habits
-                      </p>
-                      <div className="grid gap-3">
-                        {GROCERY_BUDGET_OPTIONS.map((option) => (
-                          <OptionTile
-                            key={option.value}
-                            selected={data.groceryBudget === option.value}
-                            onClick={() => update("groceryBudget", option.value)}
-                            icon={option.icon}
-                            title={option.label}
-                            description={option.desc}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <p className="mb-3 text-[0.6875rem] font-black uppercase tracking-[0.16em] text-ink-muted">
-                        Cooking habits
-                      </p>
-                      <div className="grid gap-3">
-                        {COOKING_OPTIONS.map((option) => (
-                          <OptionTile
-                            key={option.value}
-                            selected={data.cookingHabits === option.value}
-                            onClick={() => update("cookingHabits", option.value)}
-                            icon={option.icon}
-                            title={option.label}
-                            description={option.desc}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </StepWrapper>
-              )}
-              {stepId === "allergies" && (
-                <StepWrapper
-                  title="Any allergies to flag?"
-                  subtitle="Select anything the coach should treat as a hard constraint."
-                >
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {ALLERGY_OPTIONS.map((allergy) => (
-                      <OptionTile
-                        key={allergy}
-                        selected={allergy === "None" ? data.allergies.length === 0 : data.allergies.includes(allergy)}
-                        onClick={() => toggleAllergy(allergy)}
-                        icon={allergy === "None" ? Check : WheatOff}
-                        title={allergy}
-                        tone="accent"
-                      />
-                    ))}
-                  </div>
-                </StepWrapper>
-              )}
-              {stepId === "workouts" && (
-                <StepWrapper
-                  title="What types of workouts do you prefer?"
-                  subtitle="Choose all that apply. This helps the coach recommend movement you will actually do."
-                >
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {WORKOUT_TYPE_OPTIONS.map((option) => (
-                      <OptionTile
-                        key={option.value}
-                        selected={data.preferredWorkoutTypes.includes(option.value)}
-                        onClick={() => toggleWorkoutType(option.value)}
-                        icon={option.icon}
-                        title={option.label}
-                      />
-                    ))}
-                  </div>
-                </StepWrapper>
-              )}
-              {stepId === "methods" && (
-                <StepWrapper
-                  title="Which ways of moving do you enjoy most?"
-                  subtitle="Pick your favorites. Workout recommendations start from movement you already like."
-                >
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {EXERCISE_METHOD_OPTIONS.map((option) => (
-                      <OptionTile
-                        key={option.value}
-                        selected={data.favoriteExerciseMethods.includes(option.value)}
-                        onClick={() => toggleListValue("favoriteExerciseMethods", option.value)}
-                        icon={option.icon}
-                        title={option.label}
-                      />
-                    ))}
-                  </div>
-                  <InsightRow
-                    icon={Flame}
-                    title="Optional but powerful"
-                    body="Favorites shape the movement plan; the workout library stays fully open."
+                </section>
+              </StepWrapper>
+            )}
+            {stepId === "allergies" && (
+              <StepWrapper
+                title="Any allergies to flag?"
+                subtitle="Select anything Coach should treat as a hard constraint."
+              >
+                <div className="flex flex-wrap gap-2">
+                  {ALLERGY_OPTIONS.map((allergy) => (
+                    <Chip
+                      key={allergy}
+                      selected={allergy === "None" ? data.allergies.length === 0 : data.allergies.includes(allergy)}
+                      onClick={() => toggleAllergy(allergy)}
+                      className="px-4"
+                    >
+                      {allergy}
+                    </Chip>
+                  ))}
+                </div>
+                <section aria-labelledby="onb-avoid" className="space-y-3 pt-2">
+                  <h2 id="onb-avoid" className="text-base font-bold text-ink">Anything you avoid or dislike?</h2>
+                  <Input
+                    label="Foods you avoid or dislike, optional"
+                    type="text"
+                    value={data.foodsAvoid}
+                    onChange={(event) => update("foodsAvoid", event.target.value)}
+                    placeholder="Mushrooms, spicy food"
+                    className={FIELD_CLEARANCE}
                   />
-                </StepWrapper>
-              )}
-              {stepId === "coach" && (
-                <StepWrapper
-                  title="Where and how should the coach check in?"
-                  subtitle="Workout location, check-in cadence, and coach style stay editable in Settings."
-                >
-                  <div className="space-y-5">
-                    <div>
-                      <p className="mb-3 text-[0.6875rem] font-black uppercase tracking-[0.16em] text-ink-muted">
-                        Workout location
-                      </p>
-                      <div className="grid gap-3 md:grid-cols-2">
-                        {WORKOUT_LOCATION_OPTIONS.map((option) => (
-                          <OptionTile
-                            key={option.value}
-                            selected={data.workoutLocation === option.value}
-                            onClick={() => update("workoutLocation", option.value)}
-                            icon={option.icon}
-                            title={option.label}
-                            description={option.desc}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <p className="mb-3 text-[0.6875rem] font-black uppercase tracking-[0.16em] text-ink-muted">
-                        Check-in preference
-                      </p>
-                      <div className="grid gap-3 md:grid-cols-3">
-                        {CHECK_IN_OPTIONS.map((option) => (
-                          <OptionTile
-                            key={option.value}
-                            selected={data.checkInPreference === option.value}
-                            onClick={() => update("checkInPreference", option.value)}
-                            icon={option.icon}
-                            title={option.label}
-                            description={option.desc}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <p className="mb-3 text-[0.6875rem] font-black uppercase tracking-[0.16em] text-ink-muted">
-                        Coaching style
-                      </p>
-                      <div className="grid gap-3 md:grid-cols-3">
-                        {COACH_STYLE_OPTIONS.map((option) => (
-                          <OptionTile
-                            key={option.value}
-                            selected={data.coachStyle === option.value}
-                            onClick={() => update("coachStyle", option.value)}
-                            icon={option.icon}
-                            title={option.label}
-                            description={option.desc}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </StepWrapper>
-              )}
-              {stepId === "plan" && (
-                <StepWrapper
-                  title="Review your starting plan"
-                  subtitle="This is the first estimate. The dashboard and coach can tune it as real logs come in."
-                >
-                  {previewMacros ? (
-                    <div className="space-y-5">
-                      <div className="fw-mint-panel rounded-[1.75rem] border p-5">
-                        <p className="text-sm font-black uppercase tracking-[0.16em] text-primary-700">
-                          Starting calorie target
-                        </p>
-                        <div className="mt-3 flex flex-wrap items-end gap-x-3 gap-y-1">
-                          <p className="text-5xl font-black leading-none tabular-nums text-ink">
-                            {previewMacros.calories}
-                          </p>
-                          <p className="text-base font-black text-ink-muted">kcal/day</p>
-                        </div>
-                      </div>
-                      <div className="grid gap-3 md:grid-cols-3">
-                        <MacroTile color="protein" label="Protein" value={previewMacros.protein} />
-                        <MacroTile color="carbs" label="Carbs" value={previewMacros.carbs} />
-                        <MacroTile color="fat" label="Fat" value={previewMacros.fat} />
-                      </div>
-                      <MacroSplitMeter macros={previewMacros} />
-                      <div className="grid gap-3 md:grid-cols-3">
-                        <SummaryPill label="Goal" value={data.goal ? `${data.goal} weight` : "Unset"} />
-                        <SummaryPill label="Activity" value={data.activityLevel ? formatActivity(data.activityLevel) : "Unset"} />
-                        <SummaryPill label="Style" value={formatOption(AGGRESSION_OPTIONS, data.nutritionAggressiveness)} />
-                      </div>
-                      <div className="grid gap-3 md:grid-cols-3">
-                        <SummaryPill label="Timeline" value={formatOption(TIMELINE_OPTIONS, data.goalTimeline)} />
-                        <SummaryPill label="Flexibility" value={formatOption(FLEXIBILITY_OPTIONS, data.dietFlexibility)} />
-                        <SummaryPill label="Diet" value={formatDiet(data.dietaryPreference)} />
-                      </div>
+                </section>
+              </StepWrapper>
+            )}
+            {stepId === "budget" && (
+              <StepWrapper
+                title="What grocery budget suits you?"
+                subtitle="Groceries and recipes are sized to it."
+              >
+                <ListCard>
+                  {GROCERY_BUDGET_OPTIONS.map((option) => (
+                    <OptionRow
+                      key={option.value}
+                      selected={data.groceryBudget === option.value}
+                      onClick={() => update("groceryBudget", option.value)}
+                      title={option.label}
+                      description={option.desc}
+                    />
+                  ))}
+                </ListCard>
+                <section aria-labelledby="onb-cooking" className="space-y-3 pt-2">
+                  <h2 id="onb-cooking" className="text-base font-bold text-ink">How much do you cook?</h2>
+                  <ListCard>
+                    {COOKING_OPTIONS.map((option) => (
+                      <OptionRow
+                        key={option.value}
+                        selected={data.cookingHabits === option.value}
+                        onClick={() => update("cookingHabits", option.value)}
+                        title={option.label}
+                        description={option.desc}
+                      />
+                    ))}
+                  </ListCard>
+                </section>
+              </StepWrapper>
+            )}
+            {stepId === "workouts" && (
+              <StepWrapper
+                title="What types of workouts do you prefer?"
+                subtitle="Choose all that apply. This helps Coach recommend movement you will actually do."
+              >
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {WORKOUT_TYPE_OPTIONS.map((option) => (
+                    <Chip
+                      key={option.value}
+                      selected={data.preferredWorkoutTypes.includes(option.value)}
+                      onClick={() => toggleWorkoutType(option.value)}
+                      className="w-full"
+                    >
+                      {option.label}
+                    </Chip>
+                  ))}
+                </div>
+              </StepWrapper>
+            )}
+            {stepId === "methods" && (
+              <StepWrapper
+                title="Which ways of moving do you enjoy most?"
+                subtitle="Pick your favorites. Workout recommendations start from movement you already like."
+              >
+                <div className="flex flex-wrap gap-2">
+                  {EXERCISE_METHOD_OPTIONS.map((option) => (
+                    <Chip
+                      key={option.value}
+                      selected={data.favoriteExerciseMethods.includes(option.value)}
+                      onClick={() => toggleListValue("favoriteExerciseMethods", option.value)}
+                      className="px-4"
+                    >
+                      {option.label}
+                    </Chip>
+                  ))}
+                </div>
+                <InsightRow
+                  icon={Flame}
+                  title="Optional but powerful"
+                  body="Favorites shape the movement plan; the workout library stays fully open."
+                />
+              </StepWrapper>
+            )}
+            {stepId === "location" && (
+              <StepWrapper
+                title="Where do you train?"
+                subtitle="Workouts are built for the equipment there."
+              >
+                <ListCard>
+                  {WORKOUT_LOCATION_OPTIONS.map((option) => (
+                    <OptionRow
+                      key={option.value}
+                      selected={data.workoutLocation === option.value}
+                      onClick={() => update("workoutLocation", option.value)}
+                      title={option.label}
+                      description={option.desc}
+                    />
+                  ))}
+                </ListCard>
+              </StepWrapper>
+            )}
+            {stepId === "check-ins" && (
+              <StepWrapper
+                title="When should Coach check in?"
+                subtitle="You can change this in Settings."
+              >
+                <ListCard>
+                  {CHECK_IN_OPTIONS.map((option) => (
+                    <OptionRow
+                      key={option.value}
+                      selected={data.checkInPreference === option.value}
+                      onClick={() => update("checkInPreference", option.value)}
+                      title={option.label}
+                      description={option.desc}
+                    />
+                  ))}
+                </ListCard>
+              </StepWrapper>
+            )}
+            {stepId === "coach" && (
+              <StepWrapper
+                title="How should Coach talk to you?"
+                subtitle="You can change this in Settings."
+              >
+                <ListCard>
+                  {COACH_STYLE_OPTIONS.map((option) => (
+                    <OptionRow
+                      key={option.value}
+                      selected={data.coachStyle === option.value}
+                      onClick={() => update("coachStyle", option.value)}
+                      title={option.label}
+                      description={option.desc}
+                    />
+                  ))}
+                </ListCard>
+              </StepWrapper>
+            )}
+            {stepId === "plan" && (
+              <StepWrapper
+                title="Review your starting plan"
+                subtitle="This is the first estimate. Coach can tune it as real logs come in."
+              >
+                {previewMacros ? (
+                  <div className="space-y-4">
+                    <FuelCard eyebrow="Starting calorie target" macros={previewMacros} />
+                    <ListCard as="ul">
+                      <SummaryPill label="Goal" value={data.goal ? capitalize(`${data.goal} weight`) : "Unset"} />
+                      <SummaryPill label="Activity" value={data.activityLevel ? formatActivity(data.activityLevel) : "Unset"} />
+                      <SummaryPill label="Style" value={formatOption(AGGRESSION_OPTIONS, data.nutritionAggressiveness)} />
+                      <SummaryPill label="Timeline" value={formatOption(TIMELINE_OPTIONS, data.goalTimeline)} />
+                      <SummaryPill label="Flexibility" value={formatOption(FLEXIBILITY_OPTIONS, data.dietFlexibility)} />
+                      <SummaryPill label="Diet" value={formatDiet(data.dietaryPreference)} />
                       {data.allergies.length > 0 && (
-                        <div className="fw-soft-row flex flex-wrap items-center gap-x-2 gap-y-1 p-4 text-sm font-bold text-ink-muted">
+                        <li className={cn(listRowClassName(), "text-sm font-semibold text-ink")}>
                           <ShieldCheck
-                            className="h-4 w-4 shrink-0 text-accent-600"
+                            className="size-4 shrink-0 text-rose-700"
                             strokeWidth={2}
                             aria-hidden="true"
                           />
-                          Allergies flagged: {data.allergies.join(", ")}
-                        </div>
+                          <span className="min-w-0">Allergies flagged: {data.allergies.join(", ")}</span>
+                        </li>
                       )}
-                    </div>
-                  ) : (
-                    <div className="flex gap-3 rounded-[1.25rem] bg-accent-50 px-4 py-3 ring-1 ring-inset ring-accent-100">
-                      <Lock
-                        className="mt-0.5 h-4 w-4 shrink-0 text-accent-600"
-                        strokeWidth={2}
-                        aria-hidden="true"
-                      />
-                      <p className="min-w-0 text-sm font-bold leading-6 text-accent-700">
-                        Missing required info. Go back and complete the highlighted steps.
-                      </p>
-                    </div>
-                  )}
-                  {error && (
-                    <p
-                      role="alert"
-                      className="mt-4 flex gap-3 rounded-[1.25rem] bg-red-50 px-4 py-3 ring-1 ring-inset ring-red-200"
-                    >
-                      <ShieldAlert
-                        aria-hidden="true"
-                        className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
-                        strokeWidth={2}
-                      />
-                      <span className="min-w-0 text-sm font-bold leading-6 text-red-700">
-                        {error}
-                      </span>
-                    </p>
-                  )}
-                </StepWrapper>
-              )}
-            </div>
+                    </ListCard>
+                  </div>
+                ) : (
+                  <p className="flex items-start gap-2.5 rounded-inner border border-rose-100 bg-rose-50 px-4 py-3 text-sm leading-normal text-rose-700">
+                    <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={2} />
+                    <span className="min-w-0">
+                      Missing required info. Go back and complete the highlighted steps.
+                    </span>
+                  </p>
+                )}
+                {error && (
+                  <p
+                    role="alert"
+                    className="rounded-inner border border-rose-100 bg-rose-50 px-4 py-3 text-sm leading-normal text-rose-700"
+                  >
+                    {error}
+                  </p>
+                )}
+              </StepWrapper>
+            )}
+          </div>
+        </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline p-4 md:p-7">
-              {step > 0 ? (
-                <Button variant="ghost" onClick={back}>
-                  <ArrowLeft className="h-4 w-4" />
-                  Back
-                </Button>
-              ) : (
-                <div />
-              )}
+        <aside className="hidden min-w-0 md:col-start-2 md:row-span-2 md:row-start-1 md:block">
+          <PlanPreview macros={planMacros} />
+        </aside>
 
-              {proceedHint() && (
-                <p
-                  aria-live="polite"
-                  className="order-last w-full text-center text-sm font-semibold text-ink-muted md:order-none md:w-auto md:text-right"
-                >
-                  {proceedHint()}
-                </p>
-              )}
+        <div
+          data-pinned-bar
+          className={cn(
+            PINNED_BAR_OFFSET,
+            "sticky z-30 -mx-4 self-end border-t border-hairline bg-page px-4 pt-3 pb-[calc(0.75rem+var(--onb-bar-safe))] md:z-10 md:border-t-0 md:col-start-1 md:row-start-2 md:mx-0 md:self-start md:px-0",
+            // A z above the tab bar also clears the dialog scrim and the user
+            // menu panel, so the bar steps aside while either is open.
+            "max-md:[body:has([role=menu])_&]:invisible",
+            goalConfirmation !== null && "max-md:invisible"
+          )}
+        >
+          {proceedHint() ? (
+            <p aria-live="polite" className="mb-2.5 text-[13px] leading-snug text-ink-muted md:text-right">
+              {proceedHint()}
+            </p>
+          ) : stepId === "tastes" ? (
+            <p aria-live="polite" className="mb-2.5 flex items-baseline justify-between gap-3 text-sm text-ink-muted">
+              <span className="shrink-0 font-bold text-ink">
+                {data.dietTastes.length === 0 ? "None picked yet" : `${data.dietTastes.length} picked`}
+              </span>
+              <span className="min-w-0 truncate text-right">
+                {data.dietTastes.map((value) => formatOption(DIET_TASTE_OPTIONS, value)).join(", ")}
+              </span>
+            </p>
+          ) : (
+            planMacros && step > 0 && (
+              <p className="mb-2.5 flex items-baseline justify-between gap-3 text-sm text-ink-muted md:hidden">
+                Plan so far
+                <span>
+                  <span className="type-figure text-[19px] text-ink">{planMacros.calories.toLocaleString("en-US")}</span> kcal a day
+                </span>
+              </p>
+            )
+          )}
+          <div className="flex items-center gap-2">
+            {step > 0 && (
+              <Button variant="secondary" size="lg" onClick={back} className="shrink-0 max-md:hidden">
+                <ArrowLeft className="h-4 w-4" />
+                Back
+              </Button>
+            )}
 
-              {step < totalSteps - 1 ? (
-                <Button onClick={next} disabled={!canProceed()} size="lg">
-                  {step === 0 ? "Start setup" : "Next"}
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              ) : (
-                <Button onClick={() => handleComplete()} loading={saving} size="lg">
-                  {isNewUserPreview ? "Complete preview setup" : "Complete setup"}
-                </Button>
-              )}
-            </div>
-          </section>
-        </section>
+            {step < totalSteps - 1 ? (
+              <Button onClick={next} disabled={!canProceed()} size="lg" className="flex-1 md:ml-auto md:min-w-44 md:flex-none">
+                {step === 0 ? "Start setup" : "Continue"}
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            ) : (
+              <Button onClick={() => handleComplete()} loading={saving} size="lg" className="flex-1 md:ml-auto md:min-w-44 md:flex-none">
+                {isNewUserPreview ? "Complete preview setup" : "Complete setup"}
+              </Button>
+            )}
+          </div>
+        </div>
       </div>
 
-      <Dialog
+      <Sheet
         open={goalConfirmation !== null}
         onOpenChange={(open) => {
           if (!open && !saving) setGoalConfirmation(null);
         }}
-      >
-        <DialogContent
-          aria-label="Confirm target change"
-          className="rounded-[1.75rem] bg-surface p-0 text-ink shadow-e4 ring-1 ring-inset ring-hairline sm:max-w-lg"
-        >
-          <div className="p-5 md:p-6">
-            <DialogHeader className="gap-3">
-              <div className="flex items-start gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[1rem] bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-100">
-                  <Target className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
-                </span>
-                <div className="min-w-0">
-                  <DialogTitle className="text-lg font-black text-ink">
-                    Confirm target change
-                  </DialogTitle>
-                  <DialogDescription className="mt-1 text-sm font-semibold leading-6 text-ink-muted">
-                    Finishing setup with these answers makes a large change to your daily targets.
-                    Nothing is saved until you confirm.
-                  </DialogDescription>
-                </div>
-              </div>
-            </DialogHeader>
-
-            <ul className="mt-5 divide-y divide-hairline rounded-[1.15rem] bg-surface-muted ring-1 ring-inset ring-hairline">
-              {(goalConfirmation?.changes ?? []).map((change) => {
-                const [label, value] = change.split(": ");
-                return (
-                  <li key={change} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
-                    <span className="text-sm font-bold text-ink-muted">{label}</span>
-                    <span className="text-sm font-black tabular-nums text-ink">{value}</span>
-                  </li>
-                );
-              })}
-            </ul>
-            {goalConfirmationRenewed && (
-              <p role="status" className="mt-4 text-sm font-semibold leading-6 text-ink-muted">
-                That confirmation is no longer valid. Review the change again.
-              </p>
-            )}
-          </div>
-
-          {/* The shared footer bleeds past padded content; this dialog has none. */}
-          <DialogFooter className="mx-0 mb-0 rounded-b-[1.75rem] border-hairline bg-surface-muted/80">
+        eyebrow={<span className="text-accent-700">Needs your confirmation</span>}
+        title="Confirm target change"
+        description="Finishing setup with these answers makes a large change to your daily targets. Nothing is saved until you confirm."
+        closeLabel="Close confirm target change"
+        actions={
+          <>
             <Button
+              size="lg"
               onClick={() => goalConfirmation && handleComplete(goalConfirmation)}
               loading={saving}
             >
               Confirm change
             </Button>
-            <Button variant="secondary" onClick={() => setGoalConfirmation(null)} disabled={saving}>
+            <Button size="lg" variant="secondary" onClick={() => setGoalConfirmation(null)} disabled={saving}>
               Cancel
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </main>
+          </>
+        }
+      >
+        <ul className="divide-y divide-hairline-soft overflow-hidden rounded-inner border border-hairline">
+          {(goalConfirmation?.changes ?? []).map((change) => {
+            const [label, value] = change.split(": ");
+            return (
+              <li key={change} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
+                <span className="text-sm text-ink-muted">{label}</span>
+                <span className="text-sm font-bold text-ink">{value}</span>
+              </li>
+            );
+          })}
+        </ul>
+        {goalConfirmationRenewed && (
+          <p role="status" className="mt-3 text-sm leading-normal text-ink-muted">
+            That confirmation is no longer valid. Review the change again.
+          </p>
+        )}
+      </Sheet>
+    </div>
   );
+}
+
+// Keyboard focus does not scroll a control that is inside the scroll area but
+// under the pinned bar, so nudge it clear of the bar.
+function keepFocusedFieldClear(event: React.FocusEvent<HTMLElement>) {
+  const target = event.target;
+  const bar = event.currentTarget.querySelector("[data-pinned-bar]");
+  if (!bar || bar.contains(target)) return;
+  const overlap = target.getBoundingClientRect().bottom - bar.getBoundingClientRect().top;
+  if (overlap > 0) target.closest("#fw-main-content")?.scrollBy({ top: overlap + 16 });
 }
 
 const BIRTHDAY_MONTHS = [
@@ -1757,14 +1650,17 @@ function BirthdaySelector({
   }
 
   const selectClassName =
-    "h-14 w-full min-w-0 rounded-[1rem] border border-hairline-strong bg-surface px-3 text-base font-bold text-ink outline-none transition duration-200 ease-out-soft hover:border-primary-200 focus:border-primary-400 focus:ring-2 focus:ring-primary-100";
+    cn(
+      "h-12 w-full min-w-0 rounded-full border border-hairline-strong bg-surface px-4 text-base text-ink transition-colors duration-150 hover:border-primary-200 focus:border-transparent focus:outline-none focus-visible:outline-none! focus:ring-2 focus:ring-primary-500",
+      FIELD_CLEARANCE
+    );
 
   // "September" clips inside a third-width select on a 320px screen, so the
   // month claims the full row until there is width for the three-up layout.
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1.4fr_0.8fr_1fr]">
       <label className="col-span-2 block sm:col-span-1">
-        <span className="mb-1.5 block text-[0.6875rem] font-black uppercase tracking-[0.14em] text-ink-muted">Month</span>
+        <span className="mb-1.5 block text-[13px] font-semibold text-ink">Month</span>
         <select
           className={selectClassName}
           value={monthIndex === "" ? "" : monthIndex}
@@ -1785,7 +1681,7 @@ function BirthdaySelector({
         </select>
       </label>
       <label className="block">
-        <span className="mb-1.5 block text-[0.6875rem] font-black uppercase tracking-[0.14em] text-ink-muted">Day</span>
+        <span className="mb-1.5 block text-[13px] font-semibold text-ink">Day</span>
         <select
           className={selectClassName}
           value={day === "" ? "" : day}
@@ -1806,7 +1702,7 @@ function BirthdaySelector({
         </select>
       </label>
       <label className="block">
-        <span className="mb-1.5 block text-[0.6875rem] font-black uppercase tracking-[0.14em] text-ink-muted">Year</span>
+        <span className="mb-1.5 block text-[13px] font-semibold text-ink">Year</span>
         <select
           className={selectClassName}
           value={year === "" ? "" : year}
@@ -1832,21 +1728,18 @@ function BirthdaySelector({
 
 function WelcomeStep() {
   return (
-    <div className="grid content-center gap-4 md:min-h-[24rem] md:gap-5">
-      <div className="fw-mint-panel rounded-[1.75rem] border p-5 md:p-8">
-        <div className="fw-icon-chip mb-4 md:mb-5">
-          <Sparkles className="h-6 w-6" />
-        </div>
-        <h2 className="fw-heading max-w-2xl text-[1.75rem] leading-tight md:text-4xl">
+    <div className="space-y-5">
+      <div>
+        <h1 className="type-display max-w-2xl text-ink">
           A few answers turn FuelWell into your daily decision system.
-        </h2>
-        <p className="mt-3 max-w-2xl text-sm font-semibold leading-6 text-ink-muted md:mt-4 md:text-base md:leading-7">
+        </h1>
+        <p className="mt-1.5 max-w-2xl text-sm leading-normal text-ink-muted md:text-[15px]">
           Setup takes a few minutes. You will leave with calorie and macro
-          targets, food preferences, and enough context for the coach to make
+          targets, food preferences, and enough context for Coach to make
           useful suggestions immediately.
         </p>
       </div>
-      <div className="hidden gap-3 md:grid md:grid-cols-3">
+      <div className="hidden gap-2 md:grid md:grid-cols-3">
         <MiniMetric icon={Target} label="Targets" value="Calories + macros" />
         <MiniMetric icon={ChefHat} label="Food" value="Diet + allergies" />
         <MiniMetric icon={Sparkles} label="Coach" value="Coach guidance" />
@@ -1856,49 +1749,183 @@ function WelcomeStep() {
 }
 
 /**
- * Segmented step meter. One segment per step so the user can see how much of
- * the intake is left at a glance; the current segment is widened, tinted and
- * lifted so "where am I" survives a glance on a 320px screen. Segments settle
- * in sequence (a few ms apart) so advancing a step reads as forward motion
- * rather than an instant repaint — `prefers-reduced-motion` flattens it.
+ * Setup's own header (SHL-04): the app navigation is hidden here, so this is
+ * the only way out. Phone: back, five chapter bars, Skip. Desktop: the logo,
+ * the bars with their chapter names (reached chapters jump back), the sample
+ * tag and Save and exit.
  */
-function StepProgress({
-  current,
-  total,
-  className,
+function SetupHeader({
+  bars,
+  currentChapter,
+  isUnlocked,
+  onChapter,
+  onBack,
+  onExit,
+  session,
+  stepLabel,
 }: {
-  current: number;
-  total: number;
-  className?: string;
+  bars: number[];
+  currentChapter: number;
+  isUnlocked: (chapterIndex: number) => boolean;
+  onChapter: (chapterIndex: number) => void;
+  onBack?: () => void;
+  onExit: () => void;
+  session: "preview" | "authenticated";
+  stepLabel: string;
 }) {
-  return (
+  const meter = (className: string) => (
     <div
       role="progressbar"
-      aria-valuemin={1}
-      aria-valuemax={total}
-      aria-valuenow={current + 1}
-      aria-valuetext={`Step ${current + 1} of ${total}`}
-      className={cn(
-        "flex h-2.5 items-center gap-[3px] sm:gap-1",
-        className
-      )}
+      aria-label="Setup progress"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round((bars.reduce((sum, fill) => sum + fill, 0) / bars.length) * 100)}
+      aria-valuetext={stepLabel}
+      className={className}
     >
-      {Array.from({ length: total }, (_, index) => (
-        <span
-          key={index}
-          aria-hidden="true"
-          style={{ transitionDelay: `${Math.min(index, 16) * 14}ms` }}
-          className={cn(
-            "min-w-0 flex-1 rounded-full transition-all duration-500 ease-out-soft",
-            index === current
-              ? "h-2.5 bg-gradient-to-r from-primary-500 to-teal-500 shadow-e1 ring-1 ring-inset ring-primary-600/25"
-              : index < current
-                ? "h-1.5 bg-primary-400"
-                : "h-1 bg-surface-sunken ring-1 ring-inset ring-hairline"
-          )}
-        />
+      {SETUP_CHAPTERS.map((chapter, index) => (
+        <span key={chapter.id} aria-hidden="true" className="block h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-track">
+          <span
+            className="block h-full rounded-full bg-primary-500 transition-[width] duration-600 ease-out-soft"
+            style={{ width: `${bars[index] * 100}%` }}
+          />
+        </span>
       ))}
     </div>
+  );
+
+  return (
+    <header className="sticky top-0 z-40 bg-page pl-[max(env(safe-area-inset-left),0.5rem)] pr-[max(env(safe-area-inset-right),0.5rem)] pt-[calc(env(safe-area-inset-top,0px)+0.25rem)] lg:border-b lg:border-hairline lg:px-9 lg:pt-0">
+      {/* The logo, sample tag and account menu stay while the tab bar is
+          hidden (NAV-API), so setup keeps a way to sign out. */}
+      <div className="flex min-h-11 items-center gap-1 pl-2 lg:hidden">
+        <Logo href="" size="sm" />
+        <span aria-hidden="true" className="min-w-0 flex-1" />
+        <SessionModeTag session={session} testId="session-mode-label-setup" />
+        <UserMenu session={session} />
+      </div>
+      <div className="flex min-h-13 items-center gap-2 lg:hidden">
+        {onBack ? (
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Previous question"
+            className="fw-press flex size-11 shrink-0 items-center justify-center rounded-full text-primary-800"
+          >
+            <ArrowLeft aria-hidden="true" className="size-5" strokeWidth={2.2} />
+          </button>
+        ) : (
+          <span aria-hidden="true" className="size-11 shrink-0" />
+        )}
+        {meter("flex min-w-0 flex-1 gap-1.5")}
+        <button
+          type="button"
+          onClick={onExit}
+          className="fw-press min-h-11 shrink-0 rounded-full px-3 text-[15px] font-bold text-primary-800"
+        >
+          Skip
+        </button>
+      </div>
+
+      <div className="mx-auto hidden h-18 max-w-[80rem] items-center gap-4 lg:flex xl:gap-8">
+        <Logo href="" size="md" />
+        <nav aria-label="Setup chapters" className="min-w-0 flex-1">
+          {meter("flex gap-3")}
+          <ol className="mt-1.5 flex gap-3">
+            {SETUP_CHAPTERS.map((chapter, index) => {
+              const unlocked = isUnlocked(index);
+              const current = index === currentChapter;
+              return (
+                <li key={chapter.id} className="min-w-0 flex-1">
+                  <button
+                    type="button"
+                    disabled={!unlocked || current}
+                    aria-current={current ? "step" : undefined}
+                    onClick={() => onChapter(index)}
+                    className={cn(
+                      "-mx-1 min-h-8 max-w-full truncate rounded-md px-1 text-left text-sm transition-colors",
+                      current ? "font-bold text-ink" : "font-semibold text-ink-muted",
+                      unlocked && !current && "hover:text-primary-800",
+                      !unlocked && "cursor-default text-ink-subtle",
+                    )}
+                  >
+                    {chapter.label}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
+        <SessionModeTag session={session} testId="session-mode-label-setup-desktop" />
+        <button
+          type="button"
+          onClick={onExit}
+          className="fw-press min-h-11 shrink-0 rounded-full px-2 text-[15px] font-bold text-primary-800 hover:text-primary-700"
+        >
+          Save and exit
+        </button>
+        <UserMenu session={session} />
+      </div>
+    </header>
+  );
+}
+
+/**
+ * A taste as a picture card (SHL-06): the drawing, the name, and a check in
+ * the corner. Selection is the thick primary border plus the filled check.
+ */
+function TasteCard({
+  label,
+  subject,
+  selected,
+  onClick,
+}: {
+  label: string;
+  subject: string;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={cn(
+        "fw-press relative flex min-w-0 flex-col overflow-hidden rounded-card bg-surface text-left shadow-e2",
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute inset-0 z-1 rounded-card ring-inset transition-shadow",
+          selected ? "ring-[3px] ring-primary-700" : "ring-1 ring-hairline",
+        )}
+      />
+      <span aria-hidden="true" className="block aspect-[16/10] w-full border-b-2 border-mint-line bg-mint-block p-2">
+        <Plate kind="taste" subject={subject} />
+      </span>
+      <span className="block px-3.5 py-3 text-[15px] font-semibold leading-snug text-ink">{label}</span>
+      <span
+        aria-hidden="true"
+        className={cn(
+          "absolute right-2.5 top-2.5 flex size-[26px] items-center justify-center rounded-full",
+          selected ? "bg-primary-700 text-white" : "bg-surface ring-[1.5px] ring-inset ring-hairline-strong",
+        )}
+      >
+        {selected && <Check className="size-3.5" strokeWidth={3} />}
+      </span>
+    </button>
+  );
+}
+
+/** A typical week for an activity level, one dot a day, Monday first. */
+function WeekDots({ week }: { week: string }) {
+  return (
+    <span aria-hidden="true" className="mt-1.5 flex gap-1">
+      {[...week].map((day, index) => (
+        <span key={index} className={cn("size-2.5 rounded-[3px]", day === "1" ? "bg-primary-500" : "bg-track")} />
+      ))}
+    </span>
   );
 }
 
@@ -1916,6 +1943,12 @@ function macroCalorieSplit(macros: MacroTargets) {
   };
 }
 
+const MACRO_TONES = {
+  protein: toneStyles[toneFor("protein")],
+  carbs: toneStyles[toneFor("carbs")],
+  fat: toneStyles[toneFor("fat")],
+};
+
 function StepWrapper({
   title,
   subtitle,
@@ -1926,10 +1959,10 @@ function StepWrapper({
   children: React.ReactNode;
 }) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
-        <h3 className="fw-heading text-2xl md:text-4xl">{title}</h3>
-        <p className="mt-2 max-w-2xl text-base font-semibold leading-7 text-ink-muted">
+        <h1 className="type-display max-w-2xl text-ink">{title}</h1>
+        <p className="mt-1.5 max-w-2xl text-sm leading-normal text-ink-muted md:text-[15px]">
           {subtitle}
         </p>
       </div>
@@ -1939,218 +1972,134 @@ function StepWrapper({
 }
 
 /**
- * Selection is carried four ways at once — fill, 2px ring, a solid check
- * badge, and a tinted rule down the leading edge — because a single tint is
- * easy to misread on a phone in daylight. `tone` keeps the allergy step's
- * coral selection internally consistent instead of pairing a coral tile with
- * a green check.
+ * A described option as a list-card row: the name and its description stay
+ * readable at 320px, where a nowrap chip would clip them. Selection shows as
+ * the mint row fill plus a filled check disc, so it never rests on hue alone.
  */
-function OptionTile({
+function OptionRow({
   selected,
   onClick,
-  icon: Icon,
   title,
   description,
-  tone = "primary",
+  aside,
 }: {
   selected: boolean;
   onClick: () => void;
-  icon: LucideIcon;
   title: string;
-  description?: string;
-  tone?: "primary" | "accent";
+  description: React.ReactNode;
+  aside?: string;
 }) {
-  const toneStyles =
-    tone === "accent"
-      ? {
-          tile: "bg-accent-50 text-accent-800 shadow-e1 ring-2 ring-accent-500",
-          edge: "bg-accent-500",
-          plate: "bg-surface text-accent-700 ring-accent-200",
-          badge: "bg-accent-600 text-white",
-          description: "text-accent-700",
-        }
-      : {
-          tile: "bg-primary-50 text-primary-900 shadow-e1 ring-2 ring-primary-600",
-          edge: "bg-primary-600",
-          plate: "bg-surface text-primary-700 ring-primary-200",
-          badge: "bg-primary-600 text-white",
-          description: "text-primary-800",
-        };
-
   return (
-    <button
-      type="button"
-      onClick={onClick}
+    <ListRowButton
       aria-pressed={selected}
-      className={cn(
-        "fw-press group relative flex min-h-20 w-full min-w-0 items-center gap-3 overflow-hidden rounded-[1.35rem] p-4 pl-[1.125rem] text-left ring-inset",
-        selected
-          ? toneStyles.tile
-          : "bg-surface-subtle text-ink-muted ring-1 ring-hairline-strong hover:bg-surface hover:ring-primary-200"
-      )}
-    >
-      <span
-        aria-hidden="true"
-        className={cn(
-          "absolute inset-y-2 left-0 w-1 rounded-full transition-all duration-200 ease-out-soft",
-          selected ? cn("opacity-100", toneStyles.edge) : "opacity-0"
-        )}
-      />
-      <span
-        className={cn(
-          "flex h-11 w-11 shrink-0 items-center justify-center rounded-[1rem] ring-1 ring-inset transition-colors duration-200 ease-out-soft",
-          selected
-            ? toneStyles.plate
-            : "bg-surface text-ink-subtle ring-hairline group-hover:text-primary-600"
-        )}
-      >
-        <Icon className="h-5 w-5" strokeWidth={2} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-base font-black text-ink">{title}</span>
-        {description && (
+      selected={selected}
+      onClick={onClick}
+      label={title}
+      meta={description}
+      // The list card clips overflow, so the focus outline sits inside the row.
+      className="fw-press min-h-14 focus-visible:-outline-offset-3!"
+      trailing={
+        <span className="flex items-center gap-3">
+          {aside && <span className="text-sm text-ink-muted">{aside}</span>}
           <span
+            aria-hidden="true"
             className={cn(
-              "mt-0.5 block text-sm font-semibold leading-6",
-              selected ? toneStyles.description : "text-ink-muted"
+              "flex size-[22px] items-center justify-center rounded-full transition-colors duration-200 ease-out-soft",
+              selected
+                ? "bg-primary-700 text-white"
+                : "bg-surface ring-[1.5px] ring-inset ring-hairline-strong"
             )}
           >
-            {description}
+            {selected && <Check className="size-3" strokeWidth={3} />}
           </span>
-        )}
-      </span>
-      <span
-        aria-hidden="true"
-        className={cn(
-          "flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-all duration-200 ease-spring",
-          selected
-            ? cn("scale-100 opacity-100 shadow-e1", toneStyles.badge)
-            : "scale-75 bg-transparent text-transparent opacity-0 ring-1 ring-inset ring-hairline-strong group-hover:opacity-60"
-        )}
-      >
-        <Check className="h-4 w-4" strokeWidth={3} />
-      </span>
-    </button>
+        </span>
+      }
+    />
   );
 }
 
-function PlanPreview({
-  macros,
-  data,
-}: {
-  macros: ReturnType<typeof getPreviewMacros>;
-  data: OnboardingData;
-}) {
-  return (
-    <div className="mt-8 rounded-[1.75rem] bg-white/[0.08] p-5 ring-1 ring-inset ring-white/10">
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[0.6875rem] font-black uppercase tracking-[0.16em] text-primary-100">
-            Live preview
-          </p>
-          <h2 className="mt-1 text-xl font-black text-white">
-            {macros ? (
-              <>
-                <span className="tabular-nums">{macros.calories}</span> kcal plan
-              </>
-            ) : (
-              "Plan unlocks soon"
-            )}
-          </h2>
-        </div>
-        <div
-          className={cn(
-            "flex h-12 w-12 shrink-0 items-center justify-center rounded-[1rem] ring-1 ring-inset transition-colors duration-300 ease-out-soft",
-            macros
-              ? "bg-primary-400 text-primary-950 ring-primary-300/50"
-              : "bg-white/10 text-white/60 ring-white/10"
-          )}
-        >
-          {macros ? (
-            <BadgeCheck className="h-6 w-6" strokeWidth={2} />
-          ) : (
-            <Lock className="h-6 w-6" strokeWidth={2} />
-          )}
-        </div>
-      </div>
+function PlanPreview({ macros }: { macros: ReturnType<typeof getPreviewMacros> }) {
+  const split = macros ? macroCalorieSplit(macros) : null;
+  const rows = macros && split
+    ? [
+        { label: "Protein", grams: macros.protein, pct: split.proteinPct, tone: MACRO_TONES.protein },
+        { label: "Carbs", grams: macros.carbs, pct: split.carbsPct, tone: MACRO_TONES.carbs },
+        { label: "Fat", grams: macros.fat, pct: split.fatPct, tone: MACRO_TONES.fat },
+      ]
+    : [];
 
+  return (
+    <section aria-labelledby="plan-so-far" className="rounded-card border border-hairline bg-surface p-5 shadow-e2">
+      <h2 id="plan-so-far" className="type-eyebrow text-primary-700">Your plan so far</h2>
       {macros ? (
-        <div className="mt-5 space-y-3">
-          <PreviewSplitBar macros={macros} />
-          <div className="grid gap-2">
-            <PreviewRow label="Protein" value={`${macros.protein}g`} color="bg-sky-200" />
-            <PreviewRow label="Carbs" value={`${macros.carbs}g`} color="bg-lemon-200" />
-            <PreviewRow label="Fat" value={`${macros.fat}g`} color="bg-accent-300" />
+        <>
+          <div className="mt-4 flex items-center gap-5">
+            <Ring value={macros.calories} target={macros.calories} label={`Daily calorie target ${macros.calories.toLocaleString("en-US")} kcal`}>
+              <span className="type-figure text-[24px] leading-none text-ink">{macros.calories.toLocaleString("en-US")}</span>
+              <span className="mt-1 text-[11px] font-semibold text-ink-muted">kcal a day</span>
+            </Ring>
+            <dl className="min-w-0 space-y-1.5">
+              {rows.map((row) => (
+                <div key={row.label} className="flex items-baseline gap-1 text-[15px]">
+                  <dt className="sr-only">{row.label}</dt>
+                  <dd className="text-ink">
+                    <span className="font-bold">{row.grams}g</span> {row.label.toLowerCase()}
+                  </dd>
+                </div>
+              ))}
+            </dl>
           </div>
-        </div>
+          <div className="mt-5 space-y-3">
+            {rows.map((row) => (
+              <div key={row.label}>
+                <div className="flex items-baseline justify-between text-sm">
+                  <span className="font-semibold text-ink">{row.label}</span>
+                  <span className="text-ink-muted">{row.pct}%</span>
+                </div>
+                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-track">
+                  <span
+                    className="block h-full rounded-full transition-[width] duration-600 ease-out-soft"
+                    style={{ width: `${row.pct}%`, background: row.tone.meter }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="mt-4 text-[13px] leading-snug text-ink-muted">Updates as you answer. Every number stays editable.</p>
+        </>
       ) : (
-        <p className="mt-4 text-sm font-semibold leading-6 text-white/65">
-          Complete age, body context, activity, and goal to see the starting
-          targets before saving.
-        </p>
-      )}
-
-      <div className="mt-5 flex flex-wrap gap-2">
-        <SummaryChip
-          label={data.goal ? formatOption(GOAL_OPTIONS, data.goal) : "Goal pending"}
-          pending={!data.goal}
-        />
-        <SummaryChip
-          label={data.activityLevel ? formatActivity(data.activityLevel) : "Activity pending"}
-          pending={!data.activityLevel}
-        />
-        <SummaryChip label={formatOption(AGGRESSION_OPTIONS, data.nutritionAggressiveness)} />
-        <SummaryChip label={formatOption(CHECK_IN_OPTIONS, data.checkInPreference)} />
-      </div>
-    </div>
-  );
-}
-
-function PreviewRow({ label, value, color }: { label: string; value: string; color: string }) {
-  return (
-    <div className="flex items-center justify-between gap-3 rounded-2xl bg-white/10 px-3 py-2">
-      <div className="flex min-w-0 items-center gap-2">
-        <span aria-hidden="true" className={cn("h-2.5 w-2.5 shrink-0 rounded-full", color)} />
-        <span className="truncate text-sm font-bold text-white/75">{label}</span>
-      </div>
-      <span className="shrink-0 text-sm font-black tabular-nums text-white">{value}</span>
-    </div>
-  );
-}
-
-/**
- * Share-of-calories bar for the dark plan panel. Every segment comes from the
- * calculated macro targets (4/4/9 kcal per gram) — nothing here is decorative.
- */
-function PreviewSplitBar({ macros }: { macros: MacroTargets }) {
-  const split = macroCalorieSplit(macros);
-  if (!split) return null;
-
-  return (
-    <div
-      role="img"
-      aria-label={`Calorie split: ${split.proteinPct}% protein, ${split.carbsPct}% carbs, ${split.fatPct}% fat.`}
-    >
-      <div className="relative h-2.5 overflow-hidden rounded-full bg-white/10">
-        <div className="flex h-full gap-0.5">
-          <span
-            className="min-w-0.5 bg-sky-200 transition-[width] duration-700 ease-out-soft"
-            style={{ width: `${split.proteinPct}%` }}
-          />
-          <span
-            className="min-w-0.5 bg-lemon-200 transition-[width] duration-700 ease-out-soft"
-            style={{ width: `${split.carbsPct}%` }}
-          />
-          <span
-            className="min-w-0.5 bg-accent-300 transition-[width] duration-700 ease-out-soft"
-            style={{ width: `${split.fatPct}%` }}
-          />
+        <div className="mt-4 flex items-center gap-5">
+          <Ring value={0} target={1} label="Daily calorie target not set yet">
+            <Lock aria-hidden="true" className="size-5 text-ink-muted" strokeWidth={2} />
+          </Ring>
+          <p className="min-w-0 text-sm leading-normal text-ink-muted">
+            Your calories and macros appear once age, body, activity and goal are in.
+          </p>
         </div>
-        <QuarterTicks className="bg-primary-950/35" />
+      )}
+    </section>
+  );
+}
+
+/** Three macro segments with 2px gaps on the track (README 8.7 split bar). */
+function SplitTrack({ split }: { split: NonNullable<ReturnType<typeof macroCalorieSplit>> }) {
+  return (
+    <div className="relative h-2 overflow-hidden rounded-full bg-track">
+      <div className="flex h-full gap-0.5">
+        <span
+          className="min-w-0.5 rounded-l-full transition-[width] duration-600 ease-out-soft"
+          style={{ width: `${split.proteinPct}%`, background: MACRO_TONES.protein.meter }}
+        />
+        <span
+          className="min-w-0.5 transition-[width] duration-600 ease-out-soft"
+          style={{ width: `${split.carbsPct}%`, background: MACRO_TONES.carbs.meter }}
+        />
+        <span
+          className="min-w-0.5 rounded-r-full transition-[width] duration-600 ease-out-soft"
+          style={{ width: `${split.fatPct}%`, background: MACRO_TONES.fat.meter }}
+        />
       </div>
-      <p className="mt-2 text-[0.6875rem] font-bold tabular-nums text-white/60">
-        {split.proteinPct}% protein · {split.carbsPct}% carbs · {split.fatPct}% fat
-      </p>
+      <QuarterTicks className="bg-surface/70" />
     </div>
   );
 }
@@ -2173,7 +2122,7 @@ function QuarterTicks({ className }: { className: string }) {
   );
 }
 
-/** Light-surface twin of PreviewSplitBar, for the plan review + celebration. */
+/** Share-of-calories bar with a legend, for the fuel card. */
 function MacroSplitMeter({
   macros,
   className,
@@ -2185,43 +2134,27 @@ function MacroSplitMeter({
   if (!split) return null;
 
   const legend = [
-    { label: "Protein", pct: split.proteinPct, dot: "bg-sky-500" },
-    { label: "Carbs", pct: split.carbsPct, dot: "bg-lemon-500" },
-    { label: "Fat", pct: split.fatPct, dot: "bg-accent-500" },
+    { label: "Protein", pct: split.proteinPct, dot: MACRO_TONES.protein.dot },
+    { label: "Carbs", pct: split.carbsPct, dot: MACRO_TONES.carbs.dot },
+    { label: "Fat", pct: split.fatPct, dot: MACRO_TONES.fat.dot },
   ];
 
   return (
-    <div className={cn("rounded-[1.35rem] bg-surface-muted p-4 ring-1 ring-inset ring-hairline", className)}>
-      <p className="text-left text-[0.6875rem] font-black uppercase tracking-[0.14em] text-ink-muted">
-        Share of calories
-      </p>
+    <div className={className}>
+      <p className="text-[13px] font-bold text-ink">Share of calories</p>
       <div
         role="img"
         aria-label={`Calorie split: ${split.proteinPct}% protein, ${split.carbsPct}% carbs, ${split.fatPct}% fat.`}
-        className="relative mt-2 h-2.5 overflow-hidden rounded-full bg-surface-sunken ring-1 ring-inset ring-hairline"
+        className="mt-1.5"
       >
-        <div className="flex h-full gap-0.5">
-          <span
-            className="min-w-0.5 bg-sky-500 transition-[width] duration-700 ease-out-soft"
-            style={{ width: `${split.proteinPct}%` }}
-          />
-          <span
-            className="min-w-0.5 bg-lemon-500 transition-[width] duration-700 ease-out-soft"
-            style={{ width: `${split.carbsPct}%` }}
-          />
-          <span
-            className="min-w-0.5 bg-accent-500 transition-[width] duration-700 ease-out-soft"
-            style={{ width: `${split.fatPct}%` }}
-          />
-        </div>
-        <QuarterTicks className="bg-surface/60" />
+        <SplitTrack split={split} />
       </div>
-      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
         {legend.map((entry) => (
           <span key={entry.label} className="flex items-center gap-1.5">
-            <span aria-hidden="true" className={cn("h-2 w-2 rounded-full", entry.dot)} />
-            <span className="text-xs font-bold text-ink-muted">
-              {entry.label} <span className="tabular-nums text-ink">{entry.pct}%</span>
+            <span aria-hidden="true" className={cn("size-2 rounded-full", entry.dot)} />
+            <span className="text-xs text-ink-muted">
+              {entry.label} <span className="font-bold text-ink">{entry.pct}%</span>
             </span>
           </span>
         ))}
@@ -2230,30 +2163,13 @@ function MacroSplitMeter({
   );
 }
 
-function SummaryChip({ label, pending = false }: { label: string; pending?: boolean }) {
-  return (
-    <span
-      className={cn(
-        "rounded-full px-3 py-1.5 text-xs font-black",
-        pending
-          ? "border border-dashed border-white/25 bg-transparent text-white/50"
-          : "bg-white/10 text-white/75 ring-1 ring-inset ring-white/10"
-      )}
-    >
-      {label}
-    </span>
-  );
-}
-
 function InsightRow({ icon: Icon, title, body }: { icon: LucideIcon; title: string; body: string }) {
   return (
-    <div className="fw-soft-row flex gap-4 p-4">
-      <div className="fw-icon-chip h-11 w-11 shrink-0 rounded-[1rem] ring-1 ring-inset ring-primary-200/70">
-        <Icon className="h-5 w-5" strokeWidth={2} />
-      </div>
+    <div className="flex gap-3 rounded-inner border border-hairline bg-surface px-4 py-3.5">
+      <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary-700" strokeWidth={2} />
       <div className="min-w-0">
-        <p className="font-black text-ink">{title}</p>
-        <p className="mt-1 text-sm font-semibold leading-6 text-ink-muted">{body}</p>
+        <p className="text-sm font-bold text-ink">{title}</p>
+        <p className="mt-0.5 text-sm leading-normal text-ink-muted">{body}</p>
       </div>
     </div>
   );
@@ -2261,66 +2177,74 @@ function InsightRow({ icon: Icon, title, body }: { icon: LucideIcon; title: stri
 
 function MiniMetric({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string }) {
   return (
-    <div className="fw-soft-row flex items-center gap-3 p-4">
-      <div className="fw-icon-chip h-10 w-10 shrink-0 rounded-[0.95rem] ring-1 ring-inset ring-primary-200/70">
-        <Icon className="h-[1.125rem] w-[1.125rem]" strokeWidth={2} />
-      </div>
-      <div className="min-w-0">
-        <p className="text-[0.6875rem] font-black uppercase tracking-[0.14em] text-ink-muted">{label}</p>
-        <p className="truncate text-base font-black leading-tight text-ink">{value}</p>
-      </div>
-    </div>
+    <StatTile
+      label={
+        <span className="flex items-center gap-1.5">
+          <Icon aria-hidden="true" className="size-4 shrink-0 text-primary-700" strokeWidth={2} />
+          {label}
+        </span>
+      }
+      value={value}
+      className="[&>p:last-child]:text-[19px]"
+    />
   );
 }
 
-function MacroTile({
-  color,
-  label,
-  value,
+/**
+ * The plan as a fuel card (README 9.1): the daily target fills the ring, the
+ * gram targets sit beside it, and the calorie share runs underneath.
+ */
+function FuelCard({
+  eyebrow,
+  macros,
   className,
-  style,
 }: {
-  color: "protein" | "carbs" | "fat";
-  label: string;
-  value: number;
+  eyebrow: string;
+  macros: MacroTargets;
   className?: string;
-  style?: React.CSSProperties;
 }) {
-  const styles = {
-    protein: "bg-sky-50 text-sky-700 ring-sky-100",
-    carbs: "bg-lemon-50 text-lemon-700 ring-lemon-100",
-    fat: "bg-accent-50 text-accent-700 ring-accent-100",
-  };
-  const dots = {
-    protein: "bg-sky-500",
-    carbs: "bg-lemon-500",
-    fat: "bg-accent-500",
-  };
+  const grams = [
+    { label: "Protein", value: macros.protein, dot: MACRO_TONES.protein.dot },
+    { label: "Carbs", value: macros.carbs, dot: MACRO_TONES.carbs.dot },
+    { label: "Fat", value: macros.fat, dot: MACRO_TONES.fat.dot },
+  ];
   return (
-    <div
-      className={cn("rounded-[1.35rem] p-4 text-left ring-1 ring-inset", styles[color], className)}
-      style={style}
-    >
-      <p className="flex items-baseline gap-1 text-2xl font-black md:text-3xl">
-        <span className="tabular-nums">{value}</span>
-        <span className="text-base font-black opacity-70">g</span>
-      </p>
-      {/* The dot ties the tile to its segment in the share-of-calories bar
-          below; without it the two readings look like unrelated widgets. */}
-      <p className="mt-1 flex items-center gap-1.5 text-sm font-black">
-        <span aria-hidden="true" className={cn("h-2 w-2 shrink-0 rounded-full", dots[color])} />
-        {label}
-      </p>
+    <div className={cn("rounded-card border border-hairline bg-surface p-4 shadow-e2 md:p-[22px]", className)}>
+      <div className="flex items-center gap-4 md:gap-6">
+        <Ring
+          value={macros.calories}
+          target={macros.calories}
+          label={`${eyebrow}: ${macros.calories.toLocaleString("en-US")} kcal per day`}
+          className="md:size-33"
+        >
+          <span className="type-hero-figure text-ink">{macros.calories.toLocaleString("en-US")}</span>
+          <span className="mt-1 text-[11px] font-semibold text-ink-muted">kcal/day</span>
+        </Ring>
+        <div className="min-w-0 flex-1">
+          <p className="type-eyebrow text-primary-700">{eyebrow}</p>
+          <ul className="mt-2 text-[13px] leading-[1.7] text-ink-muted">
+            {grams.map((entry) => (
+              <li key={entry.label} className="flex items-center gap-2">
+                <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", entry.dot)} />
+                <span>
+                  <span className="font-bold text-ink">{entry.value}g</span> {entry.label}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+      <MacroSplitMeter macros={macros} className="mt-4" />
     </div>
   );
 }
 
 function SummaryPill({ label, value }: { label: string; value: string }) {
   return (
-    <div className="fw-soft-row p-4">
-      <p className="text-[0.6875rem] font-black uppercase tracking-[0.14em] text-ink-muted">{label}</p>
-      <p className="mt-1 text-base font-black capitalize text-ink">{value}</p>
-    </div>
+    <li className={listRowClassName()}>
+      <span className="min-w-0 flex-1 text-sm text-ink-muted">{label}</span>
+      <span className="shrink-0 text-[15px] font-semibold text-ink">{value}</span>
+    </li>
   );
 }
 
@@ -2336,7 +2260,7 @@ function getPreviewMacros(data: OnboardingData) {
     age,
     activityLevel: data.activityLevel as ActivityLevel,
     goal: data.goal as Goal,
-    goalAggressiveness: data.nutritionAggressiveness,
+    goalAggressiveness: intensityForGoal(data.goal as Goal, data.nutritionAggressiveness),
   });
 }
 
@@ -2371,10 +2295,10 @@ function poundsToKg(pounds: number) {
   return Math.round(pounds * 0.45359237 * 10) / 10;
 }
 
-function buildOnboardingPreferences(data: OnboardingData) {
+function buildOnboardingPreferences(data: OnboardingData, units: UnitSystem) {
   const diets = data.dietaryPreference === "none" ? [] : [data.dietaryPreference];
   return {
-    units: "imperial",
+    units,
     diets,
     allergies: normalizeAllergies(data.allergies),
     likes: parseCommaList(data.foodsLove),
@@ -2383,7 +2307,7 @@ function buildOnboardingPreferences(data: OnboardingData) {
       heightIn: data.heightIn,
       weightLb: data.weightLb,
       goalTimeline: normalizeGoalTimeline(data.goalTimeline),
-      nutritionAggressiveness: data.nutritionAggressiveness,
+      nutritionAggressiveness: data.goal ? intensityForGoal(data.goal, data.nutritionAggressiveness) : data.nutritionAggressiveness,
       dietFlexibility: data.dietFlexibility,
       foodsLove: parseCommaList(data.foodsLove),
       foodsAvoid: parseCommaList(data.foodsAvoid),

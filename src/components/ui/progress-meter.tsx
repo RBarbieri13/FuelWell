@@ -18,14 +18,14 @@ interface ProgressMeterProps {
 }
 
 const trackHeights = {
-  sm: "h-1.5",
-  md: "h-2.5",
-  lg: "h-4",
+  sm: "h-[9px]",
+  md: "h-[9px]",
+  lg: "h-3",
 };
 
 /**
  * Single horizontal meter. Unlike a plain clamped bar this keeps the overage
- * legible: once past target the fill switches to the coral role and a capped
+ * legible: once past target the fill switches to the rose (alert) role and a capped
  * segment is hatched, so "over" never looks the same as "exactly at target".
  */
 export function ProgressMeter({
@@ -51,7 +51,7 @@ export function ProgressMeter({
   return (
     <div
       className={cn(
-        "relative overflow-hidden rounded-full bg-primary-100/70",
+        "relative overflow-hidden rounded-full bg-track",
         trackHeights[size],
         className
       )}
@@ -62,10 +62,10 @@ export function ProgressMeter({
       aria-label={label}
     >
       <div
-        className="h-full rounded-full transition-[width] duration-700 ease-out-soft"
+        className="h-full rounded-full transition-[width] duration-600 ease-out-soft"
         style={{
           width: `${animatedWidth}%`,
-          backgroundColor: isOver ? "var(--color-accent-400)" : color,
+          backgroundColor: isOver ? "var(--color-rose-500)" : color,
           backgroundImage: isOver
             ? "repeating-linear-gradient(115deg, rgba(255,255,255,0.28) 0 6px, transparent 6px 12px)"
             : undefined,

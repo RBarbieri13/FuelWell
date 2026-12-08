@@ -27,7 +27,7 @@ export function PreferenceToggle({
   const disliked = isDisliked(id);
   const dim = size === "sm" ? "h-4 w-4" : "h-[1.125rem] w-[1.125rem]";
   const base =
-    "fw-press inline-flex h-11 w-11 items-center justify-center rounded-full ring-1 ring-inset focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary-600 focus-visible:ring-offset-2 md:h-9 md:w-9";
+    "fw-press inline-flex size-11 items-center justify-center rounded-full ring-1 ring-inset transition-colors md:size-9";
 
   return (
     <div
@@ -51,14 +51,14 @@ export function PreferenceToggle({
         className={cn(
           base,
           liked
-            ? "bg-primary-100 text-primary-700 shadow-e1 ring-primary-300"
-            : "text-ink-subtle ring-transparent hover:bg-primary-50 hover:text-primary-700 hover:ring-primary-100 active:bg-primary-100"
+            ? "bg-mint-block text-primary-800 ring-mint-line"
+            : "text-ink-muted ring-transparent hover:bg-primary-50 hover:text-primary-700"
         )}
       >
         <ThumbsUp className={dim} strokeWidth={liked ? 2.5 : 2} aria-hidden="true" />
       </button>
       {/* Hairline keeps the pair reading as one control without boxing it. */}
-      <span aria-hidden="true" className="h-4 w-px shrink-0 bg-hairline" />
+      <span aria-hidden="true" className="h-4 w-px shrink-0 bg-hairline-strong" />
       <button
         type="button"
         aria-pressed={disliked}
@@ -75,8 +75,8 @@ export function PreferenceToggle({
         className={cn(
           base,
           disliked
-            ? "bg-surface-sunken text-ink ring-hairline-strong"
-            : "text-ink-subtle ring-transparent hover:bg-surface-muted hover:text-ink-muted hover:ring-hairline active:bg-surface-sunken"
+            ? "bg-page text-ink ring-hairline-strong"
+            : "text-ink-muted ring-transparent hover:bg-page hover:text-ink"
         )}
       >
         <ThumbsDown

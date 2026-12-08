@@ -97,7 +97,7 @@ describe("buildSystemPrompt", () => {
     }
     expect(prompt).toContain("Goal weight and macro targets live in the goal plan, not a Settings form");
     expect(prompt).toContain("update_goal_plan");
-    expect(prompt).toContain("Settings → Preferences → Units");
+    expect(prompt).toContain("Settings → Units and food");
     expect(prompt).toContain("Account deletion CANNOT be done in chat");
     expect(prompt).toContain("Delete account");
     expect(prompt).toContain("use open_page only for genuinely page-only tasks");

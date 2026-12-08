@@ -85,20 +85,34 @@ describe("FuelWell revised release brand", () => {
     expect(bounds.maxY).toBeLessThanOrEqual(279);
   });
 
-  it("matches the image aspect ratio to every existing wide logo slot", () => {
-    const source = readFileSync(absolute("src/components/ui/logo.tsx"), "utf8");
-    expect(source).toContain('sm: "h-8 w-[8.75rem]"');
-    expect(source).toContain('md: "h-9 w-[9.75rem]"');
-    expect(source).toContain('lg: "h-11 w-[11.75rem]"');
-    expect(source).toContain('sm: "140px"');
-    expect(source).toContain('md: "156px"');
-    expect(source).toContain('lg: "188px"');
-    expect(source).toContain('className="object-contain object-left"');
+  it.each([
+    "public/brand/fuelwell-emblem.png",
+    "public/brand/fuelwell-emblem-ondark.png",
+  ])("keeps %s a transparent crop of the lockup emblem", async (relativePath) => {
+    const metadata = await sharp(absolute(relativePath)).metadata();
+    expect(metadata.width).toBe(300);
+    expect(metadata.height).toBe(217);
+    expect(metadata.hasAlpha).toBe(true);
+  });
 
-    const assetRatio = 1400 / 320;
-    for (const slotRatio of [140 / 32, 156 / 36, 188 / 44]) {
-      expect(Math.abs(slotRatio - assetRatio) / assetRatio).toBeLessThan(0.03);
-    }
+  it("draws the web logo as the emblem plus a live wordmark with no background of its own", () => {
+    const source = readFileSync(absolute("src/components/ui/logo.tsx"), "utf8");
+    expect(source).toContain('"/brand/fuelwell-emblem.png"');
+    expect(source).toContain('"/brand/fuelwell-emblem-ondark.png"');
+    expect(source).toContain("width={300}");
+    expect(source).toContain("height={217}");
+    expect(source).toContain("h-[1.3em]");
+    expect(source).toContain("font-brand font-extrabold");
+    expect(source).toContain("text-brand-fuel");
+    expect(source).toContain("text-teal-500");
+    expect(source).not.toMatch(/\bbg-/);
+
+    const authShell = readFileSync(
+      absolute("src/components/auth/auth-shell.tsx"),
+      "utf8"
+    );
+    expect(authShell).toContain('<Logo href={homeHref} size="md" tone="inverse" />');
+    expect(authShell).not.toMatch(/bg-surface[^"]*"[^>]*>\s*<Logo/);
   });
 
   it("wires the 1200x630 social card into Open Graph and X metadata", async () => {
@@ -115,11 +129,13 @@ describe("FuelWell revised release brand", () => {
     expect(layout).toContain('alt: "FuelWell Health"');
   });
 
-  it("uses the inverse lockup on the dark preview deck", () => {
+  // The preview deck moved from a dark glass page to the Paper Lagoon page
+  // colour (COH #37), so it now carries the standard lockup.
+  it("uses the real lockup on the preview deck", () => {
     const preview = readFileSync(absolute("src/app/preview/page.tsx"), "utf8");
     expect(preview).toContain('import { Logo } from "@/components/ui/logo"');
     expect(preview).toContain(
-      '<Logo href="" size="lg" tone="inverse" className="mb-3" />'
+      '<Logo href="" size="lg" className="mb-3" />'
     );
     expect(preview).not.toContain("FuelWell live preview");
   });

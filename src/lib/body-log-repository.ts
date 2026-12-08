@@ -93,3 +93,32 @@ export async function saveBodyLogEntry(
   if (error) throw new Error(error.message);
   return loadBodyLog(supabase, userId);
 }
+
+/** Clears the weight on one day; the row goes when nothing else is left on it. */
+export async function clearBodyLogWeight(
+  supabase: SupabaseClient,
+  userId: string,
+  date: string,
+): Promise<BodyLogEntry[]> {
+  requireDate(date);
+  // The emptiness check sits in the delete itself, so a mood or water saved a moment
+  // earlier from another tab is never deleted with the weight.
+  const { data: deleted, error: deleteError } = await supabase
+    .from("body_log_entries")
+    .delete()
+    .eq("user_id", userId)
+    .eq("entry_date", date)
+    .is("mood", null)
+    .is("water_ml", null)
+    .select("entry_date");
+  if (deleteError) throw new Error(deleteError.message);
+  if (!deleted || deleted.length === 0) {
+    const { error } = await supabase
+      .from("body_log_entries")
+      .update({ weight_kg: null, updated_at: new Date().toISOString() })
+      .eq("user_id", userId)
+      .eq("entry_date", date);
+    if (error) throw new Error(error.message);
+  }
+  return loadBodyLog(supabase, userId);
+}
