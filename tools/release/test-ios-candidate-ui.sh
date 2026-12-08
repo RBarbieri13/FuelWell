@@ -11,6 +11,8 @@ supabase_anon_key="${NEXT_PUBLIC_SUPABASE_ANON_KEY:-${FUELWELL_SUPABASE_ANON_KEY
 devices_csv="${FUELWELL_RELEASE_TEST_DEVICES:-${FUELWELL_RELEASE_TEST_DEVICE:-iPhone 16e,iPhone 17 Pro Max}}"
 result_path="${FUELWELL_UI_TEST_RESULT_PATH:-${repo_root}/ios/build/reports/FuelWellCandidateUITests.xcresult}"
 overflow_result_path="${FUELWELL_MOBILE_OVERFLOW_RESULT_PATH:-${repo_root}/ios/build/reports/coach-mobile-overflow}"
+gate_stage="${FUELWELL_GATE_STAGE:-all}"
+valid_gate_stages="all web-core web-chromium web-webkit simulators attest"
 
 usage() {
   cat <<'EOF'
@@ -34,6 +36,17 @@ generates an isolated Xcode project, and runs the native candidate journey on a
 compact and large iPhone by default. Override the comma-separated device list
 with FUELWELL_RELEASE_TEST_DEVICES. Screenshots and test results are preserved
 under ios/build/reports.
+
+FUELWELL_GATE_STAGE runs one stage so CI can re-run only a failed stage:
+  all (default)  every stage below, in order
+  web-core       public pages, operator sign-in, OAuth, two-account isolation,
+                 the metered live preflight, live Coach and persistence
+  web-chromium   mobile containment in Chromium
+  web-webkit     mobile containment in mobile WebKit
+  simulators     native candidate journey on each simulator
+  attest         a fresh metered live preflight, then operator attestation
+                 of that probe
+Every stage first validates the candidate release manifest.
 EOF
 }
 
@@ -74,6 +87,15 @@ if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
   exit 0
 fi
 
+case " ${valid_gate_stages} " in
+  *" ${gate_stage} "*) ;;
+  *) fail "unknown FUELWELL_GATE_STAGE '${gate_stage}'; valid values: ${valid_gate_stages}" ;;
+esac
+
+runs_stage() {
+  [[ "${gate_stage}" == "all" || "${gate_stage}" == "$1" ]]
+}
+
 [[ -n "${candidate_url}" ]] || fail "FUELWELL_CANDIDATE_URL is required"
 [[ -n "${expected_git_sha}" ]] || fail "FUELWELL_CANDIDATE_GIT_SHA is required"
 [[ -n "${expected_deployment_id}" ]] || fail "FUELWELL_CANDIDATE_DEPLOYMENT_ID is required"
@@ -113,12 +135,14 @@ environment="$(read_manifest '.environment' 'environment')"
 [[ "${package_version}" == "$(node -p "require('${repo_root}/package.json').version")" ]] || \
   fail "manifest package version does not match package.json"
 
+if runs_stage web-core; then
 for public_path in /privacy /support; do
   public_status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 20 \
     "${candidate_origin}${public_path}")" || fail "candidate public page ${public_path} is unavailable"
   [[ "${public_status}" == "200" ]] || \
     fail "candidate public page ${public_path} returned HTTP ${public_status}"
 done
+fi
 
 preflight_url="${candidate_origin}/api/launch-preflight"
 
@@ -138,6 +162,19 @@ operator_access_token() {
       '{email: $email, password: $password}')" \
     "${supabase_url%/}/auth/v1/token?grant_type=password" | jq -er '.access_token'
 }
+
+# One metered live probe as the signed-in operator; sets preflight and probe_id.
+run_preflight() {
+  preflight="$(curl --request POST --fail --silent --show-error --max-time 20 \
+    -H 'Accept: application/json' \
+    -H "Authorization: Bearer ${access_token}" \
+    "${preflight_url}")" || fail "authenticated candidate launch preflight is unavailable"
+  jq -e '.configurationReady == true and .liveReady == true and (.probeId | type == "string")' <<<"${preflight}" >/dev/null || \
+    fail "candidate configuration or live probe failed: $(jq -c '{configurationReady, liveReady, checks, liveChecks}' <<<"${preflight}")"
+  probe_id="$(jq -er '.probeId' <<<"${preflight}")"
+}
+
+if runs_stage web-core; then
 access_token="$(operator_access_token)" || fail "dedicated UI-test user could not authenticate with Supabase"
 
 auth_settings="$(curl --fail --silent --show-error --max-time 20 \
@@ -186,13 +223,10 @@ done
 echo "Proving two-account Supabase isolation"
 node "${repo_root}/tools/release/verify-supabase-account-isolation.mjs"
 
-preflight="$(curl --request POST --fail --silent --show-error --max-time 20 \
-  -H 'Accept: application/json' \
-  -H "Authorization: Bearer ${access_token}" \
-  "${preflight_url}")" || fail "authenticated candidate launch preflight is unavailable"
-jq -e '.configurationReady == true and .liveReady == true and (.probeId | type == "string")' <<<"${preflight}" >/dev/null || \
-  fail "candidate configuration or live probe failed: $(jq -c '{configurationReady, liveReady, checks, liveChecks}' <<<"${preflight}")"
+run_preflight
+fi
 
+if runs_stage web-core || runs_stage web-chromium || runs_stage web-webkit; then
 if [[ ! -x "${repo_root}/node_modules/.bin/playwright" ]]; then
   echo "Installing locked web test dependencies"
   npm --prefix "${repo_root}" ci --ignore-scripts
@@ -200,6 +234,9 @@ fi
 
 rm -rf "${overflow_result_path}"
 export FUELWELL_TEST_SUITE=candidate
+fi
+
+if runs_stage web-core; then
 echo "Proving authenticated Coach live inference against immutable candidate ${candidate_origin}"
 FUELWELL_PLAYWRIGHT_BASE_URL="${candidate_origin}" \
 FUELWELL_PLAYWRIGHT_BROWSER_CHANNEL="${FUELWELL_PLAYWRIGHT_BROWSER_CHANNEL:-chrome}" \
@@ -219,7 +256,9 @@ FUELWELL_PLAYWRIGHT_OUTPUT_DIR="${overflow_result_path}-authenticated-persistenc
     --config="${repo_root}/playwright.config.ts" \
     --project=chromium \
     --workers=1
+fi
 
+if runs_stage web-chromium; then
 echo "Testing authenticated FuelWell mobile containment against immutable candidate ${candidate_origin}"
 FUELWELL_PLAYWRIGHT_BASE_URL="${candidate_origin}" \
 FUELWELL_PLAYWRIGHT_BROWSER_CHANNEL="${FUELWELL_PLAYWRIGHT_BROWSER_CHANNEL:-chrome}" \
@@ -229,7 +268,9 @@ FUELWELL_PLAYWRIGHT_OUTPUT_DIR="${overflow_result_path}" \
     --config="${repo_root}/playwright.config.ts" \
     --project=chromium \
     --workers=1
+fi
 
+if runs_stage web-webkit; then
 echo "Repeating authenticated mobile containment in mobile WebKit"
 FUELWELL_PLAYWRIGHT_BASE_URL="${candidate_origin}" \
 FUELWELL_PLAYWRIGHT_MOBILE_WEBKIT=1 \
@@ -239,7 +280,10 @@ FUELWELL_PLAYWRIGHT_OUTPUT_DIR="${overflow_result_path}-webkit" \
     --config="${repo_root}/playwright.config.ts" \
     --project=mobile-webkit \
     --workers=1
+fi
 
+result_paths=()
+if runs_stage simulators; then
 temporary_project="$(mktemp -d "${TMPDIR:-/tmp}/fuelwell-candidate-ui.XXXXXX")"
 trap 'rm -rf "${temporary_project}"' EXIT
 
@@ -258,7 +302,6 @@ IFS=',' read -r -a devices <<<"${devices_csv}"
 [[ "${#devices[@]}" -gt 0 ]] || fail "at least one iPhone simulator is required"
 
 result_stem="${result_path%.xcresult}"
-result_paths=()
 
 for raw_device in "${devices[@]}"; do
   device="$(printf '%s' "${raw_device}" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"
@@ -298,16 +341,32 @@ for raw_device in "${devices[@]}"; do
       test
   result_paths+=("${device_result_path}")
 done
+fi
 
+if runs_stage attest; then
 # Only the operator that ran the candidate checks can attest this run.
 # Refresh the short-lived operator access token after the simulator suites.
 access_token="$(operator_access_token)" || fail "could not reauthenticate the workflow operator"
+if [[ "${gate_stage}" == "attest" ]]; then
+  # A staged run attests its own fresh probe, so a later re-run of one stage never needs web-core's.
+  run_preflight
+fi
 attested="$(curl --request POST --fail --silent --show-error --max-time 20 \
-  -H "Authorization: Bearer ${access_token}" -H "x-fuelwell-probe-id: $(jq -er '.probeId' <<<"${preflight}")" \
-  "${preflight_url}?workflow=passed")"
+  -H "Authorization: Bearer ${access_token}" -H "x-fuelwell-probe-id: ${probe_id}" \
+  "${preflight_url}?workflow=passed")" || \
+  fail "candidate workflow attestation was refused; curl reported the HTTP status above"
 jq -e '.productionReady == true and .evidence.workflow == "pass"' <<<"${attested}" >/dev/null || \
   fail "candidate workflow evidence was not confirmed"
+fi
 
-echo "PASS: bound iOS candidate launched and all critical web routes remained live"
-printf 'Evidence: %s\n' "${result_paths[@]}"
-echo "Coach overflow evidence: ${overflow_result_path}"
+if [[ "${gate_stage}" == "all" ]]; then
+  echo "PASS: bound iOS candidate launched and all critical web routes remained live"
+else
+  echo "PASS: candidate gate stage ${gate_stage}"
+fi
+if [[ "${#result_paths[@]}" -gt 0 ]]; then
+  printf 'Evidence: %s\n' "${result_paths[@]}"
+fi
+if runs_stage web-chromium; then
+  echo "Coach overflow evidence: ${overflow_result_path}"
+fi

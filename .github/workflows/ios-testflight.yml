@@ -83,14 +83,11 @@ env:
   FUELWELL_RELEASE_TEST_DEVICES: "iPhone 17e,iPhone 17 Pro Max"
 
 jobs:
-  testflight:
-    name: Build and Upload TestFlight
+  native:
+    name: Native checks
     runs-on: macos-26
-    # A signing or upload hang must fail fast, not burn the 6-hour job limit
-    # (attempt 9 hung 5.5h at codesign before setup_ci was added).
-    # The gated path alone measured about 70 minutes before its first simulator
-    # test (run 47890918838), with two devices, archive and upload still to come.
-    timeout-minutes: 150
+    # Measured about 23 minutes of checks after setup.
+    timeout-minutes: 60
     steps:
       - name: Validate candidate commit format
         working-directory: ${{ runner.temp }}
@@ -142,24 +139,10 @@ jobs:
           cache: npm
 
       - name: Install web dependencies
-        # The release-binding verifier and candidate gates run vitest and
-        # Playwright (Chromium + mobile WebKit) from the repo root; npm ci
-        # alone does not fetch the browser binaries.
         working-directory: .
         run: |
           npm ci
           npm audit --omit=dev --audit-level=high
-          npx playwright install chromium webkit
-
-      - name: Install Ruby dependencies
-        run: |
-          bundle config set path vendor/bundle
-          bundle install
-
-      - name: Load signing key
-        uses: webfactory/ssh-agent@v0.9.0
-        with:
-          ssh-private-key: ${{ secrets.MATCH_DEPLOY_KEY }}
 
       - name: Regenerate project
         run: xcodegen generate --spec project.yml
@@ -189,8 +172,8 @@ jobs:
       - name: Run full test suite
         if: ${{ !inputs.skip_checks }}
         # FuelWellUITests require candidate-bound build settings and are
-        # exercised with them by the dedicated "Verify candidate through the
-        # iOS shell" step below; running them here unbound fails by design.
+        # exercised with them by the simulators job; running them here
+        # unbound fails by design.
         run: |
           rm -rf build/reports/FuelWellApp.xcresult
           xcodebuild test \
@@ -211,16 +194,372 @@ jobs:
         working-directory: .
         run: tools/release/check-testflight-readiness.sh --ci
 
+  # The four gate jobs sign in as the same two shared test accounts, so they
+  # run strictly one after another. Only native runs alongside them.
+  web-core:
+    name: Candidate web core
+    if: ${{ !inputs.skip_checks }}
+    runs-on: macos-26
+    # Measured about 6 minutes plus the release binding build and setup.
+    timeout-minutes: 45
+    steps:
+      - name: Validate candidate commit format
+        working-directory: ${{ runner.temp }}
+        run: |
+          [[ "${FUELWELL_CANDIDATE_GIT_SHA}" =~ ^[0-9a-f]{40}$ ]] || { echo "A full lowercase commit SHA is required." >&2; exit 1; }
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_git_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify checked out candidate SHA
+        working-directory: .
+        run: |
+          if [ -z "$(git for-each-ref --contains="${FUELWELL_CANDIDATE_GIT_SHA}" --format='%(refname)' refs/remotes/origin/)" ]; then
+            echo "Candidate must be reachable from a branch of this repository." >&2
+            exit 1
+          fi
+          actual_sha="$(git rev-parse HEAD)"
+          if [ "${actual_sha}" != "${FUELWELL_CANDIDATE_GIT_SHA}" ]; then
+            echo "Checked out ${actual_sha}, expected candidate ${FUELWELL_CANDIDATE_GIT_SHA}" >&2
+            exit 1
+          fi
+
+      - name: Require the staged candidate gate
+        # The gate script comes from the candidate. One without the stage
+        # selector would run the whole gate in every staged job.
+        working-directory: .
+        run: |
+          if ! grep -q 'FUELWELL_GATE_STAGE' tools/release/test-ios-candidate-ui.sh; then
+            echo "This candidate predates the staged gate; cut a new candidate from main." >&2
+            exit 1
+          fi
+
+      - name: Select Xcode
+        # App Store Connect requires the iOS 26 SDK; versioned installs are
+        # named Xcode_26.x.app, so glob and fail loudly rather than silently
+        # falling back to an old default that Apple will reject at upload.
+        run: |
+          xcode_path="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)"
+          if [ -z "${xcode_path}" ]; then
+            echo "No Xcode 26.x found on this runner image" >&2
+            ls -d /Applications/Xcode*.app >&2
+            exit 1
+          fi
+          sudo xcode-select -s "${xcode_path}"
+          xcodebuild -version
+
+      - name: Install tools
+        run: brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install web dependencies
+        # npm ci alone does not fetch the Playwright browser binaries.
+        working-directory: .
+        run: |
+          npm ci
+          npx playwright install chromium
+
       - name: Verify immutable web release binding
-        if: ${{ !inputs.skip_checks }}
         working-directory: .
         run: tools/release/verify-release-binding.sh
 
-      - name: Verify candidate through the iOS shell
-        if: ${{ !inputs.skip_checks }}
+      - name: Verify candidate web core
         working-directory: .
+        env:
+          FUELWELL_GATE_STAGE: web-core
         run: tools/release/test-ios-candidate-ui.sh
 
+  web-chromium:
+    name: Candidate mobile containment in Chromium
+    needs: web-core
+    if: ${{ !inputs.skip_checks }}
+    runs-on: macos-26
+    # Measured about 23 minutes.
+    timeout-minutes: 50
+    steps:
+      - name: Validate candidate commit format
+        working-directory: ${{ runner.temp }}
+        run: |
+          [[ "${FUELWELL_CANDIDATE_GIT_SHA}" =~ ^[0-9a-f]{40}$ ]] || { echo "A full lowercase commit SHA is required." >&2; exit 1; }
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_git_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify checked out candidate SHA
+        working-directory: .
+        run: |
+          if [ -z "$(git for-each-ref --contains="${FUELWELL_CANDIDATE_GIT_SHA}" --format='%(refname)' refs/remotes/origin/)" ]; then
+            echo "Candidate must be reachable from a branch of this repository." >&2
+            exit 1
+          fi
+          actual_sha="$(git rev-parse HEAD)"
+          if [ "${actual_sha}" != "${FUELWELL_CANDIDATE_GIT_SHA}" ]; then
+            echo "Checked out ${actual_sha}, expected candidate ${FUELWELL_CANDIDATE_GIT_SHA}" >&2
+            exit 1
+          fi
+
+      - name: Require the staged candidate gate
+        # The gate script comes from the candidate. One without the stage
+        # selector would run the whole gate in every staged job.
+        working-directory: .
+        run: |
+          if ! grep -q 'FUELWELL_GATE_STAGE' tools/release/test-ios-candidate-ui.sh; then
+            echo "This candidate predates the staged gate; cut a new candidate from main." >&2
+            exit 1
+          fi
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install web dependencies
+        # npm ci alone does not fetch the Playwright browser binaries.
+        working-directory: .
+        run: |
+          npm ci
+          npx playwright install chromium
+
+      - name: Verify candidate containment in Chromium
+        working-directory: .
+        env:
+          FUELWELL_GATE_STAGE: web-chromium
+        run: tools/release/test-ios-candidate-ui.sh
+
+  web-webkit:
+    name: Candidate mobile containment in WebKit
+    needs: web-chromium
+    if: ${{ !inputs.skip_checks }}
+    runs-on: macos-26
+    # Measured about 15 minutes.
+    timeout-minutes: 40
+    steps:
+      - name: Validate candidate commit format
+        working-directory: ${{ runner.temp }}
+        run: |
+          [[ "${FUELWELL_CANDIDATE_GIT_SHA}" =~ ^[0-9a-f]{40}$ ]] || { echo "A full lowercase commit SHA is required." >&2; exit 1; }
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_git_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify checked out candidate SHA
+        working-directory: .
+        run: |
+          if [ -z "$(git for-each-ref --contains="${FUELWELL_CANDIDATE_GIT_SHA}" --format='%(refname)' refs/remotes/origin/)" ]; then
+            echo "Candidate must be reachable from a branch of this repository." >&2
+            exit 1
+          fi
+          actual_sha="$(git rev-parse HEAD)"
+          if [ "${actual_sha}" != "${FUELWELL_CANDIDATE_GIT_SHA}" ]; then
+            echo "Checked out ${actual_sha}, expected candidate ${FUELWELL_CANDIDATE_GIT_SHA}" >&2
+            exit 1
+          fi
+
+      - name: Require the staged candidate gate
+        # The gate script comes from the candidate. One without the stage
+        # selector would run the whole gate in every staged job.
+        working-directory: .
+        run: |
+          if ! grep -q 'FUELWELL_GATE_STAGE' tools/release/test-ios-candidate-ui.sh; then
+            echo "This candidate predates the staged gate; cut a new candidate from main." >&2
+            exit 1
+          fi
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install web dependencies
+        # npm ci alone does not fetch the Playwright browser binaries.
+        working-directory: .
+        run: |
+          npm ci
+          npx playwright install webkit
+
+      - name: Verify candidate containment in mobile WebKit
+        working-directory: .
+        env:
+          FUELWELL_GATE_STAGE: web-webkit
+        run: tools/release/test-ios-candidate-ui.sh
+
+  simulators:
+    name: Candidate iOS shell on simulators
+    needs: web-webkit
+    if: ${{ !inputs.skip_checks }}
+    runs-on: macos-26
+    # Not yet measured in CI: one build and UI test run per device.
+    timeout-minutes: 75
+    steps:
+      - name: Validate candidate commit format
+        working-directory: ${{ runner.temp }}
+        run: |
+          [[ "${FUELWELL_CANDIDATE_GIT_SHA}" =~ ^[0-9a-f]{40}$ ]] || { echo "A full lowercase commit SHA is required." >&2; exit 1; }
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_git_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify checked out candidate SHA
+        working-directory: .
+        run: |
+          if [ -z "$(git for-each-ref --contains="${FUELWELL_CANDIDATE_GIT_SHA}" --format='%(refname)' refs/remotes/origin/)" ]; then
+            echo "Candidate must be reachable from a branch of this repository." >&2
+            exit 1
+          fi
+          actual_sha="$(git rev-parse HEAD)"
+          if [ "${actual_sha}" != "${FUELWELL_CANDIDATE_GIT_SHA}" ]; then
+            echo "Checked out ${actual_sha}, expected candidate ${FUELWELL_CANDIDATE_GIT_SHA}" >&2
+            exit 1
+          fi
+
+      - name: Require the staged candidate gate
+        # The gate script comes from the candidate. One without the stage
+        # selector would run the whole gate in every staged job.
+        working-directory: .
+        run: |
+          if ! grep -q 'FUELWELL_GATE_STAGE' tools/release/test-ios-candidate-ui.sh; then
+            echo "This candidate predates the staged gate; cut a new candidate from main." >&2
+            exit 1
+          fi
+
+      - name: Select Xcode
+        # App Store Connect requires the iOS 26 SDK; versioned installs are
+        # named Xcode_26.x.app, so glob and fail loudly rather than silently
+        # falling back to an old default that Apple will reject at upload.
+        run: |
+          xcode_path="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)"
+          if [ -z "${xcode_path}" ]; then
+            echo "No Xcode 26.x found on this runner image" >&2
+            ls -d /Applications/Xcode*.app >&2
+            exit 1
+          fi
+          sudo xcode-select -s "${xcode_path}"
+          xcodebuild -version
+
+      - name: Install tools
+        run: brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify candidate through the iOS shell
+        working-directory: .
+        env:
+          FUELWELL_GATE_STAGE: simulators
+        run: tools/release/test-ios-candidate-ui.sh
+
+  upload:
+    name: Build and Upload TestFlight
+    needs: [native, web-core, web-chromium, web-webkit, simulators]
+    # Upload only after native passed and, unless the owner skipped the checks,
+    # after every gate job passed. A failed or cancelled job never uploads.
+    if: >-
+      ${{ !cancelled()
+      && needs.native.result == 'success'
+      && (inputs.skip_checks
+      || (needs.web-core.result == 'success'
+      && needs.web-chromium.result == 'success'
+      && needs.web-webkit.result == 'success'
+      && needs.simulators.result == 'success')) }}
+    runs-on: macos-26
+    # A signing or upload hang must fail fast, not burn the 6-hour job limit
+    # (attempt 9 hung 5.5h at codesign before setup_ci was added).
+    # The upload path alone measured about 20 minutes.
+    timeout-minutes: 60
+    steps:
+      - name: Validate candidate commit format
+        working-directory: ${{ runner.temp }}
+        run: |
+          [[ "${FUELWELL_CANDIDATE_GIT_SHA}" =~ ^[0-9a-f]{40}$ ]] || { echo "A full lowercase commit SHA is required." >&2; exit 1; }
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_git_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify checked out candidate SHA
+        working-directory: .
+        run: |
+          if [ -z "$(git for-each-ref --contains="${FUELWELL_CANDIDATE_GIT_SHA}" --format='%(refname)' refs/remotes/origin/)" ]; then
+            echo "Candidate must be reachable from a branch of this repository." >&2
+            exit 1
+          fi
+          actual_sha="$(git rev-parse HEAD)"
+          if [ "${actual_sha}" != "${FUELWELL_CANDIDATE_GIT_SHA}" ]; then
+            echo "Checked out ${actual_sha}, expected candidate ${FUELWELL_CANDIDATE_GIT_SHA}" >&2
+            exit 1
+          fi
+
+      - name: Require the staged candidate gate
+        if: ${{ !inputs.skip_checks }}
+        working-directory: .
+        run: |
+          if ! grep -q 'FUELWELL_GATE_STAGE' tools/release/test-ios-candidate-ui.sh; then
+            echo "This candidate predates the staged gate; cut a new candidate from main." >&2
+            exit 1
+          fi
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Attest the candidate gate
+        # Makes a fresh live probe and attests it, before the slow upload setup.
+        if: ${{ !inputs.skip_checks }}
+        working-directory: .
+        env:
+          FUELWELL_GATE_STAGE: attest
+        run: tools/release/test-ios-candidate-ui.sh
+
+      - name: Select Xcode
+        # App Store Connect requires the iOS 26 SDK; versioned installs are
+        # named Xcode_26.x.app, so glob and fail loudly rather than silently
+        # falling back to an old default that Apple will reject at upload.
+        run: |
+          xcode_path="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)"
+          if [ -z "${xcode_path}" ]; then
+            echo "No Xcode 26.x found on this runner image" >&2
+            ls -d /Applications/Xcode*.app >&2
+            exit 1
+          fi
+          sudo xcode-select -s "${xcode_path}"
+          xcodebuild -version
+
+      - name: Install tools
+        run: brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+
+      - name: Install Ruby dependencies
+        run: |
+          bundle config set path vendor/bundle
+          bundle install
+
+      - name: Load signing key
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.MATCH_DEPLOY_KEY }}
       - name: Restore committed Xcode project before upload
         # The runner installs the newest xcodegen, which can rewrite the
         # committed project; the upload guard needs the reviewed files.
