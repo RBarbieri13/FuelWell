@@ -31,7 +31,7 @@ The [workflow](../.github/workflows/ios-testflight.yml) and [Fastlane file](../i
 
 | Variables | Scope and defaults |
 | --- | --- |
-| `FUELWELL_CANDIDATE_URL`, `FUELWELL_CANDIDATE_GIT_SHA`, `FUELWELL_CANDIDATE_DEPLOYMENT_ID`, `FUELWELL_CANDIDATE_ENVIRONMENT` | Release operator dispatch. Supply verified origin, full SHA, deployment ID and environment. Dispatch defaults the environment to preview. |
+| `FUELWELL_CANDIDATE_URL`, `FUELWELL_CANDIDATE_GIT_SHA`, `FUELWELL_FLY_APP_NAME` | Release operator dispatch. Supply the live origin and the full SHA its manifest reports. Dispatch defaults the origin to `https://fuelwellhealth.com`; the Fly app name defaults to `fuelwell-website`. |
 | `FUELWELL_UI_TEST_EMAIL`, `FUELWELL_UI_TEST_PASSWORD`, `FUELWELL_UI_TEST_SECOND_EMAIL`, `FUELWELL_UI_TEST_SECOND_PASSWORD` | Test account owner. Two distinct disposable accounts on the candidate backend. The first is the designated preflight operator. No defaults. |
 | `FUELWELL_SUPABASE_URL`, `FUELWELL_SUPABASE_ANON_KEY` | Release operator. Local runner aliases used if the public Supabase pair is unset. |
 | `FUELWELL_APPLE_ID`, `FUELWELL_APPLE_TEAM_ID`, `FUELWELL_APP_IDENTIFIER`, `FUELWELL_APP_STORE_CONNECT_TEAM_ID` | Apple owner. Required signing identities. The App Store Connect team override is optional and defaults to the API key provider. |
@@ -42,7 +42,7 @@ The [workflow](../.github/workflows/ios-testflight.yml) and [Fastlane file](../i
 | `FUELWELL_UI_TEST_RESULT_PATH`, `FUELWELL_MOBILE_OVERFLOW_RESULT_PATH` | QA owner. Local result overrides default to directories under ios/build/reports. `FUELWELL_UI_TEST_ALLOW_ANONYMOUS=1` disqualifies a TestFlight candidate. |
 | `FUELWELL_GATE_STAGE` | Release workflow. Selects one stage of the candidate gate (default `all`). |
 | `FUELWELL_TESTFLIGHT_ENV_FILE`, `DEVELOPER_DIR`, `FUELWELL_SNAPSHOT_IOS_VERSION` | Mac operator. Local Fastlane env file defaults to ~/.fuelwell/apple-testflight.env. Xcode defaults to /Applications/Xcode.app/Contents/Developer for local verifier scripts. Snapshot runtime defaults to the installed runtime. |
-| `FUELWELL_START_URL`, `FUELWELL_EXPECTED_PACKAGE_VERSION`, `FUELWELL_EXPECTED_GIT_SHA`, `FUELWELL_EXPECTED_DEPLOYMENT_ID`, `FUELWELL_EXPECTED_DEPLOYMENT_URL`, `FUELWELL_EXPECTED_ENVIRONMENT`, `FUELWELL_RELEASE_SCHEMA_VERSION` | Derived native build settings. Fastlane writes the verified candidate data and schema 1 to the binary. |
+| `FUELWELL_START_URL`, `FUELWELL_EXPECTED_PACKAGE_VERSION`, `FUELWELL_EXPECTED_FLY_APP_NAME`, `FUELWELL_RELEASE_SCHEMA_VERSION` | Derived native build settings. Fastlane writes the live origin, package version, Fly app name and schema 2 to the binary. |
 | `FUELWELL_SCREENSHOT_ATTESTATION_KEY`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | Release owner, App Store lanes. A screenshot attestation requires its private signing key. Promotion selects a reviewed build. Sentry release tagging runs only if credentials are configured. |
 | `FUELWELL_TEST_SUITE`, `FUELWELL_PLAYWRIGHT_BASE_URL`, `FUELWELL_PLAYWRIGHT_BROWSER_CHANNEL`, `FUELWELL_PLAYWRIGHT_MOBILE_WEBKIT`, `FUELWELL_PLAYWRIGHT_SERVER_COMMAND`, `FUELWELL_PLAYWRIGHT_PORT`, `FUELWELL_PLAYWRIGHT_REUSE_SERVER`, `FUELWELL_PLAYWRIGHT_OUTPUT_DIR` | QA owner, test process only. Defaults to preview, local server on port 3000, Chromium, WebKit off, npm run dev, server reuse enabled and test-results. Hosted suites require an explicit test origin. |
 

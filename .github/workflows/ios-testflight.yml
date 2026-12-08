@@ -13,25 +13,14 @@ on:
         default: "FuelWell pilot build."
         type: string
       candidate_url:
-        description: "Immutable Vercel deployment origin, without a path."
+        description: "Live Fly origin the app opens, without a path."
         required: true
+        default: "https://fuelwellhealth.com"
         type: string
       candidate_git_sha:
-        description: "Exact Git SHA reported by the candidate release manifest."
+        description: "Exact Git SHA reported by the live release manifest."
         required: true
         type: string
-      candidate_deployment_id:
-        description: "Exact Vercel deployment ID reported by the candidate release manifest."
-        required: true
-        type: string
-      candidate_environment:
-        description: "Candidate release environment."
-        required: true
-        default: "preview"
-        type: choice
-        options:
-          - preview
-          - production
       skip_checks:
         description: "Owner override: upload without the test and candidate verification steps."
         required: false
@@ -70,8 +59,6 @@ env:
   FUELWELL_TESTFLIGHT_CHANGELOG: ${{ inputs.changelog }}
   FUELWELL_CANDIDATE_URL: ${{ inputs.candidate_url }}
   FUELWELL_CANDIDATE_GIT_SHA: ${{ inputs.candidate_git_sha }}
-  FUELWELL_CANDIDATE_DEPLOYMENT_ID: ${{ inputs.candidate_deployment_id }}
-  FUELWELL_CANDIDATE_ENVIRONMENT: ${{ inputs.candidate_environment }}
   FUELWELL_UI_TEST_EMAIL: ${{ secrets.FUELWELL_UI_TEST_EMAIL }}
   FUELWELL_UI_TEST_PASSWORD: ${{ secrets.FUELWELL_UI_TEST_PASSWORD }}
   FUELWELL_UI_TEST_SECOND_EMAIL: ${{ secrets.FUELWELL_UI_TEST_SECOND_EMAIL }}

@@ -185,7 +185,7 @@ platform :ios do
     candidate_url = required_release_value("FUELWELL_CANDIDATE_URL").sub(%r{/+\z}, "")
     parsed_url = URI.parse(candidate_url)
     unless parsed_url.is_a?(URI::HTTPS) && parsed_url.host && parsed_url.path.to_s.empty? && parsed_url.query.nil?
-      UI.user_error!("FUELWELL_CANDIDATE_URL must be an HTTPS deployment origin without a path or query")
+      UI.user_error!("FUELWELL_CANDIDATE_URL must be an HTTPS origin without a path or query")
     end
 
     package_version = JSON.parse(File.read(File.join(repo_root, "package.json"))).fetch("version")
@@ -195,29 +195,29 @@ platform :ios do
       UI.user_error!("NEXT_PUBLIC_SUPABASE_URL or FUELWELL_SUPABASE_URL must be an HTTPS origin")
     end
     git_sha = required_release_value("FUELWELL_CANDIDATE_GIT_SHA")
-    deployment_id = required_release_value("FUELWELL_CANDIDATE_DEPLOYMENT_ID")
-    environment = required_release_value("FUELWELL_CANDIDATE_ENVIRONMENT")
+    fly_app_name = expected_fly_app_name
     settings = {
       "FUELWELL_START_URL" => "#{candidate_url}/app/dashboard",
       "FUELWELL_EXPECTED_PACKAGE_VERSION" => package_version,
-      "FUELWELL_EXPECTED_GIT_SHA" => git_sha,
-      "FUELWELL_EXPECTED_DEPLOYMENT_ID" => deployment_id,
-      "FUELWELL_EXPECTED_DEPLOYMENT_URL" => candidate_url,
-      "FUELWELL_EXPECTED_ENVIRONMENT" => environment,
-      "FUELWELL_RELEASE_SCHEMA_VERSION" => "1",
+      "FUELWELL_EXPECTED_FLY_APP_NAME" => fly_app_name,
+      "FUELWELL_RELEASE_SCHEMA_VERSION" => "2",
       "FUELWELL_SUPABASE_URL" => supabase_url
     }
 
     {
       package_version: package_version,
       git_sha: git_sha,
-      deployment_id: deployment_id,
-      deployment_url: candidate_url,
-      environment: environment,
+      candidate_url: candidate_url,
+      fly_app_name: fly_app_name,
       xcargs: settings.map { |key, value| "#{key}=#{Shellwords.escape(value)}" }.join(" ")
     }
   rescue JSON::ParserError, KeyError, URI::InvalidURIError => error
     UI.user_error!("Invalid TestFlight release provenance: #{error.message}")
+  end
+
+  def expected_fly_app_name
+    value = ENV["FUELWELL_FLY_APP_NAME"].to_s.strip
+    value.empty? ? "fuelwell-website" : value
   end
 
   def required_release_value(key)
@@ -229,9 +229,8 @@ platform :ios do
   def testflight_candidate_markers(settings)
     {
       "FuelWell-Candidate-Git-SHA" => settings.fetch(:git_sha),
-      "FuelWell-Candidate-Deployment-ID" => settings.fetch(:deployment_id),
-      "FuelWell-Candidate-URL" => settings.fetch(:deployment_url),
-      "FuelWell-Candidate-Environment" => settings.fetch(:environment),
+      "FuelWell-Candidate-URL" => settings.fetch(:candidate_url),
+      "FuelWell-Fly-App" => settings.fetch(:fly_app_name),
       "FuelWell-Package-Version" => settings.fetch(:package_version)
     }
   end
@@ -304,9 +303,8 @@ platform :ios do
     settings = testflight_release_settings
     expected = {
       "git_sha" => ENV.fetch("FUELWELL_CANDIDATE_GIT_SHA"),
-      "deployment_id" => ENV.fetch("FUELWELL_CANDIDATE_DEPLOYMENT_ID"),
-      "deployment_url" => required_release_value("FUELWELL_CANDIDATE_URL").sub(%r{/+\z}, ""),
-      "environment" => ENV.fetch("FUELWELL_CANDIDATE_ENVIRONMENT"),
+      "candidate_url" => settings.fetch(:candidate_url),
+      "fly_app_name" => settings.fetch(:fly_app_name),
       "package_version" => settings.fetch(:package_version)
     }
     expected.each do |key, value|
@@ -334,9 +332,8 @@ platform :ios do
       "schema_version" => 1,
       "captured_at" => Time.now.utc.iso8601,
       "git_sha" => ENV.fetch("FUELWELL_CANDIDATE_GIT_SHA"),
-      "deployment_id" => ENV.fetch("FUELWELL_CANDIDATE_DEPLOYMENT_ID"),
-      "deployment_url" => required_release_value("FUELWELL_CANDIDATE_URL").sub(%r{/+\z}, ""),
-      "environment" => ENV.fetch("FUELWELL_CANDIDATE_ENVIRONMENT"),
+      "candidate_url" => settings.fetch(:candidate_url),
+      "fly_app_name" => settings.fetch(:fly_app_name),
       "package_version" => settings.fetch(:package_version),
       "screenshots" => screenshots.to_h do |file|
         relative = Pathname.new(file).relative_path_from(Pathname.new(screenshots_root)).to_s

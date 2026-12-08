@@ -4,8 +4,7 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 candidate_url="${FUELWELL_CANDIDATE_URL:-}"
 expected_git_sha="${FUELWELL_CANDIDATE_GIT_SHA:-}"
-expected_deployment_id="${FUELWELL_CANDIDATE_DEPLOYMENT_ID:-}"
-expected_environment="${FUELWELL_CANDIDATE_ENVIRONMENT:-}"
+expected_fly_app_name="${FUELWELL_FLY_APP_NAME:-fuelwell-website}"
 supabase_url="${NEXT_PUBLIC_SUPABASE_URL:-${FUELWELL_SUPABASE_URL:-}}"
 supabase_anon_key="${NEXT_PUBLIC_SUPABASE_ANON_KEY:-${FUELWELL_SUPABASE_ANON_KEY:-}}"
 devices_csv="${FUELWELL_RELEASE_TEST_DEVICES:-${FUELWELL_RELEASE_TEST_DEVICE:-iPhone 16e,iPhone 17 Pro Max}}"
@@ -16,13 +15,11 @@ valid_gate_stages="all web-core web-chromium web-webkit simulators attest"
 
 usage() {
   cat <<'EOF'
-Verify an immutable FuelWell web candidate through the actual iOS WKWebView shell.
+Verify the live FuelWell Fly site through the actual iOS WKWebView shell.
 
 Required release gate:
-  FUELWELL_CANDIDATE_URL=https://<immutable-deployment>.vercel.app \
-  FUELWELL_CANDIDATE_GIT_SHA=<exact-candidate-sha> \
-  FUELWELL_CANDIDATE_DEPLOYMENT_ID=<exact-vercel-deployment-id> \
-  FUELWELL_CANDIDATE_ENVIRONMENT=preview \
+  FUELWELL_CANDIDATE_URL=https://fuelwellhealth.com \
+  FUELWELL_CANDIDATE_GIT_SHA=<exact-live-sha> \
   FUELWELL_UI_TEST_EMAIL=<dedicated-test-user> \
   FUELWELL_UI_TEST_PASSWORD=<dedicated-test-password> \
   FUELWELL_UI_TEST_SECOND_EMAIL=<second-dedicated-test-user> \
@@ -30,7 +27,8 @@ Required release gate:
   tools/release/test-ios-candidate-ui.sh
 
 The script rejects the mutable fuelwell-preview.vercel.app alias, validates the
-candidate release manifest, requires authenticated live Coach inference,
+live schema 2 Fly release manifest (FUELWELL_FLY_APP_NAME defaults to
+fuelwell-website), requires authenticated live Coach inference,
 verifies Coach overflow at release mobile widths,
 generates an isolated Xcode project, and runs the native candidate journey on a
 compact and large iPhone by default. Override the comma-separated device list
@@ -98,8 +96,6 @@ runs_stage() {
 
 [[ -n "${candidate_url}" ]] || fail "FUELWELL_CANDIDATE_URL is required"
 [[ -n "${expected_git_sha}" ]] || fail "FUELWELL_CANDIDATE_GIT_SHA is required"
-[[ -n "${expected_deployment_id}" ]] || fail "FUELWELL_CANDIDATE_DEPLOYMENT_ID is required"
-[[ -n "${expected_environment}" ]] || fail "FUELWELL_CANDIDATE_ENVIRONMENT is required"
 [[ "${candidate_url}" == https://* ]] || fail "candidate URL must use HTTPS"
 
 candidate_url="${candidate_url%/}"
@@ -117,21 +113,17 @@ read_manifest() {
 }
 
 schema_version="$(read_manifest '.schemaVersion' 'schemaVersion')"
+provider="$(read_manifest '.provider' 'provider')"
 package_version="$(read_manifest '.packageVersion' 'packageVersion')"
 manifest_git_sha="$(read_manifest '.gitSha' 'gitSha')"
-deployment_id="$(read_manifest '.vercelDeploymentId' 'vercelDeploymentId')"
-deployment_url="$(read_manifest '.deploymentUrl | rtrimstr("/")' 'deploymentUrl')"
-environment="$(read_manifest '.environment' 'environment')"
+fly_app_name="$(read_manifest '.flyAppName' 'flyAppName')"
 
-[[ "${schema_version}" == "1" ]] || fail "the native shell requires release manifest schema 1"
+[[ "${schema_version}" == "2" && "${provider}" == "fly" ]] || \
+  fail "the native shell requires a Fly release manifest with schema 2"
 [[ "${manifest_git_sha}" == "${expected_git_sha}" ]] || \
   fail "candidate Git SHA ${manifest_git_sha} does not match expected ${expected_git_sha}"
-[[ "${deployment_id}" == "${expected_deployment_id}" ]] || \
-  fail "candidate deployment ID ${deployment_id} does not match expected ${expected_deployment_id}"
-[[ "${environment}" == "${expected_environment}" ]] || \
-  fail "candidate environment ${environment} does not match expected ${expected_environment}"
-[[ "${deployment_url}" == "${candidate_origin}" ]] || \
-  fail "manifest deployment URL does not match candidate origin"
+[[ "${fly_app_name}" == "${expected_fly_app_name}" ]] || \
+  fail "candidate Fly app ${fly_app_name} does not match expected ${expected_fly_app_name}"
 [[ "${package_version}" == "$(node -p "require('${repo_root}/package.json').version")" ]] || \
   fail "manifest package version does not match package.json"
 
@@ -296,7 +288,7 @@ xcodegen generate \
 mkdir -p "$(dirname "${result_path}")"
 
 echo "Testing iOS shell against immutable candidate ${candidate_origin}"
-echo "Candidate SHA: ${manifest_git_sha}; deployment: ${deployment_id}; environment: ${environment}"
+echo "Candidate SHA: ${manifest_git_sha}; Fly app: ${fly_app_name}"
 
 IFS=',' read -r -a devices <<<"${devices_csv}"
 [[ "${#devices[@]}" -gt 0 ]] || fail "at least one iPhone simulator is required"
@@ -333,10 +325,7 @@ for raw_device in "${devices[@]}"; do
       FUELWELL_START_URL="${candidate_origin}/app/dashboard" \
       FUELWELL_SUPABASE_URL="${supabase_url}" \
       FUELWELL_EXPECTED_PACKAGE_VERSION="${package_version}" \
-      FUELWELL_EXPECTED_GIT_SHA="${manifest_git_sha}" \
-      FUELWELL_EXPECTED_DEPLOYMENT_ID="${deployment_id}" \
-      FUELWELL_EXPECTED_DEPLOYMENT_URL="${candidate_origin}" \
-      FUELWELL_EXPECTED_ENVIRONMENT="${environment}" \
+      FUELWELL_EXPECTED_FLY_APP_NAME="${fly_app_name}" \
       FUELWELL_RELEASE_SCHEMA_VERSION="${schema_version}" \
       test
   result_paths+=("${device_result_path}")
